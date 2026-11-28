@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>현재 아이템 카탈로그·기본 지급·치명타·저장 검증. 에셋/씬/세이브를 저장하지 않는다.
-/// 개수·수치를 박아 두지 않고 지금 에셋에서 계산한다 — 아이템 편집기로 추가/밸런스 조정을 해도 깨지지 않게.</summary>
+/// 개수·수치를 박아 두지 않고 지금 에셋에서 계산한다 — 제작실 아이템 화면에서 추가/밸런스 조정을 해도 깨지지 않게.</summary>
 public static class CriticalItemsCheck
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -17,6 +17,12 @@ public static class CriticalItemsCheck
     public static void Run()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
+        // 게임과 같은 DATA 값(제작실 저장분)을 적용한 채로 검사하고, 끝나면 에셋 값을 되돌린다.
+        ProjectParameterBindings.WithPublished(Verify);
+    }
+
+    private static void Verify()
+    {
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
         var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
         var charm = growth.startingItem;

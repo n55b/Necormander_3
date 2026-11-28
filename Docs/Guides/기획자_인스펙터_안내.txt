@@ -12,7 +12,7 @@
 필드의 저장 이름과 에셋 GUID, 프리팹 연결은 바꾸지 않았다.
 기존 범위 슬라이더, 색상 선택기, 곡선 편집기, UnityEvent 연결을 사용한다.
 목록 왼쪽 손잡이로 순서를 바꾸고 + / -로 항목을 추가/삭제한다. Ctrl+Z로 되돌릴 수 있다.
-‘사용 안 함’으로 표시된 회색 항목은 현재 실행 코드가 읽지 않는 옛 필드다.
+‘사용 안 함’으로 표시된 회색 항목은 현재 실행 코드가 읽지 않는 옛 필드다. 지금은 궁수 엘리트를 되살릴 때 쓸 ArcherBossAIPatternSO의 두 값(phase2HpThreshold, arrowsPerDirection)만 남아 있다.
 
 씬 오브젝트에서 플레이 중 조절한 값은 종료 시 되돌아간다. SO 에셋 수정은 남을 수 있으므로 원래 값을 기록한다.
 마음에 드는 값을 적어 두었다가 종료 후 원본 프리팹이나 SO에 적용한다.
@@ -26,7 +26,6 @@ Assets/Prefabs/Player Melee.prefab
 - PlayerController: 출발 가속 시간, 정지 감속 시간, 방향 전환 시간, 전진 곡선.
 - MeleeDodgeController: 대시 속도, 지속 시간, 충전 시간과 횟수.
 - MeleeCombatController: 평타 전진 배율, 콤보 유지 시간, 공격 예고.
-- PlayerParryController: 최대 게이지, 퍼펙트 판정 시간, 일반 회복량, 파괴 완충 시간.
 일반 시간은 초, 배율 1은 원래 값이다. 이동 속도와 지속 시간을 같이 바꾸면 거리도 바뀐다.
 
 몬스터/보스 공격
@@ -61,7 +60,6 @@ Assets/Prefabs/Effect/Combat/Hit/Slash Impact.prefab → ImpactFeedback
 피격 반응과 데미지 숫자
 - CharacterVisualFeedback: 피격 섬광, 색 변화 시간, 화면 가장자리 색 변화 시간.
 - TextFloating: 숫자 흩어짐, 일반/치명타 확대·위치·회전 시간, 반동 횟수와 강도.
-- 옛 punchDuration/CiriPunchDuration은 이름과 달리 ‘시간’이 아니라 ‘튀는 크기’였다. 인스펙터에 실제 역할로 표시했다.
 - 이번에 꺼낸 모든 값의 초기값은 기존 코드의 숫자와 같다. 초기 게임 템포는 바뀌지 않는다.
 
 EnemyMagicianAIPatternSO에는 예고 후 장판 판정이 유지되는 시간을 추가했다.
@@ -70,12 +68,13 @@ ArcherBossAIPatternSO에는 포격 예고 시간, 반경, BaseHitBox 판정 유�
 
 3. 범위와 유지보수
 
-게임 C# 컴포넌트/SO와 중첩 데이터에 공통 적용한다. 기존 CharacterStat/GrowthRegistry 전용 인스펙터도 같은 표시를 쓴다.
+게임 C# 컴포넌트/SO와 중첩 데이터에 공통 적용한다. 기존 CharacterStat 전용 인스펙터도 같은 표시를 쓴다.
 Unity/패키지 기본 컴포넌트, 셰이더/재질, Aseprite/Animator 호출 키까지 번역하거나 이름을 바꾸지는 않는다.
 사용자 정의 선택지에는 InspectorName만 붙였다. enum 숫자와 코드 이름은 같다.
 
-공통 표시 코드: Assets/Editor/DesignerInspector
-정확한 의미가 필요한 항목은 DesignerInspectorLabels의 SpecificData에서 설명한다.
+공통 표시 코드: Assets/Editor/DesignerInspector, 라벨 사전은 Assets/Scripts/Core/DesignerInspectorLabels.cs
+정확한 의미가 필요한 항목은 DesignerInspectorLabels의 SpecificData에서 설명한다. 4번째 칸은 제작실 단위, 5번째 칸은 화면 배율(0.2 ↔ 20%)이다.
+라벨 사전은 런타임 어셈블리에 있어 제작실 콘텐츠 수치 화면도 같은 한글 라벨과 설명을 보여 준다.
 새 필드를 추가하면 Tools → 기획 → 한글 인스펙터 검증으로 실제 에셋의 번역 누락과 직렬화/Undo를 확인한다.
 이 도구는 게임 에셋을 저장하지 않는다. 결과는 Logs/Designer-inspector-coverage.txt에 남는다.
 
@@ -93,7 +92,7 @@ https://docs.unity3d.com/6000.0/Documentation/ScriptReference/InspectorNameAttri
 
 추가 점검 (2026-10-26)
 기존 26개에 53개를 더해 신규 조절 항목은 총 79개다.
-상태이상 공통값은 Assets/Resources/Settings/StatusBalance.asset에서 조절한다.
+상태이상 공통값(Assets/Resources/Settings/StatusBalance.asset)은 제작실 > 게임 콘텐츠 > 상태이상에서 조절한다. 인스펙터와 Sunyunie 상태이상 탭은 읽기 전용이다.
 일반 AI 후퇴·등장 예고·판정 유지 시간·퍼펙트 가드 소모량·걷기 배속·UI 강조·배경음 전환도 기존 담당 스크립트에 추가했다.
-전체 목록과 기본값/사용처: Docs/Archive/기획_조절값_추가점검_2026-10-26.txt
+항목별 한글 설명은 DesignerInspectorLabels에 있다. 당시 조사 목록은 Legacy/History/Docs/기획_조절값_추가점검_2026-10-26.txt에 보관했다.
 추가 후 검증: 실제 표시 필드 1,259종 / 전체 직렬화 후보 1,394개. 두 수치는 신규 항목 수와 다르다.

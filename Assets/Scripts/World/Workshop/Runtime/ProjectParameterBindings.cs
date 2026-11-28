@@ -42,7 +42,16 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         Index(ProjectContentVariants.Entries);
         foreach(var e in entries)Load(e);
         foreach(var e in ProjectContentVariants.Entries)Load(e);
+        // 항목이 레지스트리보다 먼저 바인딩될 수 있어 가입·삭제는 모든 문서를 적용한 뒤 한 번에 반영한다.
+        Rebuild();
     }
+    // 바인딩된 레지스트리. 초안 적용(DraftStore)과 저장도 구조를 바꾼 뒤 이 목록을 다시 계산한다.
+    internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(s=>s is GrowthRegistrySO or ShopRegistrySO).Distinct().ToArray();
+    internal static void Rebuild()=>ProjectStructure.Rebuild(Registries());
+    internal static ScriptableObject Source(string id)=>id!=null && byId.TryGetValue(id,out var e) ? e.source : null;
+    // 실행 중 저장 검증의 시작 아이템: 살아 있는 Growth 값(DATA 적용 뒤).
+    internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().Where(g=>g.startingItem!=null)
+        .Select(g=>Reference(g.startingItem)),StringComparer.Ordinal);
 
     private void Awake()
     {
@@ -55,22 +64,24 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     }
     private static void Load(Entry e)
     {
-        if(e.source==null || loaded.Contains(e.source)) return;
-        var path=Path.Combine(ProjectContentStore.Root,e.Document,"parameters.json");
-        if(File.Exists(path))
-        {
-            if(ProjectContentStore.TryReadPublished(e.Document,()=>
-                ProjectParameters.Apply(e.source,ProjectParameters.Values(ProjectParameters.Snapshot(e.Document)))))loaded.Add(e.source);
-        }
+        // parameters.json이 없어도 구조 파일(LISTS·MEMBERS·removed.json)만 있는 문서가 있다.
+        if(e.source==null || loaded.Contains(e.source) || !Directory.Exists(Path.Combine(ProjectContentStore.Root,e.Document))) return;
+        if(ProjectContentStore.TryReadPublished(e.Document,()=>{
+            var files=ProjectParameters.Snapshot(e.Document);
+            try{ ProjectStructure.Apply(e,files); ProjectParameters.Apply(e.source,ProjectParameters.Values(files)); }
+            catch{ ProjectStructure.Apply(e,ProjectStructure.None); throw; }   // 틀린 문서는 구조도 남기지 않는다
+        }))loaded.Add(e.source);
     }
+    // 미리 적용한 SO를 적용됨으로 표시한다. 그러지 않으면 제작판 시험 씬의 Awake→Bind→Load가 디스크 값으로 다시 덮는다.
+    internal static void MarkLoaded(ScriptableObject source){ if(source!=null) loaded.Add(source); }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset()
     {
-        ProjectParameters.Restore();ProjectContentVariants.Release();loaded.Clear();byId.Clear();bySource.Clear();CreatorCatalog=null;
+        ProjectParameters.Restore();ProjectStructure.Restore();ProjectContentVariants.Release();loaded.Clear();byId.Clear();bySource.Clear();CreatorCatalog=null;
     }
     internal static void ReloadCheckout()
     {
-        ProjectParameters.Restore();ProjectContentVariants.Release();
+        ProjectParameters.Restore();ProjectStructure.Restore();ProjectContentVariants.Release();
         loaded.Clear();byId.Clear();bySource.Clear();
         if(CreatorCatalog!=null)Bind(CreatorCatalog);
     }
@@ -93,7 +104,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             "Assets/Resources/UI/UISkinSettings.asset" or "Assets/Resources/UI/TextMotion.asset"=>"UI/STYLE",
             _=>null};
     }
-    private static Entry EntryFor(string id)
+    internal static Entry EntryFor(string id)
     {
         string path=AssetDatabase.GUIDToAssetPath(id);
         string group=Group(path);
@@ -101,13 +112,15 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         var so=AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
         return so!=null && so.GetType().Assembly==typeof(WorkshopRoom).Assembly ? new Entry{id=id,group=group,source=so} : null;
     }
-    public static Entry[] Published()
+    // strict: 빌드 검증. 아니면 틀린 문서 하나만 경고하고 건너뛴다(다른 판에서 만든 문서).
+    public static Entry[] Published(bool strict=false)
     {
         if(!Directory.Exists(ProjectContentStore.Root)) return Array.Empty<Entry>();
         var entries=new List<Entry>();
-        var definitions=ProjectContentVariants.Definitions().ToArray();
-        void Dependencies(Entry domain,Newtonsoft.Json.Linq.JObject values)
+        var definitions=ProjectContentVariants.Definitions(strict).ToArray();
+        List<Entry> Dependencies(Entry domain,Newtonsoft.Json.Linq.JObject values)
         {
+            var found=new List<Entry>{domain};
             foreach(var field in ProjectParameters.Fields(domain.source).Where(f=>f.IsReference))
             {
                 string id=(string)values[field.path];
@@ -116,53 +129,120 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 var target=EntryFor(definition?.template ?? id);
                 if(target==null || !field.type.IsInstanceOfType(target.source))
                     throw new InvalidDataException(domain.Document+"/"+field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
-                entries.Add(target);
+                found.Add(target);
             }
+            return found;
+        }
+        // 문서 하나를 검증한 뒤에만 entries에 넣는다.
+        void Document(string what,Func<List<Entry>> read)
+        {
+            try{ entries.AddRange(read()); }
+            catch(Exception error) when(!strict && ProjectContentStore.IsDataError(error))
+            { Debug.LogWarning("[DATA] "+what+" · "+error.Message+" · 이 문서만 건너뜁니다."); }
         }
         if(definitions.Length>0)
         {
-            entries.AddRange(All().Where(e=>e.source is GrowthRegistrySO or ShopRegistrySO));
             foreach(var definition in definitions)
-            {
-                var template=EntryFor(definition.template);
-                if(template==null || !ProjectContentVariants.CanCreate(template))
-                    throw new InvalidDataException("콘텐츠의 기반 원본을 확인하세요. "+definition.id);
-                entries.Add(template);
-                Dependencies(template,ProjectParameters.Values(definition.files));
-            }
+                Document(ProjectContentVariants.Folder+"/"+definition.id,()=>{
+                    var template=EntryFor(definition.template);
+                    if(template==null || !ProjectContentVariants.CanCreate(template))
+                        throw new InvalidDataException("콘텐츠의 기반 원본을 확인하세요. "+definition.id);
+                    return Dependencies(template,ProjectParameters.Values(definition.files));
+                });
         }
-        foreach(string file in Directory.EnumerateFiles(ProjectContentStore.Root,"parameters.json",SearchOption.AllDirectories))
-        {
-            if(definitions.Any(d=>Path.GetFullPath(Path.Combine(ProjectContentStore.Root,ProjectContentVariants.Folder,d.id,"parameters.json"))==Path.GetFullPath(file)))
-                continue;
-            var entry=EntryFor(Path.GetFileName(Path.GetDirectoryName(file)));
-            if(entry==null || Path.GetFullPath(Path.Combine(ProjectContentStore.Root,entry.Document,"parameters.json"))!=Path.GetFullPath(file))
-                throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+file);
-            entries.Add(entry);
-            Dependencies(entry,ProjectParameters.Values(ProjectParameters.Snapshot(entry.Document)));
-        }
+        bool structured=false;
+        foreach(string document in Documents())
+            Document(document,()=>{
+                var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
+                if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
+                var files=ProjectParameters.Snapshot(document);
+                var found=Dependencies(entry,ProjectParameters.Values(files));
+                foreach(string path in files.Keys.Where(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)))
+                {
+                    var parts=path.Split('/');
+                    found.Add((parts.Length==3 ? EntryFor(parts[1]) : null) ?? throw new InvalidDataException(document+"/"+path+" · 가입할 레지스트리를 찾을 수 없습니다."));
+                }
+                structured|=files.Keys.Any(ProjectStructure.IsStructure);
+                return found;
+            });
+        // 변형 가입과 구조 문서(삭제·가입)는 레지스트리 목록을 다시 계산한다.
+        if(definitions.Length>0 || structured) entries.AddRange(All().Where(e=>e.source is GrowthRegistrySO or ShopRegistrySO));
         return entries.GroupBy(e=>e.id).Select(g=>g.First()).ToArray();
+    }
+    // 원본 문서 = parameters.json·removed.json의 부모, 또는 /LISTS/·/MEMBERS/ 앞. 변형(CATALOG/VARIANTS)은 정의로 따로 읽는다.
+    // WORLD/ 아래(방 removed.json 등)는 다른 저장소가 읽는다. 맵 생성 SO의 그룹 WORLD/GENERATION만 이 바인딩 문서다. DATA 굽기도 같은 규칙이다.
+    internal static SortedSet<string> Documents()
+    {
+        var documents=new SortedSet<string>(StringComparer.Ordinal);
+        if(!Directory.Exists(ProjectContentStore.Root)) return documents;
+        foreach(string file in Directory.EnumerateFiles(ProjectContentStore.Root,"*.json",SearchOption.AllDirectories))
+        {
+            string path=Path.GetRelativePath(ProjectContentStore.Root,file).Replace('\\','/');
+            if(path.StartsWith(ProjectContentVariants.Folder+"/",StringComparison.Ordinal) ||
+                path.StartsWith("WORLD/",StringComparison.Ordinal) && !path.StartsWith("WORLD/GENERATION/",StringComparison.Ordinal)) continue;
+            int cut=path.IndexOf("/LISTS/",StringComparison.Ordinal);
+            if(cut<0) cut=path.IndexOf("/MEMBERS/",StringComparison.Ordinal);
+            if(cut<0 && Path.GetFileName(path) is "parameters.json" or ProjectStructure.RemovedFile) cut=path.LastIndexOf('/');
+            if(cut>0) documents.Add(path.Substring(0,cut));
+        }
+        return documents;
+    }
+    // 편집 모드에서 구조 파일을 잠시 적용한다(새 원소의 값 경로는 구조를 적용해야 생긴다). 그동안 저장 필터가 이 에셋 저장을 막는다.
+    internal static void WithStructure(Entry entry,IReadOnlyDictionary<string,string> files,Action check)
+    {
+        bool held=EditCheck; EditCheck=true;
+        try{ ProjectStructure.Apply(entry,files); check(); }
+        finally{ ProjectStructure.Apply(entry,ProjectStructure.None); EditCheck=held; }
     }
     public static Entry[] All()=>AssetDatabase.FindAssets("t:ScriptableObject",new[]{"Assets/SOData","Assets/Resources"})
         .Select(EntryFor).Where(e=>e!=null).OrderBy(e=>e.group,StringComparer.Ordinal).ThenBy(e=>e.source.name,StringComparer.Ordinal).ToArray();
-    public static bool HasLiveValues(string path)=>Application.isPlaying && path.EndsWith(".asset",StringComparison.Ordinal) &&
-        (ProjectParameters.Applied(AssetDatabase.LoadAssetAtPath<ScriptableObject>(path)) ||
-        ProjectContentVariants.Protects(AssetDatabase.LoadAssetAtPath<ScriptableObject>(path)));
+    // 편집 모드 검사가 DATA 값을 적용한 동안. Editor 어셈블리의 저장 필터가 읽는다.
+    public static bool EditCheck { get; private set; }
+    // 편집 모드 검사를 게임과 같은 DATA 값으로 돌린다. 끝나면 에셋을 원래 값으로 되돌린다.
+    public static void WithPublished(Action check)
+    {
+        if(Application.isPlaying){ check(); return; }
+        EditCheck=true;
+        try{ Bind(Published(strict:true)); check(); }
+        finally{ ProjectParameters.Restore(); ProjectStructure.Restore(); ProjectContentVariants.Release(); loaded.Clear(); byId.Clear(); bySource.Clear(); EditCheck=false; }
+    }
+    public static bool HasLiveValues(string path)
+    {
+        if(!(Application.isPlaying || EditCheck) || !path.EndsWith(".asset",StringComparison.Ordinal)) return false;
+        var so=AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
+        return ProjectParameters.Applied(so) || ProjectStructure.Touched(so);
+    }
     public static void ValidatePublished()
     {
-        var published=Published();
-        void Check(Entry entry,Newtonsoft.Json.Linq.JObject values)
+        var published=Published(strict:true);
+        ScriptableObject Registry(string id)=>Array.Find(published,e=>e.id==id)?.source;
+        // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템은 Growth 문서 값, 없으면 에셋 값이다.
+        var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).Select(e=>
+            (string)ProjectParameters.Values(ProjectParameters.Snapshot(e.Document))["startingItem"] ??
+            (((GrowthRegistrySO)e.source).startingItem is ItemSO item ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item)) : null)),StringComparer.Ordinal);
+        void Check(Entry entry,Newtonsoft.Json.Linq.JObject values,Dictionary<string,string> files)
         {
-            var fields=ProjectParameters.Fields(entry.source).ToDictionary(f=>f.path);
-            foreach(var pair in values)
-            {
-                if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(entry.Document+"/"+pair.Key);
-                if(!field.IsReference)field.Parse((string)pair.Value);
-            }
+            ProjectStructure.Validate(entry,files,Registry,starting);
+            WithStructure(entry,files,()=>{
+                ProjectParameters.RequireKeys(entry.source,entry.Document);
+                var fields=ProjectParameters.Fields(entry.source).ToDictionary(f=>f.path);
+                foreach(var pair in values)
+                {
+                    if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(entry.Document+"/"+pair.Key);
+                    if(field.readOnly || !field.IsReference)field.Parse((string)pair.Value);
+                }
+            });
         }
-        foreach(var entry in published)Check(entry,ProjectParameters.Values(ProjectParameters.Snapshot(entry.Document)));
-        foreach(var def in ProjectContentVariants.Definitions())
-            Check(published.First(e=>e.id==def.template),ProjectParameters.Values(def.files));
+        foreach(var entry in published){ var files=ProjectParameters.Snapshot(entry.Document); Check(entry,ProjectParameters.Values(files),files); }
+        foreach(var def in ProjectContentVariants.Definitions(strict:true))
+        {
+            var template=published.First(e=>e.id==def.template);
+            var values=ProjectParameters.Values(def.files);
+            if(ProjectParameters.DisplayNameField(template.source) is string name && values.ContainsKey(name))
+                throw new InvalidDataException(ProjectContentVariants.Folder+"/"+def.id+" · 새 콘텐츠의 이름은 definition.json title로만 바꿉니다");
+            // 변형의 구조 파일은 원본 에셋에 잠시 적용해 검사한다. 삭제 표시·시작 아이템 판정은 변형 id로 한다.
+            Check(new Entry{id=def.id,group=ProjectContentVariants.Folder,source=template.source,title=def.title},values,def.files);
+        }
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void ApplyInEditor()
@@ -173,7 +253,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     [InitializeOnLoadMethod]
     private static void RestoreEditAssets()
     {
-        void Restore(){ProjectParameters.Restore();ProjectContentVariants.Release();byId.Clear();bySource.Clear();loaded.Clear();}
+        void Restore(){ProjectParameters.Restore();ProjectStructure.Restore();ProjectContentVariants.Release();byId.Clear();bySource.Clear();loaded.Clear();}
         EditorApplication.playModeStateChanged+=state=>{if(state==PlayModeStateChange.ExitingPlayMode) Restore();};
         AssemblyReloadEvents.beforeAssemblyReload+=Restore;
     }

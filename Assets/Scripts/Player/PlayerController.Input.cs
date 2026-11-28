@@ -44,7 +44,7 @@ public partial class PlayerController
     internal bool CanStartGameplayAction => HasLivingInputTarget && !IsGameplayPaused && !IsCCed;
     internal static bool IsCombatPointerBlocked =>
 #if UNITY_EDITOR || LEVEL_WORKSHOP
-        WorkshopReturn.OverButton ||
+        WorkshopReturn.CapturesPointer ||
 #endif
         LightingDebugPanel.CapturesPointer || PouchUI.IsOpen || (SkillExplainUI.Instance != null && SkillExplainUI.Instance.IsPointerOverPanel());
 

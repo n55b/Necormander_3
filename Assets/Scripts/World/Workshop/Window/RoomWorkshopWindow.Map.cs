@@ -40,6 +40,7 @@ public sealed partial class RoomWorkshopWindow
         savePanel=false; leavePrompt=false; pendingDelete=null;
         room.Validate(catalog);
         PlayerPrefs.SetString("Workshop.Opened."+room.id,DateTime.UtcNow.Ticks.ToString("D19"));
+        RememberRecent(Area.Level,room.id,room.title);
         WorkshopTrial.Draft=room; selection.Clear(); stamp.Clear(); sampling=false; encounterOpen=false; start=null; tool=Tool.Select;
         WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
         dirty=changed;

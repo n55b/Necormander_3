@@ -24,6 +24,7 @@ public static class WorkshopPlayModeCheck
     private static double deadline;
     private static Sprite expectedTerrain;
     private static WorkshopTerrainTile playedBrush;
+    private static string roomId;   // VerifyMapTools가 DATA에 저장한 방. 메뉴로 나갔다 들어온 첫 화면의 최근 작업에 보여야 한다
     private static readonly Dictionary<Vector3Int, (TileBase tile, Sprite sprite, TileBase floor)> paintedBanks = new();
     private static Vector3Int bankOrigin;
 
@@ -82,8 +83,17 @@ public static class WorkshopPlayModeCheck
         if (AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene) != StartPath || WorkshopBuild.CanOpenInPlayMode())
             throw new InvalidOperationException("Temporary start scene or duplicate workshop entry.");
         yield return Frames();
+        // 첫 화면: 작업 종류 카드 다섯 장과 찾기. 카드를 누르면 그 영역의 첫 탭이 열리고 헤더에는 그 영역의 탭만 보인다.
+        foreach (var card in new[] { "레벨", "게임 콘텐츠", "글", "아트", "공유" }) Button(card);
+        Require(GameObject.Find("콘텐츠 찾기") != null && GameObject.Find("내 작업") == null, "home shows area cards and find without area tabs");
+        PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture,"WorkshopUx/home");
+        if (UiResolutionCheck.Enabled)
+            yield return UiResolutionCheck.Verify("Workshop home",(RectTransform)Button("레벨").transform,Button("레벨"));
+        Button("레벨").onClick.Invoke();
+        yield return Frames();
+        Require(Button("처음 화면") && Button("영역") && Button("내 작업") && GameObject.Find("대사 편집") == null, "level area header shows only its tabs");
         var desk = GameObject.Find("Room actions").GetComponent<RectTransform>();
-        Require(GameObject.Find("Saved rooms") && GameObject.Find("Content tools"), "room creation, library and game content have separate panels");
+        Require(GameObject.Find("Saved rooms") && GameObject.Find("Level tools"), "room creation, library and level tools have separate panels");
         PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture,"WorkshopUx/desk");
         if (UiResolutionCheck.Enabled)
             yield return UiResolutionCheck.Verify("Workshop desk",desk,Button("새 방 만들기"));
@@ -92,6 +102,10 @@ public static class WorkshopPlayModeCheck
         Button("검색").onClick.Invoke();
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="검색한 이름의 방이 없습니다."), "empty search explains how to recover");
         Button("검색 해제").onClick.Invoke();
+        Button("영역").onClick.Invoke();
+        Button("영역/게임 콘텐츠").onClick.Invoke();
+        yield return Frames();
+        PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture,"WorkshopUx/content-hub");
         Button("UI·보상 번역").onClick.Invoke();
         Button("UI Text Table · ko").onClick.Invoke();
         Button("새 번역").onClick.Invoke();
@@ -121,7 +135,8 @@ public static class WorkshopPlayModeCheck
             while (sizes.MoveNext()) yield return sizes.Current;
         }
         PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture, "WorkshopUx/text-preview");
-        Button("내 작업").onClick.Invoke();
+        Button("처음 화면").onClick.Invoke();
+        Button("레벨").onClick.Invoke();
         Button("새 방 만들기").onClick.Invoke();
         yield return VerifyMapTools();
         Button("저장").onClick.Invoke();
@@ -144,8 +159,9 @@ public static class WorkshopPlayModeCheck
         Require(foundBanks, "BattleScene wall, cliff and shore retain their layout, edge sprites, collision and underlying floor");
         Debug.Log("[Workshop map] PASS edge sprites and collision on all " + paintedBanks.Count + " painted obstacle cells in BattleScene");
         var player = GameManager.Instance.PLAYERCONTROLLER;
-        var live = new SerializedObject(SunyuniePanel.PlayerControlsTarget(player, false).GetComponent<PlayerController>());
-        var defaults = new SerializedObject(SunyuniePanel.PlayerControlsTarget(player, true).GetComponent<PlayerController>());
+        // Sunyunie 화면·이동 탭의 시험값은 이 인스턴스만 바꾸고 프리팹 기본값은 그대로 둔다.
+        var live = new SerializedObject(player);
+        var defaults = new SerializedObject(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerController>());
         float authored = defaults.FindProperty("clearedRoomSprint").floatValue;
         live.FindProperty("clearedRoomSprint").floatValue = authored + .25f;
         live.ApplyModifiedProperties();
@@ -162,6 +178,23 @@ public static class WorkshopPlayModeCheck
         WorkshopBuild.OpenInPlayMode();
         while (!Ready(WorkshopTrial.SceneName)) yield return null;
         Button("저장"); // The room editor, including its draft, survived the trial.
+        // 방 등록 해제·삭제·복원: 머리글 토글 → 방 목록의 [삭제] → [삭제됨] 보기 → 그 행을 눌러 복원.
+        bool Registered() => ProjectRooms.Referrers(roomId).Contains("던전 후보");
+        Button("던전 등록").onClick.Invoke();
+        Require(Registered(), "dungeon registration writes the pool link");
+        Button("등록 해제").onClick.Invoke();
+        Require(!Registered() && Button("던전 등록"), "unregister removes the pool link and restores the toggle");
+        Button("내 작업").onClick.Invoke();
+        yield return Frames();
+        Button("방 삭제/" + roomId).onClick.Invoke();
+        yield return Frames();
+        Require(ProjectRooms.IsRemoved(roomId) && GameObject.Find("프로젝트 편집 " + roomId) == null, "delete marks the room and hides it from the list");
+        Button("삭제된 방").onClick.Invoke();
+        yield return Frames();
+        Button("삭제됨 " + roomId).onClick.Invoke();
+        yield return Frames();
+        Require(!ProjectRooms.IsRemoved(roomId) && Button("프로젝트 편집 " + roomId), "clicking a deleted room restores it");
+        Button("삭제된 방").onClick.Invoke();
         Button("게임 설정").onClick.Invoke();
         Button("던전").onClick.Invoke();
         int Seed() => int.Parse(GameObject.Find("배치 시드/값").GetComponent<TMP_Text>().text);
@@ -172,11 +205,22 @@ public static class WorkshopPlayModeCheck
         string file = Path.Combine(Path.GetDirectoryName(WorkshopFiles.Folder), "floor.json");
         if (JsonUtility.FromJson<SavedSeed>(File.ReadAllText(file)).seed != seed + 1)
             throw new InvalidOperationException("Workshop settings not saved.");
+        deadline = EditorApplication.timeSinceStartup + 150;   // 상태이상 화면: 시험 왕복 두 번과 아홉 행 검사
+        yield return WorkshopStatusCheck.Run(row => PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture, "WorkshopUx/status-" + row));
+        if (UiResolutionCheck.Enabled)
+            yield return UiResolutionCheck.Verify("Workshop content",(RectTransform)GameObject.Find("Status detail").transform,Button("프로젝트에 저장"));
+        deadline = EditorApplication.timeSinceStartup + 240;   // 아이템 화면: 목록·상세·효과 카드·미리보기·경고와 시험 지급 왕복
+        yield return WorkshopItemCheck.Run(step => PresentationRegressionCheck.SaveFrame(PixelArtUpscaleRig.RenderCamera.targetTexture, "WorkshopUx/items-" + step));
+        if (UiResolutionCheck.Enabled)   // Run은 아이템 상세를 연 채로 끝난다
+            yield return UiResolutionCheck.Verify("Workshop items",(RectTransform)GameObject.Find("Item detail").transform,Button("프로젝트에 저장"));
         Button("메뉴").onClick.Invoke();
         while (!Ready("StartScene")) yield return null;
         Button("레벨 제작실").onClick.Invoke();
-        while (!Ready(WorkshopTrial.SceneName)) yield return null;
-        Button("새 방 만들기");
+        while (!Ready(WorkshopTrial.SceneName) || Object.FindFirstObjectByType<RoomWorkshopWindow>() == null) yield return null;
+        yield return Frames();
+        // 콘텐츠 화면 검사가 최근 작업 네 칸을 채울 수 있으므로 레벨 카드의 영역별 최근도 본다.
+        Require(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b => b.name == "최근 작업/" + roomId || b.name == "레벨/최근/" + roomId), "home lists the room edited in this session");
+        Button("레벨");
     }
 
     private static IEnumerator Frames(int count = 2)
@@ -337,6 +381,7 @@ public static class WorkshopPlayModeCheck
             string id = Directory.GetDirectories(roomsFolder).Except(earlier)
                 .Where(path=>File.Exists(Path.Combine(path,"room.json")) && File.ReadAllText(Path.Combine(path,"room.json")).Contains(title))
                 .OrderByDescending(Directory.GetLastWriteTimeUtc).Select(Path.GetFileName).First();
+            roomId=id;
             var nameInput=GameObject.Find("방 이름").GetComponent<TMP_InputField>();
             nameInput.ActivateInputField(); yield return Frames();
             Require(nameInput.isFocused,"room name has keyboard focus");

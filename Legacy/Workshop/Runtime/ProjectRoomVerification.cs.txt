@@ -11,7 +11,10 @@ using UnityEngine.UI;
 
 public sealed partial class ProjectRoomVerification : MonoBehaviour
 {
-    [Serializable] private class Fixture { public string template; public Vector2Int cell,grid; public float sprint; public int waves; }
+    // clusters: 카탈로그 군집 id 두 개. 팀 검사 스크립트가 같은 방의 웨이브 파일을 고칠 때도 읽는다.
+    // poison: seed가 상태이상 화면에서 저장한 중독 1회 피해. verify(편집기 재시작·Windows 플레이어)와 creator가 확인한다.
+    // feather·shield: 아이템 화면에서 고친 WindFeather와 삭제한 PortableShield의 문서 id(GUID), blank: 새로 만든 빈 아이템 변형 id, featherEffects: 저장 뒤 효과 수.
+    [Serializable] private class Fixture { public string template; public Vector2Int cell,grid; public float sprint; public int waves; public string[] clusters; public float poison; public string feather,shield,blank; public int featherEffects; }
     private string phase, report;
     private float deadline;
     private bool finished;
@@ -38,6 +41,7 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
     {
         if(finished) return;
         finished=true;
+        RoomWorkshopWindow.QuitApproved=true;   // 미저장 확인이 종료를 막아 종료 코드를 잃지 않게 한다
         Debug.Log("[ProjectRoomCheck] "+phase+(ok ? " PASS" : " FAIL"));
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.Exit(ok ? 0 : 1);
@@ -47,6 +51,20 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
     }
     private static Button Button(string name) => FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.name==name);
     private static void Click(string name) => (Button(name) ?? throw new InvalidOperationException(name)).onClick.Invoke();
+    // 이름에 '/'가 든 행(effects/@id/value)의 자식은 GameObject.Find로 찾지 못하고 "값"·"+"는 행마다 겹친다.
+    private static T Child<T>(string parent,string child) where T:Component
+    {
+        var found=FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.name==parent).SelectMany(t=>t.Cast<Transform>())
+            .Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
+        if(found.Length!=1) throw new InvalidOperationException(found.Length+" "+child+" under "+parent);
+        return found[0];
+    }
+    // 아이템 화면에서 그 행이 보일 때까지 쪽을 넘긴 뒤 고른다.
+    private static IEnumerator SelectItem(string id)
+    {
+        for(int n=0;Button("아이템/"+id)==null && n<10;n++){ Click("아이템 다음 쪽"); yield return null; }
+        Click("아이템/"+id); yield return null;
+    }
     private IEnumerator Start()
     {
         Application.runInBackground=true;
@@ -96,12 +114,15 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
                     closest=distance; cell=candidate;
                 }
                 if(float.IsInfinity(closest)) throw new InvalidOperationException("No playable ground cell.");
+                if(catalog.clusters.Length<2) throw new InvalidOperationException("Team check needs two enemy clusters.");
                 fixture.template=template.id; fixture.cell=(Vector2Int)cell;fixture.grid=planned.Cell;
+                fixture.clusters=catalog.clusters.Take(2).Select(c=>c.id).ToArray();
                 File.WriteAllText(report,JsonUtility.ToJson(fixture,true));
             }
             else if(phase=="worldverify")
             {
-                if(!room.HasAuthoredReward || room.normalRewardType!=RoomInstance.NormalRewardType.PlayerSkill)
+                // 게시한 복사본만 두 번째 군집 한 웨이브를 가진다. 원본 방 문서는 웨이브가 두 개다.
+                if(!HasWaves(room,catalog,fixture.clusters[1]))
                     throw new InvalidOperationException("Published variant did not spawn in the ordinary dungeon.");
                 if(!UnityNote.SceneLoader.Load("VillageScene"))throw new InvalidOperationException("VillageScene");
                 yield return null;
@@ -112,9 +133,8 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
             }
             else
             {
-                if(map.GroundTileAt(ground.GetCellCenterWorld((Vector3Int)fixture.cell))!=null ||
-                    !room.HasAuthoredReward || room.normalRewardType!=RoomInstance.NormalRewardType.Item)
-                    throw new InvalidOperationException("Merged ground and authored reward did not reach the generated dungeon.");
+                if(map.GroundTileAt(ground.GetCellCenterWorld((Vector3Int)fixture.cell))!=null || !HasWaves(room,catalog,fixture.clusters[0]))
+                    throw new InvalidOperationException("Merged ground and authored wave did not reach the generated dungeon.");
                 if(Mathf.Abs(GameManager.Instance.PLAYERCONTROLLER.WorkshopTuningDefaults()[0]-fixture.sprint)>.0001f ||
                     GameManager.Instance.CurrentStageMapData.GetWavesForFloor(1)!=fixture.waves)
                     throw new InvalidOperationException("Player movement or floor wave count did not reach the live game.");
@@ -129,7 +149,21 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
                 var liveTranslation=UnityEngine.Localization.Settings.LocalizationSettings.StringDatabase.GetTable("UI Text Table",lang);
                 if(liveTranslation.GetEntry("Btn_StartGame").Value!="QA Start" || liveTranslation.GetEntry("qa_workshop_title")?.Value!="Editor")
                     throw new InvalidOperationException("Published translation did not reach the active StringTable.");
-                Debug.Log("[ProjectRoomCheck] global ground empty at "+fixture.cell+", authored Item reward in "+template.title);
+                if(Mathf.Abs(StatusRules.POISON_TICK_DAMAGE-fixture.poison)>.0001f)
+                    throw new InvalidOperationException("Saved status value did not reach the live game.");
+                // 아이템 화면의 원본 수정·삭제와 새 아이템이 일반 게임의 보상·상점·세이브 해석에 들어간다.
+                var growth=GameManager.Instance.dataManager.GET_GROWTH_REGISTRY(); var shop=GameManager.Instance.dataManager.SHOP_REGISTRY;
+                var feather=growth.ResolveSavedItem("WindFeather");
+                if(feather==null || feather.name!="WindFeather" || feather.DisplayName!="QA 깃털" || feather.effects.Count!=fixture.featherEffects ||
+                    feather.effects.Last() is not ItemStatEffect || !growth.items.Contains(feather) || shop.itemPool.Contains(feather))
+                    throw new InvalidOperationException("Edited original item did not reach the game ("+feather?.DisplayName+", "+feather?.effects.Count+" effects).");
+                var shield=growth.ResolveSavedItem("PortableShield");
+                if(shield==null || shield.name!="PortableShield" || growth.items.Contains(shield) || shop.itemPool.Contains(shield))
+                    throw new InvalidOperationException("Deleted original item is still offered or lost its save name.");
+                var blank=growth.ResolveSavedItem("content_"+fixture.blank);
+                if(blank==null || !growth.items.Contains(blank) || !shop.itemPool.Contains(blank) || blank.effects.Count!=0 || !blank.availableAsReward || blank.DisplayName!="QA 빈 주머니")
+                    throw new InvalidOperationException("New blank item did not reach rewards, shop and save lookup.");
+                Debug.Log("[ProjectRoomCheck] global ground empty at "+fixture.cell+", authored wave "+fixture.clusters[0]+" in "+template.title);
                 Finish(true); yield break;
             }
         }
@@ -144,8 +178,48 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
             Click(Button("연결")!=null ? "연결" : "현재 문서 저장 후 연결");
             if(!ProjectContentStore.Authoring || Path.GetFullPath(ProjectContentStore.Root)!=Path.GetFullPath(Path.Combine(checkout,"DATA")))
                 throw new IOException("Creator did not connect to the selected checkout.");
+            // 체크아웃 b의 상태이상 저장값이 제작판에 보이고, 시험 씬의 바인딩이 미저장 초안의 미리 적용을 덮지 않는다.
+            deadline=Time.realtimeSinceStartup+100;
+            string Shown(float v)=>v.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+            Click("게임 콘텐츠"); Click("상태이상"); Click("상태이상/poison");
+            string shown=GameObject.Find("poisonTickDamage/값").GetComponentInChildren<TMPro.TMP_Text>().text;
+            if(shown!=Shown(fixture.poison)) throw new InvalidOperationException("Creator shows status "+shown+", expected "+fixture.poison);
+            GameObject.Find("poisonTickDamage/+").GetComponent<Button>().onClick.Invoke();
+            Click("시험 F6"); yield return null;
+            while(UnityNote.SceneLoader.IsLoading || GameManager.Instance==null || !GameManager.Instance.IsPlayerReady) yield return null;
+            if(Mathf.Abs(StatusRules.POISON_TICK_DAMAGE-(fixture.poison+1))>.0001f)
+                throw new InvalidOperationException("Scene binding replaced the previewed status draft.");
+            if(!WorkshopTrial.Open()) throw new InvalidOperationException("Return to workshop");
+            yield return null;
+            while(UnityNote.SceneLoader.IsLoading || Button("변경 취소")==null) yield return null;
+            if(Mathf.Abs(StatusRules.POISON_TICK_DAMAGE-fixture.poison)>.0001f)
+                throw new InvalidOperationException("Returning did not end the status preview.");
+            Click("변경 취소"); Click("처음 화면");
+            // 체크아웃 b에 병합된 아이템 문서: 빈 새 아이템과 삭제한 원본이 보이고, 시험이 주머니 탭의 개수만큼 지급한다.
+            deadline=Time.realtimeSinceStartup+100;
+            Click("게임 콘텐츠"); Click("아이템"); yield return null;
+            yield return SelectItem(fixture.blank);
+            var blank=ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==fixture.blank)?.source as ItemSO;
+            if(blank==null || blank.DisplayName!="QA 빈 주머니") throw new InvalidOperationException("Creator does not list the new blank item.");
+            Click("아이템 필터/삭제됨"); yield return null;
+            if(Button("아이템/"+fixture.shield)==null) throw new InvalidOperationException("Creator does not list the deleted original.");
+            Click("아이템 필터/전체"); yield return null;
+            yield return SelectItem(fixture.blank);
+            GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return null;   // 빈 아이템의 최대 보유는 1이다. 미저장 초안으로 2를 허용한다
+            Click("미리보기/주머니"); yield return null;
+            GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke(); yield return null;
+            Click("시험 F6"); yield return null;
+            while(UnityNote.SceneLoader.IsLoading || GameManager.Instance==null || !GameManager.Instance.IsPlayerReady ||
+                ItemPouch.Instance==null || ItemPouch.Instance.CountOf(blank)<2) yield return null;   // 못 받으면 deadline이 끝낸다
+            if(!WorkshopTrial.Open()) throw new InvalidOperationException("Return to workshop");
+            yield return null;
+            while(UnityNote.SceneLoader.IsLoading || Button("변경 취소")==null) yield return null;
+            if(!DraftStore.All.Any(d=>d.live && d.entry.id==fixture.blank)) throw new InvalidOperationException("Returning did not reselect the item.");
+            Click("변경 취소"); Click("처음 화면");
         }
-        while(UnityNote.SceneLoader.IsLoading || Button("게임 방 편집")==null) yield return null;
+        // 제작실은 첫 화면(작업 종류 카드)으로 열린다. 레벨 카드가 방 목록을 연다.
+        while(UnityNote.SceneLoader.IsLoading || Button("레벨")==null) yield return null;
+        Click("레벨");
         if(phase=="world")
         {
             uint hash=unchecked((uint)(907 ^ fixture.grid.x*73856093 ^ fixture.grid.y*19349663));
@@ -156,7 +230,7 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
                 Button FindTemplate()=>FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.name.EndsWith("복제 "+fixture.template));
                 for(int n=0;FindTemplate()==null && n<20;n++)Click("다음");
                 (FindTemplate()??throw new InvalidOperationException("Missing source template")).onClick.Invoke();
-                Click("전투 설정");Click("플레이어 스킬");Click("닫기");Click("던전 등록");
+                Click("전투 설정");Click("웨이브 추가");Click("다음 군집");Click("닫기");Click("던전 등록");
                 if(!ProjectRooms.IsRegistered(WorkshopTrial.Draft))throw new InvalidOperationException("Pool link was not saved.");
                 slots++;
             }while(hash%slots==0 && slots<16);
@@ -169,9 +243,9 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
         }
         if(phase=="resolve")
         {
-            Click("공유"); Click("Git 충돌 확인"); Click("현재 쪽 사용"); Click("해결 저장 · 스테이징");
+            Click("처음 화면"); Click("공유"); Click("Git 충돌 확인"); Click("현재 쪽 사용"); Click("해결 저장 · 스테이징");
             var resolved=ProjectRooms.Decode(fixture.template,ProjectRooms.Snapshot(fixture.template),catalog);
-            if(resolved.reward!=2 || !resolved.cells.Any(c=>c.at==fixture.cell))
+            if(resolved.waves.Count!=2 || resolved.waves[1]!=fixture.clusters[1] || !resolved.cells.Any(c=>c.at==fixture.cell))
                 throw new InvalidOperationException("Conflict choice changed unrelated terrain.");
             Finish(true); yield break;
         }
@@ -182,6 +256,9 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
         yield return null;
         if(phase=="terrain")
         {
+            // 원위치(1배)는 방 경계 중심의 30×17칸만 보인다. 큰 방에서는 지울 칸이 화면 밖이라 방 전체를 띄운다.
+            Click("전체 보기");
+            yield return null;
             Click("지우개");
             yield return null;
             Canvas.ForceUpdateCanvases();
@@ -207,26 +284,29 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
         }
         else
         {
-            if(phase=="reward"||phase=="creator"){Click("전투 설정"); Click(phase=="creator" ? "플레이어 스킬" : "아이템"); Click("닫기");}
+            // waves: 같은 방의 두 번째 담당자가 전투 웨이브만 추가한다. creator: 첫 웨이브의 군집을 바꾼다.
+            if(phase=="waves"||phase=="creator"){Click("전투 설정"); Click(phase=="creator" ? "다음 군집" : "웨이브 추가"); Click("닫기");}
             Click("저장");
         }
         var doc=ProjectRooms.Decode(fixture.template,ProjectRooms.Snapshot(fixture.template),catalog);
-        if(phase=="terrain" && !doc.cells.Any(c=>c.at==fixture.cell) || phase=="reward" && doc.reward!=3 ||phase=="creator" && doc.reward!=1)
+        if(phase=="terrain" && !doc.cells.Any(c=>c.at==fixture.cell) ||
+            phase=="waves" && !doc.waves.SequenceEqual(new[]{fixture.clusters[0]}) ||
+            phase=="creator" && !doc.waves.SequenceEqual(new[]{fixture.clusters[1],fixture.clusters[1]}))
             throw new InvalidOperationException("Project save did not match the edit.");
         if(phase=="seed")
         {
             CheckRecovery();
             CheckCellMerge(catalog,fixture);
-            Click("내 작업"); Click("플레이어 수치");
+            Click("처음 화면"); Click("게임 콘텐츠"); Click("플레이어 수치");
             GameObject.Find("클리어 방 질주 배율/+").GetComponent<Button>().onClick.Invoke();
             Click("프로젝트에 저장");
             fixture.sprint=new ProjectPlayerTuning().Value(ProjectPlayerTuning.Sprint,-1);
-            Click("게임 설정"); Click("던전");
+            Click("처음 화면"); Click("레벨"); Click("게임 설정"); Click("던전");
             GameObject.Find("일반 전투 웨이브/+").GetComponent<Button>().onClick.Invoke();
             Click("설정 저장");
             fixture.waves=ProjectFloorData.ForGame(1,false)?.waves ?? -1;
             if(fixture.sprint<1 || fixture.waves<1) throw new InvalidOperationException("Tuning values were not published.");
-            Click("내 작업");Click("콘텐츠 수치");
+            Click("처음 화면");Click("게임 콘텐츠");Click("콘텐츠 수치");
             var search=GameObject.Find("데이터 검색").GetComponent<TMPro.TMP_InputField>();
             search.onEndEdit.Invoke("ClothArmor");
             Click("BALANCE/ITEMS   ClothArmor");
@@ -242,30 +322,71 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
             GameObject.Find("데이터 검색").GetComponent<TMPro.TMP_InputField>().onEndEdit.Invoke("maxStack");
             FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name.StartsWith("maxStack   ")).onClick.Invoke();
             GameObject.Find("설정값").GetComponent<TMPro.TMP_InputField>().text="23";
-            Click("내 작업");Click("모두 저장");
-            Click("콘텐츠 수치");Click("에셋 목록");
+            Click("처음 화면");Click("레벨");Click("모두 저장");
+            Click("처음 화면");Click("게임 콘텐츠");Click("콘텐츠 수치");Click("에셋 목록");
             GameObject.Find("데이터 검색").GetComponent<TMPro.TMP_InputField>().onEndEdit.Invoke("Growth Reward Registry");
             Click("BALANCE/REGISTRY   Growth Reward Registry");
             GameObject.Find("데이터 검색").GetComponent<TMPro.TMP_InputField>().onEndEdit.Invoke("startingItem");
             FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name.StartsWith("startingItem   ")).onClick.Invoke();
             for(int n=0;Button("QA 가죽옷")==null && n<12;n++)Click("다음");
             Click("QA 가죽옷");Click("프로젝트에 저장");
-            Click("내 작업");Click("대사 편집");
+            Click("처음 화면");Click("게임 콘텐츠");Click("대사 편집");
             GameObject.Find("새 대화 ID").GetComponent<TMPro.TMP_InputField>().text="qa_shop";
             Click("새 대화");Click("줄 추가");
             GameObject.Find("대사 본문").GetComponent<TMPro.TMP_InputField>().text="상인이 돌아왔다.";
             Click("프로젝트에 저장");
-            Click("내 작업");Click("UI·보상 번역");Click("UI Text Table · en");
+            Click("처음 화면");Click("게임 콘텐츠");Click("UI·보상 번역");Click("UI Text Table · en");
             GameObject.Find("번역 검색").GetComponent<TMPro.TMP_InputField>().onEndEdit.Invoke("Btn_StartGame");
             FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name.StartsWith("Btn_StartGame   ")).onClick.Invoke();
             GameObject.Find("번역 본문").GetComponent<TMPro.TMP_InputField>().text="QA Start";Click("프로젝트에 저장");
             Click("새 번역");
             GameObject.Find("새 번역 키").GetComponent<TMPro.TMP_InputField>().text="qa_workshop_title";
             GameObject.Find("새 번역 본문").GetComponent<TMPro.TMP_InputField>().text="Editor";Click("프로젝트에 저장");
+            Click("처음 화면");Click("게임 콘텐츠");Click("상태이상");Click("상태이상/poison");
+            float authored=StatusRules.POISON_TICK_DAMAGE;
+            GameObject.Find("poisonTickDamage/+").GetComponent<Button>().onClick.Invoke();
+            Click("프로젝트에 저장");
+            fixture.poison=StatusRules.POISON_TICK_DAMAGE;
+            if(Mathf.Abs(fixture.poison-(authored+1))>.0001f) throw new InvalidOperationException("Status screen did not publish the poison value.");
+            // 아이템 화면: 원본 이름·효과 하나 추가·상점 진열 끔, 원본 삭제, 등장 켠 빈 새 아이템. verify·creator가 확인한다.
+            deadline=Time.realtimeSinceStartup+100;
+            Click("처음 화면"); Click("게임 콘텐츠"); Click("아이템"); yield return null;
+            var shopPool=ProjectParameterBindings.Registries().OfType<ShopRegistrySO>().First();
+            var feather=Resources.FindObjectsOfTypeAll<ItemSO>().First(i=>i.name=="WindFeather");
+            var shield=Resources.FindObjectsOfTypeAll<ItemSO>().First(i=>i.name=="PortableShield");
+            fixture.feather=ProjectParameterBindings.Reference(feather); fixture.shield=ProjectParameterBindings.Reference(shield);
+            yield return SelectItem(fixture.feather);
+            Child<TMPro.TMP_InputField>("itemName","값").text="QA 깃털"; yield return null;   // onValueChanged가 초안에 쓴다
+            Click("효과 추가"); yield return null;
+            Click("효과 종류/능력치 보정"); yield return null;
+            var featherDraft=DraftStore.All.Single(d=>d.entry.source==feather);
+            string effect=featherDraft.files.Where(p=>p.Key.StartsWith("LISTS/effects/",StringComparison.Ordinal) && p.Value.Contains("\"type\""))
+                .Select(p=>Path.GetFileNameWithoutExtension(p.Key)).Single();
+            Child<Button>("effects/@"+effect+"/value","+").onClick.Invoke(); yield return null;
+            if(shopPool.itemPool.Contains(feather)){ Child<Button>("상점 진열","값").onClick.Invoke(); yield return null; }
+            Click("프로젝트에 저장"); yield return null;
+            if(feather.DisplayName!="QA 깃털" || featherDraft.Dirty || shopPool.itemPool.Contains(feather)) throw new InvalidOperationException("Item screen did not publish the original item.");
+            fixture.featherEffects=feather.effects.Count;
+            yield return SelectItem(fixture.shield);
+            Click("아이템 삭제"); yield return null;
+            Click("프로젝트에 저장"); yield return null;
+            Click("아이템 필터/전체"); yield return null;
+            yield return SelectItem(fixture.feather);
+            Click("새 아이템"); yield return null;
+            GameObject.Find("새 아이템 이름").GetComponent<TMPro.TMP_InputField>().text="QA 빈 주머니";
+            Click("시작/빈 아이템"); yield return null;
+            Click("만들 때 등장"); yield return null;
+            Click("만들기"); yield return null;
+            fixture.blank=ProjectContentVariants.Entries.Single(e=>e.title=="QA 빈 주머니").id;
             yield return CheckPalette();
             File.WriteAllText(report,JsonUtility.ToJson(fixture,true));
         }
         Finish(true);
+    }
+    private static bool HasWaves(RoomInstance room,WorkshopCatalog catalog,string cluster)
+    {
+        var waves=room.GetComponent<NormalRoomEvent>()?.AuthoredWaves;
+        return waves!=null && waves.Count==1 && waves[0]==catalog.FindCluster(cluster)?.asset;
     }
     private static void CheckCellMerge(WorkshopCatalog catalog,Fixture fixture)
     {
@@ -321,7 +442,7 @@ public sealed partial class ProjectRoomVerification : MonoBehaviour
         if(offset<0||count!=144)throw new InvalidDataException("Unexpected palette encoding.");
         try
         {
-            Click("내 작업");Click("아트 원본");Click("기준 팔레트");
+            Click("처음 화면");Click("게임 콘텐츠");Click("아트 원본");Click("기준 팔레트");
             while(GameObject.Find("현재 원본 preview")==null)yield return null;
             GameObject.Find("색상 코드").GetComponent<TMPro.TMP_InputField>().text="123456";
             Click("색 비교");

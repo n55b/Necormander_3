@@ -1,9 +1,9 @@
 using UnityEditor;
 
-// Tools/Level Workshop/자동 점검: enters play mode in the room workshop and runs the self check there.
+// Tools/제작실/자동 점검: enters play mode in the room workshop and runs the self check there.
 public static class WorkshopSelfCheckMenu
 {
-    [MenuItem("Tools/Level Workshop/자동 점검 (Self Check)")]
+    [MenuItem("Tools/제작실/자동 점검 (Self Check)")]
     private static void Run()
     {
         if (EditorApplication.isPlaying || EditorApplication.isCompiling)
@@ -12,7 +12,7 @@ public static class WorkshopSelfCheckMenu
             return;
         }
         SessionState.SetBool("WorkshopSelfCheck.Pending", true);
-        if (!EditorApplication.ExecuteMenuItem("Tools/Level Workshop/Open in Play Mode"))
+        if (!EditorApplication.ExecuteMenuItem("Tools/제작실/플레이 모드에서 열기"))
             SessionState.SetBool("WorkshopSelfCheck.Pending", false);
     }
 }

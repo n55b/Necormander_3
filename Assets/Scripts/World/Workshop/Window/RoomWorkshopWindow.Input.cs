@@ -11,21 +11,9 @@ using UnityEngine.UI;
 // Keyboard shortcuts and mouse input on the map.
 public sealed partial class RoomWorkshopWindow
 {
-    private void Update()
+    // 지도 페이지의 키·포인터 입력(등록표의 Keys 칸). 모두 저장·영역 목록·확인 모달은 창의 Update가 먼저 처리한다.
+    private void UpdateMap()
     {
-        var keys=Keyboard.current;
-        if(keys!=null && keys.ctrlKey.isPressed && keys.shiftKey.isPressed && keys.sKey.wasPressedThisFrame && ProjectContentStore.Authoring)
-        {Safe(SaveAllDocuments);return;}
-        if(page==Page.Parameters && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Safe(SaveParameters);
-        if(page==Page.Dialogue && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Safe(SaveDialogue);
-        if(page==Page.Translations && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Safe(SaveTranslation);
-        if(page==Page.Art && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Safe(SaveArt);
-        if(page==Page.Balance && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Safe(SaveBalance);
-        if(page==Page.Game && routeDraft==null && keys!=null && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame)
-            Safe(()=>{floorSettings.Save();Say("층 설정을 저장했습니다.");});
-        if(page==Page.Desk && pendingDelete!=null && keys!=null && keys.escapeKey.wasPressedThisFrame) {pendingDelete=null;Draw(page);return;}
-        // The coverage of the working layer belongs to the map page; the comparison and passage views hide it.
-        if(preview!=null) preview.ShowCoverage(page==Page.Map);
         if(preview==null || viewport==null || page!=Page.Map || UnityNote.SceneLoader.IsLoading) return;
         Safe(preview.UpdateExitPassages);
         Safe(()=>preview.UpdateCoverage(layer));

@@ -26,20 +26,12 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(content, RoomsNeedEditor, 20, 80, 600, 22);
         WorkshopUI.Label(content, "이 제작 도구에서는 게임 설정, 수치, 대사, 번역, 아트를 편집합니다.", 20, 104, 600, 22).color = WorkshopUI.Mint;
         if (!project)
-            WorkshopUI.Label(content, "먼저 위의 프로젝트 연결로 체크아웃 폴더를 연결해 주세요.", 20, 140, 600, 22);
+            WorkshopUI.Label(content, "먼저 처음 화면의 프로젝트 연결로 체크아웃 폴더를 연결해 주세요.", 20, 140, 600, 22);
 
-        WorkshopUI.Frame(content, "Content tools", 8, 243, 624, 84);
-        WorkshopUI.Label(content, "게임 콘텐츠 편집", 20, 249, 376, 22, 12);
-        Button focus = null;
-        if (project)
-        {
-            Btn("모두 저장", 531, 249, 89, 21, SaveAllDocuments);
-            focus = Btn("플레이어 수치", 20, 279, 111, 30, () => Navigate(Page.Balance));
-            Btn("콘텐츠 수치", 137, 279, 111, 30, OpenParameters);
-            Btn("대사 편집", 254, 279, 111, 30, () => Navigate(Page.Dialogue));
-            Btn("UI·보상 번역", 371, 279, 127, 30, () => Navigate(Page.Translations));
-            Btn("아트 원본", 504, 279, 116, 30, () => Navigate(Page.Art));
-        }
+        WorkshopUI.Frame(content, "Level tools", 8, 243, 624, 84);
+        WorkshopUI.Label(content, "층·튜토리얼·마을은 게임 설정에서, 수치·대사·번역·아트는 처음 화면의 카드에서 엽니다.", 20, 249, 600, 22);
+        Button focus = Btn("게임 설정", 20, 279, 150, 30, () => Navigate(Page.Game));
+        Btn("처음 화면", 178, 279, 150, 30, () => Navigate(Page.Home));
         if (previousControl != null)
         {
             var previous = content.Find(previousControl)?.GetComponent<Button>();

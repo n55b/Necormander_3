@@ -1,4 +1,5 @@
 #if LEVEL_WORKSHOP && !UNITY_EDITOR
+using System.Linq;
 using TMPro;
 
 public sealed partial class RoomWorkshopWindow
@@ -13,13 +14,22 @@ public sealed partial class RoomWorkshopWindow
         path.textComponent=WorkshopUI.Label(box.transform,"",5,0,569,34);
         path.text=ProjectDataConnection.Checkout ?? "";
         WorkshopUI.StyleInput(path);
-        WorkshopUI.Button(panel,ProjectContentStore.Authoring ? "현재 문서 저장 후 연결" : "연결",15,144,173,26,()=>Safe(()=>{
-            if(ProjectContentStore.Authoring) SaveAllDocuments();
+        void Connect()
+        {
             ProjectDataConnection.Connect(path.text);
-            floorSettings=null;balance=null;dataEntry=null;dataField=null;dataCatalog=null;
-            conversation=null;translation=null;translationTable=null;artEntries=null;art=null;
-            nextArt=null;DisposeArt();catalog.dialogueTable.Invalidate();
-            Navigate(Page.Desk);Say("프로젝트 DATA에 연결했습니다.");
+            WorkshopTrial.Draft=null;WorkshopTrial.Undo.Clear();WorkshopTrial.Redo.Clear();
+            floorSettings=null;ResetPages();DraftStore.Clear();
+            Navigate(Page.Home);Say("프로젝트 DATA에 연결했습니다.");
+        }
+        WorkshopUI.Button(panel,ProjectContentStore.Authoring ? "현재 문서 저장 후 연결" : "연결",15,144,173,26,()=>Safe(()=>{
+            if(ProjectContentStore.Authoring)
+            {
+                // 모두 저장이 확인 역할을 한다. 판 차이로 저장하지 못한 초안이 남으면 연결하지 않는다.
+                SaveAllDocuments();
+                if(UnsavedTitles().Any())return;
+                Connect();
+            }
+            else ConfirmUnsaved(Connect);
         }));
         WorkshopUI.Button(panel,"닫기",200,144,92,26,()=>Draw(page));
         path.ActivateInputField();

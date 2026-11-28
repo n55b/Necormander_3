@@ -13,9 +13,6 @@ public class GrowthRegistrySO : ScriptableObject
     [Header("중첩 보물")]
     public List<TreasureSO> treasures = new List<TreasureSO>();
 
-    [Header("특수 능력 (추후 확장용)")]
-    public List<GrowthItemSO> specialAbilities = new List<GrowthItemSO>();
-
     [Header("장비 패시브")]
     public List<EquipmentSO> equipments = new List<EquipmentSO>();
     [Tooltip("새 게임 및 삭제된 구 장비 세이브의 기본 무기.")]
@@ -26,15 +23,6 @@ public class GrowthRegistrySO : ScriptableObject
     public List<ItemSO> items = new List<ItemSO>();
     [Tooltip("기본 소지 아이템. 새 게임과 이전 세이브 로드 시 없을 때만 1개 지급한다.")]
     public ItemSO startingItem;
-
-    [Header("우클릭 (가드 Lv1~4)")]
-    [Tooltip("마을 NPC 교체 목록에 뜨는 우클릭들. 영구 선택이 이름으로 저장되므로 이름→SO 해석에도 쓰인다.")]
-    public List<RightClickDataSO> rightClicks = new List<RightClickDataSO>();
-
-    [Tooltip("아무것도 안 골랐을 때 플레이어가 기본으로 드는 우클릭(기본 Lv1 가드).\n" +
-             "비워두면 rightClicks 에서 Lv1을 찾아 쓰고, 그것도 없으면 첫 유효 항목을 쓴다 — " +
-             "'우클릭이 없는 플레이어'는 만들지 않는다.")]
-    public RightClickDataSO defaultRightClick;
 
     public MinionDataSO ResolveSavedMinion(string key)
     {
@@ -47,99 +35,23 @@ public class GrowthRegistrySO : ScriptableObject
     {
         if (string.IsNullOrEmpty(key)) return null;
         return treasures?.Find(t => t != null && t.name == key)
-            ?? treasures?.Find(t => t != null && t.itemName == key);
+            ?? treasures?.Find(t => t != null && t.itemName == key)
+            ?? treasures?.Find(t => t != null && Former(t.formerAssetNames, key));
     }
 
     public EquipmentSO ResolveSavedEquipment(string key)
-        => string.IsNullOrEmpty(key) ? null : equipments?.Find(e => e != null && e.name == key);
+        => string.IsNullOrEmpty(key) ? null : equipments?.Find(e => e != null && e.name == key)
+            ?? equipments?.Find(e => e != null && Former(e.formerAssetNames, key));
+
+    // 삭제 표시된 콘텐츠: 목록과 보상에서는 빠지고 세이브 해석만 남는다. DATA가 실행 중에만 채운다(ProjectStructure.Rebuild).
+    [System.NonSerialized] internal readonly List<ScriptableObject> retired = new List<ScriptableObject>();
 
     public ItemSO ResolveSavedItem(string key)
-        => string.IsNullOrEmpty(key) ? null : items?.Find(i => i != null && i.name == key);
+        => string.IsNullOrEmpty(key) ? null : items?.Find(i => i != null && i.name == key)
+            ?? items?.Find(i => i != null && Former(i.formerAssetNames, key))
+            ?? retired.Find(r => r is ItemSO i && i != null && i.name == key) as ItemSO
+            ?? retired.Find(r => r is ItemSO i && i != null && Former(i.formerAssetNames, key)) as ItemSO;
 
-    /// <summary>
-    /// 기본 우클릭. 인스펙터 지정 → Lv1 탐색 → 첫 유효 항목 순으로 떨어진다.
-    /// 배선을 깜빡해도 플레이어가 우클릭 없이 게임을 시작하는 일은 없게 한다.
-    /// </summary>
-    public RightClickDataSO ResolveDefaultRightClick()
-    {
-        if (defaultRightClick != null && defaultRightClick.IsValid) return defaultRightClick;
-
-        var parry = rightClicks.Find(r => r != null && r.IsValid && r.config.level == 1);
-        if (parry != null) return parry;
-
-        return rightClicks.Find(r => r != null && r.IsValid);
-    }
-
-
-#if UNITY_EDITOR
-    /// <summary>
-    /// 프로젝트 내의 모든 관련 SO를 검색하여 리스트를 자동으로 갱신합니다.
-    /// </summary>
-    public void RefreshRegistry()
-    {
-        minionDatas.Clear();
-        treasures.Clear();
-
-        // 1. 소환수 데이터 검색. t: 필터는 상속을 따르므로 파생 타입만 콕 집으면
-        // 적/엘리트/보스(EnemyMinionDataSO)는 애초에 걸리지 않는다 — 경로에 의존하지 않는다.
-        // 서브 소환수 삭제로 메인만 남았다.
-        foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:MainMinionDataSO"))
-        {
-            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-            if (path.Contains("/Deprecated/")) continue;
-
-            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<MinionDataSO>(path);
-            if (asset != null) minionDatas.Add(asset);
-        }
-
-        // 2. 보물(Treasure) 검색
-        string[] treasureGuids = UnityEditor.AssetDatabase.FindAssets("t:TreasureSO");
-        foreach (var guid in treasureGuids)
-        {
-            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<TreasureSO>(path);
-            if (asset != null) treasures.Add(asset);
-        }
-
-
-        // 6. 장비(EquipmentSO) 검색
-        equipments.Clear();
-        string[] equipmentGuids = UnityEditor.AssetDatabase.FindAssets("t:EquipmentSO");
-        foreach (var guid in equipmentGuids)
-        {
-            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-            if (path.Contains("/Deprecated/")) continue;
-            var asset3 = UnityEditor.AssetDatabase.LoadAssetAtPath<EquipmentSO>(path);
-            if (asset3 != null) equipments.Add(asset3);
-        }
-
-        // 7. 아이템(ItemSO) 검색 — 주머니. 장비와 별개.
-        items.Clear();
-        foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:ItemSO"))
-        {
-            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-            if (path.Contains("/Deprecated/")) continue;
-            var asset4 = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemSO>(path);
-            if (asset4 != null) items.Add(asset4);
-        }
-
-        // 8. 우클릭(RightClickDataSO) 검색 — 패링/카운터/가드.
-        rightClicks.Clear();
-        foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:RightClickDataSO"))
-        {
-            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-            if (path.Contains("/Deprecated/")) continue;
-            var asset5 = UnityEditor.AssetDatabase.LoadAssetAtPath<RightClickDataSO>(path);
-            if (asset5 != null && asset5.IsValid) rightClicks.Add(asset5);
-        }
-        // 기본값이 안 잡혀 있으면 패링을 자동으로 물려준다(배선 깜빡 방지).
-        if (defaultRightClick == null)
-            defaultRightClick = rightClicks.Find(r => r != null && r.config.level == 1);
-
-        UnityEditor.EditorUtility.SetDirty(this);
-        UnityEditor.AssetDatabase.SaveAssets();
-
-        Debug.Log($"<color=cyan>[GrowthRegistry]</color> 자동 갱신 완료: 소환수({minionDatas.Count}), 보물({treasures.Count}), 능력({specialAbilities.Count}), 장비({equipments.Count}), 아이템({items.Count}), 우클릭({rightClicks.Count})");
-    }
-#endif
+    // 현재 이름이 먼저다. 옛 이름(예: DATA 굽기 전 키 content_<id>)은 일치하는 현재 이름이 없을 때만 본다.
+    private static bool Former(string[] names, string key) => names != null && System.Array.IndexOf(names, key) >= 0;
 }

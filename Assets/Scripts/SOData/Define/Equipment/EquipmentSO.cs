@@ -11,8 +11,8 @@ public class EquipmentSO : ScriptableObject
     public Sprite icon;
     [Tooltip("장비 등급.")]
     public ItemRarity rarity = ItemRarity.Common;
-    [Tooltip("상점 판매가(골드).")]
-    public int shopCost = 150;
+    [Tooltip("세이브는 장비를 에셋 이름으로 저장한다. DATA 굽기가 새 콘텐츠의 옛 키(content_<id>)를 여기 남긴다.")]
+    [WorkshopReadOnly] public string[] formerAssetNames = new string[0];
 
     [Header("손 애니메이션")]
     [Tooltip("선택 사항. Body Animator와 같은 기본 컨트롤러를 사용하는 손 애니메이션 오버라이드. 비어 있으면 기본 외형을 사용한다.")]
@@ -40,11 +40,6 @@ public class EquipmentSO : ScriptableObject
     [Min(0f)] public float basicDamagePerHit = 1f;
     [Min(0f)] public float minionDashDamageMultiplier = 1f;
 
-    [Header("약점 공략 (플레이어 3타 적중) — [26/11] 비활성: 취약은 용사 계열 소환수 전용")]
-    [Tooltip("현재 효과 없음. 취약은 용사 계열(기사/용사) 소환수 스킬만 부여한다. 데이터 보존용으로 남겨 둔다.")]
-    public bool exploitsWeakness;
-    [Min(0f)] public float weaknessDuration = 10f;
-
     [Header("세렌디피티")]
     public bool serendipity;
     [Range(0f, 1f)] public float resetChance = 0.13f;
@@ -57,4 +52,6 @@ public class EquipmentSO : ScriptableObject
     // 강화당 패시브 수치는 각 패시브가 자기 파라미터별로 관리한다
     // (StatEffect.valuePerLevel / EquipmentStatusPassive.*PerLevel / EquipmentBuffPassive.reapplyDelayPerLevel).
     // 예전의 전역 passiveGrowthPerLevel 은 '특정 파라미터만 강화'를 못 해서 제거했다.
+
+    private void OnValidate() => ProjectParameters.IssueKeys(this, passives);
 }

@@ -273,7 +273,6 @@ public static class WorkshopPrefabs
             try { UnityEngine.Object.DestroyImmediate(gone); }
             catch (InvalidOperationException) { if (gone != null) gone.SetActive(false); }
         }
-        if (doc.reward > 0) room.SetAuthoredReward((RoomInstance.NormalRewardType)(doc.reward - 1));
         if (doc.waves.Count > 0 && combat != null)
             combat.ConfigureWaves(doc.waves.Select(id => catalog.FindCluster(id).asset).ToArray());
         if (createdEncounter && combat != null && tag != RoomTag.Tutorial) combat.SetWorkshopEnemies(encounter);

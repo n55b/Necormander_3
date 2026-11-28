@@ -12,7 +12,8 @@ using UnityEngine.UI;
 public sealed partial class RoomWorkshopWindow : MonoBehaviour
 {
     public WorkshopCatalog catalog;
-    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage }
+    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Home and the area header come from the in-game tool move.
+    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items }
     private enum Tool { Select, Paint, Erase, Sample, Door, Enemy, Prop, Start, Stamp, Auto, Rect, Fill }
     private Page page;
     private Tool tool;
@@ -48,6 +49,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private static (Tool,int,int,int,int) rememberedTools;
     private static string rememberedTile;
 
+    private void Awake()=>RegisterPages();
     private void Start()
     {
         WorkshopTrial.Library=catalog;
@@ -58,20 +60,39 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         canvas=WorkshopUI.Canvas("Workshop canvas",25000);
         canvas.transform.SetParent(transform,false);
         // Root canvases get their logical transform from the frame camera.
+        // 시험에서 돌아온 순서: 층 복귀 → 콘텐츠 화면 → 방 편집 → 첫 화면(작업 종류 카드).
         if (WorkshopTrial.ReturnToFloor)
         {
-            WorkshopTrial.ReturnToFloor=false; Draw(Page.Game);
+            WorkshopTrial.ReturnToFloor=false; WorkshopSession.FromContent=false; Draw(Page.Game);
         }
-        else if (Doc!=null)
+        else if (WorkshopSession.FromContent)
         {
-            selection.UnionWith(rememberedSelection); start=rememberedStart;
-            (tool,layer,enemyIndex,propIndex,dir)=rememberedTools;
-            OpenMap(false,rememberedTile);
+            WorkshopSession.FromContent=false; if(Doc!=null) RestoreMap(); RestoreContent();
         }
-        else Draw(Page.Desk);
+        else if (Doc!=null) { RestoreMap(); OpenMap(false,rememberedTile); }
+        else Draw(Page.Home);
+        if (WorkshopSession.Lost!=null) { Say("시험 전에 저장하지 않은 "+WorkshopSession.Lost+" 변경은 사라졌습니다."); WorkshopSession.Lost=null; }
+#if LEVEL_WORKSHOP && !UNITY_EDITOR
+        Application.wantsToQuit+=WantsToQuit;
+#endif
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.playModeStateChanged+=WarnUnsavedOnExit;
+#endif
     }
     private void OnDestroy()
     {
+        // 시험이 시작돼 씬이 바뀌는 중이면(Begin이 Active를 켠 뒤 로드한다) 창과 함께 사라지는 Title 페이지를 기록한다.
+        if(WorkshopTrial.Active && pages!=null)
+        {
+            var lost=pages.Where(p=>p.Title!=null && p.Dirty()).Select(p=>p.Title).ToArray();
+            WorkshopSession.Lost=lost.Length>0 ? string.Join("·",lost) : null;
+        }
+#if LEVEL_WORKSHOP && !UNITY_EDITOR
+        Application.wantsToQuit-=WantsToQuit;
+#endif
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.playModeStateChanged-=WarnUnsavedOnExit;
+#endif
         DisposeArt();
         comparison?.Dispose();
         preview?.Dispose();
@@ -81,13 +102,14 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     }
     private void Draw(Page next)
     {
-        var previousControl=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
-        string deskControl=next==Page.Desk && page==Page.Desk && workspace!=null && previousControl!=null &&
-            previousControl.transform.IsChildOf(workspace) ? previousControl.name : null;
+        var previousControl=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;   // 이미 파괴된 버튼일 수 있다: != null로만 확인한다
+        bool inside=workspace!=null && previousControl!=null && previousControl.transform.IsChildOf(workspace);
+        deskControl=next==Page.Desk && page==Page.Desk && inside ? previousControl.name : null;
+        string kept=next==page && next!=Page.Map && inside ? FocusKey(previousControl.transform) : null;   // 같은 화면을 다시 그리면 선택을 되살린다
         var typing=previousControl!=null ? previousControl.GetComponent<TMP_InputField>() : null;
         if(typing!=null && !typing.isFocused) typing=null;
         RevertPiecePreview();
-        applyPiece=null;
+        applyPiece=null; refreshers.Clear();
         bool sameRoom=next==Page.Map && page==Page.Map && workspace!=null && viewport!=null && preview!=null && preview==drawnPreview;
         page=next;
         // The same room stays open: keep the map picture and the name box, rebuild only the panels around them.
@@ -96,24 +118,15 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         workspace=content=WorkshopUI.Box(canvas.transform,"Workspace",0,0,640,360,WorkshopUI.Ink).rectTransform;
         mapPanels=null; drawnPreview=null; viewport=null;
         WorkshopUI.Frame(content,"Header",0,0,640,30);
+        // 방 편집은 자기 헤더(목록으로·방 편집)를 쓰고, 나머지 화면은 첫 화면·영역 헤더(Home.cs)를 쓴다.
         if (page==Page.Map)
         {
             Btn("← 목록",7,5,70,20,RequestLeave).name="목록으로 돌아가기";
             WorkshopUI.Label(content,"방 편집",84,4,80,22,15);
         }
-        else
-        {
-            Btn(PrefabMode ? "방 제작실" : "DATA 제작실",7,5,86,20,()=>
-                Say(PrefabMode ? WorkshopPrefabs.Root : ProjectContentStore.Authoring ? ProjectContentStore.Root : "프로젝트 DATA에 연결되지 않았습니다."));
-            Btn(PrefabMode ? "내 방" : "내 작업",99,5,61,20,()=>Navigate(Page.Desk),page==Page.Desk);
-            Btn("게임 설정",164,5,66,20,()=>Navigate(Page.Game),page==Page.Game);
-        }
+        else DrawHeader();
         Btn("메뉴",586,5,46,20,Leave);
-#if LEVEL_WORKSHOP && !UNITY_EDITOR
-        if(page==Page.Desk) Btn("프로젝트 연결",344,5,95,20,OpenConnection);
-#endif
-        if (ProjectContentStore.Authoring && page!=Page.Map && page!=Page.Game && page!=Page.Desk)
-            Btn("플레이어 수치",447,5,106,20,()=>Navigate(Page.Balance),page==Page.Balance);
+        DrawUnsavedButton();
         if (page==Page.Map)
         {
             try { DrawMapFrame(); }
@@ -122,19 +135,16 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
             return;
         }
         // One broken entry must not leave the page half-built without its status line.
-        try
-        {
-            if(page==Page.Game) DrawFloor(); else if(page==Page.Balance) DrawBalance();
-            else if(page==Page.Parameters) DrawParameters();
-            else if(page==Page.Dialogue) DrawDialogue();
-            else if(page==Page.Translations) DrawTranslations();
-            else if(page==Page.Art) DrawArt(); else if(page==Page.Passage) DrawPassage(); else if(page==Page.Compare) DrawComparison(); else DrawLibrary(deskControl);
-        }
+        try { pages[(int)page].Draw(); }
         catch(Exception error)
         {
             Debug.LogException(error);
             notice="화면 일부를 그리지 못했습니다 · "+error.Message;
         }
+        if(page!=Page.Desk) Refocus(kept);          // 방 목록은 DrawLibrary가 기존 규칙(검색→'검색' 치환, 기본 포커스)으로 고른다
+        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 영역·미저장 목록 → 모달 → 상태 줄
+        if(unsavedOpen) DrawUnsavedList();
+        if(pendingConfirm!=null) DrawConfirm();     // Draw가 몇 번 다시 돌아도 모달이 남는다
         DrawStatusLine();
         RestoreTyping(typing);
     }
@@ -150,6 +160,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         {
             DrawMapPanels();
             if (savePanel) DrawSavePanel(); else if (leavePrompt) DrawLeavePrompt();
+            if (pendingConfirm!=null) DrawConfirm();   // 지도에서 [메뉴]로 나갈 때 미저장 콘텐츠 확인
         }
         catch(Exception error)
         {
@@ -162,8 +173,9 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     {
         string hint = page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
             !string.IsNullOrEmpty(notice) ? notice : page == Page.Map ? MapHint() :
-            page == Page.Desk ? (PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
-                ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : "";
+            page is Page.Status or Page.Items ? "Ctrl+S 저장 · Ctrl+Z 되돌리기 · F6 시험" :
+            page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
+            page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : "";
         feedback=WorkshopUI.Label(content,hint,9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
         if (page==Page.Map)
             WorkshopUI.Label(content,"휠 확대 · 우클릭 끌기 이동 · M 자석 · ? 단축키",9,344,256,15);
@@ -184,8 +196,9 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if (field==null || !field.isFocused) yield break;
         field.caretPosition=field.selectionAnchorPosition=field.selectionFocusPosition=Mathf.Clamp(caret,0,field.text.Length);
     }
-    private Button Btn(string title,int x,int y,int w,int h,Action action,bool selectedTab=false) =>
-        WorkshopUI.Button(content,title,x,y,w,h,()=>Safe(action),selectedTab);
+    // id는 GameObject 이름이 된다. 검사가 이름으로 누르므로 캡션이 바뀌어도 이름은 고정한다.
+    private Button Btn(string title,int x,int y,int w,int h,Action action,bool selectedTab=false,string id=null) =>
+        WorkshopUI.Button(content,title,x,y,w,h,()=>Safe(action),selectedTab,id);
     // A button that steps through values: click goes forward, right-click goes back.
     private Button Stepper(string title,int x,int y,int w,int h,Action<int> step)
     {
@@ -202,14 +215,15 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private void Say(string message) { notice=message; if(feedback!=null) feedback.text=message; }
     private void Navigate(Page next)
     {
-        CloseMap(); listPage=0; drawer=false; encounterOpen=false; notice="";
+        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; notice="";
         pendingDelete=null; savePanel=false; leavePrompt=false; Draw(next);
     }
-    private void Leave()
+    // 방은 저장 전에도 임시 저장 칸에 남는다. 확인하는 것은 콘텐츠(수치·대사·번역·아트) 미저장뿐이다.
+    private void Leave()=>ConfirmUnsaved(()=>
     {
         CloseMap(); WorkshopTrial.Draft=null; WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
         UnityNote.SceneLoader.Load("StartScene");
-    }
+    });
     // Rooms are edited as prefabs inside the Unity editor. The Windows creator keeps the content tools only.
     private void DrawLibrary(string deskControl)
     {
@@ -219,23 +233,67 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private void SaveAllDocuments()
     {
         if(!ProjectContentStore.Authoring)return;
+        CommitPendingInputs();
         if(page==Page.Map && Doc!=null) FinishMapEdits();
         // The room is already kept in its draft slot; saving it as a prefab needs a name and tag.
-        if(balance!=null) balance.Save();
         if(floorSettings!=null)
         {
             if(routeDraft!=null) floorSettings.ApplyTutorialOrder(routeDraft,catalog);
             floorSettings.Save(); routeDraft=null;
         }
-        if(dataEntry!=null)SaveParameters();
-        if(conversation!=null && dialogueDirty)SaveDialogue();
-        if(creatingTranslation || translation!=null && translationDraft!=translation.Value)SaveTranslation();
-        if(art!=null && nextArt!=null)
-        {
-            if(!artReady)throw new IOException("아트 미리보기가 끝나면 저장하세요.");
-            SaveArt();
-        }
-        Draw(page);Say("열린 제작 문서를 모두 저장했습니다.");
+        // 입력만 하고 '적용'을 안 누른 값. 층을 저장한 뒤에 두어 잘못된 숫자 하나가 앞 단계를 막지 않게 한다.
+        if(dataField!=null) AcceptParameter();
+        var skipped=DraftStore.SaveAll();
+        foreach(var entry in pages) if(entry.Title!=null && entry.Dirty()) entry.Save();
+        Draw(page);
+        Say(skipped.Count==0 ? "열린 제작 문서를 모두 저장했습니다." : "이 판에 없는 항목 때문에 저장하지 못한 문서: "+string.Join(", ",skipped));
     }
+    // 화면 전체의 키 입력. 지도 입력은 지도 페이지의 Keys(UpdateMap, Input.cs)가 맡는다.
+    private void Update()
+    {
+        // The coverage of the working layer belongs to the map page; the comparison and passage views hide it.
+        if(preview!=null) preview.ShowCoverage(page==Page.Map);
+        var keys=Keyboard.current;
+        if(pendingConfirm!=null){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ pendingConfirm=null; Draw(page); } return; }   // 미저장 확인 모달
+        if(areaMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ areaMenuOpen=false; Draw(page); } return; }        // 영역 전환 목록: 지도 입력도 멈춘다
+        var entry=pages[(int)page];
+        // 키보드가 없어도(검사가 가상 키보드를 뺀 뒤) 지도 포인터 입력은 돌아야 한다.
+        if(keys==null){ entry.Keys?.Invoke(); return; }
+        bool ctrl=keys.ctrlKey.isPressed, shift=keys.shiftKey.isPressed;
+        if(ctrl && shift && keys.sKey.wasPressedThisFrame && ProjectContentStore.Authoring){Safe(SaveAllDocuments);return;}
+        if(page!=Page.Map)
+        {
+            if(ctrl && !shift && keys.sKey.wasPressedThisFrame && entry.Save!=null){CommitPendingInputs();Safe(entry.Save);return;}
+            if(keys.escapeKey.wasPressedThisFrame)                 // 맨 위 팝업부터 닫는다
+            {
+                if(WorkshopUI.CloseOverlay()) return;
+                if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
+            }
+            if(!InputFocused())
+            {
+                var draft=entry.Draft?.Invoke();
+                bool redo=keys.yKey.wasPressedThisFrame || shift && keys.zKey.wasPressedThisFrame;
+                if(draft!=null && ctrl && (keys.zKey.wasPressedThisFrame || keys.yKey.wasPressedThisFrame))
+                { if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)) Draw(page); return; }
+                if(ctrl && keys.fKey.wasPressedThisFrame){OpenFind();return;}
+                if(keys.f6Key.wasPressedThisFrame && entry.Trial!=null){Safe(entry.Trial);return;}
+            }
+        }
+        entry.Keys?.Invoke();
+    }
+    // 방 목록: Esc가 삭제 확인을 닫는다.
+    private void DeskKeys()
+    {
+        var keys=Keyboard.current;
+        if(pendingDelete!=null && keys!=null && keys.escapeKey.wasPressedThisFrame) {pendingDelete=null;Draw(page);}
+    }
+    // 선택 객체는 Draw가 방금 파괴한 버튼일 수 있다. is 패턴과 ?.는 Unity의 가짜 null을 거르지 못하므로 != null로 확인한다.
+    private static TMP_InputField FocusedInput()
+    {
+        var go=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
+        return go!=null && go.TryGetComponent<TMP_InputField>(out var field) && field.isFocused ? field : null;
+    }
+    private static bool InputFocused()=>FocusedInput()!=null;
+    private static void CommitPendingInputs()=>FocusedInput()?.DeactivateInputField();   // onEndEdit로 인라인 입력을 확정한다
 }
 #endif

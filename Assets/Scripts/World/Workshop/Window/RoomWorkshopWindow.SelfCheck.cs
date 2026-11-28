@@ -10,7 +10,7 @@ using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 
 // Editor-only self check for the room workshop ("자동 점검").
-// Started from Tools/Level Workshop/자동 점검. It builds its own throwaway room, works only inside a temporary
+// Started from Tools/제작실/자동 점검. It builds its own throwaway room, works only inside a temporary
 // folder (drafts and stamps), restores every option it touches, and shows a pass/fail list at the end.
 // The user's rooms, drafts and stamps are never read for writing: the folders are swapped before the first step.
 public sealed partial class RoomWorkshopWindow

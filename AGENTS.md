@@ -10,7 +10,7 @@
 - 픽셀아트·렌더링 개편에서는 기존 런타임 코드, 셰이더, 에디터 도구를 전면 재작성하거나 퇴역시킬 수 있다. 교체 단위마다 게임 동작, 콘텐츠 참조, ARTIST 편집 경로를 검증하고 퇴역본은 루트 Legacy에 보관한다. 선택 기준과 단계별 완료 조건은 [픽셀아트 제작과 렌더링 계획](Docs/Maintenance/픽셀아트_제작과_렌더링_계획.md)을 따른다.
 - 런타임 코드는 `Assets/Scripts`, 제작·검사 도구는 `Assets/Editor`에 있다. 밸런스와 콘텐츠 설정은 `Assets/SOData`, 씬에 연결되는 실물은 `Assets/Prefabs`와 `Assets/Animations`에서 확인한다.
 - 에셋이나 스크립트를 이동할 때 `.meta`를 함께 이동한다. 이름을 바꿀 때는 `Resources.Load` 경로와 세이브에 기록되는 소환수·장비·아이템 이름을 확인한다.
-- 현재 전투는 두 소환수 슬롯을 사용한다. 우클릭은 활성 소환수 스킬, `Space`는 교대이며, 대기 소환수는 평타 상태이상과 대시 공격에 관여한다. `Docs/Archive`는 이전 구현 기록이다.
+- 현재 전투는 두 소환수 슬롯을 사용한다. 우클릭은 활성 소환수 스킬, `Space`는 교대이며, 대기 소환수는 평타 상태이상과 대시 공격에 관여한다. 이전 구현 기록은 루트 `Legacy/History/Docs`에 있다.
 - 제작 도구는 [툴 사용 가이드](Docs/Guides/툴%20사용%20가이드.md), 에셋 위치는 [폴더 찾기](Docs/Guides/폴더_찾기.txt)를 참고한다.
 - 스프라이트 원본은 [ARTIST](ARTIST/README.md)에서 편집한다. `manifest.json`에 등록된 출력은 Unity가 동기화한다. 원본과 갱신된 출력은 함께 검토한다.
 - 메뉴·HUD 아이콘과 TMP 인라인 키캡은 `ARTIST/manifest.json`에 연결된 Aseprite 스프라이트를 표시한다. 캐릭터 정보·주머니·지도 버튼의 원본은 `ARTIST/UI/UI_Icon.aseprite`다. 창·버튼 바탕·게이지의 벡터 원본은 `ARTIST/UI/Vector`에 있다. `VectorUiImage`는 벡터 매니페스트에 등록한 스프라이트만 메시로 대체한다.
@@ -25,19 +25,20 @@
 - 격자형 던전의 배치 계산은 `DungeonLayoutPlanner`, 결과는 `DungeonLayout`, 씬 적용과 실제 미니맵 연결은 `MapGenerator`에서 찾는다. 공용 방 연결 규칙은 `RoomConnectivity`, 글로벌 타일맵에 셀을 쓰고 지우는 코드는 `RoomTileTransfer`가 담당한다. 피해 규칙은 `DamageRules`, 체력과 피해 이벤트는 `CharacterHealth`, 피해 숫자 표시는 `TextFloating`에서 찾는다.
 - 플레이어 입력 콜백은 `PlayerController.Input.cs`, 물리 업데이트와 대시는 `PlayerController.Movement.cs`, 보간은 `PlayerLocomotion`, 상호작용은 `PlayerController.Interaction.cs`에서 찾는다. 평타 콤보·시작 조건·히트박스는 `MeleeCombatController.PlayerAttack.cs`에 있다. `PlayerInput`과 애니메이션 이벤트가 호출하는 메서드명은 프리팹과 클립에 직렬화돼 있다.
 - 일반 적·돌진 엘리트·본마스터의 상태와 행동 선택은 `Assets/Scripts/Combat/EnemyAIDecisions.cs`에서 찾는다. 타깃과 시각을 읽고 NavMesh·애니메이션·코루틴을 제어하는 코드는 각 `AIPatternSO`에 있다. 공격 거리와 회복 시간의 조절값은 기존 패턴 에셋을 사용한다.
-- 런의 진행 상태 수집과 복원 순서는 `GameManager.RunProgress.cs`, 디스크 읽기·교체·백업은 `SaveSystem`, JSON 필드 계약은 `SaveData`에 있다. 저장된 에셋 이름과 소환수의 이전 이름은 `GrowthRegistrySO`에서 해석한다. 튜토리얼 완료와 우클릭 해금·선택은 PlayerPrefs에 기록한다.
-- 일반 작업과 AI 검색은 `Assets/Scripts`, 관련 `Assets/Editor`, `ProjectSettings`, `Docs/Guides`부터 확인한다. 보관 이력을 요청한 경우에만 루트 `Legacy`와 `Docs/Archive`를 읽는다. 보관 코드와 도구는 Unity 및 도구 실행 경로 밖의 `.txt`로 이동하고 메타데이터도 함께 텍스트로 보관한다. `ARTIST/LEGACY`와 연결된 Unity 아트에는 기존 씬이 사용하는 그림이 들어 있다.
+- 런의 진행 상태 수집과 복원 순서는 `GameManager.RunProgress.cs`, 디스크 읽기·교체·백업은 `SaveSystem`, JSON 필드 계약은 `SaveData`에 있다. 저장된 에셋 이름과 소환수의 이전 이름은 `GrowthRegistrySO`에서 해석한다. 튜토리얼 완료는 PlayerPrefs에 기록한다.
+- 일반 작업과 AI 검색은 `Assets/Scripts`, 관련 `Assets/Editor`, `ProjectSettings`, `Docs/Guides`부터 확인한다. 보관 이력을 요청한 경우에만 루트 `Legacy`를 읽는다. 목차 `Legacy/README.md`만 항상 읽을 수 있고, 하위 폴더는 `.claude/settings.json`(폴더별 `Read(/Legacy/<폴더>/**)`)과 `.rgignore`가 읽기·검색에서 막는다. `Legacy`에 최상위 폴더를 새로 만들면 거부 규칙을 함께 추가한다. `git grep`·스크립트로 참조를 스캔할 때는 `':!Legacy' ':!Assets/Unity.VisualScripting.Generated'`를 제외한다. 이름이 Legacy인 `Assets/Prefabs/Map/Objects/Legacy`, `Assets/Resources/Sprites/Tile/Legacy`, `ARTIST/LEGACY`는 활성 폴더다. 보관 코드와 도구는 Unity 및 도구 실행 경로 밖의 `.txt`로 이동하고 메타데이터도 함께 텍스트로 보관한다. `ARTIST/LEGACY`와 연결된 Unity 아트에는 기존 씬이 사용하는 그림이 들어 있다.
 - 프롬프트 원문과 작업 일지는 `Legacy/History`에 보관한다. 활성 주석은 좌표 단위, 직렬화 값, 호출 시점과 같이 현재 코드 수정에 필요한 이유를 설명한다. UI 배치의 현재 계약은 프리팹과 [인벤토리 UI 안내](Assets/Prefabs/UI/InventoryUI_README.md)에서 확인한다.
 
-- 인게임 방 제작은 `Assets/Scripts/World/Workshop`(`Runtime`은 일반 게임도 쓰는 DATA·시험 연결, `Window`는 제작실 화면과 `RoomEditing`·`Content` 도구, `Preview`는 지도 그리기), 원본 카탈로그 생성은 `Assets/Editor/Map/WorkshopBuild.cs`를 사용한다. Unity에서는 Sunyunie Panel의 제작실 버튼이나 `Tools > Level Workshop > Open in Play Mode`로 들어간다. 방은 Unity 에디터에서만 편집하고 프리팹(`WorkshopPrefabs`)으로 저장한다. 제작용 Windows 빌드(`LEVEL_WORKSHOP`)는 방을 제외한 DATA 콘텐츠만 편집한다. 제작실 화면 코드는 `#if UNITY_EDITOR || LEVEL_WORKSHOP` 안에 두어 일반 배포판에 컴파일되지 않게 한다. 기능을 바꾸면 `Tools > Level Workshop > 자동 점검 (Self Check)`의 항목(`RoomWorkshopWindow.SelfCheck.cs`)도 함께 갱신한다.
+- 인게임 제작은 `Assets/Scripts/World/Workshop`(`Runtime`은 일반 게임도 쓰는 DATA·시험 연결, `Window`는 제작실 화면과 `RoomEditing`·`Content` 도구, `Preview`는 지도 그리기), 원본 카탈로그 생성은 `Assets/Editor/Map/WorkshopBuild.cs`를 사용한다. Unity에서는 Sunyunie Panel의 제작실 버튼이나 `Tools > 제작실 > 플레이 모드에서 열기`로, 제작용 Windows 빌드(`LEVEL_WORKSHOP`)에서는 메인 메뉴로 들어간다. 제작실은 작업 종류 카드(레벨·게임 콘텐츠·글·아트)로 시작하고, 첫 화면·영역 헤더·찾기는 `RoomWorkshopWindow.Home.cs`, 페이지의 영역 소속과 헤더 탭은 `RoomWorkshopWindow.Pages.cs`의 `Area`·`Tab` 칸에 있다. 방은 Unity 에디터에서만 편집하고 프리팹(`WorkshopPrefabs`)으로 저장한다. 제작용 Windows 빌드는 방을 제외한 DATA 콘텐츠만 편집한다. 제작실 화면 코드는 `#if UNITY_EDITOR || LEVEL_WORKSHOP` 안에 두어 일반 배포판에 컴파일되지 않게 한다. 방 편집 기능을 바꾸면 `Tools > 제작실 > 자동 점검 (Self Check)`의 항목(`RoomWorkshopWindow.SelfCheck.cs`)도 함께 갱신한다. 콘텐츠 화면 초안(값·구조 파일, 화면이 연 초안의 즉시 적용)은 `DraftStore`, 새 콘텐츠의 생성·복제·이름·영구 삭제는 `ProjectContentVariants`, 화면 등록은 `RoomWorkshopWindow.Pages.cs`에 있다. 상태이상 수치는 제작실 게임 콘텐츠 > 상태이상(`RoomWorkshopWindow.Status.cs`)에서 편집하고 Unity 인스펙터는 읽기 전용이다. 아이템은 게임 콘텐츠 > 아이템(`RoomWorkshopWindow.Items.cs`)에서 편집하고 새 아이템·복제·삭제·표 보기·크게 보기도 이 화면에 있다(주머니 실물은 `WorkshopCatalog.pouchPreview`). 시험 지급과 시험 도구막대는 `WorkshopTrial.Loadout`·`WorkshopReturn`에 있다. 경고·능력치 조합·효과 종류 규칙은 `ItemAuthoring`, 효과 추가·순서(LISTS)·상점 진열(MEMBERS)·삭제 표시는 `ProjectStructure`가 맡고, `ItemSO` 인스펙터는 읽기 전용이다. 옛 아이템 편집기와 상점 목록 전체 재스캔은 루트 Legacy에 있다.
 
 ## 검증
 
 - 사용자가 빌드 생성을 명시적으로 요청한 경우에만 실행용 Windows 빌드를 갱신한다. 일반 작업은 Unity 플레이 모드에서 검증한다.
 
-- 인게임 제작 데이터의 원본은 루트 `DATA`다. 영역·편집 화면·반영 시점은 [DATA 안내](DATA/README.md)에 있다. `ProjectContentStore`는 문서별 병합·복구, `ProjectContentBuild`는 빌드 검증·포함을 담당한다. 방은 DATA에 두지 않는다. 그림 원본은 기존 `ARTIST` 경로를 사용한다.
+- 인게임 제작 데이터의 원본은 루트 `DATA`다. 영역·편집 화면·반영 시점은 [DATA 안내](DATA/README.md)에 있다. `ProjectContentStore`는 문서별 병합·복구, `ProjectStructure`는 콘텐츠 문서의 목록 구조(LISTS)·레지스트리 가입(MEMBERS)·삭제 표시(`removed.json`), `ProjectContentBuild`는 빌드 검증·포함을 담당한다. 방은 DATA에 두지 않는다. DATA를 원본 에셋에 쓰는 **Tools > DATA 굽기**는 `ProjectDataBake`(창 `ProjectDataBakeWindow`)이고, 새 콘텐츠의 옛 세이브 키 `content_<id>`는 `formerAssetNames`로 해석한다. 그림 원본은 기존 `ARTIST` 경로를 사용한다.
+- `-Suite ProjectContent`는 DATA 굽기 검사(`ProjectDataBakeCheck`)를 실행한다.
 
-- 제작실은 Unity 메뉴 `Tools > Level Workshop > 자동 점검 (Self Check)`으로 검사한다. 사용자 초안·도장은 임시 폴더로 분리되어 바뀌지 않는다.
+- 제작실은 Unity 메뉴 `Tools > 제작실 > 자동 점검 (Self Check)`으로 검사한다. 사용자 초안·도장은 임시 폴더로 분리되어 바뀌지 않는다.
 
 - [작업·검증표](Docs/Maintenance/작업_검증.md)에서 요청의 증상, 소유 파일, 재현 씬과 확인 명령을 연결한다. 여러 요청이 섞여 있으면 확인할 조건과 결과를 각각 남긴다.
 - `pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Baseline`은 격리 프로젝트에서 에셋·화면·월드·전투 기준선을 확인한다. 구조 이동 전후에는 `-CompareTo`에 이전 `asset-inventory.json`을 전달한다.

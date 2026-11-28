@@ -9,10 +9,8 @@ public class MapGenerationDataSO : ScriptableObject
     public int totalRoomCount = 15;
     public float gridUnit = 1.0f;
     
-    [Header("아이작식 맵 배치")]
-    [Tooltip("기존 물리 분산 방식 대신 아이작 스타일 그리드 배치 및 텔레포트 이동 사용 여부")]
-    public bool useIsaacStylePlacement = true;
-    [Tooltip("아이작 스타일 배치 시 방 간의 배치 간격 (물리 충돌 방지용)")]
+    [Header("격자 배치")]
+    [Tooltip("격자 칸 사이의 월드 간격. 방끼리 겹치지 않을 만큼 넓게 둔다")]
     public float gridSpacing = 160f;
     [SerializeField, Min(1f), Tooltip("던전 타일을 병합하는 동안 한 프레임에 사용할 작업 시간입니다. 이 시간을 넘으면 다음 방은 다음 프레임에서 처리합니다.")]
     private float roomMergeBudgetMs = 4f;
@@ -33,19 +31,6 @@ public class MapGenerationDataSO : ScriptableObject
     [Tooltip("증강 선택 방의 수. 전투 시작 전 페널티 카드를 고르고, 클리어 보상이 그 카드로 정해지는 방. " +
              "층당 1개가 기본. 0 이면 그 층엔 안 나온다.")]
     public int augmentRoomCount = 1;
-    // 일반 방 보상 배분. 이 숫자들이 '어떤 풀을 어디서 파밍하는가'의 유일한 스위치다.
-    // 특정 풀을 Reward 방으로 옮기거나 로비 고정으로 돌리고 싶으면 여기 카운트를 0으로 내리면 된다.
-    [Tooltip("일반 전투 방 중 플레이어 스킬 보상을 배정할 정확한 방의 수량")]
-    public int playerSkillRewardRoomCount = 3;
-    [Tooltip("일반 전투 방 중 메인 소환수 보상을 배정할 정확한 방의 수량")]
-    public int mainSummonRewardRoomCount = 3;
-    [Tooltip("일반 전투 방 중 아이템 보상을 배정할 정확한 방의 수량.\n" +
-             "[26/08/15] 서브 소환수 보상 방을 아이템 보상 방으로 전환했다. 필드 이름만 바뀌었고 " +
-             "직렬화 값은 FormerlySerializedAs 로 그대로 이어받는다.")]
-    [UnityEngine.Serialization.FormerlySerializedAs("subSummonRewardRoomCount")]
-    public int itemRewardRoomCount = 4;
-    [Tooltip("위 카운트를 다 채우고 남는 일반 방에도 무작위 보상을 배정할지. 끄면 남는 방은 보상 없음.")]
-    public bool fillRemainingRoomsRandomly = true;
 
     [Header("전투 생성 설정")]
     [Tooltip("일반방 전투 웨이브 수 (기본 2)")]
@@ -63,13 +48,6 @@ public class MapGenerationDataSO : ScriptableObject
     [Tooltip("문에서 '방 바깥'(통로 쪽)으로 나가는 깊이(유닛). 문틈과 통로에 끼는 걸 막는 쪽.")]
     public float doorKeepOutOutward = 4f;
 
-    [Header("방 펼치기 설정")]
-    public float spreadingForce = 5f;
-    public float maxVelocityThreshold = 0.1f;
-    public int maxPhysicsIteration = 500;
-    public float minSpawnRadius = 5f;
-    public float maxSpawnRadius = 12f;
-
     [Header("복도 설정")]
     public TileBase floorTile;
     public TileBase wallTile;
@@ -80,11 +58,6 @@ public class MapGenerationDataSO : ScriptableObject
     public GameObject doorDown;
     public GameObject doorLeft;
     public GameObject doorRight;
-
-    [Tooltip("방의 벽을 뚫고 나올 때 강제로 나가는 직선 거리")]
-    public int corridorStraightLength = 3;
-    [Tooltip("통로가 다른 방의 벽을 피해가는 최소 거리 (통로 벽 두께 감안)")]
-    public int corridorAvoidMargin = 2;
 
     [Header("튜토리얼")]
     [Tooltip("튜토리얼 방을 '지나갈 순서대로'. 최초 1회 새 게임에서 이 방들만 배치한다.\n\n" +
@@ -199,6 +172,7 @@ public class MapGenerationDataSO : ScriptableObject
     [System.Serializable]
     public class FloorBossEntry
     {
+        [HideInInspector, WorkshopKey] public string id;
         [Tooltip("GameManager.currentFloor 와 비교할 층수 (1부터)")]
         public int floor = 4;
         public EnemyMinionDataSO boss;
@@ -214,4 +188,6 @@ public class MapGenerationDataSO : ScriptableObject
         }
         return null;
     }
+
+    private void OnValidate() => ProjectParameters.IssueKeys(this, floorBosses);
 }

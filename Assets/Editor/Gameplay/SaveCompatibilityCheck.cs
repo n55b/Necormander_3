@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -97,6 +99,124 @@ public static class SaveCompatibilityCheck
             SaveSystem.DeleteSave();
         }
         Debug.Log("[SaveCompatibilityCheck] File storage PASS");
+    }
+
+    // DATA 새 콘텐츠로 있던 때의 세이브 키 content_<id>가 굽기 후 새 에셋으로 해석된다(아이템·장비·보물·소환수).
+    public static void VerifyBakedVariantKeys()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        try
+        {
+            using var fixture = new ProjectDataBakeFixture();
+            var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+            var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
+            fixture.Keep(growth, shop);
+            // 마지막은 새 형식(autoJoin:false) 아이템: 세이브 해석 목록에만 가입한 채 구워진다.
+            ScriptableObject[] templates = { growth.items.First(i => i != null), growth.equipments.First(e => e != null),
+                growth.treasures.First(t => t != null), growth.minionDatas.OfType<MainMinionDataSO>().First(), growth.items.First(i => i != null) };
+            string[] ids = templates.Select((t, n) => fixture.Variant(t, "QA 세이브 굽기 " + n, autoJoin: n == 4 ? false : (bool?)null)).ToArray();
+            Object Resolve(SaveData save, int n) => n switch
+            {
+                0 => growth.ResolveSavedItem(save.pouchItemNames[0]),
+                1 => growth.ResolveSavedEquipment(save.equipment.equipmentSOName),
+                2 => growth.ResolveSavedTreasure(save.treasures[0].treasureSOAddress),
+                4 => growth.ResolveSavedItem(save.pouchItemNames[1]),
+                _ => growth.ResolveSavedMinion(save.slots[0].equippedMinionName),
+            };
+            // 변형이 DATA에 있을 때 쓴 세이브: 실행 중 복제본의 이름이 content_<id>다.
+            ProjectParameterBindings.WithPublished(() =>
+            {
+                var save = new SaveData { currentFloor = 1, playerHP = 10, pouchSlotCount = 2,
+                    pouchItemNames = { "content_" + ids[0], "content_" + ids[4] }, equipment = new EquipmentSaveData { equipmentSOName = "content_" + ids[1] },
+                    treasures = { new TreasureSaveData { treasureSOAddress = "content_" + ids[2], stackCount = 1 } },
+                    slots = { new CoreSlotSaveData { equippedMinionName = "content_" + ids[3], quantity = 1 } } };
+                for (int n = 0; n < ids.Length; n++)
+                    Require(Resolve(save, n)?.name == "content_" + ids[n], "variant save key resolves before baking " + n);
+                Require(SaveSystem.Save(save), "write the variant-era save");
+            });
+            ProjectDataBake.Execute(ids.Select(id => ProjectDataBakeFixture.Variants + "/" + id).ToArray(), requireCleanGit: false);
+            var loaded = SaveSystem.Load();
+            for (int n = 0; n < ids.Length; n++)
+            {
+                var asset = Resolve(loaded, n);
+                Require(asset != null && asset.name == "QA 세이브 굽기 " + n && AssetDatabase.Contains(asset)
+                    && asset.GetType() == templates[n].GetType(), "content_ save key resolves to the baked asset " + n);
+            }
+            var saveOnly = (ItemSO)Resolve(loaded, 4);
+            Require(growth.items.Contains(saveOnly) && !shop.itemPool.Contains(saveOnly), "autoJoin:false variant baked into the save list only");
+            Require(growth.ResolveSavedItem(templates[0].name) == templates[0] && growth.ResolveSavedMinion(templates[3].name) == templates[3],
+                "original save keys still resolve to the originals");
+        }
+        finally
+        {
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Baked variant keys PASS");
+    }
+
+    // DATA 구조 문서: 삭제 표시(원본·새 콘텐츠)는 목록에서 빠지고 세이브 해석만 남는다. 가입 끔·autoJoin:false·이름 변경과 복원 순서를 본다.
+    public static void VerifyItemLifecycle()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
+        var items = growth.items.ToList();
+        var pool = shop.itemPool.ToList();
+        try
+        {
+            using var fixture = new ProjectDataBakeFixture();
+            var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i)).Distinct().Take(3).ToArray();
+            Require(picks.Length == 3, "three shop items to edit");
+            ItemSO a = picks[0], b = picks[1], c = picks[2];
+            string originalB = b.DisplayName;
+            JObject Removed() => new JObject { ["removed"] = true };
+            string docA = fixture.Write(ProjectDataBakeFixture.Document(a), "removed.json", Removed());
+            string v = fixture.Variant(b, "QA 삭제한 새 아이템");
+            fixture.Write(ProjectDataBakeFixture.Variants + "/" + v, "removed.json", Removed());
+            string va = fixture.Variant(a, "QA 삭제한 원본의 새 아이템");
+            fixture.Parameters(b, new JObject { ["itemName"] = "QA 새 이름" });
+            fixture.Write(ProjectDataBakeFixture.Document(c), "MEMBERS/" + ProjectDataBakeFixture.Guid(shop) + "/itemPool.json", new JObject { ["included"] = false });
+            string w = fixture.Variant(c, "QA 등장 꺼진 새 아이템", autoJoin: false);
+            bool Has(System.Collections.Generic.IEnumerable<ItemSO> list, string id) => list.Any(i => i != null && i.name == "content_" + id);
+
+            ProjectParameterBindings.ValidatePublished();
+            Require(growth.items.SequenceEqual(items) && shop.itemPool.SequenceEqual(pool), "build validation applies structure only while checking");
+            ProjectParameterBindings.WithPublished(() =>
+            {
+                Require(!growth.items.Contains(a) && !shop.itemPool.Contains(a) && growth.ResolveSavedItem(a.name) == a, "removed original leaves the lists and still resolves");
+                Require(!Has(growth.items, v) && !Has(shop.itemPool, v) && growth.ResolveSavedItem("content_" + v)?.name == "content_" + v, "removed new content still resolves");
+                Require(Has(growth.items, va) && Has(shop.itemPool, va) && growth.ResolveSavedItem("content_" + va) != null,
+                    "new content of a removed original keeps the original's lists");
+                Require(b.DisplayName == "QA 새 이름" && growth.ResolveSavedItem(b.name) == b, "a renamed original keeps its save key");
+                Require(!shop.itemPool.Contains(c) && growth.items.Contains(c), "membership off leaves the shop only");
+                Require(Has(growth.items, w) && !Has(shop.itemPool, w), "autoJoin:false joins only the save lists");
+                // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
+                var once = (growth.items.ToList(), shop.itemPool.ToList());
+                typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { ProjectParameterBindings.Published(strict: true) });
+                Require(growth.items.SequenceEqual(once.Item1) && shop.itemPool.SequenceEqual(once.Item2), "a second bind gives the same lists");
+                var save = new SaveData { currentFloor = 1, playerHP = 10, pouchSlotCount = 3, pouchItemNames = { a.name, "content_" + v, b.name } };
+                Require(SaveSystem.Save(save), "write a save holding removed items");
+                Require(SaveSystem.Load()?.pouchItemNames.All(n => growth.ResolveSavedItem(n) != null) == true, "every saved item resolves after reload");
+            });
+            File.Delete(Path.Combine(ProjectContentStore.Root, docA, "removed.json"));
+            ProjectParameterBindings.WithPublished(() =>
+                Require(growth.items.IndexOf(a) == items.IndexOf(a) && shop.itemPool.IndexOf(a) == pool.IndexOf(a), "restored original returns to its original place"));
+            Require(growth.items.SequenceEqual(items) && shop.itemPool.SequenceEqual(pool) && growth.ResolveSavedItem(a.name) == a && b.DisplayName == originalB,
+                "registry lists and values restored after the check");
+            fixture.Write(ProjectDataBakeFixture.Document(growth.startingItem), "removed.json", Removed());
+            bool refused = false;
+            try { ProjectParameterBindings.ValidatePublished(); }
+            catch (InvalidDataException e) { refused = e.Message.Contains("시작 아이템"); }
+            Require(refused, "removing the starting item is refused");
+        }
+        finally
+        {
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Item lifecycle PASS");
     }
 
     public static void WriteAndReload()
