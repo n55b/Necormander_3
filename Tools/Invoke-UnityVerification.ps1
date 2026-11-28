@@ -78,9 +78,9 @@ New-Item -ItemType Directory -Path $logs -Force | Out-Null
 $results = [Collections.Generic.List[string]]::new()
 
 function Invoke-EditorCheck {
-    param([string] $Method, [switch] $PlayMode, [switch] $Build, [string[]] $ExtraArgs = @())
+    param([string] $Method, [switch] $PlayMode, [switch] $Build, [string[]] $ExtraArgs = @(), [string] $LogName = $Method)
 
-    $log = Join-Path $logs "$Method.log"
+    $log = Join-Path $logs "$LogName.log"
     $arguments = @('-batchmode', '-projectPath', ('"' + $sandbox + '"'), '-executeMethod', $Method, '-logFile', ('"' + $log + '"'))
     $arguments += $ExtraArgs
     if (-not $PlayMode) { $arguments += '-quit' }
@@ -90,11 +90,11 @@ function Invoke-EditorCheck {
     if (-not $process.WaitForExit(900000)) {
         $process.Kill()
         $process.WaitForExit()
-        $result = "FAIL $Method (timed out)"
+        $result = "FAIL $LogName (timed out)"
     } elseif ($process.ExitCode -ne 0) {
-        $result = "FAIL $Method (exit $($process.ExitCode))"
+        $result = "FAIL $LogName (exit $($process.ExitCode))"
     } else {
-        $result = "PASS $Method"
+        $result = "PASS $LogName"
     }
     $results.Add("$result | $log")
     Write-Host $result

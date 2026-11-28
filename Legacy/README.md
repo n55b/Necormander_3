@@ -53,6 +53,6 @@
 | `Data/Dialogue` | CSV 대사 원본과 작업 안내 | `DATA/DIALOGUE`와 제작실 대사 편집 |
 | `Tools` | 일회성 기록 추출 스크립트 | 보관 기록 |
 | `History` | 과거 프롬프트·선호 기록, 플레이 테스트 변경 기록, 날짜별 작업 보고 | `AGENTS.md`와 기능별 사용 안내 |
-| `Workshop` | 방 DATA 덮어쓰기(`ProjectRooms`), 공유 묶음·작업 공간(`WorkshopPackage`), Git 충돌 화면(`ProjectGitReview`, Git 명령 함수만 `ProjectGit`으로 남김), 제작실 QA 검사(`WorkshopPlayerCheck`, `WorkshopPlayModeCheck`, `ProjectRoomVerification`), 프리팹 가져오기(`WorkshopRoomImport`), 방 DATA 굽기·자동 재기준(`ProjectRoomBake`, `ProjectRoomRebase`, 2026-11-28 인게임 이관 브랜치 병합 때 보관), 관련 검증 스크립트와 두 PC 검수표. 병합 때 팀원이 이 파일들에 한 수정도 보관본에 들어 있다 | 방은 Unity 에디터 제작실에서 프리팹으로 저장(`WorkshopPrefabs`), 검사는 `Tools > 제작실 > 자동 점검` |
+| `Workshop` | 방 DATA 덮어쓰기(`ProjectRooms`), 공유 묶음·작업 공간(`WorkshopPackage`), Git 충돌 화면(`ProjectGitReview`, Git 명령 함수만 `ProjectGit`으로 남김), 제작실 QA 검사(`WorkshopPlayerCheck`, `WorkshopPlayModeCheck`, `ProjectRoomVerification`), 프리팹 가져오기(`WorkshopRoomImport`), 방 DATA 굽기·자동 재기준(`ProjectRoomBake`, `ProjectRoomRebase`, 2026-11-28 인게임 이관 브랜치 병합 때 보관), 방 DATA를 함께 굽는 굽기 왕복 검사(`ProjectBakeRoundTrip`, `ProjectBakeRoundTripCheck`, 같은 날 두 번째 병합 때 보관), 관련 검증 스크립트와 두 PC 검수표. 병합 때 팀원이 이 파일들에 한 수정도 보관본에 들어 있다 | 방은 Unity 에디터 제작실에서 프리팹으로 저장(`WorkshopPrefabs`), 검사는 `Tools > 제작실 > 자동 점검` |
 | `History/Docs` | 옛 설계·조사 문서(젬·던지기 은퇴 기록, 소환수 구조, 리팩터 인계, 2026-10-26 레거시·조절값 점검, 렌더링 이전 코드 사본). 2026-11-26 `Docs/Archive`에서 옮김 | `Docs/Guides`, `Docs/Maintenance` |
 | `History/Screenshots` | 참고 스크린샷. 2026-11-26 `Docs/Screenshots`, `Claude outputs`에서 옮김 | — |

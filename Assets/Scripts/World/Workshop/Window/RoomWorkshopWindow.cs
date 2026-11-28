@@ -124,8 +124,9 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
             Btn("← 목록",7,5,70,20,RequestLeave).name="목록으로 돌아가기";
             WorkshopUI.Label(content,"방 편집",84,4,80,22,15);
         }
-        else DrawHeader();
+        int tabsEnd=page==Page.Map ? 0 : DrawHeader();
         Btn("메뉴",586,5,46,20,Leave);
+        if (page!=Page.Map) Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로").interactable=CanGoBack();
         DrawUnsavedButton();
         if (page==Page.Map)
         {
@@ -141,6 +142,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
             Debug.LogException(error);
             notice="화면 일부를 그리지 못했습니다 · "+error.Message;
         }
+        DrawLocation(tabsEnd);                      // 화면이 헤더 줄에 둔 버튼을 피한다
         if(page!=Page.Desk) Refocus(kept);          // 방 목록은 DrawLibrary가 기존 규칙(검색→'검색' 치환, 기본 포커스)으로 고른다
         if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 영역·미저장 목록 → 모달 → 상태 줄
         if(unsavedOpen) DrawUnsavedList();
@@ -196,6 +198,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if (field==null || !field.isFocused) yield break;
         field.caretPosition=field.selectionAnchorPosition=field.selectionFocusPosition=Mathf.Clamp(caret,0,field.text.Length);
     }
+    private const int BackX=532;   // [← 뒤로]: 메뉴 버튼 왼쪽. 미저장은 그 왼쪽이다. 방 편집은 자기 헤더(← 목록)를 쓰므로 그리지 않는다
     // id는 GameObject 이름이 된다. 검사가 이름으로 누르므로 캡션이 바뀌어도 이름은 고정한다.
     private Button Btn(string title,int x,int y,int w,int h,Action action,bool selectedTab=false,string id=null) =>
         WorkshopUI.Button(content,title,x,y,w,h,()=>Safe(action),selectedTab,id);
@@ -221,7 +224,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     // 방은 저장 전에도 임시 저장 칸에 남는다. 확인하는 것은 콘텐츠(수치·대사·번역·아트) 미저장뿐이다.
     private void Leave()=>ConfirmUnsaved(()=>
     {
-        CloseMap(); WorkshopTrial.Draft=null; WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
+        CloseMap(); WorkshopTrial.Draft=null; WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear(); ForgetHistory();
         UnityNote.SceneLoader.Load("StartScene");
     });
     // Rooms are edited as prefabs inside the Unity editor. The Windows creator keeps the content tools only.
@@ -257,6 +260,14 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if(pendingConfirm!=null){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ pendingConfirm=null; Draw(page); } return; }   // 미저장 확인 모달
         if(areaMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ areaMenuOpen=false; Draw(page); } return; }        // 영역 전환 목록: 지도 입력도 멈춘다
         var entry=pages[(int)page];
+        // Esc·마우스 뒤로(방 편집 밖): 맨 위 팝업 → 미저장 목록 → 인라인 편집이 없을 때 뒤로. 방 편집의 Esc·나가기는 지도 입력(UpdateMap)이 그대로 쓴다.
+        bool escape=keys!=null && keys.escapeKey.wasPressedThisFrame;
+        if(page!=Page.Map && (escape || Mouse.current?.backButton.wasPressedThisFrame==true))
+        {
+            if(WorkshopUI.CloseOverlay()) return;
+            if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
+            if(!EditingInline()){ Safe(Back); return; }
+        }
         // 키보드가 없어도(검사가 가상 키보드를 뺀 뒤) 지도 포인터 입력은 돌아야 한다.
         if(keys==null){ entry.Keys?.Invoke(); return; }
         bool ctrl=keys.ctrlKey.isPressed, shift=keys.shiftKey.isPressed;
@@ -264,11 +275,6 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if(page!=Page.Map)
         {
             if(ctrl && !shift && keys.sKey.wasPressedThisFrame && entry.Save!=null){CommitPendingInputs();Safe(entry.Save);return;}
-            if(keys.escapeKey.wasPressedThisFrame)                 // 맨 위 팝업부터 닫는다
-            {
-                if(WorkshopUI.CloseOverlay()) return;
-                if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
-            }
             if(!InputFocused())
             {
                 var draft=entry.Draft?.Invoke();
