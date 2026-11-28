@@ -132,12 +132,17 @@ public sealed partial class RoomWorkshopWindow
     private int UnsavedInArea(Area area)=>pages.Count(p=>p.Area==area && p.Title!=null && p.Dirty())+(area==Area.Content ? DraftStore.Unsaved.Count() : 0);
 
     // 최근 작업: 한 줄 = 영역 번호 \t 키 \t 제목. 앞이 최근이고 같은 항목은 한 줄만 둔다. 개인 화면 기록이라 PlayerPrefs에 둔다.
-    private const string RecentWorkKey="Workshop.Recent";
+    internal const string RecentWorkKey="Workshop.Recent";   // 자동 점검이 시작 전 값을 되돌린다
     private static void RememberRecent(Area area,string key,string title)
     {
         string head=(int)area+"\t"+key+"\t";
         var rest=PlayerPrefs.GetString(RecentWorkKey,"").Split('\n').Where(l=>l.Length>0 && !l.StartsWith(head,StringComparison.Ordinal));
         PlayerPrefs.SetString(RecentWorkKey,string.Join("\n",rest.Prepend(head+title.Replace('\t',' ').Replace('\n',' ')).Take(16)));
+    }
+    private static void ForgetRecent(Area area,string key)
+    {
+        string head=(int)area+"\t"+key+"\t";
+        PlayerPrefs.SetString(RecentWorkKey,string.Join("\n",PlayerPrefs.GetString(RecentWorkKey,"").Split('\n').Where(l=>l.Length>0 && !l.StartsWith(head,StringComparison.Ordinal))));
     }
     private static IEnumerable<(Area area,string key,string title)> RecentLog()=>PlayerPrefs.GetString(RecentWorkKey,"").Split('\n')
         .Select(l=>l.Split('\t')).Where(p=>p.Length==3 && int.TryParse(p[0],out int a) && Enum.IsDefined(typeof(Area),a))
@@ -149,7 +154,9 @@ public sealed partial class RoomWorkshopWindow
             case Area.Level:
                 // 방은 프리팹(에디터 전용)이다. 제작용 exe에서는 레벨 영역의 안내를 연다.
                 if(!PrefabMode){ Navigate(Page.Desk); return; }
-                var row=RoomRows().FirstOrDefault(r=>r.key==key && !r.broken) ?? throw new InvalidOperationException("방을 찾을 수 없습니다.");
+                var row=RoomRows().FirstOrDefault(r=>r.key==key && !r.broken);
+                // 지운 방·자동 점검의 임시 방처럼 사라진 방은 최근 목록에서 빼고 알린다.
+                if(row==null){ ForgetRecent(area,key); Draw(page); Say("이 방을 찾을 수 없어 최근 목록에서 뺐습니다."); return; }
                 row.open(); return;
             case Area.Content: OpenContent(key); return;
             case Area.Text:

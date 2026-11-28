@@ -87,6 +87,7 @@ public sealed partial class RoomWorkshopWindow
         CloseMap();
         WorkshopTrial.Draft = null;
         WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
+        ForgetHistory();   // 점검이 지나간 화면(임시 방 등)이 뒤로가기 기록에 남지 않게
     }
 
     internal void CheckShowList() => Draw(Page.Desk);
@@ -127,7 +128,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private string root, roomId, tileId;
     private bool juice, walk, background, cleaned;
     private TileBase floorTile;
-    private string userSnapshot, favorites, recent;
+    private string userSnapshot, favorites, recent, recentWork;
     private int stripOpen = 1;
 
     // Names, sizes and times of the user's drafts and stamps, compared before and after the check.
@@ -189,6 +190,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         juice = WorkshopPreview.Juice; walk = WorkshopTrial.WalkMode;
         favorites = PlayerPrefs.GetString(RoomWorkshopWindow.FavoritesKey, "");
         recent = PlayerPrefs.GetString(RoomWorkshopWindow.RecentKey, "");
+        recentWork = PlayerPrefs.GetString(RoomWorkshopWindow.RecentWorkKey, "");   // 첫 화면 '최근 작업'. 임시 방이 남지 않게 끝에 되돌린다
         stripOpen = PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1);
         PlayerPrefs.SetInt(RoomWorkshopWindow.StripOpenKey, 1);
         userSnapshot = UserData();
@@ -846,6 +848,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         WorkshopPreview.Juice = juice; WorkshopTrial.WalkMode = walk;
         if (favorites != null) { PlayerPrefs.SetString(RoomWorkshopWindow.FavoritesKey, favorites); PlayerPrefs.SetString(RoomWorkshopWindow.RecentKey, recent); }
         PlayerPrefs.SetInt(RoomWorkshopWindow.StripOpenKey, stripOpen);
+        if (recentWork != null) PlayerPrefs.SetString(RoomWorkshopWindow.RecentWorkKey, recentWork);
         Application.runInBackground = background;
         if (roomId != null) PlayerPrefs.DeleteKey("Workshop.Opened." + roomId);
         WorkshopDrafts.TestFolder = null;
