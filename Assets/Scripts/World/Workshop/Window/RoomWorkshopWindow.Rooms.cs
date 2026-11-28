@@ -156,7 +156,7 @@ public sealed partial class RoomWorkshopWindow
         if (project)
         {
             string[] titles = { "플레이어 수치", "콘텐츠 수치", "대사 편집", "UI·보상 번역", "아트 원본" };
-            Action[] actions = { () => Navigate(Page.Balance), OpenParameters, () => Navigate(Page.Dialogue), () => Navigate(Page.Translations), () => Navigate(Page.Art) };
+            Action[] actions = { () => Navigate(Page.Balance), () => OpenParameters(), () => Navigate(Page.Dialogue), () => Navigate(Page.Translations), () => Navigate(Page.Art) };
             for (int i = 0; i < titles.Length; i++) Btn(titles[i], 14 + i * 123, 300, 118, 24, actions[i]);
         }
         else WorkshopUI.Label(content, "DATA 폴더를 찾지 못해 콘텐츠 편집을 쓸 수 없습니다.", 14, 300, 600, 24);

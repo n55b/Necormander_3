@@ -92,9 +92,8 @@ public sealed partial class RoomWorkshopWindow
             return;
         }
         WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 프로젝트 DATA에서만 됩니다.",12,214,612,22,12);
-        int bx=12;
 #if LEVEL_WORKSHOP && !UNITY_EDITOR
-        Btn("프로젝트 연결",bx,240,110,24,OpenConnection); bx+=118;
+        Btn("프로젝트 연결",12,240,110,24,OpenConnection);
 #endif
     }
     // 그 타일이 소유한 미저장 문서 수: DraftStore 초안 + 같은 이름의 Title 페이지(플레이어·대사·번역·아트).
