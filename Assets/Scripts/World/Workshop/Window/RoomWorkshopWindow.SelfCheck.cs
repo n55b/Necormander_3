@@ -192,8 +192,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         recent = PlayerPrefs.GetString(RoomWorkshopWindow.RecentKey, "");
         recentWork = PlayerPrefs.GetString(RoomWorkshopWindow.RecentWorkKey, "");   // 첫 화면 '최근 작업'. 임시 방이 남지 않게 끝에 되돌린다
         stripOpen = PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1);
-        PlayerPrefs.SetInt(RoomWorkshopWindow.StripOpenKey, 1);
+        // Taken before the strip is forced open for the check, so it matches after Cleanup puts the user's value back.
         userSnapshot = UserData();
+        PlayerPrefs.SetInt(RoomWorkshopWindow.StripOpenKey, 1);
         root = Path.Combine(Application.temporaryCachePath, "WorkshopSelfCheck", Guid.NewGuid().ToString("N"));
         WorkshopDrafts.TestFolder = Path.Combine(root, "Drafts");
         WorkshopWorkspace.UseTestHome(Path.Combine(root, "Home"));
@@ -794,7 +795,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return grass == 0 ? null : "잔디 " + grass + "칸이 깔렸습니다.";
         });
         float max = 0;
-        Run("시험 · R 다시 시작 준비 (피해 주기)", () =>
+        Run("시험 · 다시 시작 준비 (피해 주기)", () =>
         {
             var hp = GameManager.Instance.PLAYERCONTROLLER.Stat.Health;
             max = hp.MaxHP;
@@ -802,7 +803,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return hp.CurHP < max ? null : "피해가 들어가지 않았습니다.";
         });
         yield return Reload(() => WorkshopTrial.Restart());
-        Run("시험 · R 다시 시작하면 처음 상태", () =>
+        Run("시험 · 다시 시작하면 처음 상태", () =>
         {
             if (!InTrial()) return "다시 시작한 화면이 열리지 않았습니다.";
             var hp = GameManager.Instance.PLAYERCONTROLLER.Stat.Health;

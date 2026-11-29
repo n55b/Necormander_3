@@ -167,7 +167,7 @@ public sealed partial class RoomWorkshopWindow
                             catalog.Tile(cell.tile),cell.color,cell.matrix),cell.tile));
                     // Using a stamp moves it to the front of the library.
                     try { File.SetLastWriteTimeUtc(path,DateTime.UtcNow); } catch (IOException) {}
-                    drawer=false;Draw(page);Say(saved.title+" · 지도에서 배치할 칸을 선택하세요.  Q 회전 · X 뒤집기");
+                    drawer=false;Draw(page);Say(saved.title+" · 지도에서 배치할 칸을 선택하세요.  Z 회전 · X·Y 뒤집기");
                 });
                 ShowStampThumbnail(choice,StampThumbnail(path,saved),23,160,27);
                 Btn("×",x+199,y,24,27,()=>{pendingStampDelete=(path,saved.title,saved.cells.Count);Draw(page);}).name="도장 삭제";
@@ -218,7 +218,7 @@ public sealed partial class RoomWorkshopWindow
             stamp.Add(new StampCell((Vector2Int)cell-lo,data,catalog.Id(tile)));
         }
         Draw(page);
-        Say(stamp.Count==0 ? "선택한 범위에 타일이 없습니다." : "도장 가운데가 마우스 위치에 찍힙니다.  Q 회전 · X 뒤집기");
+        Say(stamp.Count==0 ? "선택한 범위에 타일이 없습니다." : "도장 가운데가 마우스 위치에 찍힙니다.  Z 회전 · X·Y 뒤집기");
     }
 }
 #endif

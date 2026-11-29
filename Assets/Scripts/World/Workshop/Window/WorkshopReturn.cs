@@ -36,15 +36,25 @@ public sealed class WorkshopReturn : MonoBehaviour
         canvas.transform.SetParent(transform,false);
         if (WorkshopTrial.Village!=null && gameObject.scene.name=="VillageScene")
             gameObject.AddComponent<WorkshopVillageEditor>().Initialize(canvas,WorkshopTrial.Village);   // Initialize가 '마을 편집' 토글을 Block한다
-        Block((RectTransform)WorkshopUI.Button(canvas.transform,"편집으로  F6",275,4,90,19,()=>WorkshopTrial.Open()).transform);
+        Block((RectTransform)WorkshopUI.Button(canvas.transform,"편집으로 F6",275,4,90,19,()=>WorkshopTrial.Open()).transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"상태이상",369,4,64,19,()=>ToggleStatus(canvas),false,"상태이상 부여").transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"아이템",437,4,52,19,()=>ToggleItems(canvas),false,"아이템 지급").transform);
-        if(DraftStore.Previewing) WorkshopUI.Label(canvas.transform,"미저장 초안으로 시험 중",493,6,140,15,8).color=WorkshopUI.Mint;
+        // 다시 시작은 버튼으로만 한다(R 키는 게임 조작과 겹칠 수 있어 쓰지 않는다). 마을 시험은 다시 시작이 없다.
+        bool restart=WorkshopTrial.Village==null;
+        if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart()).transform);
+        // 위 줄이 버튼 넷으로 차면 안내(걷기 모드 · 미저장 초안)는 한 줄로 묶어 버튼 묶음(275~549) 가운데 아래에 둔다.
+        // 마을 시험은 버튼이 셋이라 미저장 안내가 예전처럼 위 줄 오른쪽에 들어간다.
+        if (restart)
+        {
+            var notes=new List<string>();
+            if (WorkshopTrial.Walking) notes.Add("걷기 모드 · 적 없음");
+            if (DraftStore.Previewing) notes.Add("<color=#"+ColorUtility.ToHtmlStringRGB(WorkshopUI.Mint)+">미저장 초안으로 시험 중</color>");
+            if (notes.Count>0)
+                WorkshopUI.Label(canvas.transform,string.Join("  ·  ",notes),275,24,274,12,8).alignment=TextAlignmentOptions.Center;
+        }
+        else if (DraftStore.Previewing) WorkshopUI.Label(canvas.transform,"미저장 초안으로 시험 중",493,6,140,15,8).color=WorkshopUI.Mint;
         giveResult=WorkshopUI.Label(canvas.transform,"",493,22,140,12,8);   // 패널과 겹치므로 패널이 열려 있는 동안 숨긴다
         StartCoroutine(Give());
-        // R 다시 시작 안내는 도구막대 아래 줄에 둔다(위 줄은 편집으로·상태이상·아이템 버튼).
-        if (WorkshopTrial.Village==null)
-            WorkshopUI.Label(canvas.transform,"R 다시 시작"+(WorkshopTrial.Walking ? "  ·  걷기 모드 · 적 없음" : ""),275,24,210,12,8);
     }
     // 아이템 화면의 시험 지급. 새 게임 초기화(시작 아이템 등)가 끝난 주머니에 넣는다.
     private IEnumerator Give()
@@ -164,13 +174,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         if(mouse!=null){ if(mouse.leftButton.wasPressedThisFrame) dragging=Inside(); if(!mouse.leftButton.isPressed) dragging=false; }
         var keys=Keyboard.current;
         if (keys==null) return;
-        if (keys.f6Key.wasPressedThisFrame) { WorkshopTrial.Open(); return; }
-        if (keys.rKey.wasPressedThisFrame && !Typing()) WorkshopTrial.Restart();
-    }
-    private static bool Typing()
-    {
-        var focused=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
-        return focused!=null && focused.TryGetComponent<TMPro.TMP_InputField>(out var field) && field.isFocused;
+        if (keys.f6Key.wasPressedThisFrame) WorkshopTrial.Open();
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetBlockers(){ blockers.Clear(); dragging=false; }

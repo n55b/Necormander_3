@@ -94,10 +94,13 @@ public sealed partial class RoomWorkshopWindow
             return;
         }
         var cell = map.WorldToCell(world);
-        string key = tool + "|" + layer + "|" + materialIndex + "|" + brushSize + "|" + stamp.Count + "|" + enemyIndex + "|" + propIndex + "|" + snapMode + "|" + scatter + "|" +
+        // Alt in a painting tool is a temporary eyedropper: show the plain cell cursor instead of the material ghost.
+        bool picking = Keyboard.current?.altKey.isPressed == true && tool is Tool.Paint or Tool.Auto or Tool.Rect or Tool.Fill;
+        string key = picking + "|" + tool + "|" + layer + "|" + materialIndex + "|" + brushSize + "|" + stamp.Count + "|" + enemyIndex + "|" + propIndex + "|" + snapMode + "|" + scatter + "|" +
             (tool is Tool.Enemy or Tool.Prop ? SnapLocal(preview.Local(world)).ToString("F4") : cell.ToString());
         if (key == ghostKey) return;
         ghostKey = key;
+        if (picking) { preview.HideGhost(); fillRegion = null; preview.Hover(map, world, true, CursorColor); return; }
         switch (tool)
         {
             case Tool.Fill:
@@ -187,13 +190,17 @@ public sealed partial class RoomWorkshopWindow
         Choice("시작점", Tool.Start, 497, 161); Choice("복사 도장", Tool.Stamp, 563, 161);
 
         // The working layer is always on show, whichever tool is active.
-        Btn("레이어 · " + layerNames[layer] + (tool == Tool.Auto ? " 자동" : ""), 497, 182, 95, 19, () => SetLayer((layer + 1) % 4)).name = "레이어";
-        Btn(hiddenLayers[layer] ? "숨김" : "보임", 596, 182, 29, 19, () =>
+        var layerButton = Btn("레이어 · " + layerNames[layer] + (tool == Tool.Auto ? " 자동" : ""), 497, 182, 95, 19, () => SetLayer((layer + 1) % 4));
+        layerButton.name = "레이어";
+        HintOn(layerButton, "레이어  " + KeysOf("layer") + "  ·  누르면 다음 레이어");
+        var showButton = Btn(hiddenLayers[layer] ? "숨김" : "보임", 596, 182, 29, 19, () =>
         {
             hiddenLayers[layer] = !hiddenLayers[layer];
             preview.SetLayerVisible(layer, !hiddenLayers[layer]);
             Draw(page);
-        }, hiddenLayers[layer]).name = "레이어 보이기";
+        }, hiddenLayers[layer]);
+        showButton.name = "레이어 보이기";
+        HintOn(showButton, "이 레이어 보이기 · 숨기기 (편집 화면에서만)");
 
         switch (tool)
         {
@@ -201,6 +208,7 @@ public sealed partial class RoomWorkshopWindow
                 string current = tool == Tool.Enemy ? enemies[enemyIndex].prefab.name :
                     tool == Tool.Prop ? (scatter ? ScatterSummary : props[propIndex].prefab.name) : palette.Length > 0 ? palette[materialIndex].Title : "재료 없음";
                 var materialButton = Btn(current, 497, 203, 128, 20, ToggleMaterialList);
+                HintOn(materialButton, "재료 목록  " + KeysOf("list") + "  ·  " + KeysOf("search") + " 검색");
                 materialButton.interactable = tool is Tool.Enemy or Tool.Prop || palette.Length > 0;
                 var piece = tool == Tool.Enemy ? enemies[enemyIndex] : tool == Tool.Prop ? props[propIndex] : null;
                 // An empty scatter set shows no picture, only "흩뿌릴 소품 고르기".
@@ -255,18 +263,31 @@ public sealed partial class RoomWorkshopWindow
         undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
         redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
         removeButton = Btn("선택 삭제", 497, 269, 128, 20, Remove);
+        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
+        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
+        HintOn(removeButton, "선택 삭제  " + KeysOf("delete") + " · Backspace");
         detail = WorkshopUI.Label(content, "", 497, 292, 130, 32);
 
-        void Choice(string label, Tool choice, int x, int y) =>
-            Btn(label, x, y, 62, 17, () => SetTool(choice), tool == choice).name = label;
-        void BrushButton(int x, int w) =>
-            Stepper("붓 " + brushSize + "칸", x, 225, w, 18, d => { brushSize = StepWrap(brushSize - 1 + d, MaxBrush) + 1; Draw(page); }).name = "붓 크기";
+        void Choice(string label, Tool choice, int x, int y)
+        {
+            var button = Btn(label, x, y, 62, 17, () => SetTool(choice), tool == choice);
+            button.name = label;
+            KeyBadge(button, ToolKey(choice));
+            HintOn(button, ToolHint(choice));
+        }
+        void BrushButton(int x, int w)
+        {
+            var button = Stepper("브러시 " + brushSize + "칸", x, 225, w, 18, d => { brushSize = StepWrap(brushSize - 1 + d, MaxBrush) + 1; Draw(page); });
+            button.name = "붓 크기";
+            HintOn(button, "브러시 크기  " + KeysOf("brush") + "  ·  우클릭 작게");
+        }
     }
 
     private void SetTool(Tool choice)
     {
         var previous = tool;
         tool = choice; drawer = false; encounterOpen = false; notice = ""; shapeStart = null;
+        if (tool is Tool.Paint or Tool.Auto) lastBrush = tool;
         if (tool == Tool.Auto) { stamp.Clear(); SyncPalette(); }
         else if (previous == Tool.Auto) SyncPalette();
         Draw(page);

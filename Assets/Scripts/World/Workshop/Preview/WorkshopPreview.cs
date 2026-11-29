@@ -48,7 +48,7 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         for (int i=0; i<maps.Length; i++) maps[i]=WorkshopCatalog.Map(art,i);
         WorkshopGeometry.ApplyTiles(doc,art,library);
         foreach (var anchor in source.room.GetComponentsInChildren<RoomAnchor>())
-            if (!doors.ContainsKey(anchor.direction)) MarkDoor(anchor.direction,source.room.transform.InverseTransformPoint(anchor.transform.position));
+            if (!doors.ContainsKey(anchor.direction)) MarkDoor(anchor.direction,source.room.transform.InverseTransformPoint(anchor.transform.position),anchor.doorInset);
         foreach (var e in doc.exits) MarkDoor(e.direction,e.local);
         foreach (var item in doc.pieces)
         {
@@ -203,9 +203,6 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         Object.Destroy(outlineTexture);
         Object.Destroy(overlayTile);
         DestroyCoverage();
-        if (gridTile != null) Object.Destroy(gridTile.sprite);
-        Object.Destroy(gridTile);
-        Object.Destroy(gridTexture);
         Object.Destroy(marker);
         foreach (var material in spriteMaterials.Values) Object.Destroy(material);
         Object.Destroy(unlit);

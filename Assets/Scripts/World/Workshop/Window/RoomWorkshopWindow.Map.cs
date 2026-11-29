@@ -82,9 +82,9 @@ public sealed partial class RoomWorkshopWindow
     }
     private string MapHint() => tool switch
     {
-        Tool.Select => "선택  ·  물체를 눌러 이동  /  빈 곳을 끌어 여러 개 선택",
+        Tool.Select => "선택  ·  물체를 눌러 이동  /  빈 곳을 끌어 묶음 선택",
         Tool.Auto => "자동 타일  ·  재료를 고르고 지도 위를 끌어 경계 잇기",
-        Tool.Paint => "칠하기  ·  지도 위를 끌어 칠하기 · Shift 직선 · [ ] 붓 크기",
+        Tool.Paint => "칠하기  ·  끌어서 칠하기 · Shift 직선 · [ ] 브러시 크기",
         Tool.Rect => "사각형  ·  끌어서 사각형 범위를 한 번에 칠하기",
         Tool.Fill => "채우기  ·  누른 곳과 이어진 같은 칸을 한 번에 칠하기",
         Tool.Erase => "지우개  ·  선택한 레이어에서 지울 곳을 끌기",
@@ -112,7 +112,8 @@ public sealed partial class RoomWorkshopWindow
     }
     private void DrawMapPanels()
     {
-        Btn("단축키 ?",268,5,70,20,()=>{helpOpen=!helpOpen;Draw(page);},helpOpen).name="단축키";
+        var helpButton=Btn("단축키 ?",268,5,70,20,()=>{helpOpen=!helpOpen;Draw(page);},helpOpen);
+        helpButton.name="단축키"; HintOn(helpButton,"단축키 표  "+KeysOf("help"));
         if(catalog.FindRoom(Doc.template).room.TryGetComponent<NormalRoomEvent>(out _))
             Btn("전투 설정",413,31,72,20,()=>{encounterOpen=!encounterOpen; drawer=false; Draw(page);},encounterOpen);
         var source=catalog.FindRoom(Doc.template);
@@ -120,15 +121,19 @@ public sealed partial class RoomWorkshopWindow
             (WorkshopPrefabs.IsRegistered(catalog,source) ? "게임 등록됨" : "미등록") : "저장 전 · 새 방",324,31,87,20).color=WorkshopUI.Mint;
         DrawQuickStrip();
         DrawToolbox();
-        Btn(SnapLabel,268,333,62,22,CycleSnap,snapMode>0).name="자석";
-        Btn(showGrid ? "격자 켬" : "격자",334,333,60,22,()=>{showGrid=!showGrid;preview.ShowGrid(showGrid);Draw(page);},showGrid).name="격자";
+        var snapButton=Btn(SnapLabel,268,333,62,22,CycleSnap,snapMode>0);
+        snapButton.name="자석"; HintOn(snapButton,"자석  "+KeysOf("snap")+"  ·  끔 → 칸 → 반 칸 · Alt 잠시 끔");
+        var gridButton=Btn(showGrid ? "격자 켬" : "격자",334,333,60,22,()=>{showGrid=!showGrid;preview.ShowGrid(showGrid);Draw(page);},showGrid);
+        gridButton.name="격자"; HintOn(gridButton,"격자  "+KeysOf("grid"));
         zoomOut=Btn("−",398,333,24,22,()=>{StepZoom(Vector2.one*.5f,-1);Draw(page);});
         zoomOut.interactable=preview.CanZoomOut;
         zoomIn=Btn("+",426,333,24,22,()=>{StepZoom(Vector2.one*.5f,1);Draw(page);});
         zoomIn.interactable=preview.CanZoomIn;
-        Btn("원위치",455,333,60,22,()=>{preview.Home();Draw(page);});
-        Btn("전체 보기",519,333,76,22,()=>{preview.Overview();Draw(page);},preview.Zoom==0);
-        Btn("효과",599,333,31,22,ToggleJuice,WorkshopPreview.Juice).name="편집 효과";
+        HintOn(zoomOut,"축소  ·  휠 아래로"); HintOn(zoomIn,"확대  ·  휠 위로");
+        HintOn(Btn("원위치",455,333,60,22,()=>{preview.Home();Draw(page);}),"원위치  "+KeysOf("home"));
+        HintOn(Btn("전체 보기",519,333,76,22,()=>{preview.Overview();Draw(page);},preview.Zoom==0),"전체 보기  "+KeysOf("overview"));
+        var juiceButton=Btn("효과",599,333,31,22,ToggleJuice,WorkshopPreview.Juice);
+        juiceButton.name="편집 효과"; HintOn(juiceButton,"편집 효과 켜기 · 끄기  (칠할 때 반짝임·튀어 오름)");
         UpdateDetail();
         if(drawer)
         {

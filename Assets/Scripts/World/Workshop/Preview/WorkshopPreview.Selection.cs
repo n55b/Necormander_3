@@ -109,11 +109,35 @@ internal sealed partial class WorkshopPreview
     }
     public void HideArea() { if(area!=null) area.gameObject.SetActive(false); }
     public Vector3? DoorLocal(Vector2Int direction) => doors.TryGetValue(direction,out var node) ? (Vector3?)Local(node.position) : null;
-    public void MarkDoor(Vector2Int direction,Vector3 local)
+    // The node stays on the anchor point (passages, arrival and the door tool read it). What is drawn is the door
+    // the game builds (MapGenerator.SpawnIsaacDoorAtAnchor): centred on the anchor's wall cell, pulled in by doorInset,
+    // 4 cells wide across the passage, with a tab on the outer side showing which way the exit leads.
+    private static readonly Color32 DoorColor = new(64, 242, 191, 230);
+    private readonly Dictionary<Vector2Int,float> doorInsets = new();
+    public void MarkDoor(Vector2Int direction,Vector3 local,float? inset=null)
     {
+        if (inset.HasValue) doorInsets[direction]=inset.Value;
         if (!doors.TryGetValue(direction,out var node))
-            doors[direction]=node=AddMarker(art,new Color(.25f,.95f,.75f),.55f);
+        {
+            node=new GameObject("Exit door") { layer=Layer }.transform;
+            node.SetParent(stage.transform,false);
+            AddMarker(node,DoorColor,1).name="Door";
+            AddMarker(node,DoorColor,1).name="Door direction";
+            doors[direction]=node;
+        }
         node.position=World(local);
+        var grid=PassageGrid;
+        Vector3 dir=new(direction.x,direction.y,0), along=new(Mathf.Abs(direction.x),Mathf.Abs(direction.y),0);
+        Vector3 side=new(along.y,along.x,0);
+        Vector3 center=(grid!=null ? grid.GetCellCenterWorld(grid.WorldToCell(node.position)) : node.position)
+            -dir*doorInsets.GetValueOrDefault(direction);
+        // CellWidth is not known yet while the constructor marks the template's doors; read the grid directly.
+        float cell=Ground!=null ? Vector3.Distance(Ground.CellToWorld(Vector3Int.zero),Ground.CellToWorld(Vector3Int.right)) : CellWidth;
+        var door=node.GetChild(0); var tab=node.GetChild(1);
+        door.position=center;
+        door.localScale=side*(4*cell)+along*(cell*.5f)+Vector3.forward;
+        tab.position=center+dir*(cell*.75f);
+        tab.localScale=side*cell+along*(cell*.5f)+Vector3.forward;
     }
 }
 #endif

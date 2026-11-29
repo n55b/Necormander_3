@@ -12,7 +12,7 @@ using UnityEngine.UI;
 public sealed partial class RoomWorkshopWindow
 {
     // The map sits right of the strip; drawers and panels still cover both, as before.
-    // Folded (L), only a thin tab stays and the map takes the room back.
+    // Folded (Tab), only a thin tab stays and the map takes the room back.
     private const int StripX = 7, StripWidth = 40, StripTab = 12, MapAreaWidth = 478;
     internal const int QuickSlots = 6;
     internal const string FavoritesKey = "Workshop.QuickFavorites", RecentKey = "Workshop.QuickRecent", StripOpenKey = "Workshop.StripOpen";
@@ -31,7 +31,7 @@ public sealed partial class RoomWorkshopWindow
         drawnPreview = null;
         preview?.ResizeFrame(MapWidth, WorkshopPreview.Height);
         Draw(page);
-        Say(StripOpen ? "재료 줄을 폈습니다 · L로 접기" : "재료 줄을 접었습니다 · L로 펴기");
+        Say(StripOpen ? "재료 줄을 펼쳤습니다 · Tab으로 접기" : "재료 줄을 접었습니다 · Tab으로 펼치기");
     }
 
     // The list drawer. Opened from a tool without a material (select, exit, start...), it shows the last kind viewed.

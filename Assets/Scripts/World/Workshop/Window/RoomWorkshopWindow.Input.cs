@@ -37,20 +37,11 @@ public sealed partial class RoomWorkshopWindow
             if(before==null) {Safe(RequestLeave); return;}
         }
         if(kb!=null && kb.slashKey.wasPressedThisFrame && helpOpen) {helpOpen=false; Draw(page); return;}
-        // L folds the material strip, Shift+L opens or closes the material list (stamp library with the stamp tool).
-        // Checked before the open-drawer early return below, so the same key also closes the list.
-        if(kb!=null && !modal && before==null && kb.lKey.wasPressedThisFrame && !kb.ctrlKey.isPressed)
-        {Safe(()=>{if(kb.shiftKey.isPressed) ToggleMaterialList(); else ToggleStrip();}); return;}
+        // Shortcuts come from the key table (Keymap.cs). Keys marked "panels" (the material list keys) are checked
+        // before the open-panel return below, so the same key also closes the list.
+        if(!modal && RunShortcuts(kb,true)) return;
         if(modal || drawer || encounterOpen || applyPiece!=null) {preview.Hover(null,Vector3.zero,false,Color.clear); preview.HideGhost(); ghostKey=null; return;}
-        if(kb!=null)
-        {
-            bool ctrl=kb.ctrlKey.isPressed;
-            if(ctrl && kb.zKey.wasPressedThisFrame) {Safe(()=>History(kb.shiftKey.isPressed));return;}
-            if(ctrl && kb.yKey.wasPressedThisFrame) {Safe(()=>History(true));return;}
-            if(tool==Tool.Select && kb.deleteKey.wasPressedThisFrame && before==null) {Safe(Remove);return;}
-            if(HandleShortcuts(kb)) return;
-            if(kb.f6Key.wasPressedThisFrame) {Safe(Play);return;}
-        }
+        if(RunShortcuts(kb,false)) return;
         var mouse=Mouse.current; if(mouse==null) return;
         var screen=PixelViewport.PointerForCanvas(canvas,mouse.position.ReadValue());
         RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport,screen,PixelViewport.CanvasCamera(canvas),out var pt);
@@ -114,22 +105,15 @@ public sealed partial class RoomWorkshopWindow
         if(tool==Tool.Prop && scatter) { ScatterPointer(world,first); return; }
         if(map==null) {Say("이 원본에는 해당 레이어가 없습니다.");return;}
         var cell=(Vector2Int)map.WorldToCell(world);
+        // Alt+click in a painting tool picks the clicked tile's material; the rest of that press paints nothing.
+        if(first) altPick=Keyboard.current?.altKey.isPressed==true && tool is Tool.Paint or Tool.Auto or Tool.Rect or Tool.Fill;
+        if(altPick) { if(first) PickTile(map,cell,true); return; }
         if(tool is Tool.Paint or Tool.Erase or Tool.Auto) { PaintStroke(map,cell,first); return; }
         if(tool==Tool.Rect) { RectPointer(map,cell,first); return; }
         if(tool==Tool.Fill) { if(first) Fill(map,cell); return; }
         if(tool==Tool.Stamp) { StampPointer(map,cell,first); return; }
         if(!first) return;
-        if(tool==Tool.Sample)
-        {
-            var tile=map.GetTile((Vector3Int)cell);
-            if(tile!=null)
-            {
-                tool=tile is WorkshopTerrainTile ? Tool.Auto : Tool.Paint;
-                SyncPalette();
-                SelectMaterial(Mathf.Max(0,Array.FindIndex(palette,t=>t.tile==tile)));
-                Draw(page);
-            }
-        }
+        if(tool==Tool.Sample) PickTile(map,cell,false);
         else if(tool==Tool.Door) {Doc.SetDoor(directions[dir],local);preview.MarkDoor(directions[dir],local);}
         else if(tool==Tool.Start)
         {
@@ -150,6 +134,23 @@ public sealed partial class RoomWorkshopWindow
             RememberQuick(new QuickMaterial(entry.enemy ? 'e' : 'p',entry.id));
             EndStroke(); Rebuild();
         }
+    }
+    private bool altPick;
+    // The eyedropper. keepTool (Alt+click): rectangle and fill keep their tool; the brushes switch
+    // between 칠하기 and 자동 타일 to match the tile, as the eyedropper tool does.
+    private void PickTile(UnityEngine.Tilemaps.Tilemap map,Vector2Int cell,bool keepTool)
+    {
+        var tile=map.GetTile((Vector3Int)cell);
+        if(tile==null) {if(keepTool) Say("스포이드 · 이 칸에는 타일이 없습니다.");return;}
+        bool terrain=tile is WorkshopTerrainTile;
+        if(keepTool && tool is Tool.Rect or Tool.Fill)
+        {
+            if(terrain) {Say("자동 타일은 사각형·채우기로 칠할 수 없습니다 · B 칠하기에서 Alt+클릭");return;}
+        }
+        else {tool=terrain ? Tool.Auto : Tool.Paint; lastBrush=tool; SyncPalette();}
+        SelectMaterial(Mathf.Max(0,Array.FindIndex(palette,t=>t.tile==tile)));
+        Draw(page);
+        if(keepTool) Say("스포이드 · "+palette[materialIndex].Title);
     }
 }
 #endif

@@ -97,7 +97,9 @@ public sealed partial class RoomWorkshopWindow
         if (!scatter)
         {
             Btn("이전", 497, 225, 30, 18, () => Cycle(-1)); Btn("다음", 529, 225, 30, 18, () => Cycle(1));
-            Btn("흩뿌리기", 563, 225, 62, 18, ToggleScatter).name = "흩뿌리기";
+            var on = Btn("흩뿌리기", 563, 225, 62, 18, ToggleScatter);
+            on.name = "흩뿌리기";
+            HintOn(on, "흩뿌리기  " + KeysOf("scatter") + "  ·  바닥을 문질러 소품 뿌리기");
             return;
         }
         // "밀도 0.5" needs the room, so while scattering the on/off button reads "끄기"; the material button already says 흩뿌릴 소품.
@@ -105,7 +107,9 @@ public sealed partial class RoomWorkshopWindow
             d => { scatterDensity = StepWrap(scatterDensity + d, ScatterSteps.Length); Draw(page); }).name = "흩뿌리기 밀도";
         Stepper("간격 " + ScatterSteps[scatterSpacing], 547, 225, 48, 18,
             d => { scatterSpacing = StepWrap(scatterSpacing + d, ScatterSteps.Length); Draw(page); }).name = "흩뿌리기 간격";
-        Btn("끄기", 597, 225, 28, 18, ToggleScatter, true).name = "흩뿌리기";
+        var off = Btn("끄기", 597, 225, 28, 18, ToggleScatter, true);
+        off.name = "흩뿌리기";
+        HintOn(off, "흩뿌리기 끄기  " + KeysOf("scatter") + "  ·  하나씩 놓기로");
     }
 }
 #endif

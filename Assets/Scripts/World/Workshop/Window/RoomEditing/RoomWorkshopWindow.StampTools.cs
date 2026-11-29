@@ -26,12 +26,13 @@ public sealed partial class RoomWorkshopWindow
     {
         if (stamp.Count == 0) return;
         int w = stamp.Max(s => s.Offset.x) + 1, h = stamp.Max(s => s.Offset.y) + 1;
-        var turn = mode == 0 ? Matrix4x4.Rotate(Quaternion.Euler(0, 0, -90)) :
+        // 0 turn clockwise, 1 flip left-right, 2 flip up-down, 3 turn counter-clockwise
+        var turn = mode == 0 ? Matrix4x4.Rotate(Quaternion.Euler(0, 0, -90)) : mode == 3 ? Matrix4x4.Rotate(Quaternion.Euler(0, 0, 90)) :
             mode == 1 ? Matrix4x4.Scale(new Vector3(-1, 1, 1)) : Matrix4x4.Scale(new Vector3(1, -1, 1));
         var next = stamp.Select(s =>
         {
             var o = s.Offset;
-            var at = mode == 0 ? new Vector2Int(o.y, w - 1 - o.x) : mode == 1 ? new Vector2Int(w - 1 - o.x, o.y) : new Vector2Int(o.x, h - 1 - o.y);
+            var at = mode == 0 ? new Vector2Int(o.y, w - 1 - o.x) : mode == 3 ? new Vector2Int(h - 1 - o.y, o.x) : mode == 1 ? new Vector2Int(w - 1 - o.x, o.y) : new Vector2Int(o.x, h - 1 - o.y);
             var t = s.Tile;
             // Auto tiles pick their own edge art from neighbours, so turning their matrix only distorts the preview.
             var matrix = t.tile is Tile ? Clean(turn * t.transform) : Matrix4x4.identity;
@@ -39,7 +40,7 @@ public sealed partial class RoomWorkshopWindow
         }).ToList();
         stamp.Clear(); stamp.AddRange(next);
         ghostKey = null; Draw(page);
-        Say((mode == 0 ? "도장 회전" : mode == 1 ? "도장 좌우 뒤집기" : "도장 상하 뒤집기") + "  ·  Q 회전 · X 좌우 · Shift+X 상하");
+        Say((mode == 0 ? "도장 회전" : mode == 3 ? "도장 반대로 회전" : mode == 1 ? "도장 좌우 뒤집기" : "도장 상하 뒤집기") + "  ·  Z 회전 · X 좌우 · Y 상하");
     }
 
     // Rotations by quarter turns leave tiny float errors; snapping keeps saved tile styles identical.
@@ -55,9 +56,9 @@ public sealed partial class RoomWorkshopWindow
 
     private void DrawStampTools()
     {
-        Btn("회전 Q", 497, 203, 41, 20, () => TransformStamp(0)).name = "도장 회전";
+        Btn("회전 Z", 497, 203, 41, 20, () => TransformStamp(0)).name = "도장 회전";
         Btn("좌우 X", 540, 203, 41, 20, () => TransformStamp(1)).name = "도장 좌우";
-        Btn("상하", 583, 203, 42, 20, () => TransformStamp(2)).name = "도장 상하";
+        Btn("상하 Y", 583, 203, 42, 20, () => TransformStamp(2)).name = "도장 상하";
     }
 
     private static Sprite SpriteOf(TileBase tile) => tile switch
