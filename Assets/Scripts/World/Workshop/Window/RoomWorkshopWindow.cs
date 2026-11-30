@@ -287,8 +287,10 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
                 bool redo=keys.yKey.wasPressedThisFrame || shift && keys.zKey.wasPressedThisFrame;
                 if(draft!=null && ctrl && (keys.zKey.wasPressedThisFrame || keys.yKey.wasPressedThisFrame))
                 {
-                    if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)) Draw(page);
-                    else Say(redo ? "다시 실행할 것이 없습니다." : "더 되돌릴 것이 없습니다.");   // 지도 History와 같은 문구
+                    string[] none={"더 되돌릴 것이 없습니다.","다시 실행할 것이 없습니다."};   // 지도 History와 같은 문구
+                    // notice는 화면을 옮길 때까지 남는다. 되돌리기가 다시 되면 '없습니다' 안내만 걷는다(지도는 OpenMap이 비운다).
+                    if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)){ if(Array.IndexOf(none,notice)>=0) notice=""; Draw(page); }
+                    else Say(none[redo ? 1 : 0]);
                     return;
                 }
                 if(ctrl && keys.fKey.wasPressedThisFrame){OpenFind();return;}

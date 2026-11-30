@@ -56,6 +56,12 @@ public static class WorkshopItemCheck
         capture?.Invoke("3");
         yield return Press(Key.LeftCtrl,Key.Z);
         Require(cloth.tier==ItemTier.Tier4,"Ctrl+Z restores the tier");
+        // 더 되돌릴 것이 없으면 상태 줄이 알리고, 다시 실행이 되면 그 안내를 걷는다
+        yield return Press(Key.LeftCtrl,Key.Z);
+        Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"Ctrl+Z with nothing left says so on the status line");
+        yield return Press(Key.LeftCtrl,Key.Y);
+        Require(cloth.tier==ItemTier.Tier2 && !Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"Ctrl+Y redoes the tier and takes the notice down");
+        yield return Press(Key.LeftCtrl,Key.Z);
         // 4. 최대 보유 → 주머니 보유 개수 상한
         Click("미리보기/주머니"); yield return Frames();
         string Count()=>GameObject.Find("보유 개수/값").GetComponentInChildren<TMP_Text>().text;
@@ -74,7 +80,7 @@ public static class WorkshopItemCheck
         Require(cloth.MaxStack==6,"typing 2*3 in the max stack box writes 6 ("+cloth.MaxStack+")");
         capture?.Invoke("4");
         Click("변경 취소"); yield return Frames();
-        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview and undo, pouch count limit, formula input");
+        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview, undo and its nothing-left notice, pouch count limit, formula input");
         // 5. 효과 추가 · 순서 · 삭제 · 실행 취소 · 변경 취소
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;
