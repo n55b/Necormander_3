@@ -110,8 +110,8 @@ public sealed partial class RoomWorkshopWindow
     {
         WorkshopUI.Label(content,"상태이상",12,33,200,20,15);
         if(!ProjectContentStore.Authoring || statusDraft==null)
-        {   // 허브 타일이 막혀 있어 보통은 들어올 수 없다. 작업 공간을 바꾼 직후에만 여기에 온다.
-            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 기본 작업 공간에서만 됩니다.",12,62,612,22,12);
+        {   // 허브 타일·탭이 막혀 있어 보통은 들어올 수 없다(방어용).
+            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 프로젝트 DATA에서만 됩니다.",12,62,612,22,12);
             return;
         }
         var d=statusDraft;

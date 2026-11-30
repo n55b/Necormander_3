@@ -21,12 +21,12 @@ public sealed partial class RoomWorkshopWindow
     private string findQuery="";
     private TMP_InputField findInput;
 
-    // 글·아트는 DATA·ARTIST에 바로 저장하므로 체크아웃에 연결한 기본 작업 공간에서만 연다. 게임 콘텐츠 허브는 비연결 안내를 스스로 띄운다.
+    // 글·아트는 DATA·ARTIST에 바로 저장하므로 체크아웃에 연결했을 때(Authoring)만 연다. 게임 콘텐츠 허브는 비연결 안내를 스스로 띄운다.
     private static bool AreaOpen(Area area)=>area is not (Area.Text or Area.Art) || ProjectContentStore.Authoring;
     private Page FirstPage(Area area)=>(Page)Array.FindIndex(pages,p=>p.Area==area && p.Tab.caption!=null);
     private void OpenArea(Area area)
     {
-        if(!AreaOpen(area)) throw new InvalidOperationException("프로젝트에 연결한 기본 작업 공간에서 편집합니다.");
+        if(!AreaOpen(area)) throw new InvalidOperationException("체크아웃에 연결한 프로젝트 DATA에서 편집합니다.");
         Navigate(FirstPage(area));
     }
 
@@ -123,7 +123,7 @@ public sealed partial class RoomWorkshopWindow
         }
         if(n==0) WorkshopUI.Label(content,"카드를 골라 작업을 시작하면 여기에 이어서 할 항목이 나타납니다.",76,256,548,24,8);
         if(!authoring)
-            WorkshopUI.Label(content,"게임 콘텐츠·글·아트는 프로젝트 체크아웃에 연결한 기본 작업 공간에서 저장합니다.",12,288,612,22,8);
+            WorkshopUI.Label(content,"게임 콘텐츠·글·아트는 체크아웃에 연결한 프로젝트 DATA에 저장합니다.",12,288,612,22,8);
         // 키보드 시작점은 레벨 카드. 찾기 칸의 onEndEdit(선택 해제 중)에서 다시 그리면 중첩 선택이 막히므로 건너뛴다.
         var events=UnityEngine.EventSystems.EventSystem.current;
         if(events!=null && !events.alreadySelecting) first.Select();
@@ -175,7 +175,7 @@ public sealed partial class RoomWorkshopWindow
         if(findInput!=null){ findInput.Select(); findInput.ActivateInputField(); }
     }
 
-    // 찾기: 영역·방 이름은 언제나, 게임 콘텐츠(화면·문서·상태이상 필드)는 연결한 기본 작업 공간에서만.
+    // 찾기: 영역·방 이름은 언제나, 게임 콘텐츠(화면·문서·상태이상 필드)는 프로젝트 DATA에 연결했을 때만.
     private void DrawFindResults()
     {
         string q=findQuery;

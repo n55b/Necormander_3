@@ -6,8 +6,8 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 문서 경로(entry.Document)마다 basis·초안·실행 취소 스택 하나. 화면을 오가거나 시험·작업 공간 전환을 다녀와도 남는다.
-// ProjectContentStore.Root는 작업 공간과 무관하므로 프로젝트 연결(체크아웃 변경) 때만 비운다.
+// 문서 경로(entry.Document)마다 basis·초안·실행 취소 스택 하나. 화면을 오가거나 시험을 다녀와도 남는다.
+// ProjectContentStore.Root가 바뀌는 프로젝트 연결(체크아웃 변경) 때만 비운다.
 // 초안 = parameters.json 값(values) + 그 밖의 파일(files: definition.json·LISTS·MEMBERS·removed.json).
 // live 초안은 바뀔 때마다 살아 있는 SO에 적용한다(구조 → 값 → 변형 이름 → 레지스트리 목록 → 필드 목록).
 internal static class DraftStore

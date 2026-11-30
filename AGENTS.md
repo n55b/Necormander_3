@@ -36,7 +36,7 @@
 - 사용자가 빌드 생성을 명시적으로 요청한 경우에만 실행용 Windows 빌드를 갱신한다. 일반 작업은 Unity 플레이 모드에서 검증한다.
 
 - 인게임 제작 데이터의 원본은 루트 `DATA`다. 영역·편집 화면·반영 시점은 [DATA 안내](DATA/README.md)에 있다. `ProjectContentStore`는 문서별 병합·복구, `ProjectStructure`는 콘텐츠 문서의 목록 구조(LISTS)·레지스트리 가입(MEMBERS)·삭제 표시(`removed.json`), `ProjectContentBuild`는 빌드 검증·포함을 담당한다. 방은 DATA에 두지 않는다. DATA를 원본 에셋에 쓰는 **Tools > DATA 굽기**는 `ProjectDataBake`(창 `ProjectDataBakeWindow`)이고, 새 콘텐츠의 옛 세이브 키 `content_<id>`는 `formerAssetNames`로 해석한다. 그림 원본은 기존 `ARTIST` 경로를 사용한다.
-- `-Suite ProjectContent`는 DATA 굽기 검사(`ProjectDataBakeCheck`)를 실행한다.
+- `-Suite ProjectContent`는 DATA 굽기 검사(`ProjectDataBakeCheck`)를 실행한다. 굽기 대상이 늘면 이 검사에 케이스를 더한다(제작실 편집에서 굽기까지 잇던 굽기 왕복 검사는 퇴역했다).
 
 - 제작실은 Unity 메뉴 `Tools > 제작실 > 자동 점검 (Self Check)`으로 검사한다. 사용자 초안·도장은 임시 폴더로 분리되어 바뀌지 않는다.
 - `-Suite Workshop`은 같은 자동 점검을 격리 복사본에서 배치로 실행하고(`WorkshopSelfCheckMenu.RunBatch`), 방 묶음 뒤에 상태이상·아이템 화면 검사(`WorkshopStatusCheck`·`WorkshopItemCheck`)를 잇는다. 이 두 검사는 DATA에 쓰므로 배치에서만 실행한다. 결과는 격리 복사본의 `Logs/Verification/workshop-self-check.txt`에 남는다. 게임 콘텐츠 화면을 바꾸면 이 스위트를 실행한다.

@@ -31,7 +31,7 @@ public static class ProjectDataBake
     public static string Blocker(bool requireCleanGit=true)
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode) return "플레이 모드를 끝낸 뒤 실행하세요.";
-        if(!ProjectContentStore.Authoring) return "제작실에서 기본 작업 공간으로 돌아온 뒤 실행하세요.";
+        if(!ProjectContentStore.Authoring) return "프로젝트 DATA에 연결한 뒤 실행하세요.";
         return requireCleanGit ? GitBlocker(ProjectDataConnection.Checkout) : null;
     }
     public static string GitBlocker(string checkout)

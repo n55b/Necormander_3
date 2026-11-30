@@ -16,7 +16,7 @@ public sealed partial class RoomWorkshopWindow
         public Action Keys;      // 페이지 전용 키·포인터. Map은 기존 지도 입력 전체
         public Area? Area;       // 소속 작업 영역. null은 첫 화면이다. 헤더는 이 영역의 탭만 보인다
         public (string caption,int width,string id) Tab;   // 헤더 탭(caption이 null이면 탭 없음). id는 검사가 누르는 고정 이름(null이면 caption)
-        public Action Open;      // 탭·허브 타일이 이 화면을 여는 방법(초안 준비 뒤 Navigate). null이면 Navigate만. 있으면 탭은 연결한 기본 작업 공간에서만 누른다
+        public Action Open;      // 탭·허브 타일이 이 화면을 여는 방법(초안 준비 뒤 Navigate). null이면 Navigate만. 있으면 탭은 프로젝트 DATA에 연결했을 때만 누른다
     }
     private PageEntry[] pages;
     private string deskControl;
@@ -30,7 +30,7 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Map]         =new PageEntry{Keys=UpdateMap,Area=Area.Level};
         pages[(int)Page.Compare]     =new PageEntry{Draw=DrawComparison,Keys=ComparisonKeys,Area=Area.Level};
         pages[(int)Page.Passage]     =new PageEntry{Draw=DrawPassage,Area=Area.Level};
-        // 층 설정(floorSettings·openFloors)은 작업 공간별로 맡겨 두므로 Reset이 없다. 연결 때만 Connection.cs가 비운다.
+        // 층 설정(floorSettings·openFloors)은 개인 폴더(WorkshopWorkspace.Home)에 맡겨 두므로 Reset이 없다. 연결 때만 Connection.cs가 비운다.
         pages[(int)Page.Game]        =new PageEntry{Draw=DrawFloor,Save=SaveFloorShortcut,Area=Area.Level,Tab=("게임 설정",62,null)};
         pages[(int)Page.Balance]     =new PageEntry{Draw=DrawBalance,Save=SaveBalance,Title="플레이어 수치",Dirty=()=>balance?.Dirty==true,Reset=()=>balance=null,Area=Area.Content};
         pages[(int)Page.Parameters]  =new PageEntry{Draw=DrawParameters,Save=SaveParameters,Reset=ResetParameters,Draft=()=>paramDraft,Trial=StartContentTrial,Area=Area.Content};
