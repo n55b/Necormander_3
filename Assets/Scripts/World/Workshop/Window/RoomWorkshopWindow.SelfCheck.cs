@@ -554,13 +554,19 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         catch (InvalidOperationException ex) { return ex.Message; }
     }
 
-    // The map with the material strip, then every kind of the material list. The kind the list showed before is chosen again.
+    // The map with the material strip, the save panel (opened with [저장] and closed with [취소], nothing is saved),
+    // then every kind of the material list. The kind the list showed before is chosen again.
     private IEnumerator TextChecks()
     {
         var window = Window;
         window.CheckRedraw();
         yield return null;
         Run("글자 · 지도 화면", () => Drawn("지도"));
+        window.CheckButton("저장")?.onClick.Invoke();
+        yield return null;
+        Run("글자 · 저장 창", () => window.CheckButton("저장 창 닫기") == null ? "[저장]으로 저장 창이 열리지 않았습니다." : Drawn("저장 창"));
+        window.CheckButton("저장 창 닫기")?.onClick.Invoke();
+        yield return null;
         if (!window.CheckDrawer) window.CheckToggleList();
         yield return null;
         var kinds = window.CheckDrawer ? window.CheckKindTabs : Array.Empty<string>();
@@ -1060,6 +1066,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         var open = window != null ? window.CheckButton("단축키") : null;
         if (open == null) return "머리줄 단축키 버튼을 찾지 못했습니다.";
         open.onClick.Invoke();
+        if (!window.CheckHelpOpen) return "머리줄 단축키 버튼으로 카드가 열리지 않았습니다.";   // no pages would pass with nothing checked
         try
         {
             var problems = window.CheckHelpPages.Select(p => { window.CheckButton("도움말 " + p).onClick.Invoke(); return Drawn(where + " " + p); })
