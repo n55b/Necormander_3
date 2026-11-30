@@ -253,7 +253,7 @@ public sealed partial class RoomWorkshopWindow
     // ---------- Help card ----------
 
     // The card ends above the status line at the bottom of the page, so nothing is drawn over it.
-    // The pixel fonts are static: every word on it must use glyphs they have (no 붓, 펴).
+    // The pixel fonts are static: a new character on it needs Tools > UI > Rebuild Pixel Font Atlases.
     private const int CardX = 10, CardY = 32, CardW = 620, CardH = 294, CardColumnW = 198, CardKeyW = 66, CardRow = 13;
     private static readonly Color CardKeyColor = new Color32(255, 214, 140, 255), CardNoteColor = new Color32(184, 176, 196, 255);
 

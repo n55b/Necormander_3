@@ -980,8 +980,9 @@ public static class PresentationRegressionCheck
     {
         var frame = AssetDatabase.LoadAllAssetsAtPath("Assets/Resources/Sprites/UI/UI_Panel.png")
             .OfType<Sprite>().Single(sprite => sprite.name == "UI_Panel_Red_Big");
+        // The fixture only needs OptionScene's canvas. Since the UI kit (68334e74) the scene no longer shows this frame.
         var canvas = Object.FindObjectsByType<VectorUiImage>(FindObjectsSortMode.None)
-            .First(image => image.gameObject.scene.name == "OptionScene" && image.sprite == frame).canvas;
+            .First(image => image.gameObject.scene.name == "OptionScene").canvas;
         var fixture = new GameObject("Vector image layout fixture", typeof(RectTransform), typeof(VectorUiImage));
         fixture.transform.SetParent(canvas.transform, false);
         var image = fixture.GetComponent<VectorUiImage>();
