@@ -44,6 +44,19 @@ public sealed partial class RoomWorkshopWindow
     {
         CommitPendingInputs();
         if(page==Page.Parameters && dataField!=null) AcceptParameter();
+        // 경고(⚠)가 있는 아이템은 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
+        if(page==Page.Items && itemDraft!=null)
+        {
+            var warnings=ItemWarnings(itemDraft.entry);
+            string warned=warnings.Count>0 ? itemDraft.entry.Document+"\n"+string.Join("\n",warnings.Select(w=>w.title)) : null;
+            if(warned!=null && warned!=itemTrialWarned)
+            {
+                itemTrialWarned=warned;
+                Say("확인 · "+warnings[0].title+(warnings.Count>1 ? " 외 "+(warnings.Count-1)+"개" : "")+" · 한 번 더 누르면 그대로 시험합니다.");
+                return;
+            }
+            itemTrialWarned=null;
+        }
         // 아이템 화면은 고른 항목을 미리보기 주머니 탭의 보유 개수만큼 지급한다. 상태이상·모든 수치는 지급하지 않는다.
         WorkshopTrial.Loadout.Clear();
         if(page==Page.Items && itemDraft?.entry.source is ItemSO given) WorkshopTrial.Loadout.Add((itemDraft.entry.id,Mathf.Clamp(itemCount,1,given.MaxStack)));
@@ -159,7 +172,7 @@ public sealed partial class RoomWorkshopWindow
                     if(page!=Page.Map) OpenMap(false);
                     break;
                 case Page.Dialogue:
-                    if(s.item!=null && conversation?.id!=s.item){ OpenRecent(Area.Text,s.item); break; }
+                    if(s.item!=null && conversation?.id!=s.item){ if(!OpenRecent(Area.Text,s.item)) return false; break; }   // 저장하지 않은 새 대화는 건너뛴다
                     if(s.item==null && conversation!=null)
                     {
                         if(dialogueDirty) throw new InvalidOperationException("대사를 저장하거나 변경 취소를 눌러 주세요.");
@@ -169,9 +182,8 @@ public sealed partial class RoomWorkshopWindow
                 case Page.Art:
                     if(s.item!=null && art?.source!=s.item)
                     {
-                        artEntries??=WorkshopArtSource.Entries();
-                        if(Array.Find(artEntries,e=>e.source==s.item)==null) return false;   // 원본 파일이 사라졌다
-                        OpenRecent(Area.Art,s.item); break;
+                        if(!OpenRecent(Area.Art,s.item)) return false;   // 원본 파일이 사라졌다
+                        break;
                     }
                     if(s.item==null && art!=null)
                     {

@@ -1120,6 +1120,8 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }),
             ("번역", "Translations", new[] { "UI·보상 번역" }),
             ("아트", "Art", new[] { "처음 화면", "아트" }),
+            // 게임 설정은 열면 floorSettings를 임시 개인 폴더(UseTestHome)에서 읽어 점검 뒤에도 들고 있으므로 넣지 않는다.
+            ("플레이어 수치", "Balance", new[] { "처음 화면", "게임 콘텐츠", "플레이어 수치" }),
         };
         foreach (var step in steps)
         {

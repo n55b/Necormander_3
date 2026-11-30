@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
-// 1~8은 목록·상세, 9~14는 생성·이름·삭제·영구 삭제·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 1~8은 목록·상세, 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
 {
@@ -164,7 +164,10 @@ public static class WorkshopItemCheck
         Require((string)JObject.Parse(File.ReadAllText(Path.Combine(folder,"definition.json")))["title"]=="QA 빈 주머니 2" && made.DisplayName=="QA 빈 주머니 2","renaming saves the title");
         Require(PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+blank.Document+"\tQA 빈 주머니 2"),"recent chip uses the saved name");
         capture?.Invoke("10");
-        Debug.Log("[Workshop items] PASS blank item creation and rename");
+        // 경고(효과 없음)가 있는 아이템의 첫 F6은 경고만 띄우고 시험하지 않는다
+        Click("시험 F6");
+        Require(!WorkshopTrial.Active && Texts().Any(t=>t.text.StartsWith("확인 · ",StringComparison.Ordinal)),"the first F6 on a warned item only warns");
+        Debug.Log("[Workshop items] PASS blank item creation, rename and the trial warning");
         // 11. 삭제 → 저장: 목록에서 빠지고 세이브 키는 풀린다. 파일까지 지우기는 Git에 올린 적 없을 때만(격리 복사본은 Git이 없어 막힘)
         Click("아이템 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
@@ -185,10 +188,16 @@ public static class WorkshopItemCheck
             capture?.Invoke("11");
             Directory.Delete(folder,true);
             ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(blank.Document);
+            // 화면 밖에서 지운 콘텐츠의 최근 작업은 누를 때 최근 목록에서 빠지고 알린다(화면의 영구 삭제는 바로 뺀다)
+            Click("처음 화면"); yield return Frames();
+            Click("최근 작업/"+blank.Document); yield return Frames();
+            Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+blank.Document)==null,
+                "a recent chip of a deleted item is dropped with a notice");
             Click("게임 콘텐츠"); yield return Frames();
             Click("아이템"); yield return Frames();
         }
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==blank.id),"the purged folder is gone");
+        Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+blank.Document+"\t"),"the purged item leaves the recent list");
         Click("아이템 필터/전체"); yield return Frames();
         Debug.Log("[Workshop items] PASS delete, deleted filter and purge ("+(blocker ?? "purged")+")");
         // 12. 원본 삭제 → 저장 → 목록에서 빠지고 세이브 이름은 풀린다 → 복원 → 저장 → 원래 순서
@@ -251,6 +260,7 @@ public static class WorkshopItemCheck
         float scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0,"item detail scrolls before the trial");
         Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 띄운다(10). 두 번째에 시험한다
         yield return WorkshopStatusCheck.Battle();
         var pouchNow=ItemPouch.Instance;
         Require(pouchNow!=null && pouchNow.CountOf(cloth)>=2,"trial gives the previewed count ("+(pouchNow!=null ? pouchNow.CountOf(cloth) : -1)+")");

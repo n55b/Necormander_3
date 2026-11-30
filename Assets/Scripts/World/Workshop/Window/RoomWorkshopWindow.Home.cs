@@ -150,27 +150,36 @@ public sealed partial class RoomWorkshopWindow
     private static IEnumerable<(Area area,string key,string title)> RecentLog()=>PlayerPrefs.GetString(RecentWorkKey,"").Split('\n')
         .Select(l=>l.Split('\t')).Where(p=>p.Length==3 && int.TryParse(p[0],out int a) && Enum.IsDefined(typeof(Area),a))
         .Select(p=>((Area)int.Parse(p[0]),p[1],p[2]));
-    private void OpenRecent(Area area,string key)
+    // 사라진 항목(지운 방·콘텐츠, 저장하지 않은 새 대화, 옮긴 아트 원본, 자동 점검의 임시 방)은 최근 목록에서 빼고 알린 뒤 false다.
+    private bool OpenRecent(Area area,string key)
     {
+        bool Missing(string what){ ForgetRecent(area,key); Draw(page); Say(what+" 찾을 수 없어 최근 목록에서 뺐습니다."); return false; }
         switch(area)
         {
             case Area.Level:
                 // 방은 프리팹(에디터 전용)이다. 제작용 exe에서는 레벨 영역의 안내를 연다.
-                if(!PrefabMode){ Navigate(Page.Desk); return; }
+                if(!PrefabMode){ Navigate(Page.Desk); return true; }
                 var row=RoomRows().FirstOrDefault(r=>r.key==key && !r.broken);
-                // 지운 방·자동 점검의 임시 방처럼 사라진 방은 최근 목록에서 빼고 알린다.
-                if(row==null){ ForgetRecent(area,key); Draw(page); Say("이 방을 찾을 수 없어 최근 목록에서 뺐습니다."); return; }
-                row.open(); return;
-            case Area.Content: OpenContent(key); return;
+                if(row==null) return Missing("이 방을");
+                row.open(); return true;
+            case Area.Content:
+                // 새 콘텐츠는 폴더로 본다. 화면 밖(검사·Git)에서 지운 폴더가 카탈로그 캐시에 남아 있을 수 있고, 다시 묶으면 살아 있는 초안 값을 덮는다.
+                bool exists=key.StartsWith(ProjectContentVariants.Folder+"/",StringComparison.Ordinal)
+                    ? System.IO.Directory.Exists(System.IO.Path.Combine(ProjectContentStore.Root,key)) : EnsureCatalog().Any(e=>e.Document==key);
+                if(!exists) return Missing("이 콘텐츠를");
+                OpenContent(key); return true;
             case Area.Text:
                 if(conversation!=null && dialogueDirty) throw new InvalidOperationException("대사를 저장하거나 변경 취소를 눌러 주세요.");
-                Navigate(Page.Dialogue); OpenDialogue(key); return;
+                if(!catalog.dialogueTable.AllIds.Union(ProjectDialogue.Ids()).Contains(key)) return Missing("이 대화를");
+                Navigate(Page.Dialogue); OpenDialogue(key); return true;
             case Area.Art:
                 if(art!=null && nextArt!=null) throw new InvalidOperationException("아트 원본을 저장하거나 비교를 취소해 주세요.");
                 artEntries??=WorkshopArtSource.Entries();
-                var entry=Array.Find(artEntries,e=>e.source==key) ?? throw new InvalidOperationException("아트 원본을 찾을 수 없습니다.");
-                Navigate(Page.Art); OpenArt(entry); return;
+                var entry=Array.Find(artEntries,e=>e.source==key);
+                if(entry==null) return Missing("이 아트 원본을");
+                Navigate(Page.Art); OpenArt(entry); return true;
         }
+        return false;
     }
     private void OpenFind()
     {

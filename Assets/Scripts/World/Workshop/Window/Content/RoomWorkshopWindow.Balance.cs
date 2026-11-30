@@ -23,8 +23,8 @@ public sealed partial class RoomWorkshopWindow
             int index=i;
             float value=balance.Value(ProjectPlayerTuning.Fields[i],balanceDefaults[i]);
             Btn("기본값",361,y+3,62,22,()=>{balance.ResetField(index);Draw(page);});
-            Stepper(ProjectPlayerTuning.Titles[i],value.ToString("0.##"),ref y,delta=>
-                balance.Set(index,value+delta*ProjectPlayerTuning.Steps[index]));
+            Stepper(ProjectPlayerTuning.Titles[i],value,ref y,v=>balance.Set(index,(float)v),
+                ProjectPlayerTuning.Steps[i],ProjectPlayerTuning.Min[i],ProjectPlayerTuning.Max[i]);
         }
         Btn("프로젝트에 저장",12,254,146,25,SaveBalance,true);
     }

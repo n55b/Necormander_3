@@ -26,6 +26,7 @@ public sealed partial class RoomWorkshopWindow
     private bool itemTable, itemSortDesc; private string itemSort;   // 표 보기와 머리글 정렬(null = 등급·이름 순, 같은 머리글을 다시 누르면 내림차순)
     private bool creatingItem, newItemBlank, newItemReward; private string newItemTitle=""; private Entry newItemSource;   // 생성 창
     private string pendingPurge;                               // 파일까지 지우기: 첫 클릭에 문서를 기억하고 두 번째에 지운다
+    private string itemTrialWarned;                            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
     private int itemBig;                                       // 크게 보기 탭(0 주머니, 1 상점)
     private static readonly string[] ItemFilters={"전체","1","2","3","4","⚠","삭제됨"};
     private int ItemsPerPage=>itemTable ? 9 : ListH/RowH;      // 표 보기는 머리글 줄 아래 9행
@@ -514,13 +515,13 @@ public sealed partial class RoomWorkshopWindow
         OpenItems(ProjectContentVariants.Folder+"/"+id);
         Say("DATA에 만들었습니다 · "+newItemTitle.Trim()+(newItemReward ? " · 방 보상과 상점에 나옵니다" : " · 등장 꺼짐(초안)"));
     }
-    // 두 번 누르기. 지운 뒤 초안을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
+    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
     private void PurgeItem(DraftStore.Draft d)
     {
         string title=d.Title ?? d.entry.Title;
         if(pendingPurge!=d.entry.Document){ pendingPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
         ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document);
+        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
         itemDraft=null; pendingPurge=null; itemFilter="전체";
         OpenItems(null);
         Say("파일까지 지웠습니다 · "+title);
