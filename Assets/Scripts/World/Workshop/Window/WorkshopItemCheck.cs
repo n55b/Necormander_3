@@ -12,10 +12,11 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-// 제작실 아이템 화면 검사. WorkshopPlayModeCheck(Editor 어셈블리)가 상태이상 검사 다음에 부른다.
+// 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
+// 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
 // 1~8은 목록·상세, 9~14는 생성·이름·삭제·영구 삭제·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
-// 모든 변경을 되돌리고 아이템 상세를 연 채로 끝난다(이어지는 UI 해상도 검사가 "Item detail"을 본다).
+// 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
 {
     private const string Items="Assets/SOData/Items/";
@@ -247,7 +248,7 @@ public static class WorkshopItemCheck
         Click("지급/"+clothId); yield return Frames();
         Require(pouchNow.CountOf(cloth)==had+1,"toolbar panel adds one more");
         capture?.Invoke("15");
-        Click("편집으로  F6");
+        Click("편집으로");
         yield return WorkshopStatusCheck.Workshop();
         Require(GameObject.Find("Item detail")!=null && Draft(cloth).live,"returning reopens the same item");
         Require(Mathf.Abs(((RectTransform)Detail()).anchoredPosition.y-scrolled)<1,"returning restores the detail scroll");

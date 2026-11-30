@@ -36,18 +36,20 @@ public sealed class WorkshopReturn : MonoBehaviour
         canvas.transform.SetParent(transform,false);
         if (WorkshopTrial.Village!=null && gameObject.scene.name=="VillageScene")
             gameObject.AddComponent<WorkshopVillageEditor>().Initialize(canvas,WorkshopTrial.Village);   // Initialize가 '마을 편집' 토글을 Block한다
-        Block((RectTransform)WorkshopUI.Button(canvas.transform,"편집으로 F6",275,4,90,19,()=>WorkshopTrial.Open()).transform);
+        // id는 검사 클릭 계약(WorkshopStatusCheck·WorkshopItemCheck): 캡션을 바꿔도 버튼 이름은 그대로 둔다.
+        Block((RectTransform)WorkshopUI.Button(canvas.transform,"편집으로 F6",275,4,90,19,()=>WorkshopTrial.Open(),id:"편집으로").transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"상태이상",369,4,64,19,()=>ToggleStatus(canvas),false,"상태이상 부여").transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"아이템",437,4,52,19,()=>ToggleItems(canvas),false,"아이템 지급").transform);
         // 다시 시작은 버튼으로만 한다(R 키는 게임 조작과 겹칠 수 있어 쓰지 않는다). 마을 시험은 다시 시작이 없다.
         bool restart=WorkshopTrial.Village==null;
-        if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart()).transform);
+        if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart(),id:"다시 시작").transform);
         // 위 줄이 버튼 넷으로 차면 안내(걷기 모드 · 미저장 초안)는 한 줄로 묶어 버튼 묶음(275~549) 가운데 아래에 둔다.
         // 마을 시험은 버튼이 셋이라 미저장 안내가 예전처럼 위 줄 오른쪽에 들어간다.
         if (restart)
         {
             var notes=new List<string>();
-            if (WorkshopTrial.Walking) notes.Add("걷기 모드 · 적 없음");
+            // 시험장(콘텐츠 시험)은 원래 적이 없고 허수아비가 있어 걷기 모드 안내가 틀린 말이 된다.
+            if (WorkshopTrial.Walking && WorkshopTrial.Stage?.id!=WorkshopTrial.ArenaId) notes.Add("걷기 모드 · 적 없음");
             if (DraftStore.Previewing) notes.Add("<color=#"+ColorUtility.ToHtmlStringRGB(WorkshopUI.Mint)+">미저장 초안으로 시험 중</color>");
             if (notes.Count>0)
                 WorkshopUI.Label(canvas.transform,string.Join("  ·  ",notes),275,24,274,12,8).alignment=TextAlignmentOptions.Center;

@@ -17,7 +17,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-// 제작실 상태이상 화면 검사. WorkshopPlayModeCheck(Editor 어셈블리)가 게임 설정 화면에서 부른다(처음 화면을 거쳐 게임 콘텐츠로 간다).
+// 제작실 상태이상 화면 검사. 제작실 창이 열린 플레이 모드에서 부르면 처음 화면을 거쳐 게임 콘텐츠로 간다.
+// 10~12단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
 // DraftStore·WorkshopTrial·ProjectParameters·RoomWorkshopWindow.StatusRows 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
 // 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(이어지는 '메뉴'에서 미저장 확인이 뜨지 않는다).
 public static class WorkshopStatusCheck
@@ -97,11 +98,11 @@ public static class WorkshopStatusCheck
         Require(WorkshopTrial.Active && DraftStore.Previewing && StatusRules.POISON_TICK_DAMAGE==published+2,"trial previews the unsaved draft");
         Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.GetComponentsInParent<Transform>().Any(t=>t.name.StartsWith(WorkshopCatalog.DummyName,StringComparison.Ordinal))),
             "arena dummy is an active enemy");
-        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="미저장 초안으로 시험 중"),"toolbar says the trial uses the draft");
+        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("미저장 초안으로 시험 중")),"toolbar says the trial uses the draft");   // 마을 밖 시험은 안내 줄에 <color>로 합쳐진다
         Click("상태이상 부여"); Click("대상/가까운 적"); Click("부여/중독"); yield return Frames();
         Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.HasStatus(StatusType.Poison)),"toolbar poisons the dummy");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="중독 → 1/1 걸림"),"toolbar reports the hit count");
-        Click("편집으로  F6");
+        Click("편집으로");
         yield return Workshop();
         RequireRestored(published);
         // 9. 게임 오버로 돌아와도 같다
@@ -178,7 +179,7 @@ public static class WorkshopStatusCheck
     }
     internal static Button Find(string name)=>Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None)
         .Where(b=>b.name==name).OrderByDescending(b=>b.gameObject.activeInHierarchy).FirstOrDefault();
-    // 같은 이름의 활성 버튼이 둘이면 실패한다(WorkshopPlayModeCheck.Button과 같은 규칙).
+    // 같은 이름의 활성 버튼이 둘이면 실패한다. 캡션이 바뀌는 버튼은 WorkshopUI.Button의 id로 이름을 고정한다.
     internal static void Click(string name)
     {
         var found=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name==name).ToArray();
