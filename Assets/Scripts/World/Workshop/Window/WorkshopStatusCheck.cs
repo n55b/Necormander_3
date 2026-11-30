@@ -20,7 +20,7 @@ using Object = UnityEngine.Object;
 // 제작실 상태이상 화면 검사. 제작실 창이 열린 플레이 모드에서 부르면 처음 화면을 거쳐 게임 콘텐츠로 간다.
 // 10~12단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
 // DraftStore·WorkshopTrial·ProjectParameters·RoomWorkshopWindow.StatusRows 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
-// 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(이어지는 '메뉴'에서 미저장 확인이 뜨지 않는다).
+// 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(미저장이 남지 않아 이어지는 WorkshopItemCheck가 다른 화면으로 가도 미저장 확인이 뜨지 않는다).
 public static class WorkshopStatusCheck
 {
     private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
