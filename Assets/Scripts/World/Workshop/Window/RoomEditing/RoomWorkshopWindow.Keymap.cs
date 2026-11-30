@@ -58,7 +58,8 @@ public sealed partial class RoomWorkshopWindow
             "지도 편집에서는 1 ~ 4가 레이어, F가 전체 보기입니다.",
         }),
     };
-    private static int helpPage;   // CardPages index of the page last chosen
+    // CardPages index of the page last chosen, on the map and off it apart, so a page chosen off the map never opens the map's card.
+    private static int helpPage, commonHelpPage = 1;
 
     private Shortcut[] keymap;
     private Shortcut[] Keymap => keymap ??= BuildKeymap();
@@ -290,13 +291,14 @@ public sealed partial class RoomWorkshopWindow
         // Opaque inside, so the page underneath does not show through the lines.
         WorkshopUI.Box(content, "Help backdrop", CardX + 3, CardY + 3, CardW - 6, CardH - 6, WorkshopUI.Panel);
         WorkshopUI.Label(content, "단축키", CardX + 12, CardY + 2, 70, 18, 15);
-        // Off the map the map's own page (0) is left out: its keys work only there. A page chosen on the map stays chosen.
-        var shown = Enumerable.Range(0, CardPages.Length).Where(p => p != 0 || page == Page.Map).ToArray();
-        int current = Array.IndexOf(shown, helpPage) >= 0 ? helpPage : shown[0];
+        // Off the map the map's own page (0) is left out: its keys work only there.
+        bool map = page == Page.Map;
+        var shown = Enumerable.Range(0, CardPages.Length).Where(p => p != 0 || map).ToArray();
+        int current = map ? helpPage : commonHelpPage;
         for (int i = 0; i < shown.Length; i++)
         {
             int p = shown[i];
-            Btn(CardPages[p].name, CardX + 78 + i * 100, CardY + 4, 96, 17, () => { helpPage = p; Draw(page); }, current == p).name = "도움말 " + CardPages[p].name;
+            Btn(CardPages[p].name, CardX + 78 + i * 100, CardY + 4, 96, 17, () => { if (map) helpPage = p; else commonHelpPage = p; Draw(page); }, current == p).name = "도움말 " + CardPages[p].name;
         }
         Btn("닫기", CardX + CardW - 82, CardY + 4, 70, 17, () => { helpOpen = false; Draw(page); }, true).name = "도움말 닫기";
         var (_, columns, notes) = CardPages[current];

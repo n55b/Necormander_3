@@ -1011,12 +1011,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // Off the map (the game content hub HintChecks left open): the header [?] and the ? key open the card without the map's page,
     // starting on the workshop-wide page even though the map check last chose the map's page; Esc closes only the card.
+    // The [?] check picks the workshop-wide page, since an earlier choice off the map is remembered (commonHelpPage).
     // Keys go through a virtual keyboard (WorkshopItemCheck.Press).
     private IEnumerator HelpChecks()
     {
         var window = Window;
         if (window == null) { Fail("도움말 · 준비", "제작실 화면을 찾지 못했습니다."); yield break; }
-        Run("도움말 · 지도 밖 머리줄 [?]는 공통·디버그 두 쪽", () => HelpPages(null, "제작실 공통", "시험 중 디버그"));
+        Run("도움말 · 지도 밖 머리줄 [?]는 공통·디버그 두 쪽", () => HelpPages("제작실 공통", "제작실 공통", "시험 중 디버그"));
         yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
         Run("도움말 · 지도 밖 ? 키는 제작실 공통 쪽부터", () =>
         {
