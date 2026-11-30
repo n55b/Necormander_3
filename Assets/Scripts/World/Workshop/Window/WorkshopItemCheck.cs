@@ -67,9 +67,14 @@ public static class WorkshopItemCheck
         GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke();
         yield return Frames();
         Require(cloth.MaxStack==max+1 && Count()==(max+1).ToString(),"raising the max stack raises the pouch count limit");
+        // 스테퍼 값 입력은 계산식이다(WorkshopMath)
+        GameObject.Find("maxStack/값").GetComponent<Button>().onClick.Invoke();
+        var typed=GameObject.Find("maxStack/값 입력").GetComponent<TMP_InputField>();
+        typed.text="2*3"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
+        Require(cloth.MaxStack==6,"typing 2*3 in the max stack box writes 6 ("+cloth.MaxStack+")");
         capture?.Invoke("4");
         Click("변경 취소"); yield return Frames();
-        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview and undo, pouch count limit");
+        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview and undo, pouch count limit, formula input");
         // 5. 효과 추가 · 순서 · 삭제 · 실행 취소 · 변경 취소
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;

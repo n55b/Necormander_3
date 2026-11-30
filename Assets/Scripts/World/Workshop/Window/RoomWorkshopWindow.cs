@@ -174,13 +174,19 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private void DrawStatusLine()
     {
         string hint = page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
-            !string.IsNullOrEmpty(notice) ? notice : page == Page.Map ? MapHint() :
-            page is Page.Status or Page.Items ? "Ctrl+S 저장 · Ctrl+Z 되돌리기 · F6 시험" :
+            !string.IsNullOrEmpty(notice) ? notice :
             page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
-            page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : "";
+            page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : StatusHint();
         feedback=WorkshopUI.Label(content,hint,9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
         if (page==Page.Map)
             WorkshopUI.Label(content,"휠 확대 · 우클릭 끌기 이동 · M 자석 · ? 단축키",9,344,256,15);
+    }
+    // 상태 줄 기본 안내. 지도는 도구 안내이고, 그 밖의 화면은 PageEntry에 연결된 키(Save·Draft·Trial)로 만든다.
+    private string StatusHint()
+    {
+        if(page==Page.Map) return MapHint();
+        var e=pages[(int)page];
+        return string.Join(" · ",new[]{ e.Save!=null ? "Ctrl+S 저장" : null, e.Draft!=null ? "Ctrl+Z 되돌리기" : null, e.Trial!=null ? "F6 시험" : null }.Where(s=>s!=null));
     }
     // A redraw while someone is typing puts the caret back in the rebuilt box of the same name.
     private void RestoreTyping(TMP_InputField typed)
@@ -280,7 +286,11 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
                 var draft=entry.Draft?.Invoke();
                 bool redo=keys.yKey.wasPressedThisFrame || shift && keys.zKey.wasPressedThisFrame;
                 if(draft!=null && ctrl && (keys.zKey.wasPressedThisFrame || keys.yKey.wasPressedThisFrame))
-                { if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)) Draw(page); return; }
+                {
+                    if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)) Draw(page);
+                    else Say(redo ? "다시 실행할 것이 없습니다." : "더 되돌릴 것이 없습니다.");   // 지도 History와 같은 문구
+                    return;
+                }
                 if(ctrl && keys.fKey.wasPressedThisFrame){OpenFind();return;}
                 if(keys.f6Key.wasPressedThisFrame && entry.Trial!=null){Safe(entry.Trial);return;}
             }

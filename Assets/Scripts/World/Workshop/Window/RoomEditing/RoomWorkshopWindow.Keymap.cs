@@ -131,6 +131,7 @@ public sealed partial class RoomWorkshopWindow
 
             // Other keys the help should list. Ctrl+S and Esc are handled in UpdateMap before the table.
             Note("기타", "Ctrl+S", "저장"),
+            Note("기타", "Ctrl+Shift+S", "모두 저장"),   // 창 공통 키(RoomWorkshopWindow.Update)
             Note("기타", "Esc", "닫기 · 목록으로"),
             new Shortcut { group = "기타", key = Key.Slash, keys = "?", label = "이 도움말", anyShift = true, run = () => { helpOpen = !helpOpen; Draw(page); }, stroke = true, id = "help" },
 

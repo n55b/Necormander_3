@@ -218,6 +218,7 @@ internal static class WorkshopUI
 
     // [−][값][+] 한 줄(높이 20, −·+는 18px). id 아래에 "−"·"값"·"+"를 만든다. id가 null이면 parent에 바로 둔다(FieldRow: "<경로>/+").
     // 값을 누르면 같은 자리에 "값 입력"을 띄운다. Enter·다른 곳 클릭 = 확정, Esc = 취소. 입력과 step은 표시 단위(read×scale)다.
+    // 입력은 WorkshopMath 계산식이다("2*3" → 6). 확정 즉시 값이 보이므로 모든 수치의 큰 입력칸과 달리 Enter 한 번으로 계산과 적용을 함께 한다.
     // Shift ×10, Ctrl ×0.1. 저장값은 [min,max]로 자르고 소수 4자리로 반올림한다.
     internal static Action Stepper(Transform parent,string id,int x,int y,int w,Func<double> read,Action<double> write,
         double step,double min,double max,double scale=1,string format="0.##")
@@ -239,13 +240,12 @@ internal static class WorkshopUI
         shown=value.GetComponentInChildren<TMP_Text>(); PixelText.Configure(shown,12);
         value.onClick.AddListener(()=>
         {
-            var field=Input(box,"값 입력",x+20,y,w-40,20);
-            field.contentType=TMP_InputField.ContentType.DecimalNumber;
+            var field=Input(box,"값 입력",x+20,y,w-40,20);   // Standard: 계산식(+−×÷·괄호)을 칠 수 있다
             field.SetTextWithoutNotify(shown.text);
             field.onEndEdit.AddListener(text=>
             {
                 field.gameObject.SetActive(false); UnityEngine.Object.Destroy(field.gameObject);
-                if(!field.wasCanceled && double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double typed)) Commit(typed);
+                if(!field.wasCanceled && WorkshopMath.TryEvaluate(text,out double typed)) Commit(typed);
             });
             field.Select(); field.ActivateInputField();
         });
