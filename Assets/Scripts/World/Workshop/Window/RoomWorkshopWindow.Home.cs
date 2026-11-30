@@ -153,7 +153,8 @@ public sealed partial class RoomWorkshopWindow
     // 사라진 항목(지운 방·콘텐츠, 저장하지 않은 새 대화, 옮긴 아트 원본, 자동 점검의 임시 방)은 최근 목록에서 빼고 알린 뒤 false다.
     private bool OpenRecent(Area area,string key)
     {
-        bool Missing(string what){ ForgetRecent(area,key); Draw(page); Say(what+" 찾을 수 없어 최근 목록에서 뺐습니다."); return false; }
+        // 뒤로가기(Restore) 중이면 지금 화면을 사라진 자리의 스크롤(restoreScroll)로 다시 그리지 않게 끈다. 다음 자리는 Restore가 다시 켠다.
+        bool Missing(string what){ ForgetRecent(area,key); restoringScroll=false; Draw(page); Say(what+" 찾을 수 없어 최근 목록에서 뺐습니다."); return false; }
         switch(area)
         {
             case Area.Level:
