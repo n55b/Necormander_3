@@ -522,6 +522,18 @@
     },
     {
       "source": "PLAYER/Player.aseprite",
+      "asset": "Assets/Resources/Sprites/Player/Player.aseprite",
+      "kind": "native",
+      "width": 128,
+      "height": 128,
+      "frames": 33,
+      "ppu": 32.0,
+      "sprite": true,
+      "sourceSha256": "c0f6a16f77dce0903c90a1c56e6329ce8bfc25bfd280315c1a2f9cad3bc260d6",
+      "assetSha256": "c0f6a16f77dce0903c90a1c56e6329ce8bfc25bfd280315c1a2f9cad3bc260d6"
+    },
+    {
+      "source": "LEGACY/PLAYER/Player.aseprite",
       "asset": "Assets/Resources/Sprites/Player/Player.png",
       "kind": "png",
       "width": 624,

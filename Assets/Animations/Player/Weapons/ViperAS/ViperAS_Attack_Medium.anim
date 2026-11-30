@@ -21,13 +21,19 @@ AnimationClip:
   - serializedVersion: 2
     curve:
     - time: 0
-      value: {fileID: -1644491751466927929, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - time: 0.083333336
-      value: {fileID: 840494989937961389, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - time: 0.18333334
-      value: {fileID: 7595658228077749015, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - time: 0.28333333
-      value: {fileID: -8673286262977101647, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
+      value: {fileID: 5747775942265048083, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.111111134
+      value: {fileID: -2465324005606189433, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.22222227
+      value: {fileID: 6313567965534706905, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.3333334
+      value: {fileID: 6313111645029861394, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.44444454
+      value: {fileID: -2319998504252840284, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.5555555
+      value: {fileID: -141133661968304372, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - time: 0.65000004
+      value: {fileID: -141133661968304372, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
     attribute: m_Sprite
     path: 
     classID: 212
@@ -86,10 +92,13 @@ AnimationClip:
       isIntCurve: 0
       isSerializeReferenceCurve: 0
     pptrCurveMapping:
-    - {fileID: -1644491751466927929, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - {fileID: 840494989937961389, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - {fileID: 7595658228077749015, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
-    - {fileID: -8673286262977101647, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
+    - {fileID: 5747775942265048083, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: -2465324005606189433, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: 6313567965534706905, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: 6313111645029861394, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: -2319998504252840284, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: -141133661968304372, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
+    - {fileID: -141133661968304372, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
     - {fileID: -3201804524450037858, guid: c8de6472088add8429f6ec08a0994ff5, type: 2}
     - {fileID: 2003245272531499176, guid: c8de6472088add8429f6ec08a0994ff5, type: 2}
     - {fileID: -6137349752347554157, guid: c8de6472088add8429f6ec08a0994ff5, type: 2}

@@ -83,7 +83,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
-  m_Sprite: {fileID: -2311659948842064771, guid: 3d0fe9f5bdf9f344c9e1cfaae8d9b330, type: 3}
+  m_Sprite: {fileID: -2972462343940415404, guid: eeee00ed7047be54fb0c3008abb1451f, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -128,9 +128,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 76aa4e3f8fe8da04797714527b77aab7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  shadowContact: {fileID: 0}
   pivotOverride: {fileID: 1604435047591240911}
+  localAnchorOffset: {x: 0, y: 0}
+  tiePriority: 0
   sortingGroup: {fileID: 2131436560357356090}
+  occludesPlayer: 0
+  shadowContact: {fileID: 0}
 --- !u!114 &6666768342463534266
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -177,18 +180,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   bodyAnimator: {fileID: 2915690303190765393}
---- !u!210 &2131436560357356090
-SortingGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8389716956321753658}
-  m_Enabled: 1
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_SortAtRoot: 0
 --- !u!1 &1757526723192270232
 GameObject:
   m_ObjectHideFlags: 0
@@ -392,6 +383,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f0b1f09ef2c5774c8d04c5f4ec24a0c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  strikeResponse: 0.033
+  returnResponse: 0.1
 --- !u!1 &2235908954508541628
 GameObject:
   m_ObjectHideFlags: 0
@@ -473,6 +466,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c7c55176e5d5b1a4c893a01543dd4ac6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  additionalHitSurfaces: []
   hitFlashStrength: 0.9
   hitFlashDuration: 0.075
   tintFlashDuration: 0.1
@@ -661,7 +655,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 923807f6c6c04dc78db2e69475db95c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 1
@@ -749,7 +743,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 923807f6c6c04dc78db2e69475db95c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 1
@@ -853,7 +847,7 @@ SpriteRenderer:
   m_Size: {x: 0.6875, y: 0.78125}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_MaskInteraction: 0
   m_SpriteSortPoint: 0
 --- !u!114 &113695083114943680
@@ -870,6 +864,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   kind: 1
   indicatorScale: 1
+  aimOverrideHold: 0.25
 --- !u!1 &7486575472172356911
 GameObject:
   m_ObjectHideFlags: 0
@@ -976,7 +971,7 @@ SpriteRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 1755609611
-  m_SortingLayer: -1
+  m_SortingLayer: -3
   m_SortingOrder: 2
   m_Sprite: {fileID: 0}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -986,9 +981,21 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_MaskInteraction: 0
   m_SpriteSortPoint: 0
+--- !u!210 &7015620095300018311
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8018710434257463118}
+  m_Enabled: 1
+  m_SortingLayerID: 1755609611
+  m_SortingLayer: -3
+  m_SortingOrder: 2
+  m_SortAtRoot: 1
 --- !u!1 &8389716956321753658
 GameObject:
   m_ObjectHideFlags: 0
@@ -1267,8 +1274,6 @@ MonoBehaviour:
   uiIconGap: 0.05
   walkAnimationSpeedRange: {x: 0.3, y: 3}
   stat: {fileID: 5914193569906731681}
-  summonNum: 3
-  summonRange: 5
   invincibilityDuration: 1
   invincibilityBlinkInterval: 0.1
   P_State: 0
@@ -1338,6 +1343,8 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  clearedRoomSprint: 1.45
+  hurtPushDistance: 0.25
 --- !u!114 &3671673066107762978
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1448,6 +1455,9 @@ MonoBehaviour:
   thirdTelegraphDuration: 0.4
   hideBasicAttackTelegraph: 1
   hideFinisherTelegraph: 0
+  standbyInfusionEnabled: 1
+  aimAssistDegrees: 8
+  reachAssistDistance: 0.12
 --- !u!114 &7957941004026145679
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1464,6 +1474,7 @@ MonoBehaviour:
   dashDuration: 0.2
   dashHitBoxPrefab: {fileID: -7664338518204726940, guid: 59afbb19cdb7f3c4f96cc01184106b54, type: 3}
   originHitBoxPrefab: {fileID: 3747391856757494731, guid: b4b5441ba7997a743a7b9ac9a0acc1f8, type: 3}
+  playerDashAttackSource: 1
   maxCharges: 2
   rechargeTime: 2
   dashEffectPrefab: {fileID: 1585796293089155853, guid: c5d0c7c91c095c74fb398f43b9bd4cf5, type: 3}
@@ -1483,12 +1494,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   swapCooldown: 15
   swapTriggersSkill: 1
+  swapAttackRange: 6
   autoAttackInterval: 2
   autoAttackRange: 6
   autoAttackDamageMultiplier: 1
   minEnemyGap: 1.2
   chaseSpeed: 7
+  followSpeedRatio: 0.9
   followDistance: 2
+  catchUpDistance: 4.5
+  catchUpMultiplier: 2.15
   followStopDistance: 1.4
   moveAcceleration: 60
   separationDistance: 1
@@ -2047,6 +2062,18 @@ MonoBehaviour:
   dodge: {fileID: 7957941004026145679}
   combat: {fileID: 7483555610792978852}
   skills: {fileID: 1103040150316217935}
+--- !u!210 &2131436560357356090
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8389716956321753658}
+  m_Enabled: 1
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
 --- !u!1 &9147274299791283214
 GameObject:
   m_ObjectHideFlags: 0
@@ -2078,15 +2105,3 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1604435047591240911}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!210 &7015620095300018311
-SortingGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8018710434257463118}
-  m_Enabled: 1
-  m_SortingLayerID: 1755609611
-  m_SortingLayer: 0
-  m_SortingOrder: 2
-  m_SortAtRoot: 1
