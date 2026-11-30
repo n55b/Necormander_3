@@ -116,8 +116,8 @@ public sealed partial class RoomWorkshopWindow
     {
         var helpButton=Btn("단축키 ?",268,5,70,20,()=>{helpOpen=!helpOpen;Draw(page);},helpOpen);
         helpButton.name="단축키"; HintOn(helpButton,"단축키 표  "+KeysOf("help"));
-        if(catalog.FindRoom(Doc.template).room.TryGetComponent<NormalRoomEvent>(out _))
-            Btn("전투 설정",413,31,72,20,()=>{encounterOpen=!encounterOpen; drawer=false; Draw(page);},encounterOpen);
+        if(HasEncounter)
+            Btn("전투 설정",413,31,72,20,()=>{encounterOpen=!encounterOpen; drawer=false; Draw(page);},encounterOpen).name="전투 설정";
         var source=catalog.FindRoom(Doc.template);
         WorkshopUI.Label(content,IsSavedPrefab ? WorkshopPrefabs.Label(WorkshopPrefabs.TagOf(source))+" · "+
             (WorkshopPrefabs.IsRegistered(catalog,source) ? "게임 등록됨" : "미등록") : "저장 전 · 새 방",324,31,87,20).color=WorkshopUI.Mint;

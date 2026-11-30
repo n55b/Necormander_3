@@ -50,7 +50,7 @@ internal sealed partial class WorkshopPreview
         if (map==null || cells.Count==0) { if (ghostMap!=null) ghostMap.gameObject.SetActive(false); return; }
         if (ghostMap==null)
         {
-            var node=new GameObject("Brush preview",typeof(Tilemap),typeof(TilemapRenderer)) { layer=Layer };
+            var node=new GameObject("Brush preview",typeof(Tilemap),typeof(TilemapRenderer)) { layer=OverlayLayer };
             ghostMap=node.GetComponent<Tilemap>();
             var renderer=node.GetComponent<TilemapRenderer>();
             renderer.sortingLayerName="UI"; renderer.sortingOrder=14970; renderer.sharedMaterial=unlit;

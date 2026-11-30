@@ -28,13 +28,20 @@ public sealed partial class RoomWorkshopWindow
         public string Keys => keys ?? (ctrl ? "Ctrl+" : "") + (shift ? "Shift+" : "") + KeyName(key);
     }
 
-    // The help card: three columns, each a list of groups in table order.
-    private static readonly string[][] CardColumns =
+    // The help card has two pages: the map's own keys in three columns, and the game's debug keys
+    // (handled outside the workshop) that are useful while test playing, in one wide column.
+    private static readonly string[][][] CardPages =
     {
-        new[] { "도구", "배치", "도장" },
-        new[] { "레이어·브러시", "보기", "마우스" },
-        new[] { "편집", "시험", "기타" },
+        new[]
+        {
+            new[] { "도구", "배치", "도장" },
+            new[] { "레이어·브러시", "보기", "마우스" },
+            new[] { "편집", "시험", "기타" },
+        },
+        new[] { new[] { "시험 중 디버그" } },
     };
+    private static readonly string[] CardPageNames = { "편집 단축키", "시험 중 디버그" };
+    private static int helpPage;
 
     private Shortcut[] keymap;
     private Shortcut[] Keymap => keymap ??= BuildKeymap();
@@ -126,6 +133,15 @@ public sealed partial class RoomWorkshopWindow
             Note("기타", "Ctrl+S", "저장"),
             Note("기타", "Esc", "닫기 · 목록으로"),
             new Shortcut { group = "기타", key = Key.Slash, keys = "?", label = "이 도움말", anyShift = true, run = () => { helpOpen = !helpOpen; Draw(page); }, stroke = true, id = "help" },
+
+            // Debug keys of the game itself (DPSMeter, LightingDebugPanel, DialogueUI, StatusDebugKeys, ShopPopupUI).
+            // Help lines only: those scripts handle them, mostly while test playing, not this table.
+            Note("시험 중 디버그", "F8", "조명 디버그 창 (태양·빛·그림자·구름) · 편집 화면에서도 열림"),
+            Note("시험 중 디버그", "F5", "DPS·스탯 패널 보이기 · 숨기기"),
+            Note("시험 중 디버그", "F4", "DPS 기록 초기화"),
+            Note("시험 중 디버그", "F9", "대사 디버그 · 지정한 대사 바로 재생"),
+            Note("시험 중 디버그", "1 ~ 5", "모든 적에게 상태이상 · 1 기절 · 2 빙결 · 3 출혈 · 4 중독 · 5 비폭"),
+            Note("시험 중 디버그", "F", "상점 닫기 (상점이 열려 있을 때)"),
         };
     }
 
@@ -239,21 +255,34 @@ public sealed partial class RoomWorkshopWindow
     // The card ends above the status line at the bottom of the page, so nothing is drawn over it.
     // The pixel fonts are static: every word on it must use glyphs they have (no 붓, 펴).
     private const int CardX = 10, CardY = 32, CardW = 620, CardH = 294, CardColumnW = 198, CardKeyW = 66, CardRow = 13;
-    private static readonly Color CardKeyColor = new Color32(255, 214, 140, 255);
+    private static readonly Color CardKeyColor = new Color32(255, 214, 140, 255), CardNoteColor = new Color32(184, 176, 196, 255);
 
     private void DrawHelp()
     {
         Modal(CardX, CardY, CardW, CardH);
         // Opaque inside, so the page underneath does not show through the lines.
         WorkshopUI.Box(content, "Help backdrop", CardX + 3, CardY + 3, CardW - 6, CardH - 6, WorkshopUI.Panel);
-        WorkshopUI.Label(content, "단축키", CardX + 12, CardY + 2, 200, 18, 15);
+        WorkshopUI.Label(content, "단축키", CardX + 12, CardY + 2, 70, 18, 15);
+        for (int p = 0; p < CardPages.Length; p++)
+        {
+            int shown = p;
+            Btn(CardPageNames[p], CardX + 78 + p * 100, CardY + 4, 96, 17, () => { helpPage = shown; Draw(page); }, helpPage == p).name = "도움말 " + CardPageNames[p];
+        }
         Btn("닫기", CardX + CardW - 82, CardY + 4, 70, 17, () => { helpOpen = false; Draw(page); }, true).name = "도움말 닫기";
-        for (int c = 0; c < CardColumns.Length; c++)
+        var columns = CardPages[Mathf.Clamp(helpPage, 0, CardPages.Length - 1)];
+        int columnW = columns.Length == 1 ? CardW - 20 : CardColumnW;
+        if (columns.Length == 1)
+        {
+            // The debug page says where these keys work and where the same keys mean something else.
+            WorkshopUI.Label(content, "게임에 들어 있는 개발용 키입니다. 대부분 시험 플레이 중에 동작하고, 이 표에서 바꿀 수 없습니다.", CardX + 14, CardY + 150, CardW - 28, 15).color = CardNoteColor;
+            WorkshopUI.Label(content, "지도 편집에서는 1 ~ 4가 레이어, F가 전체 보기입니다.", CardX + 14, CardY + 166, CardW - 28, 15).color = CardNoteColor;
+        }
+        for (int c = 0; c < columns.Length; c++)
         {
             int x = CardX + 10 + c * (CardColumnW + 4), y = CardY + 21;
-            for (int g = 0; g < CardColumns[c].Length; g++)
+            for (int g = 0; g < columns[c].Length; g++)
             {
-                string group = CardColumns[c][g];
+                string group = columns[c][g];
                 if (g > 0) y += 4;
                 WorkshopUI.Label(content, group, x, y, CardColumnW, 15).color = WorkshopUI.Mint;
                 y += CardRow + 1;
@@ -261,7 +290,7 @@ public sealed partial class RoomWorkshopWindow
                 {
                     if (s.group != group || !s.help) continue;
                     WorkshopUI.Label(content, s.Keys, x + 4, y, CardKeyW, 15).color = CardKeyColor;
-                    WorkshopUI.Label(content, s.label, x + 4 + CardKeyW, y, CardColumnW - 4 - CardKeyW, 15);
+                    WorkshopUI.Label(content, s.label, x + 4 + CardKeyW, y, columnW - 4 - CardKeyW, 15);
                     y += CardRow;
                 }
             }

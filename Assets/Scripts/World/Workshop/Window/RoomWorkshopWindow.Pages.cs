@@ -28,7 +28,7 @@ public sealed partial class RoomWorkshopWindow
         // 레벨 영역은 main의 방 제작실이다: 방 목록(에디터는 프리팹 방, 제작용 exe는 안내)과 지도. 지도는 Draw가 두 층으로 따로 그린다.
         pages[(int)Page.Desk]        =new PageEntry{Draw=()=>DrawLibrary(deskControl),Keys=DeskKeys,Area=Area.Level,Tab=("방 목록",56,"내 작업")};
         pages[(int)Page.Map]         =new PageEntry{Keys=UpdateMap,Area=Area.Level};
-        pages[(int)Page.Compare]     =new PageEntry{Draw=DrawComparison,Area=Area.Level};
+        pages[(int)Page.Compare]     =new PageEntry{Draw=DrawComparison,Keys=ComparisonKeys,Area=Area.Level};
         pages[(int)Page.Passage]     =new PageEntry{Draw=DrawPassage,Area=Area.Level};
         // 층 설정(floorSettings·openFloors)은 작업 공간별로 맡겨 두므로 Reset이 없다. 연결 때만 Connection.cs가 비운다.
         pages[(int)Page.Game]        =new PageEntry{Draw=DrawFloor,Save=SaveFloorShortcut,Area=Area.Level,Tab=("게임 설정",62,null)};

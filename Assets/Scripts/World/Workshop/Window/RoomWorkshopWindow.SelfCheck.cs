@@ -110,6 +110,17 @@ public sealed partial class RoomWorkshopWindow
     internal bool CheckDrawer => drawer;
     internal int CheckListKind => paletteKind;
     internal void CheckPickListEntry(int kind, int n) { paletteKind = kind; UseQuick(PaletteEntries(kind)[n].material); }
+    internal void CheckOpenComparison() => OpenComparison();
+    internal void CheckCloseComparison() => CloseComparison();
+    internal bool CheckOnComparison => page == Page.Compare && comparison != null;
+    internal bool CheckComparisonKeys => pages[(int)Page.Compare].Keys != null;
+    internal void CheckCompareZoom(bool left, int delta) => CompareZoom(left ? comparison : preview, new Vector2(.3f, .6f), delta);
+    internal void CheckComparePan(bool left) => ComparePanBy(left ? comparison : preview, new Vector2(.5f, .5f), new Vector2(.3f, .4f));
+    internal (Vector2 center, int zoom, Vector2 otherCenter, int otherZoom) CheckCompareViews =>
+        (preview.Center, preview.Zoom, comparison.Center, comparison.Zoom);
+    // "Waves" for a normal fight, "Elite"/"Boss" for the test opponent picker, "" when the panel is closed.
+    internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
+    internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
     internal int CheckEmptySlots => workspace.GetComponentsInChildren<RectTransform>(true).Count(r => r.name.StartsWith("빈 재료 칸"));
     internal void CheckClickSlot(int number)
@@ -127,6 +138,8 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private readonly List<(bool ok, string name, string detail)> results = new();
     private string root, roomId, tileId;
     private bool juice, walk, background, cleaned;
+    // Opening a real room stamps its "last opened" time (room list order); put back what was there before.
+    private readonly Dictionary<string, string> openedBefore = new();
     private TileBase floorTile;
     private string userSnapshot, favorites, recent, recentWork;
     private int stripOpen = 1;
@@ -217,6 +230,8 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return ScatterChecks();
         yield return StampChecks();
         yield return LibraryChecks();
+        yield return EncounterChecks();
+        yield return ComparisonChecks();
         yield return TrialChecks();
         Finish();
     }
@@ -484,12 +499,12 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             window.CheckToggleStrip();
             var map = window.CheckMapRect;
             if (window.CheckButton("재료 줄 펴기") == null) return "접은 뒤 펼치기 탭이 없습니다.";
-            if (map == null || Mathf.RoundToInt(map.rect.width) <= open || window.CheckPreview.Frame.width != Mathf.RoundToInt(map.rect.width))
-                return "접었는데 지도 너비가 " + (map != null ? map.rect.width : 0) + " (그림 " + window.CheckPreview.Frame.width + ") 입니다.";
+            if (map == null || Mathf.RoundToInt(map.rect.width) <= open || window.CheckPreview.ViewWidth != Mathf.RoundToInt(map.rect.width))
+                return "접었는데 지도 너비가 " + (map != null ? map.rect.width : 0) + " (그림 " + window.CheckPreview.ViewWidth + ") 입니다.";
             if (PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1) != 0) return "접은 상태가 저장되지 않았습니다.";
             window.CheckButton("재료 줄 펴기").onClick.Invoke();
             map = window.CheckMapRect;
-            return Mathf.RoundToInt(map.rect.width) == open && window.CheckPreview.Frame.width == open && window.CheckButton("재료 줄 접기") != null ? null :
+            return Mathf.RoundToInt(map.rect.width) == open && window.CheckPreview.ViewWidth == open && window.CheckButton("재료 줄 접기") != null ? null :
                 "다시 펼쳤는데 지도 너비가 " + map.rect.width + " 입니다.";
         });
         PlayerPrefs.SetString(RoomWorkshopWindow.FavoritesKey, favorites);
@@ -758,6 +773,88 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         var generator = FindObjectOfType<MapGenerator>();
         return generator == null ? null : generator.AllRooms.FirstOrDefault(r => r != null && r.gridPosition == Vector2Int.zero);
     }
+    // ---------- comparison ----------
+
+    // [비교] opens both rooms whole, the wheel and drags move both sides together, and [편집으로] returns to the
+    // scale and spot the author was editing at.
+    private IEnumerator ComparisonChecks()
+    {
+        var window = Window; var preview = window.CheckPreview;
+        preview.ZoomStep(new Vector2(.5f, .5f), 1); preview.ZoomStep(new Vector2(.5f, .5f), 1);
+        var editCenter = preview.Center; int editZoom = preview.Zoom;
+        bool Same() { var v = window.CheckCompareViews; return v.zoom == v.otherZoom && (v.center - v.otherCenter).sqrMagnitude < 1e-6f; }
+        Run("비교 · 처음엔 두 방 모두 전체 보기", () =>
+        {
+            window.CheckOpenComparison();
+            if (!window.CheckOnComparison) return "비교 화면이 열리지 않았습니다.";
+            if (!window.CheckComparisonKeys) return "비교 화면에 휠·끌기 입력이 연결되지 않았습니다 (Pages.cs).";
+            var v = window.CheckCompareViews;
+            if (v.zoom != 0 || v.otherZoom != 0) return "확대된 채로 열렸습니다 (배율 " + v.zoom + " / " + v.otherZoom + "단계).";
+            return Same() ? null : "두 화면이 다른 곳을 보고 있습니다.";
+        });
+        yield return null;
+        Run("비교 · 휠 확대·축소는 두 화면이 함께", () =>
+        {
+            if (!window.CheckOnComparison) return "비교 화면이 아닙니다.";
+            window.CheckCompareZoom(true, 1); window.CheckCompareZoom(true, 1);
+            if (window.CheckCompareViews.zoom == 0) return "왼쪽에서 휠을 올렸는데 확대되지 않았습니다.";
+            if (!Same()) return "왼쪽 확대를 오른쪽이 따라가지 않았습니다.";
+            window.CheckCompareZoom(false, -1);
+            return Same() ? null : "오른쪽 축소를 왼쪽이 따라가지 않았습니다.";
+        });
+        Run("비교 · 끌기 이동도 두 화면이 함께", () =>
+        {
+            if (!window.CheckOnComparison) return "비교 화면이 아닙니다.";
+            var before = window.CheckCompareViews.center;
+            window.CheckComparePan(false);
+            if ((window.CheckCompareViews.center - before).sqrMagnitude < 1e-6f) return "끌었는데 화면이 움직이지 않았습니다.";
+            return Same() ? null : "오른쪽을 끌었는데 왼쪽이 따라가지 않았습니다.";
+        });
+        yield return null;
+        Run("비교 · 편집으로 돌아오면 보던 배율과 위치 그대로", () =>
+        {
+            if (window.CheckOnComparison) window.CheckCloseComparison();
+            if (window.CheckOnComparison) return "비교 화면이 닫히지 않았습니다.";
+            var p = window.CheckPreview;
+            if (p.Zoom != editZoom) return "배율이 " + editZoom + "단계에서 " + p.Zoom + "단계로 바뀌었습니다.";
+            return (p.Center - editCenter).sqrMagnitude < 1e-6f ? null : "보던 위치가 바뀌었습니다.";
+        });
+        window.CheckPreview.Overview();
+        yield return null;
+    }
+
+    // ---------- fight settings ----------
+
+    // Normal, elite and boss rooms all show [전투 설정]: waves for a normal room, the test opponent for elite and boss.
+    // The rooms are opened from their prefabs and never saved.
+    private IEnumerator EncounterChecks()
+    {
+        var window = Window; var catalog = window.CheckCatalog; var checkRoom = window.CheckDoc;
+        foreach (var type in new[] { RoomType.Normal, RoomType.Elite, RoomType.Boss })
+        {
+            string label = type == RoomType.Normal ? "일반 방" : type == RoomType.Elite ? "엘리트 방" : "보스방";
+            string name = "전투 설정 · " + label + "에 버튼이 있고 " + (type == RoomType.Normal ? "웨이브가" : "시험 상대가") + " 열림";
+            var template = type == RoomType.Normal ? catalog.DefaultRoom : catalog.rooms.FirstOrDefault(r => r.type == type);
+            if (template == null) { Fail(name, "점검할 " + label + " 원본이 없습니다."); continue; }
+            string key = "Workshop.Opened." + template.id;
+            if (!openedBefore.ContainsKey(template.id)) openedBefore[template.id] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            window.CheckOpen(WorkshopRoom.FromTemplate(template));
+            yield return null;
+            Run(name, () =>
+            {
+                var button = window.CheckButton("전투 설정");
+                if (button == null) return label + " " + template.id + "에 [전투 설정] 버튼이 없습니다.";
+                button.onClick.Invoke();
+                string shown = window.CheckEncounter, expected = type == RoomType.Normal ? "Waves" : type.ToString();
+                window.CheckCloseEncounter();
+                return shown == expected ? null : "패널이 " + (shown.Length == 0 ? "열리지 않았습니다." : "다른 내용(" + shown + ")으로 열렸습니다.");
+            });
+            yield return null;
+        }
+        window.CheckOpen(checkRoom);
+        yield return null;
+    }
+
     private static int Enemies() =>
         FindObjectsOfType<CharacterHealth>().Count(h => !h.transform.root.CompareTag("Player") && !h.IsDead);
     private static bool InTrial() =>
@@ -852,6 +949,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         if (recentWork != null) PlayerPrefs.SetString(RoomWorkshopWindow.RecentWorkKey, recentWork);
         Application.runInBackground = background;
         if (roomId != null) PlayerPrefs.DeleteKey("Workshop.Opened." + roomId);
+        foreach (var opened in openedBefore)
+            if (opened.Value == null) PlayerPrefs.DeleteKey("Workshop.Opened." + opened.Key);
+            else PlayerPrefs.SetString("Workshop.Opened." + opened.Key, opened.Value);
         WorkshopDrafts.TestFolder = null;
         WorkshopWorkspace.UseDefaultHome();
         try { if (Directory.Exists(root)) Directory.Delete(root, true); }

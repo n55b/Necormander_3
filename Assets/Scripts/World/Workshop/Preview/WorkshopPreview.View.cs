@@ -73,7 +73,7 @@ internal sealed partial class WorkshopPreview
     }
 
     private float FitDensity(Bounds bounds) =>
-        Mathf.Min((Frame.width-16)/Mathf.Max(.01f,bounds.size.x),(Frame.height-16)/Mathf.Max(.01f,bounds.size.y));
+        Mathf.Min((viewWidth-16)/Mathf.Max(.01f,bounds.size.x),(viewHeight-16)/Mathf.Max(.01f,bounds.size.y));
 
     // Several room grids have a half-scale parent. Their 16-texel cells occupy half a world unit.
     private float nativeDensity, overviewDensity;
@@ -104,10 +104,13 @@ internal sealed partial class WorkshopPreview
     }
     public void ResizeFrame(int width,int height)
     {
-        if (Frame.width==width && Frame.height==height) return;
+        if (viewWidth==width && viewHeight==height) return;
+        viewWidth=width; viewHeight=height;
         camera.targetTexture=null;
-        Frame.Release(); Frame.width=width; Frame.height=height; Frame.Create();
-        camera.targetTexture=Frame;
+        legacyFrame.Release(); legacyFrame.width=width; legacyFrame.height=height; legacyFrame.Create();
+        if (screenFrame!=null) SizeScreenFrame();
+        // Smooth drawing sends this camera's overlays to their own frame; Frame is the composed picture.
+        camera.targetTexture=smoothActive ? overlayFrame : legacyFrame;
         if (Zoom==0) Overview(); else SetView();
     }
 
@@ -121,12 +124,16 @@ internal sealed partial class WorkshopPreview
     public void SetView()
     {
         float density = Density;
-        camera.aspect = Frame.width / (float)Frame.height;
-        camera.orthographicSize = Frame.height / (2f * density);
+        camera.aspect = viewWidth / (float)viewHeight;
+        camera.orthographicSize = viewHeight / (2f * density);
         Vector3 p = World(Center);
         Vector3 gridOrigin=Ground.CellToWorld(Vector3Int.zero);
-        camera.transform.position = new Vector3(gridOrigin.x + Mathf.Round((p.x-gridOrigin.x)*density)/density,
-            gridOrigin.y + Mathf.Round((p.y-gridOrigin.y)*density)/density, -30);
+        // Pixel-exact drawing moves by whole map texels. Smooth drawing moves by whole screen pixels;
+        // the room texture underneath is shifted by the remainder (PlaceMapCamera).
+        float snap = smoothActive ? density * displayScale : density;
+        camera.transform.position = new Vector3(gridOrigin.x + Mathf.Round((p.x-gridOrigin.x)*snap)/snap,
+            gridOrigin.y + Mathf.Round((p.y-gridOrigin.y)*snap)/snap, -30);
+        if (smoothActive) PlaceMapCamera(gridOrigin);
     }
     public Vector3 Point(Vector2 uv) => camera.ViewportToWorldPoint(new Vector3(uv.x,uv.y,30));
 }

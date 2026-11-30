@@ -26,7 +26,13 @@ internal sealed partial class WorkshopPreview : System.IDisposable
     }
 
     private readonly Tilemap[] maps = new Tilemap[4];
-    public RenderTexture Frame { get; }
+    // The texture the window shows: the screen-sized frame composed by WorkshopPreview.Smooth.cs. legacyFrame is
+    // the pixel-exact fallback, used only when the smooth shader is missing.
+    public RenderTexture Frame => smoothActive ? screenFrame : legacyFrame;
+    private readonly RenderTexture legacyFrame;
+    private int viewWidth = Width, viewHeight = Height;
+    // The map's size in window pixels, whichever texture is shown.
+    public int ViewWidth => viewWidth;
     public Vector2 Center;
     public int Zoom = 1;
     public Tilemap Ground => maps[0];
@@ -74,16 +80,17 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         holder.transform.SetParent(stage.transform,false);
         camera = holder.AddComponent<Camera>();
         camera.orthographic=true; camera.clearFlags=CameraClearFlags.SolidColor;
-        camera.backgroundColor=new Color32(28,27,38,255); camera.cullingMask=1<<Layer;
+        camera.backgroundColor=new Color32(28,27,38,255); camera.cullingMask=(1<<Layer)|(1<<OverlayLayer);
         camera.nearClipPlane=.1f; camera.farClipPlane=100; camera.depth=-90;
         camera.transparencySortMode = TransparencySortMode.CustomAxis;
         camera.transparencySortAxis = Vector3.up;
         camera.allowHDR=false; camera.allowMSAA=false;
-        Frame = new RenderTexture(Width,Height,16) {name="Workshop map",filterMode=FilterMode.Point};
-        Frame.Create(); camera.targetTexture=Frame;
+        legacyFrame = new RenderTexture(Width,Height,16) {name="Workshop map",filterMode=FilterMode.Point};
+        legacyFrame.Create(); camera.targetTexture=legacyFrame;
         float cellWidth=Vector3.Distance(Ground.CellToWorld(Vector3Int.zero),Ground.CellToWorld(Vector3Int.right));
         nativeDensity=16f/Mathf.Max(.001f,cellWidth);
         CellWidth=cellWidth;
+        SetupSmooth();
         Overview();
         // An empty room has nothing to centre on yet; the fitted view shows its exits instead.
         if (maps.Any(map => map != null && map.GetUsedTilesCount() > 0)) Home();
@@ -168,7 +175,8 @@ internal sealed partial class WorkshopPreview : System.IDisposable
 
     private Transform AddMarker(Transform parent,Color color,float scale)
     {
-        var go=new GameObject("Map marker") {layer=Layer};
+        // Markers, frames and grid lines are overlays: drawn after the room, at screen resolution when smooth.
+        var go=new GameObject("Map marker") {layer=OverlayLayer};
         go.transform.SetParent(parent,false);
         go.transform.localScale=new Vector3(scale,scale,1);
         var r=go.AddComponent<SpriteRenderer>();
@@ -193,11 +201,12 @@ internal sealed partial class WorkshopPreview : System.IDisposable
             stage.SetActive(false);
             Object.Destroy(stage);
         }
-        if (Frame!=null)
+        if (legacyFrame!=null)
         {
-            Frame.Release();
-            Object.Destroy(Frame);
+            legacyFrame.Release();
+            Object.Destroy(legacyFrame);
         }
+        DisposeSmooth();
         if (outlinedTile != null) Object.Destroy(outlinedTile.sprite);
         Object.Destroy(outlinedTile);
         Object.Destroy(outlineTexture);

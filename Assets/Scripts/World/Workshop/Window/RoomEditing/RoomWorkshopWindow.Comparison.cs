@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public sealed partial class RoomWorkshopWindow
@@ -15,9 +16,11 @@ public sealed partial class RoomWorkshopWindow
         var saved=WorkshopRoom.Create(template);
         comparison?.Dispose();
         comparison=new WorkshopPreview(template,saved,catalog,true);
+        // The edit view is put back on return; the comparison starts from the whole room on both sides.
+        editView=(preview.Center,preview.Zoom);
         preview.ResizeFrame(310,176);
         comparison.ResizeFrame(310,176);
-        comparison.MatchView(preview);
+        CompareOverview();
         preview.HighlightSelection(System.Array.Empty<string>());
         preview.Hover(null,Vector3.zero,false,Color.clear);
         preview.MarkStart(null);
@@ -25,20 +28,88 @@ public sealed partial class RoomWorkshopWindow
     }
     private void DrawComparison()
     {
-        void Show(string label,WorkshopPreview map,int x)
+        RectTransform Show(string label,WorkshopPreview map,int x)
         {
             WorkshopUI.Label(content,label,x,58,310,26,14);
-            var image=WorkshopUI.Rect(content,label+" render",x,88,310,176).gameObject.AddComponent<RawImage>();
+            var rect=WorkshopUI.Rect(content,label+" render",x,88,310,176);
+            var image=rect.gameObject.AddComponent<RawImage>();
             image.texture=map.Frame;image.raycastTarget=false;
+            return rect;
         }
-        Show("편집 기준 방",comparison,7);
-        Show("편집 중인 방",preview,323);
+        compareLeft=Show("편집 기준 방",comparison,7);
+        compareRight=Show("편집 중인 방",preview,323);
+        WorkshopUI.Label(content,"휠 확대·축소  ·  우클릭(가운데 버튼) 끌기 이동  ·  두 화면이 함께 움직입니다",7,270,480,18).color=WorkshopUI.Mint;
+        Btn("전체 보기",7,299,80,23,()=>{CompareOverview();ShowCompareZoom();}).name="비교 전체 보기";
+        compareZoom=WorkshopUI.Label(content,"",95,301,140,20);
+        ShowCompareZoom();
         Btn("편집으로",495,299,130,23,CloseComparison,true);
+    }
+
+    // ---------- looking around in the comparison ----------
+
+    private RectTransform compareLeft, compareRight;
+    private TMP_Text compareZoom;
+    private (Vector2 center,int zoom) editView;
+    private WorkshopPreview comparePan;   // the side a right or middle drag started on
+    private Vector2 comparePointer;
+
+    // Both sides always show the same spot at the same scale, so a difference sits at the same place left and right.
+    private void CompareFollow(WorkshopPreview source)
+    {
+        (source==preview ? comparison : preview).MatchView(source);
+        preview.PositionOutlines(); comparison.PositionOutlines();
+    }
+    private void CompareOverview() { preview.Overview(); CompareFollow(preview); }
+    private void CompareZoom(WorkshopPreview side,Vector2 uv,int delta) { side.ZoomStep(uv,delta); CompareFollow(side); ShowCompareZoom(); }
+    private void ComparePanBy(WorkshopPreview side,Vector2 fromUV,Vector2 toUV) { side.Pan(fromUV,toUV); CompareFollow(side); }
+    private void ShowCompareZoom() { if(compareZoom!=null) compareZoom.text=preview.ZoomLabel; }
+
+    // Page keys of the comparison (Pages.cs). Esc and mouse back already return to editing through Back.
+    private void ComparisonKeys()
+    {
+        if(comparison==null || preview==null || compareLeft==null || compareRight==null) return;
+        var mouse=Mouse.current; if(mouse==null) return;
+        var screen=PixelViewport.PointerForCanvas(canvas,mouse.position.ReadValue());
+        Vector2 Local(RectTransform rect)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rect,screen,PixelViewport.CanvasCamera(canvas),out var p);
+            return p;
+        }
+        // Not clamped: a drag keeps moving the view after the pointer leaves the picture.
+        Vector2 UV(RectTransform rect,Vector2 p) => new((p.x-rect.rect.xMin)/rect.rect.width,(p.y-rect.rect.yMin)/rect.rect.height);
+        Vector2 left=Local(compareLeft), right=Local(compareRight);
+        bool overLeft=compareLeft.rect.Contains(left), overRight=compareRight.rect.Contains(right);
+        bool held=mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+        bool pressed=mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
+        if(!held) comparePan=null;
+        else if(comparePan!=null && !pressed)
+        {
+            var rect=comparePan==comparison ? compareLeft : compareRight;
+            var point=comparePan==comparison ? left : right;
+            ComparePanBy(comparePan,UV(rect,comparePointer),UV(rect,point));
+            comparePointer=point;
+        }
+        else if(pressed && (overLeft || overRight))
+        {
+            comparePan=overLeft ? comparison : preview;
+            comparePointer=overLeft ? left : right;
+        }
+        float scroll=mouse.scroll.ReadValue().y;
+        // One step per notch, as on the map; high-resolution wheels send many small events.
+        if(scroll!=0 && (overLeft || overRight) && Time.unscaledTime>=zoomReady)
+        {
+            CompareZoom(overLeft ? comparison : preview,overLeft ? UV(compareLeft,left) : UV(compareRight,right),scroll>0 ? 1 : -1);
+            zoomReady=Time.unscaledTime+.08f;
+        }
     }
     // [편집으로]와 뒤로가기(Session.cs Back)가 같이 쓴다.
     private void CloseComparison()
     {
-        comparison.Dispose();comparison=null;preview.ResizeFrame(MapWidth,WorkshopPreview.Height);
+        comparison.Dispose();comparison=null;comparePan=null;compareLeft=compareRight=null;compareZoom=null;
+        preview.ResizeFrame(MapWidth,WorkshopPreview.Height);
+        // Back to the scale and spot the author was editing at before the comparison.
+        if(editView.zoom==0) preview.Overview();
+        else { preview.Center=editView.center; preview.Zoom=editView.zoom; preview.SetView(); preview.PositionOutlines(); }
         RefreshSelection();preview.MarkStart(start);Draw(Page.Map);
     }
     private void SelectedObject()

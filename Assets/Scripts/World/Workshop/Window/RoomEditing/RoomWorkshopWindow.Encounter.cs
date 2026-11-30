@@ -77,6 +77,10 @@ public sealed partial class RoomWorkshopWindow
     // and kept until the editor closes.
     private static readonly Dictionary<string,string> trialFoeChoice = new();
 
+    // Rooms with a fight get [전투 설정]: normal combat rooms set their waves, elite and boss rooms pick the test
+    // opponent. Elite and boss prefabs carry their own room event, not NormalRoomEvent (self check: 전투 설정).
+    private bool HasEncounter => catalog.FindRoom(Doc.template).room.TryGetComponent<NormalRoomEvent>(out _) || FoeRoomType!=null;
+
     private RoomType? FoeRoomType
     {
         get

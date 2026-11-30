@@ -178,7 +178,7 @@ internal sealed partial class WorkshopPreview
     {
         if (coverageMap == null)
         {
-            var node = new GameObject("Layer coverage", typeof(Tilemap), typeof(TilemapRenderer)) { layer = Layer };
+            var node = new GameObject("Layer coverage", typeof(Tilemap), typeof(TilemapRenderer)) { layer = OverlayLayer };
             coverageMap = node.GetComponent<Tilemap>();
             var renderer = node.GetComponent<TilemapRenderer>();
             renderer.sortingLayerName = "UI"; renderer.sortingOrder = CoverageCellOrder; renderer.sharedMaterial = unlit;

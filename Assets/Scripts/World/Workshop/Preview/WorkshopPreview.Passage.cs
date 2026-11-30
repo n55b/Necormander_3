@@ -44,7 +44,7 @@ internal sealed partial class WorkshopPreview
     {
         if (overlay == null)
         {
-            var node = new GameObject("Passage overlay", typeof(Tilemap), typeof(TilemapRenderer)) { layer = Layer };
+            var node = new GameObject("Passage overlay", typeof(Tilemap), typeof(TilemapRenderer)) { layer = OverlayLayer };
             node.transform.SetParent(Ground.transform.parent, false);
             node.transform.localPosition = Ground.transform.localPosition;
             node.transform.localRotation = Ground.transform.localRotation;
