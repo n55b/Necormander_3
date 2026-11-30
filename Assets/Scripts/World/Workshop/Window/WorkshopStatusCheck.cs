@@ -161,21 +161,24 @@ public static class WorkshopStatusCheck
             Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null);
         yield return Frames();
     }
-    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다.
+    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다. 문제를 모두 모아 한 번에 실패한다.
+    // 이름표(WorkshopTip)를 단 버튼은 가리키면 전체 이름이 보이므로 넘침만 뺀다(최근·고정 칩, 재료 칸 등).
     internal static void VerifyText(string row)
     {
         var canvas=GameObject.Find("Workshop canvas");
+        var problems=new List<string>();
         foreach(var text in canvas.GetComponentsInChildren<TMP_Text>())
         {
             if(text.font!=null && text.font.atlasPopulationMode==AtlasPopulationMode.Static)
             {
                 string plain=new string(Regex.Replace(text.text,"<[^>]*>","").Where(c=>c>=' ').ToArray());
-                Require(text.font.HasCharacters(plain,out List<char> missing) || missing.Count==0,
-                    row+": '"+text.text+"' has glyphs missing from "+text.font.name+": "+new string(missing?.ToArray() ?? Array.Empty<char>()));
+                if(!text.font.HasCharacters(plain,out List<char> missing) && missing?.Count>0)
+                    problems.Add("'"+text.text+"' has glyphs missing from "+text.font.name+": "+new string(missing.Distinct().ToArray()));
             }
-            if(text.GetComponentInParent<Button>()?.name.Contains("최근")==true) continue;
-            Require(!(text.overflowMode==TextOverflowModes.Ellipsis && text.isTextOverflowing),row+": '"+text.text+"' does not fit its box");
+            if(text.GetComponentInParent<Button>() is Button owner && owner.GetComponent<WorkshopTip>()!=null) continue;
+            if(text.overflowMode==TextOverflowModes.Ellipsis && text.isTextOverflowing) problems.Add("'"+text.text+"' does not fit its box");
         }
+        Require(problems.Count==0,row+": "+string.Join(" / ",problems.Take(6))+(problems.Count>6 ? " … +"+(problems.Count-6) : ""));
     }
     internal static Button Find(string name)=>Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None)
         .Where(b=>b.name==name).OrderByDescending(b=>b.gameObject.activeInHierarchy).FirstOrDefault();

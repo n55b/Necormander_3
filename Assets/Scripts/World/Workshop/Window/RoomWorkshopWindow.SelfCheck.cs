@@ -100,6 +100,7 @@ public sealed partial class RoomWorkshopWindow
     internal RectTransform CheckPanels => mapPanels;
     internal void CheckRedraw() => Draw(page);
     internal string CheckStatusLine => feedback != null ? feedback.text : null;
+    internal string CheckNotice => notice;   // Draw가 그리기 실패를 '화면 일부를 그리지 못했습니다 · …'로 남기는 곳
     internal void CheckSay(string message) => Say(message);
     internal void CheckShowContent() { CheckFinish(); Navigate(Page.Content); }   // 게임 콘텐츠 허브: 문서를 열지 않으므로 DATA·초안이 그대로다
 
@@ -134,6 +135,10 @@ public sealed partial class RoomWorkshopWindow
     internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
         .Where(b => b.name.StartsWith("도움말 ", StringComparison.Ordinal) && b.name != "도움말 닫기")
         .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).Select(b => b.name.Substring("도움말 ".Length)).ToArray();
+    // The material list's kind tabs ("재료 종류 <kind>") left to right, so index = paletteKind.
+    internal string[] CheckKindTabs => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => b.name.StartsWith("재료 종류 ", StringComparison.Ordinal))
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).Select(b => b.name).ToArray();
     internal bool CheckShows(string text) => workspace.GetComponentsInChildren<TMPro.TMP_Text>(false).Any(t => t.text == text);
     internal int CheckEmptySlots => workspace.GetComponentsInChildren<RectTransform>(true).Count(r => r.name.StartsWith("빈 재료 칸"));
     internal void CheckClickSlot(int number)
@@ -244,6 +249,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return RedrawChecks();
         yield return CoverageChecks();
         yield return StripChecks();
+        yield return TextChecks();
         yield return EffectChecks();
         yield return ScatterChecks();
         yield return StampChecks();
@@ -253,6 +259,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return TrialChecks();
         yield return HintChecks();
         yield return HelpChecks();
+        yield return ScreenChecks();
         if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
@@ -531,6 +538,42 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         PlayerPrefs.SetString(RoomWorkshopWindow.FavoritesKey, favorites);
         PlayerPrefs.SetString(RoomWorkshopWindow.RecentKey, recent);
         window.CheckTool("Select");
+        yield return null;
+    }
+
+    // ---------- text ----------
+
+    // The draw-failure notice, then glyphs missing from the pixel atlases and labels cut short with an ellipsis on the whole
+    // workshop canvas (WorkshopStatusCheck.VerifyText). ForceUpdateCanvases lays out text drawn this frame so overflow is known.
+    private static string Drawn(string where)
+    {
+        string notice = Window?.CheckNotice ?? "";
+        if (notice.StartsWith("화면 일부를 그리지 못했습니다", StringComparison.Ordinal)) return notice;
+        Canvas.ForceUpdateCanvases();
+        try { WorkshopStatusCheck.VerifyText(where); return null; }
+        catch (InvalidOperationException ex) { return ex.Message; }
+    }
+
+    // The map with the material strip, then every kind of the material list. The kind the list showed before is chosen again.
+    private IEnumerator TextChecks()
+    {
+        var window = Window;
+        window.CheckRedraw();
+        yield return null;
+        Run("글자 · 지도 화면", () => Drawn("지도"));
+        if (!window.CheckDrawer) window.CheckToggleList();
+        yield return null;
+        var kinds = window.CheckDrawer ? window.CheckKindTabs : Array.Empty<string>();
+        if (kinds.Length == 0) Fail("글자 · 재료 목록", "재료 목록이나 종류 탭이 열리지 않았습니다.");
+        int shown = window.CheckListKind;
+        foreach (var kind in kinds)
+        {
+            window.CheckButton(kind)?.onClick.Invoke();
+            yield return null;
+            Run("글자 · 재료 목록 " + kind.Substring("재료 종류 ".Length), () => Drawn(kind));
+        }
+        if (shown < kinds.Length) window.CheckButton(kinds[shown])?.onClick.Invoke();
+        if (window.CheckDrawer) window.CheckToggleList();
         yield return null;
     }
 
@@ -952,6 +995,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     {
         Run("상태 줄 · 지도 버튼에서 떠나면 원래 안내로", () => HoverBack("격자"));
         // The map card is checked here while the room is still open; HelpChecks does the card off the map.
+        Run("글자 · 지도 도움말 카드 모든 쪽", () => HelpText("지도 도움말"));
         Run("도움말 · 지도 카드는 편집 쪽부터 세 쪽", () => HelpPages("편집 단축키", "편집 단축키", "제작실 공통", "시험 중 디버그"));
         Window?.CheckShowContent();
         yield return null;
@@ -1009,6 +1053,22 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         return shown.SequenceEqual(expected) ? null : "쪽이 " + string.Join(", ", shown) + "입니다.";
     }
 
+    // Every page of the card the header button opens (Drawn). It ends on the last page; the HelpPages run after it picks the page again.
+    private static string HelpText(string where)
+    {
+        var window = Window;
+        var open = window != null ? window.CheckButton("단축키") : null;
+        if (open == null) return "머리줄 단축키 버튼을 찾지 못했습니다.";
+        open.onClick.Invoke();
+        try
+        {
+            var problems = window.CheckHelpPages.Select(p => { window.CheckButton("도움말 " + p).onClick.Invoke(); return Drawn(where + " " + p); })
+                .Where(p => p != null).ToArray();
+            return problems.Length == 0 ? null : string.Join(" / ", problems);
+        }
+        finally { window.CheckButton("도움말 닫기")?.onClick.Invoke(); }
+    }
+
     // Off the map (the game content hub HintChecks left open): the header [?] and the ? key open the card without the map's page,
     // starting on the workshop-wide page even though the map check last chose the map's page; Esc closes only the card.
     // The [?] check picks the workshop-wide page, since an earlier choice off the map is remembered (commonHelpPage).
@@ -1017,6 +1077,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     {
         var window = Window;
         if (window == null) { Fail("도움말 · 준비", "제작실 화면을 찾지 못했습니다."); yield break; }
+        Run("글자 · 지도 밖 도움말 카드 모든 쪽", () => HelpText("도움말"));
         Run("도움말 · 지도 밖 머리줄 [?]는 공통·디버그 두 쪽", () => HelpPages("제작실 공통", "제작실 공통", "시험 중 디버그"));
         yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
         Run("도움말 · 지도 밖 ? 키는 제작실 공통 쪽부터", () =>
@@ -1034,13 +1095,46 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         Run("도움말 · ? 키를 다시 누르면 닫힘", () => !reopened ? "? 키로 카드가 다시 열리지 않았습니다." : window.CheckHelpOpen ? "? 키로 카드가 닫히지 않았습니다." : null);
     }
 
+    // ---------- screens (menu and batch, no DATA writes) ----------
+
+    // Opens each screen with the author's buttons, starting on the game content hub HelpChecks left open, and checks the page,
+    // the draw-failure notice and the text (Drawn). Opening only reads DATA; the "last opened" times and the recent list it
+    // touches are put back by Cleanup. A new content screen adds a row here (plan, common done condition 6).
+    private IEnumerator ScreenChecks()
+    {
+        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
+        var steps = new (string name, string page, string[] clicks)[]
+        {
+            ("처음 화면", "Home", new[] { "처음 화면" }),
+            ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }),
+            ("상태이상", "Status", new[] { "상태이상" }),
+            ("아이템", "Items", new[] { "탭/아이템" }),
+            ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }),
+            ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }),
+            ("번역", "Translations", new[] { "UI·보상 번역" }),
+            ("아트", "Art", new[] { "처음 화면", "아트" }),
+        };
+        foreach (var step in steps)
+        {
+            string missing = null;
+            foreach (var id in step.clicks)
+            {
+                var button = Window != null ? Window.CheckButton(id) : null;
+                if (button == null) { missing = id; break; }
+                button.onClick.Invoke();
+            }
+            yield return null;
+            Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
+                Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
+        }
+    }
+
     // ---------- content screens (batch only) ----------
 
     // WorkshopStatusCheck and WorkshopItemCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
     // Both start from [처음 화면], which the room list header has.
     private IEnumerator ContentChecks()
     {
-        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
         if (Window == null) { Fail("콘텐츠 · 준비", "시험 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
         Window.CheckFinish();
         Window.CheckShowList();
@@ -1134,15 +1228,17 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         bool all = passed == results.Count;
         var head = WorkshopUI.Label(t, $"자동 점검 결과 · 통과 {passed} / 전체 {results.Count}", 54, 24, 420, 22, 14);
         head.color = all ? WorkshopUI.Mint : new Color32(255, 140, 140, 255);
-        // One line per area, then every failure with its reason, so the window alone tells the whole story.
-        int y = 52;
-        foreach (var group in results.GroupBy(r => r.name.Split(new[] { " · " }, StringSplitOptions.None)[0]))
+        // One line per area in two columns, then every failure with its reason, so the window alone tells the whole story.
+        var groups = results.GroupBy(r => r.name.Split(new[] { " · " }, StringSplitOptions.None)[0]).ToList();
+        int rows = (groups.Count + 1) / 2;
+        for (int n = 0; n < groups.Count; n++)
         {
-            int ok = group.Count(r => r.ok), total = group.Count();
-            var line = WorkshopUI.Label(t, (ok == total ? "통과  " : "실패  ") + group.Key + "  " + ok + " / " + total, 60, y, 520, 15, 11);
+            int ok = groups[n].Count(r => r.ok), total = groups[n].Count();
+            var line = WorkshopUI.Label(t, (ok == total ? "통과  " : "실패  ") + groups[n].Key + "  " + ok + " / " + total,
+                n < rows ? 60 : 320, 52 + n % rows * 17, 256, 15, 11);
             if (ok != total) line.color = new Color32(255, 140, 140, 255);
-            y += 17;
         }
+        int y = 52 + rows * 17;
         var failed = results.Where(r => !r.ok).ToList();
         y += 6;
         WorkshopUI.Label(t, failed.Count == 0 ? "모든 항목을 통과했습니다." : "실패한 항목", 60, y, 520, 14, 10).color =
