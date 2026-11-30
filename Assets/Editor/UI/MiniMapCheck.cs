@@ -117,13 +117,14 @@ public static class MiniMapCheck
                 var background = settings.FindProperty(field).objectReferenceValue as RectTransform;
                 Check(background != null && background.gameObject.activeSelf, field + " 배선/활성");
                 var image = background.GetComponent<Image>();
-                Check(image != null && image.color.a > 0f && image.color.a < 1f && !image.raycastTarget,
-                    field + " 반투명/클릭 통과");
-                Check(image.color.grayscale < unvisited.grayscale, field + " 방과 대비");
                 var container = (RectTransform)background.parent;
                 if (field == "hudMapBackground")
                 {
-                    Check(container.sizeDelta == new Vector2(120, 100) && background.sizeDelta == Vector2.zero, "HUD 고정 프레임");
+                    // UI 키트(68334e74) 뒤 HUD 바탕은 불투명 9분할 판(UIKit_MiniMap)이라 방과의 대비는 그림이 정한다.
+                    // 프레임은 80×67 아트 픽셀(1.5 단위, UIKitApply.ApplyMiniMap)이다.
+                    Check(image != null && image.sprite != null && image.type == Image.Type.Sliced && !image.raycastTarget,
+                        field + " UI 키트 판/클릭 통과");
+                    Check(container.sizeDelta == new Vector2(80, 67) * 1.5f && background.sizeDelta == Vector2.zero, "HUD 고정 프레임");
                     Check(container.GetComponent<RectMask2D>() != null, "HUD 프레임 밖 클리핑");
                     var map = root.GetComponent<UIBasedMiniMap>();
                     var cache = (Dictionary<int, MiniMapFloor>)typeof(UIBasedMiniMap).GetField("_roomFloorCache", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(map);
@@ -135,12 +136,16 @@ public static class MiniMapCheck
                         {
                             cache[roomComponent.GetInstanceID()] = new MiniMapFloor(new List<Vector2> { Vector2.zero, span - Vector2.one });
                             var size = (Vector2)typeof(UIBasedMiniMap).GetMethod("GetFocusRoomUiSize", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(map, new object[] { roomComponent });
-                            Check(size.x <= 106.01f && size.y <= 86.01f && Mathf.Abs(size.x / size.y - span.x / span.y) < .001f, "작은/큰/세로 방 비율 유지 및 프레임 안쪽 맞춤");
+                            var inner = container.sizeDelta - Vector2.one * settings.FindProperty("battleHudPadding").floatValue;
+                            Check(size.x <= inner.x + .01f && size.y <= inner.y + .01f && Mathf.Abs(size.x / size.y - span.x / span.y) < .001f, "작은/큰/세로 방 비율 유지 및 프레임 안쪽 맞춤");
                         }
                     }
                     finally { UnityEngine.Object.DestroyImmediate(testRoom); }
                     continue;
                 }
+                Check(image != null && image.color.a > 0f && image.color.a < 1f && !image.raycastTarget,
+                    field + " 반투명/클릭 통과");
+                Check(image.color.grayscale < unvisited.grayscale, field + " 방과 대비");
                 var room = new GameObject("Large room check", typeof(RectTransform));
                 room.transform.SetParent(container, false);
                 var rect = (RectTransform)room.transform;

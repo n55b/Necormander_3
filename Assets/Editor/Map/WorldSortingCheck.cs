@@ -68,14 +68,12 @@ public static class WorldSortingCheck
                 Check(prop.GetComponent<YSortableObject>() != null && prop.GetComponent<SpriteRenderer>().sortingLayerID == 0,
                     path + ": interleaves with actors");
             }
-            foreach (string path in new[] { "Assets/Prefabs/Map/Room Map Prefabs/Elite/Room_Elite.prefab",
-                "Assets/Prefabs/Map/Room Map Prefabs/Elite/Variants/Room_Elite.prefab" })
-            {
-                var nestedPortal = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentInChildren<FloorProceedPortal>(true);
-                Check(nestedPortal != null && nestedPortal.GetComponent<YSortableObject>() != null, path + ": inherits portal sorting");
-            }
+            // 포탈을 품은 방은 엘리트 방 하나다(옛 기반 프리팹 Elite/Room_Elite는 방 프리팹 전환 때 지워졌다).
+            const string ElitePath = "Assets/Prefabs/Map/Room Map Prefabs/Elite/Variants/Room_Elite.prefab";
+            var nestedPortal = AssetDatabase.LoadAssetAtPath<GameObject>(ElitePath).GetComponentInChildren<FloorProceedPortal>(true);
+            Check(nestedPortal != null && nestedPortal.GetComponent<YSortableObject>() != null, ElitePath + ": inherits portal sorting");
             Debug.Log($"[WorldSortingCheck] PASS: {references} minion references / {visuals.Count} visuals, dynamic Y movement, " +
-                "visual-only offset, original animation controllers, portal Start, 2 nested portal instances. No assets/scenes saved.");
+                "visual-only offset, original animation controllers, portal Start, nested portal instance. No assets/scenes saved.");
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
