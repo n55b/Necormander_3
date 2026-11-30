@@ -162,11 +162,12 @@ public sealed partial class RoomWorkshopWindow
         if(itemRows.Length==0) WorkshopUI.Label(content,"맞는 아이템이 없습니다",ListX+4,BodyY+(itemTable ? 20 : 4),ListW-8,16,8);
         HintOn(Btn("새 아이템",8,280,58,16,()=>BeginNewItem(false),false,"새 아이템"),"새 아이템  ·  DATA에 새 아이템 폴더를 만듭니다");
         HintOn(Btn("복제",68,280,40,16,()=>BeginNewItem(true),false,"아이템 복제"),"복제  ·  고른 아이템의 저장된 값으로 새 아이템");
+        string rowKeys=itemTable ? "" : "  ·  ↑↓ 한 줄씩";   // 표 보기는 쪽만 넘긴다(ItemKeys)
         var previous=Btn("◀",112,280,16,16,()=>{itemPage--;Draw(page);},false,"아이템 이전 쪽");
-        previous.interactable=itemPage>0; HintOn(previous,"이전 쪽  PgUp  ·  ↑↓ 한 줄씩");
+        previous.interactable=itemPage>0; HintOn(previous,"이전 쪽  PgUp"+rowKeys);
         WorkshopUI.Label(content,(itemPage+1)+"/"+pages,128,280,20,16,8).alignment=TextAlignmentOptions.Center;
         var next=Btn("▶",148,280,16,16,()=>{itemPage++;Draw(page);},false,"아이템 다음 쪽");
-        next.interactable=itemPage<pages-1; HintOn(next,"다음 쪽  PgDn  ·  ↑↓ 한 줄씩");
+        next.interactable=itemPage<pages-1; HintOn(next,"다음 쪽  PgDn"+rowKeys);
         if(itemTable)
         {
             HintOn(Btn("상세 보기",148,ActionsY,60,22,ToggleItemTable,false,"상세 보기"),"상세 보기  ·  고른 아이템 하나를 편집");

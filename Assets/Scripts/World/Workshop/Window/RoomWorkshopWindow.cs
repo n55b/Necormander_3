@@ -189,11 +189,13 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : StatusHint();
     // 버튼을 가리키는 동안 상태 줄에 line을 띄운다(포인터만, 키보드 선택은 아님). 떠나거나 버튼이 사라지면 StatusLine()으로 돌아간다.
     // 지도에서는 StatusLine()이 알림 또는 MapHint()라 방 편집의 옛 동작과 같다.
+    // 콘텐츠 화면의 저장은 Draw 뒤 Say한다. 다시 그린 버튼이 멈춘 포인터 아래 생기면 다음 프레임에 enter를 받으므로,
+    // 2프레임 안에 띄운 알림은 덮지 않는다(떠났다 다시 오면 안내가 뜬다). 지도는 팀원 동작 그대로 둔다.
     private void HintOn(Component target,string line)
     {
         if (target==null || string.IsNullOrEmpty(line)) return;
         var hint=target.gameObject.AddComponent<WorkshopHover>();
-        hint.enter=()=>{ if (feedback!=null) feedback.text=line; };
+        hint.enter=()=>{ if (feedback!=null && (page==Page.Map || string.IsNullOrEmpty(notice) || Time.frameCount-noticeFrame>2)) feedback.text=line; };
         hint.exit=()=>{ if (feedback!=null && feedback.text==line) feedback.text=StatusLine(); };
     }
     // 상태 줄 기본 안내. 지도는 도구 안내이고, 그 밖의 화면은 PageEntry에 연결된 키(Save·Draft·Trial)로 만든다.
@@ -236,7 +238,8 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         try { action(); }
         catch(Exception ex) { Say(ex.Message); Debug.LogWarning("[Workshop] "+ex.Message); }
     }
-    private void Say(string message) { notice=message; if(feedback!=null) feedback.text=message; }
+    private int noticeFrame=-9;   // Say한 프레임(HintOn이 방금 알림을 덮지 않게)
+    private void Say(string message) { notice=message; noticeFrame=Time.frameCount; if(feedback!=null) feedback.text=message; }
     private void Navigate(Page next)
     {
         CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; notice="";

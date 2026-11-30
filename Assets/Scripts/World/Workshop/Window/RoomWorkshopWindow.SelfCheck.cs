@@ -100,6 +100,7 @@ public sealed partial class RoomWorkshopWindow
     internal RectTransform CheckPanels => mapPanels;
     internal void CheckRedraw() => Draw(page);
     internal string CheckStatusLine => feedback != null ? feedback.text : null;
+    internal void CheckSay(string message) => Say(message);
     internal void CheckShowContent() { CheckFinish(); Navigate(Page.Content); }   // 게임 콘텐츠 허브: 문서를 열지 않으므로 DATA·초안이 그대로다
 
     internal string[] CheckStrip => QuickStrip().Select(s => (s.favorite ? "*" : "") + s.material.Key).ToArray();
@@ -945,6 +946,24 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         Window?.CheckShowContent();
         yield return null;
         Run("상태 줄 · 콘텐츠 헤더 버튼에서 떠나면 원래 안내로", () => HoverBack("처음 화면"));
+        Run("상태 줄 · 방금 띄운 알림은 다시 그린 버튼 호버가 덮지 않는다", () => FreshNotice("처음 화면"));
+    }
+
+    // Content saves Draw and then Say; the rebuilt button under a resting pointer gets an enter on the next frame.
+    // A notice said within two frames stays (same frame here). The notice is cleared again so it does not follow to the room list.
+    private static string FreshNotice(string name)
+    {
+        var window = Window;
+        var button = window != null ? window.CheckButton(name) : null;
+        if (button == null) return "[" + name + "] 버튼을 찾지 못했습니다.";
+        const string said = "자동 점검 알림";
+        var pointer = new PointerEventData(EventSystem.current);
+        window.CheckSay(said);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        string shown = window.CheckStatusLine;
+        window.CheckSay("");
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        return shown == said ? null : "방금 띄운 알림이 '" + shown + "'(으)로 덮였습니다.";
     }
 
     private static string HoverBack(string name)
