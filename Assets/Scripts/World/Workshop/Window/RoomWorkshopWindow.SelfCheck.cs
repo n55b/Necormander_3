@@ -13,6 +13,8 @@ using UnityEngine.UI;
 // Started from Tools/제작실/자동 점검. It builds its own throwaway room, works only inside a temporary
 // folder (drafts and stamps), restores every option it touches, and shows a pass/fail list at the end.
 // The user's rooms, drafts and stamps are never read for writing: the folders are swapped before the first step.
+// -Suite Workshop (WorkshopSelfCheckMenu.RunBatch) runs it in the isolated verification copy: after the rooms it also runs the
+// status and item screen checks, which save to that copy's DATA, then writes Logs/Verification/workshop-self-check.txt and exits 0 or 1.
 public sealed partial class RoomWorkshopWindow
 {
     internal WorkshopPreview CheckPreview => preview;
@@ -138,8 +140,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private readonly List<(bool ok, string name, string detail)> results = new();
     private string root, roomId, tileId;
     private bool juice, walk, background, cleaned;
-    // Opening a real room stamps its "last opened" time (room list order); put back what was there before.
-    private readonly Dictionary<string, string> openedBefore = new();
+    // String PlayerPrefs a step changes as a side effect, such as the "last opened" time of a real room or content document,
+    // with the value before the check (null = no key). Cleanup puts them all back.
+    private readonly Dictionary<string, string> prefsBefore = new();
+    private void KeepPref(string key)
+    {
+        if (!prefsBefore.ContainsKey(key)) prefsBefore[key] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+    }
     private TileBase floorTile;
     private string userSnapshot, favorites, recent, recentWork;
     private int stripOpen = 1;
@@ -233,6 +240,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return EncounterChecks();
         yield return ComparisonChecks();
         yield return TrialChecks();
+        if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
 
@@ -547,10 +555,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             window.CheckEndStroke(); window.CheckRebuild();
             node = window.CheckPreview.Pieces.First(p => p.Key == pieceId).Value;
             scale = node.localScale;
-            window.CheckPreview.Bounce(pieceId);
             return null;
         });
-        yield return Pause(.07f);
+        // The hop lasts .16 s of frame time and the rebuild's render can take longer than that (batch editor),
+        // so the hop starts on the next frame and is watched frame by frame.
+        yield return null;
+        if (node != null) window.CheckPreview.Bounce(pieceId);
+        yield return Until(() => node == null || node.localScale != scale, .3f);
         bool moved = node != null && node.localScale != scale;
         yield return Pause(.35f);
         Run("편집 효과 · 튀어 오른 뒤 원래 크기로 복귀", () =>
@@ -836,8 +847,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             string name = "전투 설정 · " + label + "에 버튼이 있고 " + (type == RoomType.Normal ? "웨이브가" : "시험 상대가") + " 열림";
             var template = type == RoomType.Normal ? catalog.DefaultRoom : catalog.rooms.FirstOrDefault(r => r.type == type);
             if (template == null) { Fail(name, "점검할 " + label + " 원본이 없습니다."); continue; }
-            string key = "Workshop.Opened." + template.id;
-            if (!openedBefore.ContainsKey(template.id)) openedBefore[template.id] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            KeepPref("Workshop.Opened." + template.id);
             window.CheckOpen(WorkshopRoom.FromTemplate(template));
             yield return null;
             Run(name, () =>
@@ -921,6 +931,45 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             Window?.CheckDoc?.id == roomId ? null : "편집기에 다른 방이 열렸습니다.");
     }
 
+    // ---------- content screens (batch only) ----------
+
+    // WorkshopStatusCheck and WorkshopItemCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // Both start from [처음 화면], which the room list header has.
+    private IEnumerator ContentChecks()
+    {
+        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
+        if (Window == null) { Fail("콘텐츠 · 준비", "시험 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
+        Window.CheckFinish();
+        Window.CheckShowList();
+        yield return null;
+        yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
+        yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
+    }
+
+    // The content checks throw at the first broken step. Their nested waits run here, not as Unity sub-coroutines,
+    // so a throw at any depth ends only this stage; Dispose then runs the pending finally blocks (virtual input devices).
+    private IEnumerator Stage(string name, IEnumerator body, float seconds = 300)
+    {
+        var stack = new Stack<IEnumerator>();
+        stack.Push(body);
+        float end = Time.realtimeSinceStartup + seconds;
+        string failure = null;
+        while (stack.Count > 0)
+        {
+            object current;
+            try
+            {
+                if (Time.realtimeSinceStartup > end) throw new TimeoutException(seconds + "초 안에 끝나지 않았습니다.");
+                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
+                current = stack.Peek().Current;
+            }
+            catch (Exception ex) { failure = ex.GetType().Name + ": " + ex.Message; Debug.LogException(ex); break; }
+            if (current is IEnumerator nested) stack.Push(nested); else yield return current;
+        }
+        foreach (var open in stack) (open as IDisposable)?.Dispose();
+        if (failure == null) Pass(name, ""); else Fail(name, failure);
+    }
+
     // ---------- finish ----------
 
     private void Finish()
@@ -929,12 +978,22 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         Run("안전 · 사용자 방·임시 저장·도장·설정 그대로", () => UserData() == userSnapshot ? null : "점검 전후로 사용자 데이터가 달라졌습니다.");
         int passed = results.Count(r => r.ok);
         string summary = $"[자동 점검] 통과 {passed} / 전체 {results.Count}";
+        var lines = new List<string> { summary };
         foreach (var r in results)
         {
             string line = (r.ok ? "통과 · " : "실패 · ") + r.name + (r.detail.Length > 0 ? " — " + r.detail : "");
+            lines.Add(line);
             if (r.ok) Debug.Log("[자동 점검] " + line); else Debug.LogWarning("[자동 점검] " + line);
         }
         if (passed == results.Count) Debug.Log(summary); else Debug.LogWarning(summary);
+        if (Application.isBatchMode)
+        {
+            // -Suite Workshop reads the exit code; the list sits next to the other verification logs (relative to the project root).
+            Directory.CreateDirectory("Logs/Verification");
+            File.WriteAllLines("Logs/Verification/workshop-self-check.txt", lines);
+            UnityEditor.EditorApplication.Exit(passed == results.Count ? 0 : 1);
+            return;
+        }
         ShowReport(passed);
     }
 
@@ -949,9 +1008,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         if (recentWork != null) PlayerPrefs.SetString(RoomWorkshopWindow.RecentWorkKey, recentWork);
         Application.runInBackground = background;
         if (roomId != null) PlayerPrefs.DeleteKey("Workshop.Opened." + roomId);
-        foreach (var opened in openedBefore)
-            if (opened.Value == null) PlayerPrefs.DeleteKey("Workshop.Opened." + opened.Key);
-            else PlayerPrefs.SetString("Workshop.Opened." + opened.Key, opened.Value);
+        foreach (var kept in prefsBefore)
+            if (kept.Value == null) PlayerPrefs.DeleteKey(kept.Key);
+            else PlayerPrefs.SetString(kept.Key, kept.Value);
         WorkshopDrafts.TestFolder = null;
         WorkshopWorkspace.UseDefaultHome();
         try { if (Directory.Exists(root)) Directory.Delete(root, true); }

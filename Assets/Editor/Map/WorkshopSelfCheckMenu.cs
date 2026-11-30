@@ -1,8 +1,12 @@
 using UnityEditor;
+using UnityEngine;
 
 // Tools/제작실/자동 점검: enters play mode in the room workshop and runs the self check there.
+// RunBatch is the -Suite Workshop entry (Tools/Invoke-UnityVerification.ps1): the same check plus the content screens, then exit 0/1.
 public static class WorkshopSelfCheckMenu
 {
+    private const string Pending = "WorkshopSelfCheck.Pending";   // WorkshopSelfCheck.PendingKey (runtime assembly)
+
     [MenuItem("Tools/제작실/자동 점검 (Self Check)")]
     private static void Run()
     {
@@ -11,8 +15,20 @@ public static class WorkshopSelfCheckMenu
             EditorUtility.DisplayDialog("자동 점검", "플레이 모드를 끄고, 컴파일이 끝난 뒤 실행해 주세요.", "확인");
             return;
         }
-        SessionState.SetBool("WorkshopSelfCheck.Pending", true);
+        SessionState.SetBool(Pending, true);
         if (!EditorApplication.ExecuteMenuItem("Tools/제작실/플레이 모드에서 열기"))
-            SessionState.SetBool("WorkshopSelfCheck.Pending", false);
+            SessionState.SetBool(Pending, false);
+    }
+
+    public static void RunBatch()
+    {
+        if (!Application.isBatchMode || !WorkshopBuild.CanOpenInPlayMode())
+        {
+            Debug.LogError("[자동 점검] 배치 모드의 편집 상태에서만 실행합니다.");
+            EditorApplication.Exit(1);
+            return;
+        }
+        SessionState.SetBool(Pending, true);
+        WorkshopBuild.OpenInPlayMode();
     }
 }
