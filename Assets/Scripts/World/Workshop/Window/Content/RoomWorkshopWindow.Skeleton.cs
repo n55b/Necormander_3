@@ -36,7 +36,7 @@ public sealed partial class RoomWorkshopWindow
         int titleX=icon!=null ? 26 : 8, briefX=icon!=null ? ListW-36 : 88;
         name.rectTransform.anchoredPosition=new Vector2(titleX,0); name.rectTransform.sizeDelta=new Vector2(icon!=null ? ListW-50 : 80,RowH-2);
         WorkshopUI.Box(button.transform,"Stripe",2,4,3,RowH-10,stripe).raycastTarget=false;
-        if(icon!=null) WorkshopUI.Picture(button.transform,"Icon",7,2,16,16,icon);
+        WorkshopUI.FitPicture(button.transform,"Icon",icon,7,2,16);
         var brief=WorkshopUI.Label(button.transform,"",briefX,0,ListW-14-briefX,RowH-2,8);
         brief.alignment=TextAlignmentOptions.MidlineRight;
         if(selected) brief.color=WorkshopUI.Ink;
@@ -184,11 +184,19 @@ public sealed partial class RoomWorkshopWindow
             var options=Options();
             WorkshopUI.IconPicker(content,"아이콘",options,()=>Array.IndexOf(options,Current()),i=>write(WorkshopCatalog.AssetKey(options[i])));
         }),false,"아이콘");
-        var picture=WorkshopUI.Picture(button.transform,"Icon",0,0,32,32,null);
+        var picture=WorkshopUI.Rect(button.transform,"Icon",0,0,32,32); Sprite drawn=null;
         WorkshopTip.On(button,()=>Current()?.name);
         var name=WorkshopUI.Label(row.transform,"",156,0,80,16,8);
         WorkshopUI.Button(row.transform,"기본",156,18,40,16,()=>write(""),false,"기본");
-        void Show(){ var s=Current(); picture.sprite=s; picture.enabled=s!=null; name.text=s!=null ? s.name : "비어 있음"; }
+        // 그림이 바뀔 때만 FitPicture로 다시 맞춘다(불투명 범위는 그림마다 캐시).
+        void Show()
+        {
+            var s=Current(); name.text=s!=null ? s.name : "비어 있음";
+            if(s==drawn) return;
+            drawn=s;
+            foreach(Transform old in picture){ old.gameObject.SetActive(false); Destroy(old.gameObject); }
+            WorkshopUI.FitPicture(picture,"Fit",s,0,0,32);
+        }
         Show(); refreshers.Add(Show);
     }
     private static string HelpText(ProjectParameters.Field f)

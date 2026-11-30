@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || LEVEL_WORKSHOP
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using TMPro;
@@ -45,6 +46,53 @@ internal static class WorkshopUI
         var pic=Rect(parent,name,x,y,w,h).gameObject.AddComponent<Image>();
         pic.sprite=sprite; pic.preserveAspect=true; pic.raycastTarget=false; pic.enabled=sprite!=null;
         return pic;
+    }
+    // 그림의 불투명 부분만 (x,y)의 size×size 칸 가운데에 맞춘다. 여백이 넓은 그림도 칸을 채운다.
+    // 작은 그림은 정수배로 키우고 큰 그림은 정수분의 1로 줄여 픽셀 폭이 고르다(Picture의 비율 유지는 1.5배 같은 배율이 된다).
+    // 잘라 보이는 창의 이름이 name이고 그림은 그 안의 "Art"다. sprite가 없으면 만들지 않고 null을 돌려준다.
+    internal static Image FitPicture(Transform parent,string name,Sprite sprite,int x,int y,int size)
+    {
+        if (sprite==null) return null;
+        var shown=VisibleRect(sprite);
+        int big=Mathf.Max(shown.width,shown.height);
+        float k=big<=size ? Mathf.Floor(size/(float)big) : 1f/Mathf.Ceil(big/(float)size);
+        int cw=Mathf.Max(1,Mathf.RoundToInt(shown.width*k)), ch=Mathf.Max(1,Mathf.RoundToInt(shown.height*k));
+        var window=Rect(parent,name,x+(size-cw)/2,y+(size-ch)/2,cw,ch);
+        window.gameObject.AddComponent<RectMask2D>();
+        var art=Picture(window,"Art",Mathf.Round(-shown.x*k),Mathf.Round(-(sprite.rect.height-shown.yMax)*k),
+            Mathf.Round(sprite.rect.width*k),Mathf.Round(sprite.rect.height*k),sprite);
+        art.preserveAspect=false;
+        return art;
+    }
+    private static readonly Dictionary<Sprite,RectInt> visibleRects=new();
+    // 그림의 불투명 부분(그림 픽셀, 왼쪽 아래 기준). 시트는 읽기 불가라 GPU로 한 번 읽고 캐시한다.
+    private static RectInt VisibleRect(Sprite sprite)
+    {
+        if (visibleRects.TryGetValue(sprite,out var known)) return known;
+        var r=sprite.rect;
+        int w=Mathf.RoundToInt(r.width), h=Mathf.RoundToInt(r.height);
+        var whole=new RectInt(0,0,w,h);
+        var texture=sprite.texture;
+        if (texture==null || w<=0 || h<=0 || w*h>512*512) return visibleRects[sprite]=whole;
+        var target=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
+        var previous=RenderTexture.active;
+        Graphics.Blit(texture,target,new Vector2(r.width/texture.width,r.height/texture.height),new Vector2(r.x/texture.width,r.y/texture.height));
+        RenderTexture.active=target;
+        var copy=new Texture2D(w,h,TextureFormat.RGBA32,false);
+        copy.ReadPixels(new Rect(0,0,w,h),0,0);
+        RenderTexture.active=previous;
+        RenderTexture.ReleaseTemporary(target);
+        var pixels=copy.GetPixels32();
+        UnityEngine.Object.Destroy(copy);
+        int minX=w,minY=h,maxX=-1,maxY=-1;
+        for (int py=0;py<h;py++)
+        for (int px=0;px<w;px++)
+        {
+            if (pixels[py*w+px].a<=8) continue;
+            if (px<minX) minX=px; if (px>maxX) maxX=px;
+            if (py<minY) minY=py; if (py>maxY) maxY=py;
+        }
+        return visibleRects[sprite]=maxX<0 ? whole : new RectInt(minX,minY,maxX-minX+1,maxY-minY+1);
     }
     public static Image Frame(Transform parent,string name,float x,float y,float w,float h)
         => UIChrome.Panel(Rect(parent,name,x,y,w,h));
@@ -371,7 +419,7 @@ internal static class WorkshopUI
             {
                 int i=n, cell=n%PerPage;
                 var option=Button(grid,"",cell%Columns*Cell,cell/Columns*Cell,36,36,()=>{ CloseOverlay(); write(i); },i==read(),id+"/"+options[i].name);
-                Picture(option.transform,"Icon",2,2,32,32,options[i]);
+                FitPicture(option.transform,"Icon",options[i],2,2,32);
                 WorkshopTip.On(option,()=>options[i].name);   // 그림만 있는 칸: 조각 이름은 이름표로
             }
             pageLabel.text=(pageIndex+1)+" / "+pages;

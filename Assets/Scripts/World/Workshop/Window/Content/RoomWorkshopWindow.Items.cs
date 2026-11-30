@@ -555,7 +555,7 @@ public sealed partial class RoomWorkshopWindow
             var e=itemRows[n]; var item=(ItemSO)e.source; int y=BodyY+16+n%ItemsPerPage*RowH;
             var d=e.Document==selected.entry.Document ? selected : DraftStore.Find(e.Document) ?? DraftStore.Open(e);
             void Write(string path,string value)=>Safe(()=>{ DraftStore.Set(d,d.byPath[path],value); Draw(page); });
-            WorkshopUI.Picture(content,"Icon",8,y+2,16,16,item.icon);
+            WorkshopUI.FitPicture(content,"Icon",item.icon,8,y+2,16);
             var name=Btn(item.DisplayName,26,y,108,20,()=>{
                 itemTable=false; SelectItem(e); itemRows=ItemRows();
                 itemPage=Math.Max(0,Array.FindIndex(itemRows,r=>r.Document==e.Document))/ItemsPerPage; Draw(page);

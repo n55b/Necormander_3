@@ -105,7 +105,7 @@ public sealed class WorkshopReturn : MonoBehaviour
             var caption=button.GetComponentInChildren<TMP_Text>();
             PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft;
             caption.rectTransform.anchoredPosition=new Vector2(20,0); caption.rectTransform.sizeDelta=new Vector2(38,18);
-            WorkshopUI.Picture(button.transform,"Icon",2,1,16,16,item.icon);
+            WorkshopUI.FitPicture(button.transform,"Icon",item.icon,2,1,16);
         }
         WorkshopUI.Label(itemPanel,result,4,127,188,10,8);
         WorkshopUI.Label(itemPanel,Stats(),4,138,188,10,8);

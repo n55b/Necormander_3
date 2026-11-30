@@ -34,7 +34,10 @@ public static class WorkshopItemCheck
         foreach(var row in rows)
         {
             var item=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("아이템/".Length)),true);
-            Require(row.transform.Find("Icon")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
+            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art"
+            var icon=row.transform.Find("Icon") as RectTransform;
+            Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
+            Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }
         WorkshopStatusCheck.VerifyText("items");

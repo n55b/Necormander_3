@@ -306,52 +306,8 @@ public sealed partial class RoomWorkshopWindow
         Plain(slot,"Pinned",size-4,0,4,4,new Color32(252,203,103,255));
     }
 
-    // Only the drawn part of the art is fitted, so figures with wide transparent margins still fill the slot.
-    // Small art is enlarged by whole steps and large art reduced by whole steps, so pixels stay even.
-    private static void SlotPicture(Transform slot,Sprite sprite,int box)
-    {
-        if (sprite==null) return;
-        var shown=VisibleRect(sprite);
-        int inner=box-4, big=Mathf.Max(shown.width,shown.height);
-        float k=big<=inner ? Mathf.Floor(inner/(float)big) : 1f/Mathf.Ceil(big/(float)inner);
-        int cw=Mathf.Max(1,Mathf.RoundToInt(shown.width*k)), ch=Mathf.Max(1,Mathf.RoundToInt(shown.height*k));
-        var window=WorkshopUI.Rect(slot,"Sample",(box-cw)/2,(box-ch)/2,cw,ch);
-        window.gameObject.AddComponent<RectMask2D>();
-        var art=WorkshopUI.Picture(window,"Art",Mathf.Round(-shown.x*k),Mathf.Round(-(sprite.rect.height-shown.yMax)*k),
-            Mathf.Round(sprite.rect.width*k),Mathf.Round(sprite.rect.height*k),sprite);
-        art.preserveAspect=false;
-    }
-
-    private static readonly Dictionary<Sprite,RectInt> visibleRects=new();
-    // The opaque part of a sprite, in sprite pixels from its bottom-left. Read once through the GPU, since sheets are not readable.
-    private static RectInt VisibleRect(Sprite sprite)
-    {
-        if (visibleRects.TryGetValue(sprite,out var known)) return known;
-        var r=sprite.rect;
-        int w=Mathf.RoundToInt(r.width), h=Mathf.RoundToInt(r.height);
-        var whole=new RectInt(0,0,w,h);
-        var texture=sprite.texture;
-        if (texture==null || w<=0 || h<=0 || w*h>512*512) return visibleRects[sprite]=whole;
-        var target=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
-        var previous=RenderTexture.active;
-        Graphics.Blit(texture,target,new Vector2(r.width/texture.width,r.height/texture.height),new Vector2(r.x/texture.width,r.y/texture.height));
-        RenderTexture.active=target;
-        var copy=new Texture2D(w,h,TextureFormat.RGBA32,false);
-        copy.ReadPixels(new Rect(0,0,w,h),0,0);
-        RenderTexture.active=previous;
-        RenderTexture.ReleaseTemporary(target);
-        var pixels=copy.GetPixels32();
-        UnityEngine.Object.Destroy(copy);
-        int minX=w,minY=h,maxX=-1,maxY=-1;
-        for (int y=0;y<h;y++)
-        for (int x=0;x<w;x++)
-        {
-            if (pixels[y*w+x].a<=8) continue;
-            if (x<minX) minX=x; if (x>maxX) maxX=x;
-            if (y<minY) minY=y; if (y>maxY) maxY=y;
-        }
-        return visibleRects[sprite]=maxX<0 ? whole : new RectInt(minX,minY,maxX-minX+1,maxY-minY+1);
-    }
+    // Material art in a slot: the drawn part fitted at whole steps inside a 2-pixel margin (WorkshopUI.FitPicture).
+    private static void SlotPicture(Transform slot,Sprite sprite,int box) => WorkshopUI.FitPicture(slot,"Sample",sprite,2,2,box-4);
 
     // Tiles follow the palette order when the list matches the tool (recent first, tiles of this room next).
     private List<(QuickMaterial material,string title,Sprite sprite)> PaletteEntries(int kind)
