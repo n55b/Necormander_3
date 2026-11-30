@@ -360,7 +360,7 @@ public static class WorkshopItemCheck
         Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
         return found[0];
     }
-    private static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
+    internal static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
     private static IEnumerator MouseBack()=>Send<Mouse,MouseState>(new MouseState().WithButton(MouseButton.Back),new MouseState());
     // 가상 장치를 붙여 누름·뗌 상태를 한 번씩 보낸다.
     private static IEnumerator Send<TDevice,TState>(TState down,TState up) where TDevice:InputDevice where TState:struct,IInputStateTypeInfo

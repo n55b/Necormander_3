@@ -128,6 +128,13 @@ public sealed partial class RoomWorkshopWindow
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
+    internal bool CheckHelpOpen => helpOpen;
+    internal string CheckPage => page.ToString();
+    // The help card's page buttons ("도움말 <쪽>", not [닫기]) left to right.
+    internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => b.name.StartsWith("도움말 ", StringComparison.Ordinal) && b.name != "도움말 닫기")
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).Select(b => b.name.Substring("도움말 ".Length)).ToArray();
+    internal bool CheckShows(string text) => workspace.GetComponentsInChildren<TMPro.TMP_Text>(false).Any(t => t.text == text);
     internal int CheckEmptySlots => workspace.GetComponentsInChildren<RectTransform>(true).Count(r => r.name.StartsWith("빈 재료 칸"));
     internal void CheckClickSlot(int number)
     {
@@ -245,6 +252,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return ComparisonChecks();
         yield return TrialChecks();
         yield return HintChecks();
+        yield return HelpChecks();
         if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
@@ -943,6 +951,8 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private IEnumerator HintChecks()
     {
         Run("상태 줄 · 지도 버튼에서 떠나면 원래 안내로", () => HoverBack("격자"));
+        // The map card is checked here while the room is still open; HelpChecks does the card off the map.
+        Run("도움말 · 지도 카드는 편집 쪽부터 세 쪽", () => HelpPages("편집 단축키", "편집 단축키", "제작실 공통", "시험 중 디버그"));
         Window?.CheckShowContent();
         yield return null;
         Run("상태 줄 · 콘텐츠 헤더 버튼에서 떠나면 원래 안내로", () => HoverBack("처음 화면"));
@@ -979,6 +989,48 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         string back = window.CheckStatusLine;
         if (shown == usual) return "가리켜도 상태 줄이 그대로입니다: " + usual;
         return back == usual ? null : "떠난 뒤 '" + back + "' · 원래 '" + usual + "'";
+    }
+
+    // ---------- help card ----------
+
+    // Opens the card with its header button (id "단축키": [단축키 ?] on the map, [?] elsewhere), reads its page buttons,
+    // optionally picks a page, and closes it with [닫기].
+    private static string HelpPages(string pick, params string[] expected)
+    {
+        var window = Window;
+        var open = window != null ? window.CheckButton("단축키") : null;
+        if (open == null) return "머리줄 단축키 버튼을 찾지 못했습니다.";
+        open.onClick.Invoke();
+        if (!window.CheckHelpOpen) return "머리줄 단축키 버튼으로 카드가 열리지 않았습니다.";
+        string[] shown = window.CheckHelpPages;
+        if (pick != null) window.CheckButton("도움말 " + pick)?.onClick.Invoke();
+        window.CheckButton("도움말 닫기")?.onClick.Invoke();
+        if (window.CheckHelpOpen) return "[닫기]로 카드가 닫히지 않았습니다.";
+        return shown.SequenceEqual(expected) ? null : "쪽이 " + string.Join(", ", shown) + "입니다.";
+    }
+
+    // Off the map (the game content hub HintChecks left open): the header [?] and the ? key open the card without the map's page,
+    // starting on the workshop-wide page even though the map check last chose the map's page; Esc closes only the card.
+    // Keys go through a virtual keyboard (WorkshopItemCheck.Press).
+    private IEnumerator HelpChecks()
+    {
+        var window = Window;
+        if (window == null) { Fail("도움말 · 준비", "제작실 화면을 찾지 못했습니다."); yield break; }
+        Run("도움말 · 지도 밖 머리줄 [?]는 공통·디버그 두 쪽", () => HelpPages(null, "제작실 공통", "시험 중 디버그"));
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        Run("도움말 · 지도 밖 ? 키는 제작실 공통 쪽부터", () =>
+        {
+            if (!window.CheckHelpOpen) return "? 키로 카드가 열리지 않았습니다.";
+            string missing = new[] { "Ctrl+Shift+S", "마우스 뒤로", "값 클릭" }.FirstOrDefault(t => !window.CheckShows(t));
+            return missing == null ? null : "열린 쪽에 '" + missing + "' 줄이 없습니다.";
+        });
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
+        Run("도움말 · Esc는 카드만 닫고 화면은 그대로", () =>
+            window.CheckHelpOpen ? "Esc로 카드가 닫히지 않았습니다." : window.CheckPage == "Content" ? null : "Esc가 " + window.CheckPage + " 화면으로 옮겼습니다.");
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        bool reopened = window.CheckHelpOpen;
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        Run("도움말 · ? 키를 다시 누르면 닫힘", () => !reopened ? "? 키로 카드가 다시 열리지 않았습니다." : window.CheckHelpOpen ? "? 키로 카드가 닫히지 않았습니다." : null);
     }
 
     // ---------- content screens (batch only) ----------

@@ -111,6 +111,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         RevertPiecePreview();
         applyPiece=null; refreshers.Clear();
         bool sameRoom=next==Page.Map && page==Page.Map && workspace!=null && viewport!=null && preview!=null && preview==drawnPreview;
+        if(next!=page) helpOpen=false;   // 단축키 카드는 연 화면의 것이다. 다른 화면으로 가면 닫는다(지도 ⇄ 비교 포함)
         page=next;
         // The same room stays open: keep the map picture and the name box, rebuild only the panels around them.
         if (sameRoom) { RedrawMapPanels(); RestoreTyping(typing); return; }
@@ -131,6 +132,10 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
             var back=Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로");
             back.interactable=CanGoBack();
             HintOn(back,"뒤로  Esc · 마우스 뒤로 버튼  ·  직전 화면과 항목으로");
+            // 지도의 [단축키 ?]와 같은 카드(Keymap.cs DrawHelp). 지도 밖에서는 '제작실 공통' 쪽부터 연다. 자리는 미저장 버튼 왼쪽이다.
+            // 캡션은 '?'만 둔다: 탭 끝~이 버튼 사이의 위치 표시가 '… › 아이템 › <이름>'(Micro 96px)을 담아야 한다(아이템 검사 17).
+            var help=Btn("?",BackX-89,5,24,20,()=>{helpOpen=!helpOpen;Draw(page);},helpOpen,"단축키");
+            HintOn(help,"단축키 표  ?  ·  저장·되돌리기·뒤로 키와 시험 중 디버그 키");
         }
         DrawUnsavedButton();
         if (page==Page.Map)
@@ -149,7 +154,8 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         }
         DrawLocation(tabsEnd);                      // 화면이 헤더 줄에 둔 버튼을 피한다
         if(page!=Page.Desk) Refocus(kept);          // 방 목록은 DrawLibrary가 기존 규칙(검색→'검색' 치환, 기본 포커스)으로 고른다
-        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 영역·미저장 목록 → 모달 → 상태 줄
+        if(helpOpen) DrawHelp();                    // 단축키 카드: 페이지를 덮고, 헤더에서 여는 영역·미저장 목록은 그 위에 뜬다
+        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 단축키 카드 → 영역·미저장 목록 → 확인 모달 → 상태 줄
         if(unsavedOpen) DrawUnsavedList();
         if(pendingConfirm!=null) DrawConfirm();     // Draw가 몇 번 다시 돌아도 모달이 남는다
         DrawStatusLine();
@@ -290,6 +296,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         {
             if(WorkshopUI.CloseOverlay()) return;
             if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
+            if(helpOpen){ helpOpen=false; Draw(page); return; }
             if(!EditingInline()){ Safe(Back); return; }
         }
         // 키보드가 없어도(검사가 가상 키보드를 뺀 뒤) 지도 포인터 입력은 돌아야 한다.
@@ -298,6 +305,9 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if(ctrl && shift && keys.sKey.wasPressedThisFrame && ProjectContentStore.Authoring){Safe(SaveAllDocuments);return;}
         if(page!=Page.Map)
         {
+            // ? 단축키 카드(입력 중이 아닐 때). 카드가 열린 동안 화면 키는 쉰다(지도 카드와 같다. 모두 저장은 위에서 이미 돈다).
+            if(keys.slashKey.wasPressedThisFrame && !InputFocused()){ helpOpen=!helpOpen; Draw(page); return; }
+            if(helpOpen) return;
             if(ctrl && !shift && keys.sKey.wasPressedThisFrame && entry.Save!=null){CommitPendingInputs();Safe(entry.Save);return;}
             if(!InputFocused())
             {
