@@ -20,11 +20,12 @@ public static class WorkshopSelfCheckMenu
             SessionState.SetBool(Pending, false);
     }
 
+    // The content stage saves to DATA, so only the isolated copy (company name set by the runner) may start it.
     public static void RunBatch()
     {
-        if (!Application.isBatchMode || !WorkshopBuild.CanOpenInPlayMode())
+        if (!Application.isBatchMode || PlayerSettings.companyName != "NecromanderVerification" || !WorkshopBuild.CanOpenInPlayMode())
         {
-            Debug.LogError("[자동 점검] 배치 모드의 편집 상태에서만 실행합니다.");
+            Debug.LogError("[자동 점검] 격리 검증 복사본(-Suite Workshop)의 배치 모드 편집 상태에서만 실행합니다.");
             EditorApplication.Exit(1);
             return;
         }
