@@ -18,6 +18,9 @@ public static class WorkshopBuild
     private const string PlayMenu = "Tools/제작실/플레이 모드에서 열기";
     private const string CatalogPath=WorkshopCatalog.AssetPath;
     internal const string Rooms="Assets/Prefabs/Map/Room Map Prefabs";
+    // Unity tile palettes the level workshop's tile tab copies, layout included. Every tile in them can be painted,
+    // whether or not a room uses it yet. Add a palette here to bring its tiles into the workshop.
+    internal static readonly string[] Palettes = { "Assets/Resources/Sprites/Tile/Field_Tilemap/Field_Tilemap.prefab" };
 
     [InitializeOnLoadMethod]
     private static void RestoreStartSceneAfterLaunch()
@@ -101,6 +104,8 @@ public static class WorkshopBuild
                 foreach(var tile in tiles) if(tile!=null) tileSet.Add(tile);
             }
         }
+        var paletteTiles=PaletteTiles();
+        foreach (var cell in paletteTiles) tileSet.Add(cell.tile);
         var village=EditorSceneManager.OpenPreviewScene("Assets/Scenes/VillageScene.unity");
         try
         {
@@ -116,13 +121,16 @@ public static class WorkshopBuild
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(t,out string guid,out long local);
             return new WorkshopCatalog.TileEntry { id=guid+"-"+local,tile=t };
         }).OrderBy(t=>t.id,StringComparer.Ordinal).ToArray();
+        var tileIds=library.tiles.ToDictionary(t=>t.tile,t=>t.id);
+        library.paletteCells=paletteTiles.Select(c=>new WorkshopCatalog.PaletteCell { palette=c.palette,tile=tileIds[c.tile],x=c.x,y=c.y }).ToArray();
         library.pieces=AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/Prefabs/Enemy","Assets/Prefabs/Map/Objects","Assets/Prefabs/Traps"})
             .OrderBy(AssetDatabase.GUIDToAssetPath,StringComparer.Ordinal).Select(id=>{
                 string path=AssetDatabase.GUIDToAssetPath(id);
                 var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 // 허수아비는 전투 없는 시험장에 바로 서 있어야 하므로 소품으로 둔다(적 배치물은 전투 방의 비활성 묶음에만 들어간다).
                 bool dummy=prefab.name==WorkshopCatalog.DummyName;
-                return new WorkshopCatalog.Piece { id=id,prefab=prefab,enemy=path.StartsWith("Assets/Prefabs/Enemy/") && !dummy };
+                return new WorkshopCatalog.Piece { id=id,prefab=prefab,enemy=path.StartsWith("Assets/Prefabs/Enemy/") && !dummy,
+                    trap=path.StartsWith("Assets/Prefabs/Traps/") };
             }).Where(p=>!p.enemy || (p.prefab.name.StartsWith("Monster ") && p.prefab.GetComponentInChildren<BaseEntity>(true)!=null))
             .OrderBy(p=>p.prefab.name==WorkshopCatalog.DummyName)   // 소품 팔레트 맨 뒤: 기본 소품(props[0])과 검사 기대가 바뀌지 않게
             .ToArray();
@@ -143,7 +151,30 @@ public static class WorkshopBuild
             EditorSceneManager.SaveScene(scene,WorkshopTrial.ScenePath); EditorSceneManager.CloseScene(scene,true);
             if(previous.IsValid()) SceneManager.SetActiveScene(previous);
         }
-        Debug.Log($"[Workshop] {templates.Count} templates, {library.tiles.Length} tiles, {library.pieces.Length} pieces");
+        Debug.Log($"[Workshop] {templates.Count} templates, {library.tiles.Length} tiles ({library.paletteCells.Length} in palettes), {library.pieces.Length} pieces");
+    }
+
+    // Each painted cell of the listed palettes, placed from the palette's top-left used cell.
+    // The palette prefab is only read; its bounds are measured here rather than compressed on the asset.
+    internal static List<(string palette,TileBase tile,int x,int y)> PaletteTiles()
+    {
+        var result=new List<(string,TileBase,int,int)>();
+        foreach (var path in Palettes)
+        {
+            var palette=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (palette==null) { Debug.LogWarning("[Workshop] 타일 팔레트를 찾을 수 없습니다: "+path); continue; }
+            var cells=new List<(TileBase tile,Vector3Int at)>();
+            foreach (var map in palette.GetComponentsInChildren<Tilemap>(true))
+                foreach (var at in map.cellBounds.allPositionsWithin)
+                {
+                    var tile=map.GetTile(at);
+                    if (tile!=null) cells.Add((tile,at));
+                }
+            if (cells.Count==0) continue;
+            int left=cells.Min(c=>c.at.x), top=cells.Max(c=>c.at.y);
+            foreach (var (tile,at) in cells) result.Add((palette.name,tile,at.x-left,top-at.y));
+        }
+        return result;
     }
     // Hierarchy paths in a draft refer to this exact authored base and its nested prefabs.
     internal static string Revision(string roomPath)

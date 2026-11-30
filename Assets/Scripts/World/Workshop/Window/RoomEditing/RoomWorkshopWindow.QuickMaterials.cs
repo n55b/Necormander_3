@@ -36,8 +36,16 @@ public sealed partial class RoomWorkshopWindow
 
     // The list drawer. Opened from a tool without a material (select, exit, start...), it shows the last kind viewed.
     private static int paletteKind = 1;
-    private static readonly string[] PaletteKinds = { "자동", "타일", "적", "소품" };
-    private int KindOfTool => tool switch { Tool.Auto => 0, Tool.Paint or Tool.Rect or Tool.Fill => 1, Tool.Enemy => 2, Tool.Prop => 3, _ => -1 };
+    // Traps are placed with the prop tool but listed on their own tab.
+    // The last kind, 전체, lists enemies, props and traps together; its button sits at the right end beside search.
+    private static readonly string[] PaletteKinds = { "자동", "타일", "적", "소품", "함정", "전체" };
+    private const int AllKind = 5;
+    private int KindOfTool => tool switch
+    {
+        Tool.Auto => 0, Tool.Paint or Tool.Rect or Tool.Fill => 1, Tool.Enemy => 2,
+        Tool.Prop => props.Length > 0 && props[propIndex].trap ? 4 : 3,
+        _ => -1
+    };
 
     private void ToggleMaterialList()
     {
@@ -113,11 +121,11 @@ public sealed partial class RoomWorkshopWindow
     private void ToggleFavorite(QuickMaterial m)
     {
         var favorites = ReadQuick(FavoritesKey);
-        if (favorites.RemoveAll(f => f.Same(m)) > 0) { WriteQuick(FavoritesKey, favorites); Say("즐겨찾기에서 뺐습니다."); return; }
-        if (favorites.Count(Known) >= QuickSlots) { Say("즐겨찾기는 " + QuickSlots + "개까지입니다. 먼저 하나를 빼 주세요."); return; }
+        if (favorites.RemoveAll(f => f.Same(m)) > 0) { WriteQuick(FavoritesKey, favorites); Say("★ 고정을 풀었습니다."); return; }
+        if (favorites.Count(Known) >= QuickSlots) { Say("★ 고정은 " + QuickSlots + "개까지입니다. 먼저 하나를 빼 주세요."); return; }
         favorites.Add(m);
         WriteQuick(FavoritesKey, favorites);
-        Say("즐겨찾기에 고정했습니다 · 재료 줄 위쪽에 남습니다.");
+        Say("★ 고정했습니다 · 재료 줄 위쪽에 남습니다.");
     }
 
     // One click: switch to the tool that places this material and pick it, as the list drawer would.
@@ -149,7 +157,9 @@ public sealed partial class RoomWorkshopWindow
             if (index < 0) return;
             tool = Tool.Prop;
             // While scattering, the strip adds or removes a prop from the set, like the list does.
-            if (scatter) ToggleScatterMember(index); else propIndex = index;
+            // A trap is never scattered: picking one turns scattering off and places it one at a time.
+            if (scatter && props[index].trap) { scatter = false; propIndex = index; Say("함정은 한 개씩 놓습니다 · 흩뿌리기를 껐습니다."); }
+            else if (scatter) ToggleScatterMember(index); else propIndex = index;
         }
         if (previous == Tool.Auto && tool != Tool.Auto && m.kind != 't') SyncPalette();
         Draw(page);
@@ -197,12 +207,10 @@ public sealed partial class RoomWorkshopWindow
                 chosen = scatterSet.Contains(Array.FindIndex(props, p => p.id == material.id));
             var slot = Btn("", StripX + 3, y, 34, 34, () => UseQuick(material), chosen);
             slot.name = "재료 칸 " + (i + 1);
-            var sprite = QuickSprite(material);
-            if (sprite != null)
-            {
-                var icon = WorkshopUI.Rect(slot.transform, "Sample", 3, 3, 28, 28).gameObject.AddComponent<Image>();
-                icon.sprite = sprite; icon.preserveAspect = true; icon.raycastTarget = false;
-            }
+            SlotPicture(slot.transform, QuickSprite(material), 34);
+            // Name tag on hover; right-click pins or unpins, as in the list.
+            MaterialSlot(slot, material, true);
+            HintOn(slot, "클릭 고르기  ·  우클릭 ★ 고정" + (favorite ? " 풀기" : ""));
             if (favorite)
             {
                 var star = WorkshopUI.Label(slot.transform, "★", 22, 0, 12, 12);
@@ -214,18 +222,10 @@ public sealed partial class RoomWorkshopWindow
         {
             if (CurrentMaterial.HasValue) { ToggleFavorite(CurrentMaterial.Value); Draw(page); return; }
             if (!drawer) ToggleMaterialList();
-            Say("목록에서 재료 칸의 ★를 눌러 고정하세요.");
+            Say("목록에서 재료를 우클릭해 ★ 고정하세요.");
         }, current.HasValue && IsFavorite(current.Value));
         pin.name = "즐겨찾기";
         Btn("목록", StripX + 3, 307, 34, 17, ToggleMaterialList, drawer).name = "재료 목록";
-    }
-
-    // The star in each drawer entry: pins or unpins that material without choosing it.
-    private void FavoriteToggle(QuickMaterial m, int x, int y)
-    {
-        bool on = IsFavorite(m);
-        var button = Btn("★", x, y, 16, 16, () => { ToggleFavorite(m); Draw(page); }, on);
-        button.name = "즐겨찾기 " + QuickTitle(m);
     }
 }
 #endif

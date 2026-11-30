@@ -35,6 +35,9 @@ public static class WorkshopTrial
         set { PlayerPrefs.SetInt(WalkModeKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
     internal static bool Walking => RoomTest && WalkMode;
+    // 방 하나 시험에서 보스방·엘리트 방에 나올 상대. 제작실 전투 설정에서 고르며 방에는 저장하지 않는다.
+    // 보스방은 이 보스가 나오고, 엘리트 방은 null이면 게임처럼 엘리트 목록에서 무작위로 나온다.
+    internal static EnemyMinionDataSO TrialFoe;
     internal static bool CanRestart => Active && Village == null && !UnityNote.SceneLoader.IsLoading;
     // Loads the same test again: same room, start point, seed and options, everything back to its first state.
     internal static bool Restart()
@@ -69,7 +72,7 @@ public static class WorkshopTrial
     private static void Reset()
     {
         SceneManager.sceneLoaded -= Loaded;
-        Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null; ReturnToFloor=false; Library=null; Draft=null; Stage=null; Zoom=1; Cursor=null;
+        Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null; ReturnToFloor=false; Library=null; Draft=null; Stage=null; Zoom=1; Cursor=null; TrialFoe=null;
         Undo.Clear(); Redo.Clear(); Loadout.Clear();
     }
     internal static bool Play(Vector3? cursor)
@@ -177,8 +180,44 @@ public static class WorkshopTrial
             generator.DrawRoomOnMinimap(room);
             return;
         }
+        if (room.roomType is RoomType.Elite or RoomType.Boss) PrepareFoe(room);
         if (room.roomType is RoomType.Normal or RoomType.Elite or RoomType.Boss or RoomType.Augment)
             room.StartCombatEvent();
         else room.ForceEnter();
+    }
+
+    // A single room is tested as floor 1, and floor 1 has no boss and skips elite fights. So the opponent chosen
+    // in the workshop is put on the room's event here, before combat starts, and an elite room is played as the
+    // first floor that keeps its elite fight. Only the test scene changes; the room prefab and the game data do not.
+    private static void PrepareFoe(RoomInstance room)
+    {
+        if (!RoomTest) return;
+        if (room.roomType == RoomType.Boss)
+        {
+            var boss = room.GetComponent<BossRoomEvent>();
+            if (boss != null && TrialFoe != null) SetEventField(boss, "specificBossData", TrialFoe);
+            return;
+        }
+        var elite = room.GetComponent<EliteRoomEvent>();
+        if (elite == null) return;
+        if (TrialFoe != null) SetEventField(elite, "forcedElite", TrialFoe);
+        var game = GameManager.Instance;
+        var settings = game != null ? game.CurrentStageMapData : null;
+        if (settings == null || !elite.SkipEncounterForCurrentFloor) return;
+        for (int floor = 1; floor <= 99; floor++)
+        {
+            var tuning = settings.GetTuningForFloor(floor);
+            if (tuning != null && tuning.skipEliteEncounter) continue;
+            game.currentFloor = floor;
+            return;
+        }
+    }
+
+    // The room events keep these as serialized private fields (set per prefab); the test sets them on its own copy.
+    private static void SetEventField(Component target, string name, object value)
+    {
+        var field = target.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        if (field == null) { Debug.LogWarning("[WorkshopTrial] 시험 상대를 넣을 칸이 없습니다 · " + target.GetType().Name + "." + name); return; }
+        field.SetValue(target, value);
     }
 }

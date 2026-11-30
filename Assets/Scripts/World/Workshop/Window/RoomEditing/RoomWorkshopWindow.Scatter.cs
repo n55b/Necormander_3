@@ -27,13 +27,14 @@ public sealed partial class RoomWorkshopWindow
     private string ScatterSummary => scatterSet.Count == 0 ? "흩뿌릴 소품 고르기" : "흩뿌릴 소품 " + scatterSet.Count + "종";
 
     // Only the props chosen for scattering; an empty set scatters nothing.
-    private WorkshopCatalog.Piece[] ScatterChoices => scatterSet.Where(i => i >= 0 && i < props.Length).Select(i => props[i]).ToArray();
+    private WorkshopCatalog.Piece[] ScatterChoices => scatterSet.Where(i => i >= 0 && i < props.Length && !props[i].trap).Select(i => props[i]).ToArray();
     private const string ScatterEmptyNote = "흩뿌릴 소품을 먼저 고르세요  ·  '흩뿌릴 소품 고르기' 버튼에서 선택";
 
     private void ToggleScatter()
     {
         scatter = !scatter;
-        if (scatter && scatterSet.Count == 0) scatterSet.Add(propIndex);
+        // Traps are placed one at a time, so a chosen trap does not start the set.
+        if (scatter && scatterSet.Count == 0 && propIndex < props.Length && !props[propIndex].trap) scatterSet.Add(propIndex);
         ghostKey = null; Draw(page);
         Say(scatter ? "흩뿌리기  ·  바닥을 문질러 소품 뿌리기 · 재료 버튼으로 여러 소품 선택" : "소품 배치  ·  한 개씩 놓기");
     }

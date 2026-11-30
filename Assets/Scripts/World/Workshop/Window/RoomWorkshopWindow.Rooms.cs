@@ -19,6 +19,7 @@ public sealed partial class RoomWorkshopWindow
         internal DateTime recent;
         internal WorkshopCatalog.Template template;
         internal Action open, duplicate, delete;
+        internal Action discard;   // a saved room with unsaved work: drop only that work (the prefab stays)
     }
 
     private int tagFilter = -1;
@@ -62,7 +63,8 @@ public sealed partial class RoomWorkshopWindow
                 meta = WorkshopPrefabs.Label(tag) + (draft != null ? " · 수정 중(임시 저장)" : "") + (registered ? " · 게임 등록됨" : " · 미등록"),
                 open = () => { if (draft != null) Begin(draft.doc, true); else Begin(WorkshopRoom.FromTemplate(template), false); },
                 duplicate = () => Duplicate(draft?.doc ?? WorkshopRoom.FromTemplate(template)),
-                delete = () => { WorkshopPrefabs.Delete(template); if (Doc?.template == template.id) WorkshopTrial.Draft = null; }
+                delete = () => { WorkshopPrefabs.Delete(template); if (Doc?.template == template.id) WorkshopTrial.Draft = null; },
+                discard = draft == null ? null : () => { WorkshopDrafts.Delete(template.id); if (Doc?.id == template.id) WorkshopTrial.Draft = null; }
             });
         }
         return rows.OrderByDescending(r => r.draft)
@@ -172,19 +174,39 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(content, "정말로 삭제할까요?", 166, 88, 300, 24, 15);
         WorkshopUI.Label(content, "이름  ·  " + row.title, 166, 116, 310, 18, 12);
         WorkshopUI.Label(content, "태그  ·  " + WorkshopPrefabs.Label(row.tag) + (row.draft ? "  (저장 전 임시 작업)" : ""), 166, 136, 310, 18, 12);
-        WorkshopUI.Label(content, row.draft ? "임시 저장을 지웁니다. 되돌릴 수 없습니다." : "파일  ·  " + row.path, 166, 158, 310, 16);
+        // The shared folders are left out so the file name fits: <태그>/Variants/<이름>.prefab
+        const string rooms = PrefabRoot + "Room Map Prefabs/";
+        string file = row.path != null && row.path.StartsWith(rooms) ? row.path.Substring(rooms.Length) : row.path;
+        WorkshopUI.Label(content, row.draft ? "임시 저장을 지웁니다. 되돌릴 수 없습니다." : "파일  ·  " + file, 166, 158, 310, 16);
         if (!row.draft)
             WorkshopUI.Label(content, "프리팹은 휴지통으로 이동해 복구할 수 있습니다.", 166, 176, 310, 16);
         if (row.registered)
-            WorkshopUI.Label(content, "주의 · RoomPrefabData에 등록된 방입니다. 등록도 함께 정리하세요.", 166, 196, 310, 16).color = new Color32(255, 140, 140, 255);
-        Btn("삭제", 166, 240, 150, 24, () =>
+            WorkshopUI.Label(content, "주의 · RoomPrefabData에 등록된 방 · 등록도 정리하세요.", 166, 196, 310, 16).color = new Color32(255, 140, 140, 255);
+        void Delete()
         {
             pendingDelete = null;
             row.delete();
             thumbnails.Remove(row.key);
             Draw(page);
             Say("삭제했습니다 · " + row.title);
-        }).name = "삭제 확인";
+        }
+        // A saved room with unsaved work: dropping only the work is offered first; the prefab stays as saved.
+        if (row.discard != null)
+        {
+            WorkshopUI.Label(content, "수정 중인 임시 작업이 있습니다 · 버리면 저장된 상태로", 166, 216, 310, 16).color = new Color32(252, 203, 103, 255);
+            Btn("임시 작업만 버리기", 166, 240, 118, 24, () =>
+            {
+                pendingDelete = null;
+                row.discard();
+                thumbnails.Remove(row.key);
+                Draw(page);
+                Say("임시 작업을 버렸습니다 · " + row.title + " · 저장된 상태로 돌아갔습니다.");
+            }).name = "임시 작업 버리기";
+            Btn("프리팹 삭제", 288, 240, 92, 24, Delete).name = "삭제 확인";
+            Btn("취소", 384, 240, 90, 24, () => { pendingDelete = null; Draw(page); }, true).Select();
+            return;
+        }
+        Btn("삭제", 166, 240, 150, 24, Delete).name = "삭제 확인";
         Btn("취소", 324, 240, 150, 24, () => { pendingDelete = null; Draw(page); }, true).Select();
     }
 
@@ -217,6 +239,9 @@ public sealed partial class RoomWorkshopWindow
     // ---------- Saving ----------
 
     private bool IsSavedPrefab => Doc != null && Doc.id == Doc.template;
+    // The line under the save buttons after a save: the panel stays open so the result is seen where the button was pressed.
+    private string savedNote;
+    private const string PrefabRoot = "Assets/Prefabs/Map/";
 
     private void OpenSavePanel()
     {
@@ -224,7 +249,7 @@ public sealed partial class RoomWorkshopWindow
         var template = catalog.FindRoom(Doc.template);
         saveTag = WorkshopPrefabs.TagOf(template);
         saveName = IsSavedPrefab ? template.title : WorkshopPrefabs.SuggestName(saveTag, catalog);
-        savePanel = true; leavePrompt = false; drawer = false; encounterOpen = false;
+        savePanel = true; leavePrompt = false; drawer = false; encounterOpen = false; savedNote = null;
         Draw(page);
     }
 
@@ -249,13 +274,21 @@ public sealed partial class RoomWorkshopWindow
 #endif
         var saved = catalog.FindRoom(guid) ?? throw new System.IO.IOException("저장한 방이 카탈로그에 없습니다 · " + path);
         thumbnails.Remove(saved.id);
-        savePanel = false;
+        bool fromPanel = savePanel;
         Begin(WorkshopRoom.FromTemplate(saved), false);
         preview.Center = view.Center; preview.Zoom = view.Zoom;
         if (view.Zoom == 0) preview.Overview(); else preview.SetView();
         WorkshopPrefabs.Reveal(path);
+        bool registered = WorkshopPrefabs.IsRegistered(catalog, saved);
+        // Saved from the panel: keep it open and show the result under the buttons. Ctrl+S saves without the panel.
+        if (fromPanel)
+        {
+            savePanel = true; saveName = saved.title; saveTag = WorkshopPrefabs.TagOf(saved);
+            savedNote = "저장했습니다 · " + saved.title + " · " + DateTime.Now.ToString("HH:mm:ss");
+        }
         Draw(page);
-        Say("저장됨 · " + path + (WorkshopPrefabs.IsRegistered(catalog, saved) ? "" : " · RoomPrefabData 미등록"));
+        Say("저장했습니다 · " + saved.title + (registered ? "" : " · 게임 미등록"));
+        Debug.Log("[레벨 제작실] 방을 저장했습니다 · " + path);
     }
 
     private void DrawSavePanel()
@@ -272,7 +305,7 @@ public sealed partial class RoomWorkshopWindow
             Btn(WorkshopPrefabs.Label(tag), 160 + i % 4 * 92, 120 + i / 4 * 24, 88, 20, () =>
             {
                 bool suggested = saveName == WorkshopPrefabs.SuggestName(saveTag, catalog);
-                saveTag = tag;
+                saveTag = tag; savedNote = null;
                 if (suggested || !IsSavedPrefab) saveName = WorkshopPrefabs.SuggestName(saveTag, catalog);
                 Draw(page);
             }, saveTag == tag);
@@ -289,7 +322,8 @@ public sealed partial class RoomWorkshopWindow
             string problem = WorkshopPrefabs.CheckName(typed);
             string target = WorkshopPrefabs.PathFor(saveTag, (typed ?? "").Trim());
             string source = WorkshopPrefabs.PathOf(catalog.FindRoom(Doc.template));
-            where.text = "저장 위치  ·  " + target;
+            // The folder every room prefab shares is left out so the path fits: Room Map Prefabs/<태그>/Variants/<이름>.prefab
+            where.text = "저장 위치  ·  " + (target.StartsWith(PrefabRoot) ? target.Substring(PrefabRoot.Length) : target);
             bool exists = System.IO.File.Exists(target);
             bool overwrite = target == source && IsSavedPrefab;
             state.text = problem ?? (overwrite ? "기존 프리팹을 덮어씁니다." : exists ? "같은 이름의 방이 이미 있습니다. 다른 이름을 쓰세요." : "새 프리팹으로 저장합니다.");
@@ -303,28 +337,114 @@ public sealed partial class RoomWorkshopWindow
         field.onValueChanged.AddListener(Refresh);
         confirm = Btn("저장", 116, 236, 200, 26, () => SavePrefab(saveTag, field.text), true);
         confirm.name = "저장 확인";
-        Btn("취소", 324, 236, 200, 26, () => { savePanel = false; Draw(page); });
+        Btn(savedNote != null ? "닫기" : "취소", 324, 236, 200, 26, () => { savePanel = false; savedNote = null; Draw(page); }).name = "저장 창 닫기";
+        if (savedNote != null)
+        {
+            var saved = WorkshopUI.Label(content, savedNote, 116, 270, 410, 16);
+            saved.color = WorkshopUI.Mint; saved.name = "저장 결과";
+            // Typing another name means a new save is being set up; the old result line goes away.
+            string savedAs = saveName;
+            field.onValueChanged.AddListener(typed => { if (typed != savedAs && saved != null) { savedNote = null; saved.gameObject.SetActive(false); } });
+        }
         Refresh(saveName);
     }
 
     // ---------- Leaving the editor ----------
 
+    private bool discardConfirm;
+
     private void RequestLeave()
     {
         FinishMapEdits();
-        if (dirty) { leavePrompt = true; savePanel = false; Draw(page); return; }
+        if (dirty) { leavePrompt = true; discardConfirm = false; savePanel = false; Draw(page); return; }
         Navigate(Page.Desk);
     }
 
     private void DrawLeavePrompt()
     {
-        Modal(150, 90, 340, 160);
-        WorkshopUI.Label(content, "저장하지 않은 변경이 있습니다", 166, 100, 300, 24, 15);
-        WorkshopUI.Label(content, "작업은 임시 저장되어 목록의 '제작 중'에 남습니다.", 166, 130, 310, 18);
-        WorkshopUI.Label(content, "언제든 다시 열어 이어서 할 수 있습니다.", 166, 150, 310, 18);
-        Btn("목록으로", 166, 210, 96, 24, () => { leavePrompt = false; Navigate(Page.Desk); }, true).name = "목록으로";
-        Btn("저장하기", 270, 210, 96, 24, () => { leavePrompt = false; OpenSavePanel(); });
-        Btn("계속 편집", 374, 210, 100, 24, () => { leavePrompt = false; Draw(page); });
+        Modal(150, 84, 340, 176);
+        if (discardConfirm)
+        {
+            // Second step of 저장 안 하고 나가기: the work cannot be brought back, so say what goes.
+            WorkshopUI.Label(content, "저장하지 않고 나갈까요?", 166, 94, 300, 24, 15);
+            WorkshopUI.Label(content, IsSavedPrefab ? "임시 작업을 버리고 마지막 저장 상태로 돌아갑니다." : "한 번도 저장하지 않은 방이라 통째로 사라집니다.", 166, 124, 310, 18);
+            WorkshopUI.Label(content, "버린 작업은 되돌릴 수 없습니다.", 166, 144, 310, 18).color = new Color32(255, 140, 140, 255);
+            Btn("버리고 나가기", 166, 226, 150, 24, DiscardAndLeave).name = "버리고 나가기";
+            Btn("취소", 324, 226, 150, 24, () => { discardConfirm = false; Draw(page); }, true).Select();
+            return;
+        }
+        WorkshopUI.Label(content, "저장하지 않은 변경이 있습니다", 166, 94, 300, 24, 15);
+        WorkshopUI.Label(content, "작업은 임시 저장되어 목록의 '제작 중'에 남습니다.", 166, 124, 310, 18);
+        WorkshopUI.Label(content, "언제든 다시 열어 이어서 할 수 있습니다.", 166, 144, 310, 18);
+        Btn("목록으로", 166, 196, 96, 24, () => { leavePrompt = false; Navigate(Page.Desk); }, true).name = "목록으로";
+        Btn("저장하기", 270, 196, 96, 24, () => { leavePrompt = false; OpenSavePanel(); });
+        Btn("계속 편집", 374, 196, 100, 24, () => { leavePrompt = false; Draw(page); });
+        Btn("저장 안 하고 나가기", 166, 226, 308, 24, () => { discardConfirm = true; Draw(page); }).name = "저장 안 하고 나가기";
+    }
+
+    // Drops the unsaved work of the open room and goes back to the list. A saved room is left as saved;
+    // a room that was never saved is gone.
+    private void DiscardAndLeave()
+    {
+        string id = Doc.id, title = Doc.title;
+        bool saved = IsSavedPrefab;
+        leavePrompt = false; discardConfirm = false;
+        WorkshopDrafts.Delete(id);
+        WorkshopTrial.Draft = null; WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
+        dirty = false;
+        thumbnails.Remove(id);
+        Navigate(Page.Desk);
+        Say(saved ? "저장하지 않고 나왔습니다 · " + title + " · 저장된 상태 그대로입니다." : "저장하지 않은 방을 버렸습니다 · " + title);
+    }
+
+    // True when the open room makes exactly its saved prefab: every edit left in the document changes nothing
+    // (a tile painted with what was there, an object dropped back on its spot, undo back to the start).
+    // Then there is nothing to keep, so the unsaved work and the 수정 중 mark go away.
+    private bool SameAsSaved()
+    {
+        if (!IsSavedPrefab) return false;
+        var template = catalog.FindRoom(Doc.template);
+        if (template == null) return false;
+        var root = template.room.transform;
+        var copy = JsonUtility.FromJson<WorkshopRoom>(Doc.Serialize());
+        copy.cells.RemoveAll(c => SameCell(c));
+        copy.pieces.RemoveAll(p =>
+        {
+            if (string.IsNullOrEmpty(p.source)) return p.removed;   // added, then removed
+            var target = WorkshopCatalog.Resolve(root, p.source);
+            return target != null && !p.removed && (root.InverseTransformPoint(target.position) - p.local).sqrMagnitude < 1e-8f;
+        });
+        var anchors = root.GetComponentsInChildren<RoomAnchor>();
+        copy.exits.RemoveAll(e =>
+        {
+            var anchor = anchors.FirstOrDefault(a => a.direction == e.direction);
+            return anchor != null && (root.InverseTransformPoint(anchor.transform.position) - e.local).sqrMagnitude < 1e-8f;
+        });
+        if (copy.cells.Count == 0) copy.styles.Clear();
+        return copy.Serialize() == WorkshopRoom.FromTemplate(template).Serialize();
+
+        bool SameCell(WorkshopRoom.Cell c)
+        {
+            var map = WorkshopCatalog.Map(root, c.layer);
+            if (map == null) return false;
+            var at = (Vector3Int)c.at;
+            string was = catalog.Id(map.GetTile(at));
+            if (!(string.IsNullOrEmpty(c.tile) ? was == null : c.tile == was)) return false;
+            if (was == null) return true;
+            Matrix4x4 matrix = Matrix4x4.identity; Color color = Color.white;
+            if (c.style > 0 && c.style <= Doc.styles.Count) { matrix = Doc.styles[c.style - 1].matrix; color = Doc.styles[c.style - 1].color; }
+            return map.GetTransformMatrix(at) == matrix && map.GetColor(at) == color;
+        }
+    }
+
+    // After an edit or undo: when the room is back to its saved state, forget the unsaved work.
+    private bool ForgetIfSaved(bool wasDirty)
+    {
+        if (!SameAsSaved()) return false;
+        dirty = false;
+        WorkshopDrafts.Delete(Doc.id);
+        if (wasDirty) Say("저장된 상태와 같아져 임시 작업을 지웠습니다.");
+        return true;
     }
 }
 #endif

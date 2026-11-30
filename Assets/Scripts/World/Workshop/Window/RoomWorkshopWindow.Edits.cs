@@ -26,6 +26,7 @@ public sealed partial class RoomWorkshopWindow
         if(warning!=null && !playWarned) { playWarned=true; Say("확인 · "+warning+" · 한 번 더 누르면 그대로 시험합니다."); return; }
         playWarned=false; RememberMap();
         WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
+        WorkshopTrial.TrialFoe=TrialFoe();
         WorkshopTrial.Play(start);
     }
     private void History(bool redo)
@@ -39,7 +40,9 @@ public sealed partial class RoomWorkshopWindow
         var current=Doc.Serialize();
         WriteRecovery(room.id,restored);
         from.Pop(); to.Push(current); WorkshopTrial.Draft=room;
-        dirty=true; Rebuild();
+        bool wasDirty=dirty; dirty=true;
+        ForgetIfSaved(wasDirty);
+        Rebuild();
         preview.FlashDifference(JsonUtility.FromJson<WorkshopRoom>(current),room);
     }
     private void RememberView()
@@ -63,8 +66,10 @@ public sealed partial class RoomWorkshopWindow
         sampling=false; selectingArea=false; preview?.HideArea();
         var updated=Doc.Serialize();
         if(old==updated) return;
+        bool wasDirty=dirty;
         WorkshopTrial.Undo.Push(old); WorkshopTrial.Redo.Clear(); dirty=true; playWarned=false;
-        Recover(updated); UpdateDetail();
+        if(!ForgetIfSaved(wasDirty)) Recover(updated);
+        UpdateDetail();
         if(dropped && preview!=null) foreach(string key in selection) preview.Land(key);
     }
     private void Remove()

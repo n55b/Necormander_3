@@ -44,6 +44,8 @@ public sealed partial class RoomWorkshopWindow
         WorkshopTrial.Draft=room; selection.Clear(); stamp.Clear(); sampling=false; encounterOpen=false; start=null; tool=Tool.Select;
         WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
         dirty=changed;
+        // Unsaved work kept from before that changes nothing is dropped as the room opens.
+        if(changed && ForgetIfSaved(false)) changed=false;
         if(changed) Recover();
         OpenMap(true);
     }

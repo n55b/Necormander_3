@@ -209,6 +209,7 @@ public sealed partial class RoomWorkshopWindow
                     tool == Tool.Prop ? (scatter ? ScatterSummary : props[propIndex].prefab.name) : palette.Length > 0 ? palette[materialIndex].Title : "재료 없음";
                 var materialButton = Btn(current, 497, 203, 128, 20, ToggleMaterialList);
                 HintOn(materialButton, "재료 목록  " + KeysOf("list") + "  ·  " + KeysOf("search") + " 검색");
+                WorkshopTip.On(materialButton, () => current);   // the full name when the button cuts it short
                 materialButton.interactable = tool is Tool.Enemy or Tool.Prop || palette.Length > 0;
                 var piece = tool == Tool.Enemy ? enemies[enemyIndex] : tool == Tool.Prop ? props[propIndex] : null;
                 // An empty scatter set shows no picture, only "흩뿌릴 소품 고르기".

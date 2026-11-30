@@ -202,7 +202,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
         yield return Until(() => Window != null && Window.CheckCatalog != null, 30);
         yield return Pause(.5f);
-        if (Window == null) { Fail("준비", "룸 워크숍 화면을 찾지 못했습니다."); Finish(); yield break; }
+        if (Window == null) { Fail("준비", "레벨 제작실 화면을 찾지 못했습니다."); Finish(); yield break; }
 
         bool ready = false;
         Run("준비 · 점검용 방 만들기", () => { string e = BuildRoom(); ready = e == null; return e; });
@@ -448,7 +448,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             window.CheckRemember('p', window.CheckProps[1].id, -1);
             var keys = window.CheckStrip;
             if (keys.Length == 0 || keys[0] != "*t|" + tileId) return "맨 위가 " + (keys.Length > 0 ? keys[0] : "없음") + " 입니다.";
-            return PlayerPrefs.GetString(RoomWorkshopWindow.FavoritesKey, "").Contains(tileId) ? null : "즐겨찾기가 저장되지 않았습니다.";
+            return PlayerPrefs.GetString(RoomWorkshopWindow.FavoritesKey, "").Contains(tileId) ? null : "★ 고정이 저장되지 않았습니다.";
         });
         Run("재료 줄 · 별표를 다시 누르면 고정이 풀림", () =>
         {
@@ -478,19 +478,19 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return window.CheckToolName == "Auto" ? null : "자동 지형을 골랐는데 " + window.CheckToolName;
         });
         yield return null;
-        Run("재료 줄 · 접으면 지도가 넓어지고 펴면 돌아옴", () =>
+        Run("재료 줄 · 접으면 지도가 넓어지고 펼치면 돌아옴", () =>
         {
             int open = window.CheckMapWidth;
             window.CheckToggleStrip();
             var map = window.CheckMapRect;
-            if (window.CheckButton("재료 줄 펴기") == null) return "접은 뒤 펴기 탭이 없습니다.";
+            if (window.CheckButton("재료 줄 펴기") == null) return "접은 뒤 펼치기 탭이 없습니다.";
             if (map == null || Mathf.RoundToInt(map.rect.width) <= open || window.CheckPreview.Frame.width != Mathf.RoundToInt(map.rect.width))
                 return "접었는데 지도 너비가 " + (map != null ? map.rect.width : 0) + " (그림 " + window.CheckPreview.Frame.width + ") 입니다.";
             if (PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1) != 0) return "접은 상태가 저장되지 않았습니다.";
             window.CheckButton("재료 줄 펴기").onClick.Invoke();
             map = window.CheckMapRect;
             return Mathf.RoundToInt(map.rect.width) == open && window.CheckPreview.Frame.width == open && window.CheckButton("재료 줄 접기") != null ? null :
-                "다시 폈는데 지도 너비가 " + map.rect.width + " 입니다.";
+                "다시 펼쳤는데 지도 너비가 " + map.rect.width + " 입니다.";
         });
         PlayerPrefs.SetString(RoomWorkshopWindow.FavoritesKey, favorites);
         PlayerPrefs.SetString(RoomWorkshopWindow.RecentKey, recent);
@@ -709,13 +709,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return File.Exists(second) ? null : "파일이 생기지 않았습니다.";
         });
         yield return Pause(1.1f);
-        Run("도장 보관함 · 썸네일 표시", () =>
+        Run("도장 보관함 · 미리보기 그림 표시", () =>
         {
             window.CheckOpenLibrary();
             var entry = FindButton(b => Caption(b).StartsWith("점검 도장 A ·"));
             if (entry == null) return "목록에 도장이 없습니다.";
             var thumb = entry.GetComponentsInChildren<RawImage>(true).FirstOrDefault(r => r.name == "Stamp thumbnail");
-            return thumb != null && thumb.texture != null ? null : "썸네일이 없습니다.";
+            return thumb != null && thumb.texture != null ? null : "미리보기 그림이 없습니다.";
         });
         Run("도장 보관함 · 쓴 도장이 맨 앞으로", () =>
         {

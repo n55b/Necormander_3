@@ -29,7 +29,8 @@ public sealed class WorkshopCatalog : ScriptableObject
         };
         public string Title => tile is WorkshopTerrainTile terrain ? terrain.Title : tile.name;
     }
-    [Serializable] public sealed class Piece { public string id; public GameObject prefab; public bool enemy; }
+    // trap: a prefab from Assets/Prefabs/Traps. Placed like a prop; the material list shows traps on their own tab.
+    [Serializable] public sealed class Piece { public string id; public GameObject prefab; public bool enemy, trap; }
 
     [Serializable] public sealed class Cluster { public string id; public EnemyClusterSO asset; }
     public Cluster[] clusters = Array.Empty<Cluster>();
@@ -114,6 +115,11 @@ public sealed class WorkshopCatalog : ScriptableObject
             .GroupBy(a => a.key).Select(g => g.First()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
     }
 #endif
+
+    // The tile tab copies the Unity tile palettes listed in WorkshopBuild.Palettes: x counts columns from the left,
+    // y rows from the top, both from the palette's first used cell. tile is a TileEntry id.
+    [Serializable] public struct PaletteCell { public string palette, tile; public int x, y; }
+    public PaletteCell[] paletteCells = Array.Empty<PaletteCell>();
 
     public string[] villageActors = Array.Empty<string>();
     public Template[] rooms;
