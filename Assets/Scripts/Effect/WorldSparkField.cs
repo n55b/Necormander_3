@@ -12,9 +12,6 @@ public sealed class WorldSparkField : MonoBehaviour
     private struct Particle { public Vector2 point, velocity; public float birth, expires, solid, updated; }
     private readonly Particle[] initial = new Particle[Capacity];
     private ComputeBuffer particles;
-#if LEVEL_WORKSHOP_QA
-    internal bool HasParticleBuffer => particles != null && particles.IsValid();
-#endif
     private ComputeShader flow;
     private int kernel;
     private ParticleLibrary library;

@@ -7,9 +7,6 @@ using System;
 /// </summary>
 public static class DamageEventBus
 {
-#if LEVEL_WORKSHOP_QA
-    internal static int HitSubscriberCount => OnAttackHitResolved?.GetInvocationList().Length ?? 0;
-#endif
     /// <summary>
     /// 공격이 명중하여 데미지 계산이 시작되기 직전 (여기서 데미지 증폭/감소 연산 수행)
     /// 인자: 피해자(CharacterHealth), 공격 정보(ref DamageInfo)
