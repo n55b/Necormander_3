@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: UISkinSettings
   m_EditorClassIdentifier: 
   windowFrame:
-    sprite: {fileID: 6818828044012447086, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
-    color: {r: 1, g: 1, b: 1, a: 1}
+    sprite: {fileID: 0}
+    color: {r: 0.21568628, g: 0.21960784, b: 0.25882354, a: 1}
     drawMode: 0
     pixelScale: 1
   innerPanel:
@@ -23,28 +23,28 @@ MonoBehaviour:
     drawMode: 0
     pixelScale: 1
   infoPanel:
-    sprite: {fileID: -5842501461691977116, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: 3354052160321831614, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   itemListBack:
-    sprite: {fileID: 1180526814, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: 1007598761150676179, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   tooltipBack:
     sprite: {fileID: -1251608609, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     color: {r: 1, g: 1, b: 1, a: 0.97}
     drawMode: 0
     pixelScale: 1
   tabOuter:
-    sprite: {fileID: 1180526814, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: 2885934207396222446, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   tabFace:
-    sprite: {fileID: -1445439513, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
-    color: {r: 1, g: 1, b: 1, a: 1}
+    sprite: {fileID: 0}
+    color: {r: 0, g: 0, b: 0, a: 0}
     drawMode: 0
     pixelScale: 1
   smallButton:
@@ -58,18 +58,18 @@ MonoBehaviour:
     drawMode: 0
     pixelScale: 1
   hpBarFrame:
-    sprite: {fileID: -2065027350463290113, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: -2527016738207513681, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   gaugeFrame:
-    sprite: {fileID: 7971684154266824114, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: -6887416468265880776, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   gaugeTrack:
     sprite: {fileID: 0}
-    color: {r: 0.1254902, g: 0.09411765, b: 0.14509805, a: 1}
+    color: {r: 0, g: 0, b: 0, a: 0}
     drawMode: 0
     pixelScale: 1
   gaugeFill:
@@ -93,25 +93,25 @@ MonoBehaviour:
     drawMode: 0
     pixelScale: 1
   itemSlot:
-    sprite: {fileID: -2562778803424873249, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: -5406684204502226099, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   itemDetailFrame:
-    sprite: {fileID: -1476726771070208221, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: -94449964906485159, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   selectionFrame:
     sprite: {fileID: -5842501461691977116, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     color: {r: 0.77647, g: 0.71765, b: 0.65098, a: 1}
     drawMode: 0
     pixelScale: 1
   smallIconSlot:
-    sprite: {fileID: 7971684154266824114, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
+    sprite: {fileID: -5406684204502226099, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     color: {r: 1, g: 1, b: 1, a: 1}
     drawMode: 0
-    pixelScale: 1
+    pixelScale: 1.5
   motionEnabled: 1
   useUnscaledTime: 1
   punchCurve:
@@ -374,3 +374,5 @@ MonoBehaviour:
     hoverScale: 1.06
     pressScale: 0.94
     time: 0.12
+  idlePeriodSeconds: 3.4
+  idleStrength: 0.85

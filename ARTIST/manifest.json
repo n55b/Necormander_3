@@ -77,7 +77,7 @@
       "assetSha256": "105f430d925afebb96e01d8881b91e411091fdc8cd8cfb4d70a0bdf7ebb4ae3a"
     },
     {
-      "source": "EFFECT/Hit_Effect_32px.aseprite",
+      "source": "LEGACY/EFFECT/Hit_Effect_32px.aseprite",
       "asset": "Assets/Resources/Sprites/Effect/Hit_Effect_32px.png",
       "kind": "png",
       "width": 160,
@@ -89,7 +89,7 @@
       "assetSha256": "0ff9572347773b869ec2df32592c937130fd1d1d9b987c0ea13c5fafc9798463"
     },
     {
-      "source": "EFFECT/Lantern_Light.aseprite",
+      "source": "LEGACY/EFFECT/Lantern_Light.aseprite",
       "asset": "Assets/Resources/Sprites/Lantern_Light.png",
       "kind": "png",
       "width": 32,
@@ -149,7 +149,7 @@
       "assetSha256": "04e5a89f82baa4d8ece2e274fa44ab16b071abcdc9351ee13f5f3c92207030e6"
     },
     {
-      "source": "EFFECT/Portal Light Pixel.aseprite",
+      "source": "LEGACY/EFFECT/Portal Light Pixel.aseprite",
       "asset": "Assets/Resources/Sprites/Effect/Portal Light Pixel.png",
       "kind": "png",
       "width": 8,
@@ -173,7 +173,7 @@
       "assetSha256": "3db2460072673dcf899b7ce9557db9f983f69a6b50028e1caffef8853771a9be"
     },
     {
-      "source": "EFFECT/Spot_Light.aseprite",
+      "source": "LEGACY/EFFECT/Spot_Light.aseprite",
       "asset": "Assets/Resources/Sprites/Spot_Light.aseprite",
       "kind": "native",
       "width": 256,
@@ -281,7 +281,7 @@
       "assetSha256": "6a05c2ea2536835353e9c97a883b90113681c7bd41f3c469ee0f66a41b34e022"
     },
     {
-      "source": "ENEMY/Enemy_11_BoneMaster.aseprite",
+      "source": "LEGACY/ENEMY/Enemy_11_BoneMaster.aseprite",
       "asset": "Assets/Resources/Sprites/Enemy/Enemy_11_BoneMaster.aseprite",
       "kind": "native",
       "width": 256,
@@ -509,7 +509,7 @@
       "assetSha256": "a05d8874fcc526729bebadef7e5506bb2fdd8e55d1e4935ee13f3bca73f99cbe"
     },
     {
-      "source": "PLAYER/HandSkill.aseprite",
+      "source": "LEGACY/PLAYER/HandSkill.aseprite",
       "asset": "Assets/Resources/Sprites/Player/HandSkill.aseprite",
       "kind": "native",
       "width": 208,
@@ -605,7 +605,7 @@
       "assetSha256": "f94436357d51d2d3eda58a0fd5c67dcb024354b2ec2e6e38035867c7a634ebe5"
     },
     {
-      "source": "SUMMON/MeleeDoll_Minion.aseprite",
+      "source": "LEGACY/SUMMON/MeleeDoll_Minion.aseprite",
       "asset": "Assets/Resources/Sprites/Minion/MeleeDoll_Minion.aseprite",
       "kind": "native",
       "width": 128,
@@ -6485,7 +6485,7 @@
       "assetSha256": "d297b6172c1fd75896fd27274a0a322328187ed995f379a9a279aaad96518f83"
     },
     {
-      "source": "UI/Coin.aseprite",
+      "source": "LEGACY/UI/Coin.aseprite",
       "asset": "Assets/Resources/Sprites/UI/Coin.png",
       "kind": "png",
       "width": 48,
@@ -6569,7 +6569,7 @@
       "assetSha256": "a1561125c67bd17fe742fc5b519adedefc3ab41465a81a4e32c003269543c26d"
     },
     {
-      "source": "UI/Title_Image.from-png.aseprite",
+      "source": "LEGACY/UI/Title_Image.from-png.aseprite",
       "asset": "Assets/Resources/Sprites/Title_Image.png",
       "kind": "png",
       "width": 480,
@@ -6605,7 +6605,7 @@
       "assetSha256": "04ae031a78daf54389499d5bb908f49a7c2e1893dcb0426f1c62554be99efecf"
     },
     {
-      "source": "UI/UI.from-png.aseprite",
+      "source": "LEGACY/UI/UI.from-png.aseprite",
       "asset": "Assets/Resources/Sprites/UI/UI.png",
       "kind": "png",
       "width": 960,
@@ -6617,7 +6617,7 @@
       "assetSha256": "0477bdafff27136ed1ef4d0958564147ee80ff1701ce0a16075f27bcc89f1623"
     },
     {
-      "source": "UI/UI_Icon.aseprite",
+      "source": "LEGACY/UI/UI_Icon.aseprite",
       "asset": "Assets/Resources/Sprites/UI/UI_Icon.png",
       "kind": "png",
       "width": 96,
@@ -6629,7 +6629,7 @@
       "assetSha256": "b93bbf4ef797642acdfcbe2be88804e284a9e1933e8323baa295ab6d3b8318c7"
     },
     {
-      "source": "UI/UI_Icons.aseprite",
+      "source": "LEGACY/UI/UI_Icons.aseprite",
       "asset": "Assets/Resources/Sprites/UI/UI_Icons.png",
       "kind": "png",
       "width": 64,
@@ -6639,6 +6639,18 @@
       "sprite": true,
       "sourceSha256": "4e5bf505c80e6dee6fc67d34b7a3db42124ce7a2db1aa22730504269fa4c78c4",
       "assetSha256": "91a83a75085d90623258fc97cf82733129c634c6a33c56f74d884d8a84a068b4"
+    },
+    {
+      "source": "UI/UI_Kit.aseprite",
+      "asset": "Assets/Resources/Sprites/UI/UI_Kit.png",
+      "kind": "png",
+      "width": 640,
+      "height": 360,
+      "frames": 5,
+      "ppu": 32.0,
+      "sprite": true,
+      "sourceSha256": "387d238d6f675b3e9ebf48e94302aafa395cd82d23569c712f89a2c059c57962",
+      "assetSha256": "da12cd71bb41e7689479e1c3a115f37ee0e5ff8d8a93b3efb45499256c9db2e9"
     },
     {
       "source": "UI/UI_New.aseprite",
@@ -6720,7 +6732,7 @@
       "assetSha256": "db389dd9f5cfadb0d3c93d609641c22fa2bd54369fe9a7cdf9752bfc1fb6a759"
     },
     {
-      "source": "WORLD/Chest.aseprite",
+      "source": "LEGACY/WORLD/Chest.aseprite",
       "asset": "Assets/Resources/Sprites/Chest.aseprite",
       "kind": "native",
       "width": 48,
@@ -6744,7 +6756,7 @@
       "assetSha256": "ff43631f3c6cb6b4b52134c2cebd80b2d7a2ddd4d986863aa05b6431e22a2117"
     },
     {
-      "source": "WORLD/Emission/Emission_dungeon_objects.aseprite",
+      "source": "LEGACY/WORLD/Emission/Emission_dungeon_objects.aseprite",
       "asset": "Assets/Resources/Sprites/Emission/Emission_dungeon_objects.png",
       "kind": "png",
       "width": 96,
@@ -6840,7 +6852,7 @@
       "assetSha256": "2be22ef903b6f70b50dd4bf349fc666ca18d77c6402a83c7776ec5c4070cdb00"
     },
     {
-      "source": "WORLD/OBJECTS/Projectile/IceBolt.aseprite",
+      "source": "LEGACY/WORLD/OBJECTS/Projectile/IceBolt.aseprite",
       "asset": "Assets/Resources/Sprites/Object/Projectile/IceBolt.aseprite",
       "kind": "native",
       "width": 32,
@@ -6936,7 +6948,7 @@
       "assetSha256": "ac3bf6c17fdaf290c718e527d2744ac3b2c453013114e5932c2409925690c10c"
     },
     {
-      "source": "WORLD/jewel_32px.aseprite",
+      "source": "LEGACY/WORLD/jewel_32px.aseprite",
       "asset": "Assets/Resources/Sprites/jewel_32px.png",
       "kind": "png",
       "width": 128,

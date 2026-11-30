@@ -283,9 +283,14 @@ public static class ArtistSourceSync
         try
         {
             File.WriteAllBytes(from, bytes);
+            // Multi-frame sources such as UI/UI_Kit become one horizontal sheet: frame i starts at x = i × width.
+            // Sprite rects in the output .meta are fixed to those positions; hidden layers stay out of the sheet.
+            string arguments = entry.frames > 1
+                ? $"-b \"{from}\" --sheet \"{to}\" --sheet-type horizontal --data \"{to}.json\""
+                : $"-b \"{from}\" --save-as \"{to}\"";
             using var process = Process.Start(new ProcessStartInfo(executable)
             {
-                Arguments = $"-b \"{from}\" --save-as \"{to}\"",
+                Arguments = arguments,
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
@@ -302,6 +307,7 @@ public static class ArtistSourceSync
         {
             File.Delete(from);
             File.Delete(to);
+            File.Delete(to + ".json");
         }
     }
 

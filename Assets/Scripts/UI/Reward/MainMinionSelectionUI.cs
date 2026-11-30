@@ -11,6 +11,8 @@ public class MainMinionSelectionUI : Singleton<MainMinionSelectionUI>
     [SerializeField] private SkillExplainSlotUI candidateDetails;
     [SerializeField] private GameObject comparisonTarget;
     [SerializeField] private GameObject replaceButton;
+    [SerializeField, Tooltip("건너뛰기 버튼. 교체 버튼이 없는 단일 카드 화면에서는 카드 아래 가운데로 옮긴다.")]
+    private RectTransform skipButton;
     [SerializeField] private RectTransform singleCardAnchor;
     [SerializeField] private RectTransform candidateAnchor;
     [SerializeField, Min(0.1f)] private float confirmHoldSeconds = 1f;
@@ -25,6 +27,7 @@ public class MainMinionSelectionUI : Singleton<MainMinionSelectionUI>
     private MinionDataSO Candidate => _source != null ? _source.Minion : _pending;
 
     private System.Action _onComplete;
+    private float _skipPairedX = float.NaN;
     private bool _open;
     private int _targetSlot;
     public bool IsOpen => _open;
@@ -124,6 +127,11 @@ public class MainMinionSelectionUI : Singleton<MainMinionSelectionUI>
         if (anchor != null) candidateCard.transform.position = anchor.position;
         comparisonTarget.SetActive(current != null);
         replaceButton.SetActive(current != null && !blocked);
+        if (skipButton != null)
+        {
+            if (float.IsNaN(_skipPairedX)) _skipPairedX = skipButton.anchoredPosition.x;
+            skipButton.anchoredPosition = new Vector2(current != null ? _skipPairedX : 0f, skipButton.anchoredPosition.y);
+        }
         Hover(MainMinionSelectionAction.ActionKind.Compare, false);
     }
 

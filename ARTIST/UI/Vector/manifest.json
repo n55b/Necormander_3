@@ -8,35 +8,11 @@
     "slice": 4
   },
   {
-    "svg": "Chrome/left.svg",
-    "source": "Assets/Resources/Sprites/UI/UI_New.png",
-    "sprite": "left",
-    "guid": "23684b101aa9ad54f8d59513429c085c",
-    "fileId": 468341188,
-    "slice": 4
-  },
-  {
-    "svg": "Chrome/middle.svg",
-    "source": "Assets/Resources/Sprites/UI/UI_New.png",
-    "sprite": "middle",
-    "guid": "23684b101aa9ad54f8d59513429c085c",
-    "fileId": -1757263951,
-    "slice": 4
-  },
-  {
     "svg": "Chrome/panel.svg",
     "source": "Assets/Resources/Sprites/UI/UI_New.png",
     "sprite": "panel",
     "guid": "23684b101aa9ad54f8d59513429c085c",
     "fileId": -1759632368,
-    "slice": 4
-  },
-  {
-    "svg": "Chrome/right.svg",
-    "source": "Assets/Resources/Sprites/UI/UI_New.png",
-    "sprite": "right",
-    "guid": "23684b101aa9ad54f8d59513429c085c",
-    "fileId": 681495920,
     "slice": 4
   },
   {
@@ -46,22 +22,6 @@
     "guid": "23684b101aa9ad54f8d59513429c085c",
     "fileId": 4988876388574071998,
     "slice": 6
-  },
-  {
-    "svg": "Chrome/UI_New_0.svg",
-    "source": "Assets/Resources/Sprites/UI/UI_New.png",
-    "sprite": "UI_New_0",
-    "guid": "23684b101aa9ad54f8d59513429c085c",
-    "fileId": 964524724,
-    "slice": 4
-  },
-  {
-    "svg": "Chrome/UI_New_1.svg",
-    "source": "Assets/Resources/Sprites/UI/UI_New.png",
-    "sprite": "UI_New_1",
-    "guid": "23684b101aa9ad54f8d59513429c085c",
-    "fileId": -1169022856,
-    "slice": 4
   },
   {
     "svg": "Chrome/UI_Panel_1.svg",
@@ -398,13 +358,6 @@
     "slice": 4
   },
   {
-    "svg": "Chrome/Unity-SlotDisc.svg",
-    "source": "Unity default UI sprites",
-    "sprite": "SlotDisc",
-    "guid": "0000000000000000f000000000000000",
-    "fileId": 10913
-  },
-  {
     "svg": "Chrome/Unity-StatusPip.svg",
     "source": "Unity default UI sprites",
     "sprite": "StatusPip",
@@ -451,53 +404,6 @@
     "slice": 2
   },
   {
-    "svg": "HUD/UI_0.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_0",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": 7436654053332670491,
-    "slice": 3
-  },
-  {
-    "svg": "HUD/UI_1.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_1",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": -3001650884451584188,
-    "slice": 4
-  },
-  {
-    "svg": "HUD/UI_2.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_2",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": -457845698617548684,
-    "slice": 4
-  },
-  {
-    "svg": "HUD/UI_3.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_3",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": -5029698038063377338
-  },
-  {
-    "svg": "HUD/UI_4.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_4",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": -4966240986965093743,
-    "slice": 1
-  },
-  {
-    "svg": "HUD/UI_5.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.aseprite",
-    "sprite": "UI_5",
-    "guid": "4b9518d5f8ef5914ebc8fddba901e156",
-    "fileId": 2194576665399237036,
-    "slice": 4
-  },
-  {
     "svg": "HUD/UI_6.svg",
     "source": "Assets/Resources/Sprites/UI/UI.aseprite",
     "sprite": "UI_6",
@@ -522,58 +428,11 @@
     "slice": 4
   },
   {
-    "svg": "HUD/UI_DashCounter.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_DashCounter",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": 8586885197115800619
-  },
-  {
-    "svg": "HUD/UI_Enemy_HPBar.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_Enemy_HPBar",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": 82707731993968007,
-    "slice": 1
-  },
-  {
-    "svg": "HUD/UI_Enemy_HPFrame.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_Enemy_HPFrame",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": -1557013538026691241,
-    "slice": 3
-  },
-  {
-    "svg": "HUD/UI_Hpbar.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_Hpbar",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": 8160775752198118580,
-    "slice": 4
-  },
-  {
     "svg": "HUD/UI_HpbarWhite.svg",
     "source": "Assets/Resources/Sprites/UI/Generated/UI_HpbarWhite.png",
     "sprite": "UI_HpbarWhite",
     "guid": "3f8a2d61c94b70b4a9e5271d6c83bf40",
     "fileId": 21300000,
-    "slice": 4
-  },
-  {
-    "svg": "HUD/UI_HpFrame.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_HpFrame",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": 1080825480604336155,
-    "slice": 4
-  },
-  {
-    "svg": "HUD/UI_SkillFrame.svg",
-    "source": "Assets/Resources/Sprites/UI/UI.png",
-    "sprite": "UI_SkillFrame",
-    "guid": "0e0c10cd3ab210e4a9ea1660e799fa15",
-    "fileId": -9136572144232859775,
     "slice": 4
   },
   {

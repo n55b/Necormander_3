@@ -1,0 +1,899 @@
+fileFormatVersion: 2
+guid: 287e535a4fb109f03c948c9730349b4f
+TextureImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 4096
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 4096
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 4096
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: UIKit_CPanel
+      rect:
+        serializedVersion: 2
+        x: 13
+        y: 18
+        width: 147
+        height: 320
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 03d722aaef7f0c0d47147e96388c74da
+      internalID: 6808936562113720993
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_VPanel
+      rect:
+        serializedVersion: 2
+        x: 171
+        y: 18
+        width: 455
+        height: 320
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8564fdb242f5b3cc0f6f559da8faf260
+      internalID: -1204321151729507293
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_CHeader
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 274
+        width: 125
+        height: 52
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b570763223e371cc6ccc9e2e8b781ec0
+      internalID: 9117212363649854544
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_BoxDark
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 32
+        width: 125
+        height: 238
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 4, y: 4, z: 4, w: 4}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: acc101f3243c55e2d3d6b5ac0d16ed9a
+      internalID: 1007598761150676179
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_BoxPlate
+      rect:
+        serializedVersion: 2
+        x: 451
+        y: 26
+        width: 162
+        height: 277
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 4, y: 4, z: 4, w: 4}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: db8ceb55db9ea3e8c09439ff224dd7ed
+      internalID: 3354052160321831614
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_Slot
+      rect:
+        serializedVersion: 2
+        x: 664
+        y: 329
+        width: 24
+        height: 24
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7a570f2b2ca612282afe92392eec41ff
+      internalID: -5406684204502226099
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_TabArrow
+      rect:
+        serializedVersion: 2
+        x: 691
+        y: 325
+        width: 14
+        height: 31
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 646c8cca6a17ca94b2b9d7d925cde9b1
+      internalID: -2813135778255741915
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SlotLight
+      rect:
+        serializedVersion: 2
+        x: 708
+        y: 324
+        width: 34
+        height: 34
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: efc0b09e63f388efb611134f9555507c
+      internalID: 3005755393532388581
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SlotLarge
+      rect:
+        serializedVersion: 2
+        x: 744
+        y: 310
+        width: 48
+        height: 48
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bbc77bab3d53638a2ca93f94067d4c31
+      internalID: -94449964906485159
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_ButtonSmall
+      rect:
+        serializedVersion: 2
+        x: 794
+        y: 340
+        width: 40
+        height: 18
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39a53de6546a7f7cdfe00d9c44495200
+      internalID: 2885934207396222446
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_Card
+      rect:
+        serializedVersion: 2
+        x: 1512
+        y: 64
+        width: 176
+        height: 218
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 8, y: 8, z: 8, w: 72}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a2c66adbc7607d729a1ab698878516b
+      internalID: -6270209368004661477
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkipButton
+      rect:
+        serializedVersion: 2
+        x: 1561
+        y: 39
+        width: 77
+        height: 22
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 11, y: 0, z: 11, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f1cb81076195c9a36ffd0a0a635ae25
+      internalID: 8387271388529707226
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_OptionRow
+      rect:
+        serializedVersion: 2
+        x: 2055
+        y: 307
+        width: 372
+        height: 37
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 6, y: 6, z: 6, w: 6}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8080665f0ead183aac6fc4ff7c09f0cd
+      internalID: 2664634152223580775
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_OptionWindow
+      rect:
+        serializedVersion: 2
+        x: 2038
+        y: 45
+        width: 404
+        height: 253
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 116, y: 8, z: 116, w: 40}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ddf51647362508bbce6f6a57ec44d4e2
+      internalID: -3373305651016282538
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_CloseButton
+      rect:
+        serializedVersion: 2
+        x: 2178
+        y: 5
+        width: 124
+        height: 37
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 6, y: 6, z: 6, w: 6}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: efd3cc0f76d199016c159ea137845993
+      internalID: 6547522808651742910
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_BossFrame
+      rect:
+        serializedVersion: 2
+        x: 2678
+        y: 319
+        width: 406
+        height: 30
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 15, y: 0, z: 15, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b6871aaaa401489e574628b1b8f30717
+      internalID: -6263435924624596928
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_BossFill
+      rect:
+        serializedVersion: 2
+        x: 2683
+        y: 296
+        width: 396
+        height: 20
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 10, y: 0, z: 10, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6b66821ee65fbc749c8a1ce15a0cffbc
+      internalID: -2859937937813419582
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_MiniMap
+      rect:
+        serializedVersion: 2
+        x: 3111
+        y: 284
+        width: 80
+        height: 67
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 2, y: 2, z: 2, w: 2}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bfe3981104b854c0ccf66c1177c6f885
+      internalID: 5626144684657202399
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_EnemyHpFrame
+      rect:
+        serializedVersion: 2
+        x: 2868
+        y: 216
+        width: 35
+        height: 7
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bda4281dee86a453494d8fa8a02d0adc
+      internalID: -7222388517751459014
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_EnemyHpFill
+      rect:
+        serializedVersion: 2
+        x: 2904
+        y: 218
+        width: 29
+        height: 3
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b91935cb4ee516be9752d7ae2a72551d
+      internalID: 13682101774711770
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillRing
+      rect:
+        serializedVersion: 2
+        x: 2824
+        y: 105
+        width: 33
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f4cda6a7a5a3a744d8a5f296b3ac4a9f
+      internalID: -4900641505834676394
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillRingAlt
+      rect:
+        serializedVersion: 2
+        x: 2867
+        y: 105
+        width: 33
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5e423ecf84a0f5cd1baf2b291092c405
+      internalID: 3444189274210126950
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillMask
+      rect:
+        serializedVersion: 2
+        x: 2828
+        y: 75
+        width: 25
+        height: 25
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aeccd9f20d7f80d9385ef4399b9a16ab
+      internalID: 5808794449491385628
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillMaskAlt
+      rect:
+        serializedVersion: 2
+        x: 2871
+        y: 75
+        width: 25
+        height: 25
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e0b2052845add525e8bc1996cb748776
+      internalID: -2646661322486335412
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillDisc
+      rect:
+        serializedVersion: 2
+        x: 2824
+        y: 39
+        width: 33
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1e3cf2da12b2b815ff169e97e7fafee9
+      internalID: 2622385427792358484
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SkillDiscAlt
+      rect:
+        serializedVersion: 2
+        x: 2867
+        y: 39
+        width: 33
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e59e30d493cfbbfabc4e65036476981e
+      internalID: -6868428812208475817
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_Coin
+      rect:
+        serializedVersion: 2
+        x: 3181
+        y: 29
+        width: 12
+        height: 12
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9624b9f195da94caa95f8b4c6f664525
+      internalID: -211456892659060132
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_HpFrame
+      rect:
+        serializedVersion: 2
+        x: 2799
+        y: 19
+        width: 128
+        height: 15
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 4, y: 4, z: 4, w: 4}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fa1d1a50cd7776ac176c6d7dc3a5a60e
+      internalID: -2527016738207513681
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_HpFill
+      rect:
+        serializedVersion: 2
+        x: 2928
+        y: 22
+        width: 124
+        height: 9
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 2, y: 2, z: 2, w: 2}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 59d591a692e5da1b7ba6175ff704f7c1
+      internalID: 1594748040928943610
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_IconC
+      rect:
+        serializedVersion: 2
+        x: 3122
+        y: 3
+        width: 24
+        height: 24
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 66ddebddc7d56bc6977c31becbf27051
+      internalID: -7068455575266731555
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_IconV
+      rect:
+        serializedVersion: 2
+        x: 3148
+        y: 3
+        width: 24
+        height: 24
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 682f5f7f8266f177cd42e4d69bb29676
+      internalID: -3481056105916509988
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_IconTab
+      rect:
+        serializedVersion: 2
+        x: 3174
+        y: 3
+        width: 24
+        height: 24
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 57e8c95ed166682470f16f2260d35e0c
+      internalID: 844890447884818514
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SwapFrame
+      rect:
+        serializedVersion: 2
+        x: 2801
+        y: 7
+        width: 124
+        height: 10
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 3, y: 3, z: 3, w: 3}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 45fdcfecebd27fef21c4d5cc86413235
+      internalID: -6887416468265880776
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: UIKit_SwapFill
+      rect:
+        serializedVersion: 2
+        x: 2930
+        y: 9
+        width: 120
+        height: 6
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4136eb908be263d7fd0189458e37319
+      internalID: -2428833776620373617
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 2956a07d06dcfe2670bc6653eb6cad42
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      UIKit_BossFill: -2859937937813419582
+      UIKit_BossFrame: -6263435924624596928
+      UIKit_BoxDark: 1007598761150676179
+      UIKit_BoxPlate: 3354052160321831614
+      UIKit_ButtonSmall: 2885934207396222446
+      UIKit_CHeader: 9117212363649854544
+      UIKit_CPanel: 6808936562113720993
+      UIKit_Card: -6270209368004661477
+      UIKit_CloseButton: 6547522808651742910
+      UIKit_Coin: -211456892659060132
+      UIKit_EnemyHpFill: 13682101774711770
+      UIKit_EnemyHpFrame: -7222388517751459014
+      UIKit_HpFill: 1594748040928943610
+      UIKit_HpFrame: -2527016738207513681
+      UIKit_IconC: -7068455575266731555
+      UIKit_IconTab: 844890447884818514
+      UIKit_IconV: -3481056105916509988
+      UIKit_MiniMap: 5626144684657202399
+      UIKit_OptionRow: 2664634152223580775
+      UIKit_OptionWindow: -3373305651016282538
+      UIKit_SkillDisc: 2622385427792358484
+      UIKit_SkillDiscAlt: -6868428812208475817
+      UIKit_SkillMask: 5808794449491385628
+      UIKit_SkillMaskAlt: -2646661322486335412
+      UIKit_SkillRing: -4900641505834676394
+      UIKit_SkillRingAlt: 3444189274210126950
+      UIKit_SkipButton: 8387271388529707226
+      UIKit_Slot: -5406684204502226099
+      UIKit_SlotLarge: -94449964906485159
+      UIKit_SlotLight: 3005755393532388581
+      UIKit_SwapFill: -2428833776620373617
+      UIKit_SwapFrame: -6887416468265880776
+      UIKit_TabArrow: -2813135778255741915
+      UIKit_VPanel: -1204321151729507293
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
