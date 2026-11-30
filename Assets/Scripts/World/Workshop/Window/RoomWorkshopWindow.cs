@@ -126,7 +126,12 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         }
         int tabsEnd=page==Page.Map ? 0 : DrawHeader();
         Btn("메뉴",586,5,46,20,Leave);
-        if (page!=Page.Map) Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로").interactable=CanGoBack();
+        if (page!=Page.Map)
+        {
+            var back=Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로");
+            back.interactable=CanGoBack();
+            HintOn(back,"뒤로  Esc · 마우스 뒤로 버튼  ·  직전 화면과 항목으로");
+        }
         DrawUnsavedButton();
         if (page==Page.Map)
         {
@@ -173,13 +178,23 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     }
     private void DrawStatusLine()
     {
-        string hint = page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
-            !string.IsNullOrEmpty(notice) ? notice :
-            page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
-            page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : StatusHint();
-        feedback=WorkshopUI.Label(content,hint,9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
+        feedback=WorkshopUI.Label(content,StatusLine(),9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
         if (page==Page.Map)
             WorkshopUI.Label(content,"휠 확대 · 우클릭 끌기 이동 · M 자석 · ? 단축키",9,344,256,15);
+    }
+    // 상태 줄에 머무는 문구: 알림(notice)이 있으면 그것, 없으면 화면별 기본 안내. 호버 안내(HintOn)도 떠날 때 이 문구로 돌아간다.
+    private string StatusLine() => page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
+        !string.IsNullOrEmpty(notice) ? notice :
+        page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
+        page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : StatusHint();
+    // 버튼을 가리키는 동안 상태 줄에 line을 띄운다(포인터만, 키보드 선택은 아님). 떠나거나 버튼이 사라지면 StatusLine()으로 돌아간다.
+    // 지도에서는 StatusLine()이 알림 또는 MapHint()라 방 편집의 옛 동작과 같다.
+    private void HintOn(Component target,string line)
+    {
+        if (target==null || string.IsNullOrEmpty(line)) return;
+        var hint=target.gameObject.AddComponent<WorkshopHover>();
+        hint.enter=()=>{ if (feedback!=null) feedback.text=line; };
+        hint.exit=()=>{ if (feedback!=null && feedback.text==line) feedback.text=StatusLine(); };
     }
     // 상태 줄 기본 안내. 지도는 도구 안내이고, 그 밖의 화면은 PageEntry에 연결된 키(Save·Draft·Trial)로 만든다.
     private string StatusHint()

@@ -338,6 +338,7 @@ internal static class WorkshopUI
                         if(why!=null){ reason.text=why; return; }
                         CloseOverlay(); write(i); Refresh();
                     },i==current,id+"/"+labels[i]);
+                    WorkshopTip.Clipped(option);
                     if(why!=null){ option.GetComponentInChildren<TMP_Text>().alpha=.45f; Hover(option,()=>reason.text=why); }
                 }
                 pageLabel.text=(pageIndex+1)+" / "+pages;
@@ -348,7 +349,9 @@ internal static class WorkshopUI
             Fill();
             search.Select(); search.ActivateInputField();
         }
-        label=Button(parent,"",x,y,w,20,Open,false,id).GetComponentInChildren<TMP_Text>();
+        var picker=Button(parent,"",x,y,w,20,Open,false,id);
+        label=picker.GetComponentInChildren<TMP_Text>();
+        WorkshopTip.Clipped(picker);   // 칸이 좁아 잘린 선택지는 이름표로 전체를 보인다
         Refresh();
         return Refresh;
     }
@@ -369,6 +372,7 @@ internal static class WorkshopUI
                 int i=n, cell=n%PerPage;
                 var option=Button(grid,"",cell%Columns*Cell,cell/Columns*Cell,36,36,()=>{ CloseOverlay(); write(i); },i==read(),id+"/"+options[i].name);
                 Picture(option.transform,"Icon",2,2,32,32,options[i]);
+                WorkshopTip.On(option,()=>options[i].name);   // 그림만 있는 칸: 조각 이름은 이름표로
             }
             pageLabel.text=(pageIndex+1)+" / "+pages;
         }
@@ -393,7 +397,7 @@ internal static class WorkshopUI
     }
 
     // 마우스 올림·키보드 선택 때 부른다(설명 칸).
-    internal static void Hover(Component target,Action enter)=>target.gameObject.AddComponent<WorkshopHover>().enter=enter;
+    internal static void Hover(Component target,Action enter){ var hover=target.gameObject.AddComponent<WorkshopHover>(); hover.enter=hover.select=enter; }
     // 목록 버튼의 방향키·W·S 이동을 끈다. 목록 이동은 페이지 Keys가 맡는다.
     internal static void NoNavigation(Selectable s)=>s.navigation=new Navigation{mode=Navigation.Mode.None};
 

@@ -19,6 +19,11 @@ public sealed partial class RoomWorkshopWindow
 
     private void Refresh(){ foreach(var r in refreshers) r(); RefreshUnsaved(); }
 
+    // 동작 줄 버튼의 호버 안내(상태 줄, HintOn). 화면마다 같은 버튼은 같은 문구를 쓴다.
+    private const string SaveHint="프로젝트 DATA에 저장  Ctrl+S", TrialHint="시험  F6  ·  저장하지 않은 값 그대로 시험장에서",
+        RevertHint="변경 취소  ·  이 문서의 저장하지 않은 변경을 모두 버립니다", FieldsHint="모든 필드  ·  모든 수치 화면에서 이 문서의 필드 전부",
+        DropHint="판 차이 정리  ·  이 판에 없는 항목을 초안에서 지웁니다";
+
     // 목록 행: 색 막대(3px) · 제목(10) · 요약(8, 오른쪽 정렬) · 배지(8): "●" 미저장, 민트 4×4 = 원본값과 다름(FieldRow 민트와 같은 기준).
     // 방향키 이동은 페이지 Keys가 맡으므로 Navigation을 끈다. 요약·배지는 refresher로 고친다.
     // icon이 있으면 16px 그림(x7)을 두고 제목은 x26부터 폭 106, 요약은 x120 폭 22(한 가지 표시만)다.
@@ -40,6 +45,7 @@ public sealed partial class RoomWorkshopWindow
         mint.raycastTarget=false;
         void Badge(){ brief.text=summary?.Invoke() ?? ""; var (unsaved,changed)=badge(); dot.gameObject.SetActive(unsaved); mint.gameObject.SetActive(changed && !unsaved); }
         Badge(); refreshers.Add(Badge);
+        WorkshopTip.Clipped(button);   // 제목 칸(80·106px)에서 잘린 이름은 이름표로
         return button;
     }
 
@@ -179,6 +185,7 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.IconPicker(content,"아이콘",options,()=>Array.IndexOf(options,Current()),i=>write(WorkshopCatalog.AssetKey(options[i])));
         }),false,"아이콘");
         var picture=WorkshopUI.Picture(button.transform,"Icon",0,0,32,32,null);
+        WorkshopTip.On(button,()=>Current()?.name);
         var name=WorkshopUI.Label(row.transform,"",156,0,80,16,8);
         WorkshopUI.Button(row.transform,"기본",156,18,40,16,()=>write(""),false,"기본");
         void Show(){ var s=Current(); picture.sprite=s; picture.enabled=s!=null; name.text=s!=null ? s.name : "비어 있음"; }

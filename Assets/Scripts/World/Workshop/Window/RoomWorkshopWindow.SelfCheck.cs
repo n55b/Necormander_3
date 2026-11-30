@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
@@ -98,6 +99,8 @@ public sealed partial class RoomWorkshopWindow
     internal TMPro.TMP_InputField CheckNameField => nameField;
     internal RectTransform CheckPanels => mapPanels;
     internal void CheckRedraw() => Draw(page);
+    internal string CheckStatusLine => feedback != null ? feedback.text : null;
+    internal void CheckShowContent() { CheckFinish(); Navigate(Page.Content); }   // 게임 콘텐츠 허브: 문서를 열지 않으므로 DATA·초안이 그대로다
 
     internal string[] CheckStrip => QuickStrip().Select(s => (s.favorite ? "*" : "") + s.material.Key).ToArray();
     internal void CheckRemember(char kind, string id, int layerIndex) => RememberQuick(new QuickMaterial(kind, id, layerIndex));
@@ -240,6 +243,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return EncounterChecks();
         yield return ComparisonChecks();
         yield return TrialChecks();
+        yield return HintChecks();
         if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
@@ -929,6 +933,33 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Pause(.5f);
         Run("시험 · 편집기로 돌아오면 같은 방", () =>
             Window?.CheckDoc?.id == roomId ? null : "편집기에 다른 방이 열렸습니다.");
+    }
+
+    // ---------- status line hints ----------
+
+    // Hovering a button puts its line in the status bar; leaving puts back the line that was there (the notice, the map's tool line,
+    // or the page's own line). Runs after the trial, on the map, then on the game content hub. Pointer events are sent directly.
+    private IEnumerator HintChecks()
+    {
+        Run("상태 줄 · 지도 버튼에서 떠나면 원래 안내로", () => HoverBack("격자"));
+        Window?.CheckShowContent();
+        yield return null;
+        Run("상태 줄 · 콘텐츠 헤더 버튼에서 떠나면 원래 안내로", () => HoverBack("처음 화면"));
+    }
+
+    private static string HoverBack(string name)
+    {
+        var window = Window;
+        var button = window != null ? window.CheckButton(name) : null;
+        if (button == null) return "[" + name + "] 버튼을 찾지 못했습니다.";
+        string usual = window.CheckStatusLine;
+        var pointer = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        string shown = window.CheckStatusLine;
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        string back = window.CheckStatusLine;
+        if (shown == usual) return "가리켜도 상태 줄이 그대로입니다: " + usual;
+        return back == usual ? null : "떠난 뒤 '" + back + "' · 원래 '" + usual + "'";
     }
 
     // ---------- content screens (batch only) ----------

@@ -211,15 +211,6 @@ public sealed partial class RoomWorkshopWindow
         var c = caption.color; badge.color = new Color(c.r, c.g, c.b, .55f);
     }
 
-    // Hover line in the status bar. Leaving the button puts back the notice or the tool line.
-    private void HintOn(Component target, string line)
-    {
-        if (target == null || string.IsNullOrEmpty(line)) return;
-        var hint = target.gameObject.AddComponent<WorkshopHint>();
-        hint.enter = () => { if (feedback != null) feedback.text = line; };
-        hint.exit = () => { if (feedback != null && feedback.text == line) feedback.text = !string.IsNullOrEmpty(notice) ? notice : MapHint(); };
-    }
-
     // ---------- Actions only the keys use ----------
 
     private void Overview() { preview.Overview(); Draw(page); }

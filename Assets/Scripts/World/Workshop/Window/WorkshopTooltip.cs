@@ -107,6 +107,14 @@ internal sealed class WorkshopTip : MonoBehaviour, IPointerEnterHandler, IPointe
         return tip;
     }
 
+    // A text button: the tag shows the whole caption only while the button cuts it short (ellipsis).
+    // The caption is read on arrival, so a picker button shows its current choice.
+    internal static WorkshopTip Clipped(Component target)
+    {
+        var label = target.GetComponentInChildren<TMP_Text>();
+        return On(target, () => label != null && label.preferredWidth > label.rectTransform.rect.width ? label.text : null);
+    }
+
     public void OnPointerEnter(PointerEventData _)
     {
         if (glow != null) glow.enabled = true;

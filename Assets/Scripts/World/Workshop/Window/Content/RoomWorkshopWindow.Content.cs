@@ -58,7 +58,7 @@ public sealed partial class RoomWorkshopWindow
         .OrderByDescending(x=>x.at,StringComparer.Ordinal).Select(x=>x.e).Take(3);
     private IEnumerable<Entry> PinnedContent()=>Documents().Where(e=>PlayerPrefs.GetInt("Workshop.Pinned."+e.Document)!=0).Take(3);
     private void ContentChip(string kind,Entry e,int x,int y,int w,int h)=>
-        Btn(ContentTitle(e),x,y,w,h,()=>OpenContent(e.Document),false,kind+"/"+e.Document);
+        WorkshopTip.Clipped(Btn(ContentTitle(e),x,y,w,h,()=>OpenContent(e.Document),false,kind+"/"+e.Document));   // 잘린 제목은 이름표로
 
     private void DrawContent()
     {

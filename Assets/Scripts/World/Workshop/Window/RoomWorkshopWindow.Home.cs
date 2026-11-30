@@ -43,7 +43,7 @@ public sealed partial class RoomWorkshopWindow
 #endif
             return 200;
         }
-        Btn("처음 화면",7,5,58,20,()=>Navigate(Page.Home));
+        HintOn(Btn("처음 화면",7,5,58,20,()=>Navigate(Page.Home)),"처음 화면  ·  작업 종류 카드 · 최근 작업 · 찾기 Ctrl+F");
         Btn(areas[(int)area.Value].caption+" ▼",68,5,76,20,()=>{areaMenuOpen=!areaMenuOpen;Draw(page);},areaMenuOpen,"영역");
         int x=148;
         // 탭이 없는 화면(모든 수치·방 편집·Git 등)은 그 영역의 첫 탭을 켜 둔다. 옛 헤더가 콘텐츠 하위 화면에서 '게임 콘텐츠'를 켠 것과 같다.
@@ -83,6 +83,7 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(content,"찾기",360,37,30,20);
         findInput=Input("콘텐츠 찾기",findQuery,392,37,180,20);
         findInput.onEndEdit.AddListener(value=>{ value=value.Trim(); if(value==findQuery) return; findQuery=value; Draw(page); });
+        HintOn(findInput,"찾기  Ctrl+F  ·  영역·방·콘텐츠 이름, 상태이상 필드");
         WorkshopUI.Label(content,"Ctrl+F",578,37,50,20,8);
         if(findQuery.Length>0){ DrawFindResults(); return; }
         var recent=RecentLog().ToArray();
@@ -109,6 +110,7 @@ public sealed partial class RoomWorkshopWindow
                 var open=Btn(item.title,x+4,168+k*24,142,22,()=>OpenRecent(item.area,item.key),false,areas[i].caption+"/최근/"+item.key);
                 PixelText.Configure(open.GetComponentInChildren<TMP_Text>(),8);
                 open.interactable=area==Area.Level || authoring;
+                WorkshopTip.Clipped(open);
             }
             if(items.Length==0)
                 WorkshopUI.Label(content,"아직 연 항목이 없습니다.",x+6,170,138,18,8);
@@ -120,6 +122,7 @@ public sealed partial class RoomWorkshopWindow
             var open=Btn(item.title,76+n++*139,256,135,24,()=>OpenRecent(item.area,item.key),false,"최근 작업/"+item.key);
             PixelText.Configure(open.GetComponentInChildren<TMP_Text>(),8);
             open.interactable=item.area==Area.Level || authoring;
+            WorkshopTip.Clipped(open);
         }
         if(n==0) WorkshopUI.Label(content,"카드를 골라 작업을 시작하면 여기에 이어서 할 항목이 나타납니다.",76,256,548,24,8);
         if(!authoring)
