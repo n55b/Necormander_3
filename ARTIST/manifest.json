@@ -534,7 +534,7 @@
     },
     {
       "source": "LEGACY/PLAYER/Player.aseprite",
-      "asset": "Assets/Resources/Sprites/Player/Player.png",
+      "asset": "Assets/Resources/Sprites/Old/Player.png",
       "kind": "png",
       "width": 624,
       "height": 336,
