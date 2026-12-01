@@ -1479,9 +1479,9 @@ public static class PresentationRegressionCheck
                 var scroll = active[0].GetComponentInChildren<ScrollRect>();
                 Require(active.Length == 2 && shop.GetComponentsInChildren<TextMeshProUGUI>().Any(l => l.text == "Choose an upgrade"),
                     "equipment upgrade inherits the shared two-card layout");
-                scroll.OnScroll(new PointerEventData(EventSystem.current) { scrollDelta = Vector2.down * 5 });
-                Require(scroll.verticalNormalizedPosition < .99f && scroll.viewport.GetComponent<RectMask2D>() != null,
-                    "long upgrade descriptions scroll within the card");
+                Require(scroll.viewport.GetComponent<RectMask2D>() != null, "long upgrade descriptions scroll within the card");
+                var wheel = VerifyWheelStep(scroll, "upgrade description");
+                while (wheel.MoveNext()) yield return wheel.Current;
                 shop.Hide();
                 offers.RemoveAt(1);
                 shop.Show(offers);
@@ -1625,6 +1625,25 @@ public static class PresentationRegressionCheck
             throw;
         }
         finally { RenderTexture.active = previous; }
+    }
+
+    /// <summary>휠 한 칸은 설명을 글 한 줄만큼, 즉시 점프하지 않고 짧게 미끄러지며 내린다(SmoothWheelScroll).</summary>
+    internal static IEnumerator VerifyWheelStep(ScrollRect scroll, string what)
+    {
+        scroll.verticalNormalizedPosition = 1f;
+        yield return null;
+        float range = scroll.content.rect.height - scroll.viewport.rect.height;
+        Require(range > 0f, what + " overflows its viewport");
+        float tick = EventSystem.current.currentInputModule is UnityEngine.InputSystem.UI.InputSystemUIInputModule module &&
+            module.scrollDeltaPerTick > 0f ? module.scrollDeltaPerTick : 6f;
+        ExecuteEvents.Execute(scroll.gameObject, new PointerEventData(EventSystem.current) { scrollDelta = Vector2.down * tick },
+            ExecuteEvents.scrollHandler);
+        float immediate = (1f - scroll.verticalNormalizedPosition) * range;
+        for (float end = Time.realtimeSinceStartup + .3f; Time.realtimeSinceStartup < end;) yield return null;
+        float moved = (1f - scroll.verticalNormalizedPosition) * range;
+        Debug.Log($"[PresentationRegressionCheck] {what}: wheel notch {immediate:0.#}px at once, {moved:0.#}px after easing (range {range:0.#}px)");
+        Require(immediate < 1f && moved >= Mathf.Min(8f, range) - .5f && moved <= 24f,
+            $"{what}: one wheel notch eases about one line ({immediate:0.#} -> {moved:0.#}px)");
     }
 
     private static void Require(bool condition, string label)

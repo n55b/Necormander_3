@@ -33,6 +33,7 @@ public class ShopPopupSlot : MonoBehaviour
         }
         if (nameText != null) nameText.text = offer.GetTitle();
         if (descText != null) descText.text = offer.GetDescription();
+        SmoothWheelScroll.Attach(descriptionScroll);
         if (descriptionScroll != null) descriptionScroll.verticalNormalizedPosition = 1f;
         if (priceText != null) priceText.text = $"{offer.Price:N0} G";
 

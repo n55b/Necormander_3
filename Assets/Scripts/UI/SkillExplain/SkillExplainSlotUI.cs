@@ -46,7 +46,8 @@ public class SkillExplainSlotUI : MonoBehaviour
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         var scroll = host.GetComponent<ScrollRect>();
         scroll.horizontal = false; scroll.viewport = viewport; scroll.content = content;
-        scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 20f;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        SmoothWheelScroll.Attach(scroll);
     }
 
     private const string EMPTY_TITLE = "미보유";

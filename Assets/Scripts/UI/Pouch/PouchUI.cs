@@ -38,6 +38,7 @@ public class PouchUI : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        SmoothWheelScroll.Attach(detailScroll);
         foreach (var label in new[] {perCopyText, stackText, totalEffectText, nextEffectText, descriptionText})
         {
             if (label == null) continue;

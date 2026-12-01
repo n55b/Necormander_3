@@ -310,9 +310,8 @@ public static class DungeonLayoutCheck
         longDescription.content.GetComponent<TextMeshProUGUI>().text = string.Join("\n", Enumerable.Repeat("상품 설명", 15));
         Canvas.ForceUpdateCanvases();
         yield return null;
-        longDescription.verticalNormalizedPosition = 1f;
-        longDescription.OnScroll(new PointerEventData(EventSystem.current) { scrollDelta = Vector2.down * 4f });
-        Require(longDescription.verticalNormalizedPosition < .99f, "long shop descriptions respond to the mouse wheel");
+        var wheel = PresentationRegressionCheck.VerifyWheelStep(longDescription, "shop description");
+        while (wheel.MoveNext()) yield return wheel.Current;
         popup.Close();
         Require(!ShopPopupUI.IsOpen, "shop closes after interaction");
         Debug.Log("[DungeonLayoutCheck] Shop stock and popup passed.");
