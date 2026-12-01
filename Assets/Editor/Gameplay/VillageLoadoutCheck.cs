@@ -16,6 +16,9 @@ public static class VillageLoadoutCheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode || UIPopUpManager.Instance != null)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
+        // 배치 실행의 저장 안 된 Untitled 씬 옆에는 임시 씬을 더할 수 없다(CombatMovementCheck와 같은 처리).
+        if (Application.isBatchMode && string.IsNullOrEmpty(SceneManager.GetActiveScene().path))
+            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity");
 
         var previousScene = SceneManager.GetActiveScene();
         var previousManager = GameManager.Instance;
