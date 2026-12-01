@@ -24,6 +24,7 @@ Shader "Necromancer/World Atmosphere"
             float4 _HitLight, _AccentLight, _BloomShape, _Sun, _SunTint;
             float4 _LeftHandLight, _RightHandLight;
             TEXTURE2D(_FloorMask); float4x4 _FloorUV;
+            TEXTURE2D(_FootMask); float4 _FloorMaskSize;
             int _GroundLightCount;
             float4 _GroundLights[8], _GroundCones[8], _GroundLampColors[8];
             float SkyAccess(float2 uv);
@@ -86,7 +87,12 @@ Shader "Necromancer/World Atmosphere"
                 return sum/total;
             }
             float OpenToSun(float2 uv) {
-                return SAMPLE_TEXTURE2D(_FloorMask,sampler_PointClamp,uv).r * all(uv>=0) * all(uv<1);
+                float open = SAMPLE_TEXTURE2D(_FloorMask,sampler_PointClamp,uv).r;
+                // A cliff foot covers only the top of its cell. Below footInset it shows floor, so mist continues
+                // up to the visible foot line instead of stopping at the cell edge.
+                float footInset = SAMPLE_TEXTURE2D(_FootMask,sampler_PointClamp,uv).r;
+                float underFoot = footInset > 0 && frac(uv.y*_FloorMaskSize.y) < footInset ? 1 : 0;
+                return max(open,underFoot) * all(uv>=0) * all(uv<1);
             }
             float SkyAccess(float2 uv) {
                 // Interpolate the fraction of open sky across cell boundaries, in lighting only.

@@ -4,13 +4,46 @@ using UnityEngine;
 using UnityEngine.Tilemaps;
 
 // An R8 cell stores open floor (255) or solid/void (0). Rebuilt once per floor and patched on tile changes.
+// A second R8 mask marks raised walls (255) that cast ground contact shadows. Flat rims, filler,
+// shores, unsteppable cells and void stay 0 even though they block movement.
+// A third R8 mask stores the relief footInset on cliff-foot cells over ground. The foot art covers
+// only the cell above that height, so air and mist treat the part below it as open floor.
 [DisallowMultipleComponent]
 public sealed class WorldFloorMask : MonoBehaviour
 {
     private Tilemap ground, wall, blocked;
     private BoundsInt bounds;
-    private Texture2D cells;
-    private byte[] bytes;
+    private Texture2D cells, wallCells, footCells;
+    private byte[] bytes, wallBytes, footBytes;
+    private static TerrainReliefProfile relief;
+    private static bool reliefLoaded;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetRelief() { relief = null; reliefLoaded = false; }
+    private static TerrainReliefProfile Relief
+    {
+        get
+        {
+            if (!reliefLoaded) { relief = Resources.Load<TerrainReliefProfile>("WorldAtmosphere/TerrainRelief"); reliefLoaded = true; }
+            return relief;
+        }
+    }
+    // Only tiles with authored height cast. Hand-painted cliffs are identified by the relief profile.
+    // The cliff foot is left out: its art stops footInset short of the cell edge, so a cell-aligned
+    // band would start below the visible foot. WallContactShadows already shades the foot at that inset.
+    private static bool CastsContact(TileBase tile)
+    {
+        if (tile == null) return false;
+        if (tile is WorkshopTerrainTile terrain)
+            return terrain.Kind is WorkshopTerrainTile.Surface.Wall or WorkshopTerrainTile.Surface.Cliff;
+        var profile = Relief;
+        return profile != null && tile == profile.cliffFace;
+    }
+    private static byte FootInset(TileBase tile)
+    {
+        var profile = Relief;
+        if (tile == null || profile == null || tile != profile.cliffFoot) return 0;
+        return (byte)Mathf.Clamp(Mathf.RoundToInt(profile.footInset * 255), 0, 255);
+    }
     private bool fullUpload, resize;
     private readonly Dictionary<DoorUpController,HashSet<Vector3Int>> doorFootprints=new();
     private readonly Dictionary<Vector3Int,int> barriers=new();
@@ -117,9 +150,16 @@ public sealed class WorldFloorMask : MonoBehaviour
     private bool Write(Vector3Int cell)
     {
         int index = (cell.y - bounds.yMin) * bounds.size.x + cell.x - bounds.xMin;
-        byte next = !barriers.ContainsKey(cell) && ground.HasTile(cell) && !(wall != null && wall.HasTile(cell)) && !(blocked != null && blocked.HasTile(cell)) ? (byte)255 : (byte)0;
-        if (bytes[index] == next) return false;
+        bool barrier = barriers.ContainsKey(cell);
+        var wallTile = wall != null ? wall.GetTile(cell) : null;
+        byte next = !barrier && ground.HasTile(cell) && wallTile == null && !(blocked != null && blocked.HasTile(cell)) ? (byte)255 : (byte)0;
+        // Closed doors stand up like the walls they close.
+        byte casts = barrier || CastsContact(wallTile) ? (byte)255 : (byte)0;
+        byte foot = !barrier && ground.HasTile(cell) ? FootInset(wallTile) : (byte)0;
+        if (bytes[index] == next && wallBytes[index] == casts && footBytes[index] == foot) return false;
         bytes[index] = next;
+        wallBytes[index] = casts;
+        footBytes[index] = foot;
         return true;
     }
     internal void Prepare()
@@ -145,12 +185,17 @@ public sealed class WorldFloorMask : MonoBehaviour
     {
         resize = false;
         bounds = ground.cellBounds;
+        // One cell of margin keeps walls that border the outermost floor inside the mask.
+        if (bounds.size.x > 0 && bounds.size.y > 0)
+            bounds = new BoundsInt(bounds.min - new Vector3Int(1, 1, 0), bounds.size + new Vector3Int(2, 2, 0));
         int w = bounds.size.x, h = bounds.size.y;
         changedPages.Clear();
         if (w == 0 || h == 0 || w > SystemInfo.maxTextureSize || h > SystemInfo.maxTextureSize)
         {
             if (cells != null) Destroy(cells);
-            cells = null; bytes = null; fullUpload = false;
+            if (wallCells != null) Destroy(wallCells);
+            if (footCells != null) Destroy(footCells);
+            cells = null; wallCells = null; footCells = null; bytes = null; wallBytes = null; footBytes = null; fullUpload = false;
             yield break;
         }
         if (cells == null || cells.width != w || cells.height != h)
@@ -158,7 +203,19 @@ public sealed class WorldFloorMask : MonoBehaviour
             if (cells != null) Destroy(cells);
             cells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room floor mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         }
+        if (wallCells == null || wallCells.width != w || wallCells.height != h)
+        {
+            if (wallCells != null) Destroy(wallCells);
+            wallCells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room contact wall mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        }
+        if (footCells == null || footCells.width != w || footCells.height != h)
+        {
+            if (footCells != null) Destroy(footCells);
+            footCells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room cliff foot mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        }
         bytes = new byte[w * h];
+        wallBytes = new byte[w * h];
+        footBytes = new byte[w * h];
         doorFootprints.Clear(); barriers.Clear();
         var origin = ground.CellToWorld(bounds.min);
         var x = (ground.CellToWorld(bounds.min + Vector3Int.right) - origin) * w;
@@ -178,6 +235,7 @@ public sealed class WorldFloorMask : MonoBehaviour
             {
                 if (layer == null) continue;
                 byte value = layer == ground ? (byte)255 : (byte)0;
+                bool raised = layer == wall;
                 for (int z = bounds.zMin; z < bounds.zMax; z++)
                 for (int row = 0; row < h; row += rows)
                 {
@@ -186,7 +244,16 @@ public sealed class WorldFloorMask : MonoBehaviour
                     layer.GetTilesBlockNonAlloc(strip, tiles);
                     int offset = row * w;
                     for (int i = 0; i < w * height; i++)
-                        if (tiles[i] != null) bytes[offset + i] = value;
+                    {
+                        if (tiles[i] == null) continue;
+                        if (raised)
+                        {
+                            if (CastsContact(tiles[i])) wallBytes[offset + i] = 255;
+                            // Ground was written first, so 255 here means the foot stands on floor.
+                            if (bytes[offset + i] == 255) footBytes[offset + i] = FootInset(tiles[i]);
+                        }
+                        bytes[offset + i] = value;
+                    }
                     if (staged && Time.realtimeSinceStartupAsDouble >= deadline)
                     {
                         yield return null;
@@ -207,6 +274,10 @@ public sealed class WorldFloorMask : MonoBehaviour
         {
             cells.LoadRawTextureData(bytes);
             cells.Apply(false, false);
+            wallCells.LoadRawTextureData(wallBytes);
+            wallCells.Apply(false, false);
+            footCells.LoadRawTextureData(footBytes);
+            footCells.Apply(false, false);
             fullUpload = false;
         }
         else
@@ -214,23 +285,44 @@ public sealed class WorldFloorMask : MonoBehaviour
             if (patch == null) patch = new Texture2D(PageSize,PageSize,TextureFormat.R8,false,true) { name = "Floor mask update" };
             foreach (int page in changedPages)
             {
-                int x = (page % PageColumns) * PageSize, y = (page / PageColumns) * PageSize;
-                int w = Mathf.Min(PageSize, cells.width - x), h = Mathf.Min(PageSize,cells.height - y);
-                for (int row=0; row<h; row++)
-                    System.Buffer.BlockCopy(bytes,(y+row)*cells.width+x,patchBytes,row*PageSize,w);
-                patch.LoadRawTextureData(patchBytes);
-                patch.Apply(false,false);
-                Graphics.CopyTexture(patch,0,0,0,0,w,h,cells,0,0,x,y);
+                CopyPage(page, bytes, cells);
+                CopyPage(page, wallBytes, wallCells);
+                CopyPage(page, footBytes, footCells);
             }
         }
         changedPages.Clear();
     }
+    private void CopyPage(int page, byte[] source, Texture2D target)
+    {
+        int x = (page % PageColumns) * PageSize, y = (page / PageColumns) * PageSize;
+        int w = Mathf.Min(PageSize, target.width - x), h = Mathf.Min(PageSize,target.height - y);
+        for (int row=0; row<h; row++)
+            System.Buffer.BlockCopy(source,(y+row)*target.width+x,patchBytes,row*PageSize,w);
+        patch.LoadRawTextureData(patchBytes);
+        patch.Apply(false,false);
+        Graphics.CopyTexture(patch,0,0,0,0,w,h,target,0,0,x,y);
+    }
     internal void Bind(Material target)
     {
-        if (cells == null) { target.SetFloat("_HasFloorMask", 0); return; }
+        if (cells == null)
+        {
+            target.SetFloat("_HasFloorMask", 0);
+            target.SetTexture("_WallMask", Texture2D.blackTexture);
+            target.SetTexture("_FootMask", Texture2D.blackTexture);
+            return;
+        }
         target.SetFloat("_HasFloorMask", 1);
         target.SetTexture("_FloorMask", cells);
+        target.SetTexture("_WallMask", wallCells);
+        target.SetTexture("_FootMask", footCells);
+        target.SetVector("_FloorMaskSize", new Vector4(cells.width, cells.height, 1f / cells.width, 1f / cells.height));
         target.SetMatrix("_FloorUV", worldToGrid);
     }
-    private void OnDestroy() { if (cells != null) Destroy(cells); if (patch != null) Destroy(patch); }
+    private void OnDestroy()
+    {
+        if (cells != null) Destroy(cells);
+        if (wallCells != null) Destroy(wallCells);
+        if (footCells != null) Destroy(footCells);
+        if (patch != null) Destroy(patch);
+    }
 }
