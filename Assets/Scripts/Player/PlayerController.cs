@@ -96,6 +96,8 @@ public partial class PlayerController : MonoBehaviour
     [Min(0.001f), SerializeField] private float movementSmoothTime = 0.065f;
     [Tooltip("급격한 방향 전환 반응 시간. 가속보다 짧게 두면 회피 조작이 둔해지지 않는다.")]
     [Min(0.001f), SerializeField] private float movementTurnTime = 0.022f;
+    [Tooltip("걷다가 벽·사물 모서리에 이 거리(유닛) 이하로만 걸리면 멈추지 않고 옆으로 비켜 지나간다. 0이면 끈다. 벽·물은 뚫지 않는다.")]
+    [Range(0f, .3f), SerializeField] private float cornerSlideDistance = .2f;
     private PlayerLocomotion _locomotion;
 
     [Header("구르기(대쉬) 설정")]

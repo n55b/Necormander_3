@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using TMPro;
@@ -17,6 +18,7 @@ using Object = UnityEngine.Object;
 public static class DungeonLayoutCheck
 {
     private const string Running = "DungeonLayoutCheck.Running";
+    private const string Sweeping = "DungeonLayoutCheck.DashSweep";
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static IEnumerator checks;
     private static double deadline;
@@ -26,8 +28,9 @@ public static class DungeonLayoutCheck
         EditorApplication.playModeStateChanged += state =>
         {
             if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running, false)) return;
-            checks = Verify();
-            deadline = EditorApplication.timeSinceStartup + 180;
+            bool sweep = SessionState.GetBool(Sweeping, false);
+            checks = sweep ? SweepSeeds() : Verify();
+            deadline = EditorApplication.timeSinceStartup + (sweep ? 1800 : 300);
             EditorApplication.update += Tick;
         };
     }
@@ -39,6 +42,13 @@ public static class DungeonLayoutCheck
         EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity");
         SessionState.SetBool(Running, true);
         EditorApplication.EnterPlaymode();
+    }
+
+    /// <summary>여러 시드의 층에서 대시 벽 검사만 넓게 돌린다(조사용, 수동 실행).</summary>
+    public static void RunDashSweep()
+    {
+        SessionState.SetBool(Sweeping, true);
+        Run();
     }
 
     private static void Tick()
@@ -58,6 +68,7 @@ public static class DungeonLayoutCheck
         }
         EditorApplication.update -= Tick;
         SessionState.EraseBool(Running);
+        SessionState.EraseBool(Sweeping);
         EditorApplication.Exit(exit);
     }
 
@@ -80,32 +91,14 @@ public static class DungeonLayoutCheck
         };
         foreach (var scenario in cases)
         {
-            TutorialFlow.IsRunning = scenario.mode == DungeonLayoutMode.Tutorial;
-            void Configure(Scene scene, LoadSceneMode mode)
-            {
-                if (scene.name != "BattleScene") return;
-                SceneManager.sceneLoaded -= Configure;
-                var manager = Object.FindFirstObjectByType<GameManager>();
-                manager.currentFloor = scenario.floor;
-                manager.debugEliteArena = scenario.mode == DungeonLayoutMode.EliteArena;
-                manager.testMode_DisableAutoBattle = true;
-                Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(scenario.seed);
-            }
-            // The seed enters through MapGenerator. Vary the unrelated global random stream each load.
-            for (int i = 0; i < 20; i++) _ = UnityEngine.Random.value;
-            SceneManager.sceneLoaded += Configure;
-            Require(UnityNote.SceneLoader.Load("BattleScene"), "BattleScene can reload for each case");
-            yield return null;
-            while (UnityNote.SceneLoader.IsLoading && string.IsNullOrEmpty(GameManager.Instance?.InitializationError))
-                yield return null;
-            Require(GameManager.Instance != null && GameManager.Instance.IsPlayerReady &&
-                GameManager.Instance.currentFloor == scenario.floor, $"{scenario.mode} scene ready: {GameManager.Instance?.InitializationError}");
+            var load = LoadFloor(scenario.mode, scenario.floor, scenario.seed);
+            while (load.MoveNext()) yield return load.Current;
             Require(oldRoom == null, "previous floor objects have been unloaded");
 
             var map = MapGenerator.Instance;
-            Require(map.LastLayoutSeed == scenario.seed && map.CurrentGridLayout?.Mode == scenario.mode,
-                "generator honors explicit seed and mode");
             VerifyScene(map);
+            VerifyDashWalls(map, $"{scenario.mode} seed={scenario.seed}", 24);
+            VerifyWallSlide(map, $"{scenario.mode} seed={scenario.seed}", 16);
             if (scenario.mode == DungeonLayoutMode.Normal)
             {
                 var shop = map.AllRooms.FirstOrDefault(r => r.roomType == RoomType.Shop || r.roomType == RoomType.EnhanceShop);
@@ -168,6 +161,82 @@ public static class DungeonLayoutCheck
             }
             Debug.Log($"[DungeonLayoutCheck] {scenario.mode} seed={scenario.seed}: {roomCount} rooms / {doorCount} linked doors");
         }
+    }
+
+    private static IEnumerator LoadFloor(DungeonLayoutMode layout, int floor, int seed)
+    {
+        TutorialFlow.IsRunning = layout == DungeonLayoutMode.Tutorial;
+        void Configure(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name != "BattleScene") return;
+            SceneManager.sceneLoaded -= Configure;
+            var manager = Object.FindFirstObjectByType<GameManager>();
+            manager.currentFloor = floor;
+            manager.debugEliteArena = layout == DungeonLayoutMode.EliteArena;
+            manager.testMode_DisableAutoBattle = true;
+            Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(seed);
+        }
+        // The seed enters through MapGenerator. Vary the unrelated global random stream each load.
+        for (int i = 0; i < 20; i++) _ = UnityEngine.Random.value;
+        SceneManager.sceneLoaded += Configure;
+        Require(UnityNote.SceneLoader.Load("BattleScene"), "BattleScene can reload for each case");
+        yield return null;
+        while (UnityNote.SceneLoader.IsLoading && string.IsNullOrEmpty(GameManager.Instance?.InitializationError))
+            yield return null;
+        Require(GameManager.Instance != null && GameManager.Instance.IsPlayerReady &&
+            GameManager.Instance.currentFloor == floor, $"{layout} scene ready: {GameManager.Instance?.InitializationError}");
+        var map = MapGenerator.Instance;
+        Require(map.LastLayoutSeed == seed && map.CurrentGridLayout?.Mode == layout,
+            "generator honors explicit seed and mode");
+    }
+
+    /// <summary>실제 대시가 Wall을 넘지 않는다. 물은 건널 수 있다.</summary>
+    private static void VerifyDashWalls(MapGenerator map, string label, int startsPerRoom)
+    {
+        var failures = DashWallSweep.Run(map, startsPerRoom, out int dashes);
+        failures.AddRange(DashWallSweep.DoorReach(map));
+        foreach (var failure in failures.Take(60)) Debug.LogWarning("[DashWallSweep] " + failure);
+        Debug.Log($"[DungeonLayoutCheck] {label}: {dashes} dashes, {failures.Count} wall crossings");
+        Require(failures.Count == 0, $"{label}: dash crossed a wall {failures.Count} times");
+    }
+
+    /// <summary>벽·물가·사물에 붙어 4방향으로 걷거나 벽을 따라 대시할 때 작은 턱·이음매에 멈추지 않는다.</summary>
+    private static void VerifyWallSlide(MapGenerator map, string label, int startsPerRoom)
+    {
+        var snags = DashWallSweep.Slide(map, startsPerRoom, .2f, out int walks);
+        foreach (var snag in snags.Take(40)) Debug.LogWarning("[WallSlide] " + snag);
+        Debug.Log($"[DungeonLayoutCheck] {label}: {walks} wall walks, {snags.Count} snags");
+        Require(snags.Count == 0, $"{label}: movement snagged {snags.Count} times");
+    }
+
+    private static IEnumerator SweepSeeds()
+    {
+        Application.runInBackground = true;
+        while (UnityNote.SceneLoader.IsLoading) yield return null;
+        var settings = AssetDatabase.LoadAssetAtPath<MapGenerationDataSO>("Assets/SOData/Map/MapGenerationData.asset");
+        int bossFloor = settings.floorBosses.First(entry => entry != null && entry.boss != null).floor;
+        var cases = new List<(DungeonLayoutMode mode, int floor, int seed)>
+            { (DungeonLayoutMode.Tutorial, 0, 907), (DungeonLayoutMode.EliteArena, 2, 613), (DungeonLayoutMode.Boss, bossFloor, 2718) };
+        for (int seed = 1; seed <= 10; seed++) cases.Add((DungeonLayoutMode.Normal, 1 + seed % 2, seed * 7919));
+        int dashes = 0, crossed = 0, walks = 0, snagged = 0;
+        var rooms = new HashSet<string>();
+        foreach (var (mode, floor, seed) in cases)
+        {
+            var load = LoadFloor(mode, floor, seed);
+            while (load.MoveNext()) yield return load.Current;
+            var map = MapGenerator.Instance;
+            foreach (var room in map.AllRooms) rooms.Add(room.name);
+            var failures = DashWallSweep.Run(map, 60, out int floorDashes);
+            failures.AddRange(DashWallSweep.DoorReach(map));
+            var snags = DashWallSweep.Slide(map, 40, .2f, out int floorWalks);
+            dashes += floorDashes; crossed += failures.Count; walks += floorWalks; snagged += snags.Count;
+            foreach (var failure in failures.Take(80)) Debug.LogWarning($"[DashWallSweep] {mode} seed={seed} " + failure);
+            foreach (var snag in snags.Take(60)) Debug.LogWarning($"[WallSlide] {mode} seed={seed} " + snag);
+            Debug.Log($"[DashWallSweep] {mode} floor={floor} seed={seed}: {floorDashes} dashes, {failures.Count} wall crossings; {floorWalks} wall walks, {snags.Count} snags");
+            yield return null;
+        }
+        Debug.Log($"[DashWallSweep] TOTAL {dashes} dashes, {crossed} wall crossings; {walks} wall walks, {snagged} snags; rooms: {string.Join(", ", rooms.OrderBy(r => r))}");
+        Require(crossed == 0 && snagged == 0, $"dash crossed a wall {crossed} times, movement snagged {snagged} times");
     }
 
     private static IEnumerator VerifyBossFinish(RoomInstance room)

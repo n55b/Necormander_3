@@ -164,12 +164,108 @@ public partial class PlayerController
         }
 
         AdvanceLocomotion(moveInput, Time.fixedDeltaTime);
-        _rb.linearVelocity = MoveDirection * speed;
+        _rb.linearVelocity = SlideAroundCorner(MoveDirection * speed);
         if (IsRoomSprinting && Time.time >= nextSprintTrail)
         {
             nextSprintTrail = Time.time + .12f;
             WorldSparkField.Emit(WorldSparkField.Kind.Sprint, _rb.position, -MoveDirection, 2);
         }
+    }
+
+    private static readonly RaycastHit2D[] cornerHits = new RaycastHit2D[8];
+    private static readonly ContactPoint2D[] cornerContacts = new ContactPoint2D[16];
+    private const float CornerSkin = .015f; // 비비는 벽면을 앞의 장애물로 읽지 않도록 앞쪽 판정 상자를 줄이는 폭(물리 접촉 간격 정도)
+    private Vector2 cornerStep;
+    private float cornerStepTime;
+
+    private const float CornerHeadOn = .85f; // 진행 방향과 면 법선이 이보다 마주 보면(약 32도 이내) 정면으로 막힌 것
+
+    /// <summary>
+    /// 걷다가 벽·사물에 비비면 그 면으로 미는 성분을 빼서 마찰 없이 면을 따라 미끄러지게 한다. 진행 방향이 모서리에 정면으로
+    /// 막혔고 옆으로 cornerSlideDistance 이내만 비키면 지나갈 수 있으면 그쪽으로 미는 속도를 준다. 막힘은 앞을 쓸어 본 상자와
+    /// 지금 닿은 접촉점 둘 다로 본다(접촉 간격보다 얇게 튀어나온 턱은 상자로는 안 보인다). 옆 이동과 그 뒤의 앞길은 실제 몸 크기로
+    /// 쓸어 보고 속도만 바꾸므로 벽·물·사물을 뚫지 않으며, 비킨 자리가 Ground 위가 아니면 비키지 않는다.
+    /// </summary>
+    private Vector2 SlideAroundCorner(Vector2 velocity)
+    {
+        // 방금 비켜선 쪽으로 다시 밀어 넣는 입력(벽에 비비는 대각선 입력)은 모서리를 지날 동안 빼서, 같은 턱에 되걸리지 않게 한다.
+        if (cornerStepTime > 0f)
+        {
+            cornerStepTime -= Time.fixedDeltaTime;
+            float back = Vector2.Dot(velocity, -cornerStep);
+            if (back > 0f) velocity += cornerStep * back;
+        }
+        float walk = velocity.magnitude;
+        if (cornerSlideDistance <= 0f || walk < .01f || _dashBody == null) return velocity;
+        Vector2 heading = velocity / walk;
+        int contacts = _rb.GetContacts(cornerContacts);
+        Vector2 away = Vector2.zero;
+        for (int i = 0; i < contacts; i++)
+        {
+            if (cornerContacts[i].collider == null || cornerContacts[i].collider.isTrigger) continue;
+            Vector2 normal = cornerContacts[i].normal;
+            float into = Vector2.Dot(heading, normal);
+            if (into >= -.05f || into <= -CornerHeadOn) continue;
+            velocity -= normal * Vector2.Dot(velocity, normal);
+            away += normal;
+        }
+        float speed = velocity.magnitude;
+        if (speed < .01f) return velocity;
+        Vector2 dir = velocity / speed;
+        Vector2 feet = _rb.position + DashBodyOffset;
+        Vector2 body = DashBodySize;
+        float reach = speed * Time.fixedDeltaTime + CornerSkin * 2f;
+        bool blocked = CornerCast(feet, body - Vector2.one * (CornerSkin * 2f), dir, reach, out var hit) &&
+            Vector2.Dot(hit.normal, -dir) >= CornerHeadOn;
+        Vector2 side = new Vector2(-dir.y, dir.x);
+        int touching = -1;
+        for (int i = 0; i < contacts && touching < 0; i++)
+            if (cornerContacts[i].collider != null && !cornerContacts[i].collider.isTrigger &&
+                Vector2.Dot(dir, cornerContacts[i].normal) <= -CornerHeadOn) touching = i;
+        if (!blocked && touching >= 0 && !CornerCast(feet, body, dir, reach, out _))
+        {
+            // 몸 상자로 쓸면 앞이 비었는데 물리는 막고 있다: 접촉 여유(둥근 테두리) 안에 걸친 모서리다.
+            // 그 모서리 반대쪽으로 접촉 여유만큼 비키며 계속 간다.
+            float lateral = Vector2.Dot(cornerContacts[touching].point - feet, side);
+            return velocity - side * (Mathf.Sign(lateral) * Mathf.Min(walk, .03f / Time.fixedDeltaTime));
+        }
+        if (!blocked && touching < 0) return velocity;
+        // 막은 면을 따라 비키고, 비킨 자리에서 그 면 너머(면 법선 반대쪽)가 트였는지 본다. 대각선으로 걸어도 면 기준으로 비킨다.
+        Vector2 face = blocked ? hit.normal : cornerContacts[touching].normal;
+        Vector2 through = -face;
+        side = new Vector2(-face.y, face.x);
+        // 비비던 면에서 멀어지는 쪽, 방금 비킨 쪽, 걷는 쪽을 먼저 본다(양쪽을 번갈아 비켜 제자리에서 떨지 않게).
+        int first = Vector2.Dot(away + dir * .5f + (cornerStepTime > 0f ? cornerStep : Vector2.zero), side) >= 0f ? 1 : -1;
+        var map = MapGenerator.Instance;
+        // 옆으로 비킬 때는 앞에서 맞닿은(접촉 여유만큼 파고든) 면을 막힘으로 읽지 않도록 그 축만 조금 줄인 몸으로 쓴다.
+        Vector2 sideways = body - new Vector2(Mathf.Abs(face.x), Mathf.Abs(face.y)) * (CornerSkin * 2f);
+        for (float d = .02f; d <= cornerSlideDistance + .0001f; d += .02f)
+            for (int k = 0; k < 2; k++)
+            {
+                Vector2 step = side * (k == 0 ? first : -first);
+                Vector2 shifted = feet + step * d;
+                if (CornerCast(feet, sideways, step, d, out _) || CornerCast(shifted, body, through, reach, out _)) continue;
+                if (map != null && !map.HasGroundSupport(shifted + through * reach, body)) continue;
+                cornerStep = step;
+                cornerStepTime = .15f;
+                return step * Mathf.Min(walk, (d + .01f) / Time.fixedDeltaTime);
+            }
+        return velocity;
+    }
+
+    private bool CornerCast(Vector2 feet, Vector2 size, Vector2 dir, float distance, out RaycastHit2D hit)
+    {
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(Physics2D.GetLayerCollisionMask(gameObject.layer));
+        int count = Physics2D.BoxCast(feet, size, 0f, dir, filter, cornerHits, distance);
+        hit = default;
+        for (int i = 0; i < count; i++)
+        {
+            var candidate = cornerHits[i];
+            if (candidate.collider.attachedRigidbody == _rb) continue;
+            if (hit.collider == null || candidate.distance < hit.distance) hit = candidate;
+        }
+        return hit.collider != null;
     }
 
     private void TryStartDodge()

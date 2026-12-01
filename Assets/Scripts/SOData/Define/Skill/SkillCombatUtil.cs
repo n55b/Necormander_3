@@ -109,7 +109,10 @@ public static class SkillCombatUtil
         if (distance < .00001f) return center;
         Vector2 dir = delta / distance;
         float allowed = distance;
-        foreach (var hit in Physics2D.BoxCastAll(center, size, 0f, dir, distance, Layers.WallMask))
+        // 벽·사물에 기대 선 몸은 접촉 허용치만큼 파고들어 있어, 나란히 놓인 다음 충돌체의 모서리가 그만큼 앞을 막는 것처럼 보인다.
+        // 그 정도 턱은 무시하고 쓸어 본다(타일 판정과 같은 허용치).
+        Vector2 sweep = Vector2.Max(Vector2.zero, size - Vector2.one * ContactTolerance * 2f);
+        foreach (var hit in Physics2D.BoxCastAll(center, sweep, 0f, dir, distance, Layers.WallMask))
         {
             if (hit.collider.isTrigger) continue;
             Vector2 away = center - hit.collider.ClosestPoint(center);
@@ -133,12 +136,18 @@ public static class SkillCombatUtil
         return center + dir * allowed;
     }
 
-    public static bool IsSafeBoxLanding(Vector2 center, Vector2 size, float clearance = .02f)
+    /// <summary>
+    /// 물리는 벽·물가에 기대 선 몸을 약 0.005 파고든 채 둔다. 벽·물·Ground 판정은 이만큼의 겹침을 무시한다.
+    /// 이보다 엄격하면 벽·물가에 붙어 선 자리가 '벽 안·물 위'로 읽혀 벽을 따라 대시가 0칸이 되고, 벽에 닿은 대시가 뒤로 튕긴다.
+    /// </summary>
+    public const float ContactTolerance = .01f;
+
+    public static bool IsSafeBoxLanding(Vector2 center, Vector2 size)
     {
-        size += Vector2.one * Mathf.Max(0f, clearance) * 2f;
         var map = MapGenerator.Instance;
         if (map != null && !map.HasGroundSupport(center, size)) return false;
-        foreach (var col in Physics2D.OverlapBoxAll(center, size, 0f, Layers.WallMask | Layers.UnsteppableMask))
+        Vector2 core = Vector2.Max(Vector2.zero, size - Vector2.one * ContactTolerance * 2f);
+        foreach (var col in Physics2D.OverlapBoxAll(center, core, 0f, Layers.WallMask | Layers.UnsteppableMask))
             if (!col.isTrigger) return false;
         return true;
     }

@@ -502,16 +502,16 @@ public static class PlaytestRegressionCheck
         var landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size);
         Require(landing.x > 4f && SkillCombatUtil.IsSafeBoxLanding(landing, size), "좁은 물 건너편 몸 전체 안전 착지");
         landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 3f, size);
-        Require(landing.x < 1f && landing.x > .8f, "못 건너면 출발한 땅 끝에서 정지");
+        Require(landing.x <= 1f + SkillCombatUtil.ContactTolerance && landing.x > .8f, "못 건너면 출발한 땅 끝에서 정지");
         Require(!SkillCombatUtil.IsSafeBoxLanding(new Vector2(3.6f, .25f), size), "발 중심만 땅이고 몸이 물에 걸친 착지 거부");
         Require(!map.HasGroundSupport(new Vector2(3.95f, .25f), size), "모서리까지 전체 발 검사");
         for (int y = -12; y < 12; y++) wall.SetTile(new Vector3Int(2, y), tile);
         landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 6, size);
-        Require(landing.x < .5f, "물/땅이 뒤에 있어도 Wall 관통 금지");
+        Require(landing.x <= .5f + SkillCombatUtil.ContactTolerance, "물/땅이 뒤에 있어도 Wall 관통 금지");
         for (int i = -8; i <= 8; i++)
         {
             landing = SkillCombatUtil.GetSafeBoxDestination(start, new Vector2(1, i * .1f), 4.5f, size);
-            Require(landing.x < .5f && SkillCombatUtil.IsSafeBoxLanding(landing, size), "대각선 물가/벽 안전 착지 " + i);
+            Require(landing.x <= .5f + SkillCombatUtil.ContactTolerance && SkillCombatUtil.IsSafeBoxLanding(landing, size), "대각선 물가/벽 안전 착지 " + i);
         }
         wall.ClearAllTiles();
         // 물리 Collider도 동일하게 검사한다. 실제 대시 API -> 물리 시뮬레이션 -> 일반 이동.
@@ -623,7 +623,7 @@ public static class PlaytestRegressionCheck
                     float angle = i * Mathf.PI / 8;
                     Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                     Vector2 end = SkillCombatUtil.GetSafeBoxDestination(from, dir, 4.5f, new Vector2(1, .2f));
-                    if (!map.HasGroundSupport(end, new Vector2(1.04f, .24f)))
+                    if (!SkillCombatUtil.IsSafeBoxLanding(end, new Vector2(1, .2f)))
                         throw new Exception($"Unsafe authored bank: {prefab.name}, {from}->{end}");
                     Vector2 swept = SkillCombatUtil.ClampBoxToWall(from, end - from, new Vector2(1, .2f));
                     if (Vector2.Distance(end, swept) > .001f) throw new Exception("Authored wall crossed: " + prefab.name);
