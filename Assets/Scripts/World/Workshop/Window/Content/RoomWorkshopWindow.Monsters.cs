@@ -30,8 +30,8 @@ public sealed partial class RoomWorkshopWindow
     private int MonstersPerPage=>monsterTable ? 9 : ListH/RowH;    // 표 보기는 머리글 줄 아래 9행
     private string MonsterDocument=>monsterDraft?.entry.Document;
     private bool OnPatternTab=>MonsterTabs[monsterTab]=="AI";
-    // Ctrl+S·Ctrl+Z·[변경 취소]의 대상: AI 탭은 패턴 문서(패턴이 없으면 적), 그 밖은 적 문서.
-    private DraftStore.Draft MonsterDraft=>OnPatternTab && patternDraft!=null ? patternDraft : monsterDraft;
+    // Ctrl+S·Ctrl+Z·[변경 취소]의 대상: AI 탭은 패턴 문서(패턴이 없으면 적), 그 밖과 표 보기는 적 문서.
+    private DraftStore.Draft MonsterDraft=>!monsterTable && OnPatternTab && patternDraft!=null ? patternDraft : monsterDraft;
     private const string MonsterTitleHelp="이름 · 화면에 보이는 이름입니다. 적·군집·패턴은 저장되지 않아 바꿔도 세이브와 무관합니다.";
 
     private IEnumerable<Entry> Enemies()=>EnsureCatalog().Where(e=>e.source is EnemyMinionDataSO);

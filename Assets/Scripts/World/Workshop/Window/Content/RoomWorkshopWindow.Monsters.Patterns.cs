@@ -100,9 +100,11 @@ public sealed partial class RoomWorkshopWindow
         var enemy=monsterDraft; var source=patternDraft.entry;
         if(enemy.Dirty) throw new InvalidOperationException("적의 변경값을 저장한 뒤 복제하세요");
         if(patternDraft.Dirty) throw new InvalidOperationException("패턴 변경값을 저장하거나 변경 취소한 뒤 복제하세요");   // Create는 저장된 값을 복사한다
+        if((enemy.Blocked ?? patternDraft.Blocked) is string blocked) throw new InvalidOperationException(blocked);   // 적 저장이 막혀 폴더만 만들고 되돌리게 된다
         string name=MonsterName(enemy.entry); if(name.Length>58) name=name.Substring(0,58);   // title은 64자까지(" 전용 패턴" 6자)
         string id=ProjectContentVariants.Create(source,name+" 전용 패턴");
         dataCatalog=null; var created=EnsureCatalog().First(e=>e.id==id);   // 바인딩: 새 패턴 복사본이 생긴다
+        int undo=enemy.undo.Count;
         try
         {
             DraftStore.Set(enemy,enemy.byPath["aiPattern"],id);
@@ -111,6 +113,7 @@ public sealed partial class RoomWorkshopWindow
         catch
         {
             DraftStore.Revert(enemy);                                          // 지울 id를 든 미저장 초안을 남기지 않는다
+            while(enemy.undo.Count>undo) enemy.undo.Pop();                     // Ctrl+Z가 지운 id를 되살리지 않게 Set·Revert의 실행 취소 칸도 뺀다
             DraftStore.Forget(created.Document); ProjectContentVariants.Purge(created,fresh:true);   // 방금 만든 폴더만(Git 검사 없음)
             dataCatalog=null;                                                  // ReloadCheckout이 변형 SO를 새로 만든다. 적이 변형이면 옛 source는 파괴됐다
             SelectMonster(EnsureCatalog().First(e=>e.Document==enemy.entry.Document));   // 새 엔트리로 다시 연다(source가 다르면 디스크에서 새 초안)
