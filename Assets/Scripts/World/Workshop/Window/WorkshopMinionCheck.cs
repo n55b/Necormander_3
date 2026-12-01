@@ -540,7 +540,7 @@ public static class WorkshopMinionCheck
         Require(fighter.standbyInfusions.Count==0 && !Texts().Any(t=>t.transform.parent.name.StartsWith("대기/",StringComparison.Ordinal)) &&
             Texts().Any(t=>t.text=="대기 효과 없음 · 대기 칸에 있어도 평타에 묻는 효과가 없습니다"),"the fighter has no standby card and says so");
         capture?.Invoke("22");
-        // 23. 일괄 30% → 미리보기 줄 = 행 있는 소환수의 행(6) → [취소]는 아무것도 바꾸지 않음 → 다시 미리보기 → [적용]: 그 6개 초안만 "0.3", 전사는 깨끗 → 모두 되돌림
+        // 23. 일괄 30% → 미리보기 줄 = 행 있는 소환수의 행(6) → Esc는 미리보기를 떠나지 않음 → [취소]는 아무것도 바꾸지 않음 → 다시 미리보기 → [적용]: 그 6개 초안만 "0.3", 전사는 깨끗 → 모두 되돌림
         Child<Button>("일괄 확률","값").onClick.Invoke(); yield return Frames();
         var bulk=Child<TMP_InputField>("일괄 확률","값 입력");
         bulk.text="30"; bulk.onEndEdit.Invoke(bulk.text); yield return Frames();
@@ -549,6 +549,8 @@ public static class WorkshopMinionCheck
         Require(GameObject.Find("Standby bulk")!=null && lines==withRows.Sum(m=>m.standbyInfusions.Count) && lines==6,"the preview lists every standby row ("+lines+")");
         WorkshopStatusCheck.VerifyText("minion standby bulk");
         capture?.Invoke("23");
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Require(GameObject.Find("Standby bulk")!=null,"Esc does not leave the bulk preview (like the create windows)");
         Click("일괄 취소"); yield return Frames();
         Require(GameObject.Find("Standby bulk")==null && GameObject.Find("Minion detail")!=null && !DraftStore.Unsaved.Any(),"cancel changes nothing");
         Click("일괄 미리보기"); yield return Frames();

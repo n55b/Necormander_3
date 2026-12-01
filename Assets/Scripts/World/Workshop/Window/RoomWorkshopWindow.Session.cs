@@ -167,6 +167,7 @@ public sealed partial class RoomWorkshopWindow
         Page.Parameters=>dataField!=null || showPresets || creatingContent,
         Page.Items=>creatingItem || pendingPurge!=null,
         Page.Monsters=>creatingMonster || pendingMonsterPurge!=null,
+        Page.Minions=>standbyBulk!=null || pendingMinionPurge!=null,   // 일괄 미리보기는 생성 창처럼 [취소]로 닫는다
         Page.Translations=>creatingTranslation || translation!=null,
         Page.Game=>routeDraft!=null,
         Page.Desk=>pendingDelete!=null,
