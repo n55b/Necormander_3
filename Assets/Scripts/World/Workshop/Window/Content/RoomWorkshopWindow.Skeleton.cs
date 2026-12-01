@@ -94,7 +94,7 @@ public sealed partial class RoomWorkshopWindow
     // redraw: 쓰기 뒤 Refresh 대신 Draw(page)(다른 줄의 단위나 결과 문장이 바뀔 때). lines: 문자열 입력칸 줄 수.
     // choices: 열거형을 가로 묶음(Choice, 이름 "<경로>/<라벨>")으로 그린다. disabledReason: 열거형 Picker의 막힌 칸과 이유.
     // 문자열 행(높이 20×lines+16): 입력칸 "값"(120,1,176) · 그 아래 "글꼴 경고"(아틀라스에 없는 글자) · 바뀐 칸이면 라벨 아래 [원본으로].
-    // 그림 행(높이 36): 32px 그림 버튼 "아이콘" · 이름 · [기본](비우기). 누르면 같은 시트의 조각 격자가 뜬다.
+    // 그림 행(높이 36): 32px 그림 버튼 "아이콘" · 이름 · [기본](비우기). 누르면 같은 시트의 조각 격자가 뜬다. Sprite가 아닌 그림(손 AOC)은 AssetRow.
     // SO 참조 행: Picker "값"(120,1,116). 선택지는 "(없음)" + 같은 타입의 바인딩된 항목(refFilter로 좁힘, 삭제 표시는 빼되 지금 값은 남김).
     private int FieldRow(RectTransform parent,int y,DraftStore.Draft d,string path,string note=null,string label=null,
         Func<(float scale,string unit)> unitOf=null,bool redraw=false,int lines=1,string[] choices=null,Func<int,string> disabledReason=null,
@@ -155,7 +155,8 @@ public sealed partial class RoomWorkshopWindow
                 ()=>{ string v=d.Value(f); if(string.IsNullOrEmpty(v)) return 0; int i=Array.FindIndex(options,o=>o.id==v); return i>=0 ? i+1 : -1; },
                 i=>Write(i==0 ? "" : options[i-1].id),caption:RefTitle(d.Value(f))));   // 선택지 밖의 값(다른 판·기존 연결)은 그 이름을 보인다
         }
-        else if(f.IsAsset) IconRow(row,d,f,Write);
+        else if(f.IsAsset && f.type==typeof(Sprite)) IconRow(row,d,f,Write);
+        else if(f.IsAsset) AssetRow(row,d,f,Write);
         else WorkshopUI.Label(row.transform,d.Value(f),120,0,90,22,8);
         if(unit!=null && !text && !f.IsAsset) WorkshopUI.Label(row.transform,unit,212,0,24,22,8);
         if(f.readOnly)
@@ -253,7 +254,8 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Hover(row,()=>ShowHelp(help,"definition.json/title"));
         return note==null ? y+36 : Note(detail,y+36,note);
     }
-    // 그림 행의 위젯. 후보 = 구운 카탈로그(WorkshopCatalog.assets)에서 지금 그림과 같은 시트의 조각. 비었으면 원본 아이템 아이콘들의 시트.
+    // 그림 행의 위젯. 후보 = 구운 카탈로그(WorkshopCatalog.assets)에서 지금 그림과 같은 시트의 조각.
+    // 빈 그림 후보 = 같은 타입 항목들의 같은 칸 그림 시트(빈 장비가 아이템 아이콘을 보이지 않게). 그것도 없으면 원본 아이템 아이콘들의 시트.
     private void IconRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
     {
         var table=WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>();
@@ -263,10 +265,13 @@ public sealed partial class RoomWorkshopWindow
             if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as Sprite;
             try{ return f.Parse((string)v) as Sprite; } catch(System.IO.InvalidDataException){ return f.read() as Sprite; }
         }
+        // [아이콘]을 누를 때만 돈다(빈 그림이면 같은 타입 항목의 필드를 읽는다).
         Sprite[] Options()
         {
             var sheets=Current() is Sprite now ? new HashSet<Texture2D>{now.texture} :
-                new HashSet<Texture2D>(EnsureCatalog().Select(e=>e.source).OfType<ItemSO>().Where(i=>i.icon!=null).Select(i=>i.icon.texture));
+                new HashSet<Texture2D>(EnsureCatalog().Where(x=>x.source!=null && x.source.GetType()==d.entry.source.GetType())
+                    .Select(x=>ProjectParameters.Fields(x.source).FirstOrDefault(g=>g.path==f.path)?.read() as Sprite).Where(s=>s!=null).Select(s=>s.texture));
+            if(sheets.Count==0) sheets.UnionWith(EnsureCatalog().Select(e=>e.source).OfType<ItemSO>().Where(i=>i.icon!=null).Select(i=>i.icon.texture));
             return table.Select(a=>a.asset as Sprite).Where(s=>s!=null && sheets.Contains(s.texture)).Distinct().ToArray();
         }
         var button=WorkshopUI.Button(row.transform,"",120,1,32,32,()=>Safe(()=>{
@@ -288,6 +293,41 @@ public sealed partial class RoomWorkshopWindow
         }
         Show(); refreshers.Add(Show);
     }
+    // Sprite가 아닌 그림 참조 칸(손 AOC). 후보 = 구운 카탈로그(WorkshopCatalog.assets)의 그 타입 줄, 이름(AssetTitle) 순.
+    // "손 미리보기"(120,2,32×32, 구운 preview, 가리키면 이름) · Picker "값"(156,1,80): "(없음)" + 후보. 쓰기 = 후보 키(GUID), "(없음)" = "".
+    // 지금 값이 후보에 없으면 Picker 글은 "(기존 연결)". 지금 값은 IconRow와 같은 규칙이다(live가 아닌 초안은 초안 값).
+    private void AssetRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
+    {
+        var table=(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>())
+            .Where(a=>a?.asset!=null && f.type.IsInstanceOfType(a.asset)).OrderBy(AssetTitle,StringComparer.Ordinal).ToArray();
+        UnityEngine.Object Current()
+        {
+            if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as UnityEngine.Object;
+            try{ return f.Parse((string)v) as UnityEngine.Object; } catch(System.IO.InvalidDataException){ return f.read() as UnityEngine.Object; }
+        }
+        int Index()   // 0 = (없음), -1 = 후보 밖(기존 연결)
+        {
+            var now=Current(); if(now==null) return 0;
+            int found=Array.FindIndex(table,a=>a.asset==now);
+            return found>=0 ? found+1 : -1;
+        }
+        var picture=WorkshopUI.Box(row.transform,"손 미리보기",120,2,32,32,Color.clear);
+        WorkshopTip.On(picture,()=>{ int i=Index(); return i==0 ? "기본" : i>0 ? AssetTitle(table[i-1]) : Current()?.name; });
+        Sprite drawn=null;
+        void Show()
+        {
+            int i=Index(); var s=i>0 ? table[i-1].preview : null;
+            if(s==drawn) return;
+            drawn=s;
+            foreach(Transform old in picture.transform){ old.gameObject.SetActive(false); Destroy(old.gameObject); }
+            WorkshopUI.FitPicture(picture.transform,"Fit",s,0,0,32);
+        }
+        Show(); refreshers.Add(Show);
+        refreshers.Add(WorkshopUI.Picker(row.transform,content,"값",156,1,80,new[]{"(없음)"}.Concat(table.Select(AssetTitle)).ToArray(),
+            Index,i=>write(i==0 ? "" : table[i-1].key),caption:"(기존 연결)"));
+    }
+    // 구운 그림 줄의 이름: 손 AOC는 굽힌 폴더 이름(파일 이름이 모두 ViperHand), 그 밖은 에셋 이름.
+    private static string AssetTitle(WorkshopCatalog.AssetRef a)=>string.IsNullOrEmpty(a.title) ? a.asset.name : a.title;
     private static string HelpText(ProjectParameters.Field f)
     {
         string range=!float.IsInfinity(f.min) && !float.IsInfinity(f.max) ? "범위 "+Shown(f,f.min)+"~"+Shown(f,f.max) :

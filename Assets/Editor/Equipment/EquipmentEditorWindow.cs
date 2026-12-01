@@ -35,5 +35,10 @@ public class EquipmentEditorWindow : EditorWindow
 
     private void OnDisable() => panel?.Disable();
 
-    private void OnGUI() => panel.OnGUI();
+    // 장비는 제작실이 편집한다(P5-2). P5-5에 퇴역할 때까지 보기만 한다(목록 고르기는 마우스 이벤트라 그대로 된다).
+    private void OnGUI()
+    {
+        EditorGUILayout.HelpBox("장비는 제작실 > 게임 콘텐츠 > 장비에서 편집합니다. 이 창은 보기만 합니다(P5-5에 퇴역).", MessageType.Info);
+        using (new EditorGUI.DisabledScope(true)) panel.OnGUI();
+    }
 }

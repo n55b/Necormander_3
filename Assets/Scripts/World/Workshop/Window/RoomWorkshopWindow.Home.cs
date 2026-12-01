@@ -57,6 +57,8 @@ public sealed partial class RoomWorkshopWindow
             // 보고 있는 화면의 탭을 다시 누르면 그 목록으로 간다(대사·아트·번역의 옛 [목록] 버튼 자리). 다른 화면에서 누르면 하던 항목이 그대로 열린다.
             Action go=open ?? (page==target ? (Action)(()=>Restore(new Spot{page=target})) : ()=>Navigate(target));
             var button=Btn(tab.caption,x,5,tab.width,20,go,lit==target,tab.id);
+            // 켜진 탭 이름표 = 위치 전체(탭 여섯이면 위치 표시가 자리 없어 숨는다. 가리키면 보인다). 검사는 이 이름표를 CheckLocation과 비교한다.
+            if(lit==target) WorkshopTip.On(button,()=>string.Join(" › ",Location()));
             if(open!=null) button.interactable=ProjectContentStore.Authoring;   // 허브 타일과 같다
             x+=tab.width+3;
         }

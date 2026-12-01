@@ -11,8 +11,8 @@ public sealed partial class RoomWorkshopWindow
     private struct Spot
     {
         public Page page;
-        public string item;     // 상태이상 행 key, 아이템·몬스터·소환수 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
-        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 소환수 minionPage, 방 목록 listPage
+        public string item;     // 상태이상 행 key, 아이템·몬스터·소환수·장비 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
+        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 소환수 minionPage, 장비 equipPage, 방 목록 listPage
         public float scroll;    // 상세 content y(논리 px, 정수)
         public string search;   // 모든 수치 dataSearch, 몬스터·소환수는 보기 이름(MonsterViews·MinionViews)
         public int tab;         // 몬스터 적 보기·소환수 보기의 하위 탭(monsterTab·minionTab). 같은 화면 판정에는 쓰지 않는다(탭 전환은 기록하지 않는다)
@@ -111,18 +111,19 @@ public sealed partial class RoomWorkshopWindow
         page=page,
         item=page switch
         {
-            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Minions=>MinionDocument, Page.Parameters=>dataEntry?.id,
+            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Minions=>MinionDocument, Page.Equipment=>equipDraft?.entry.Document,
+            Page.Parameters=>dataEntry?.id,
             Page.Dialogue=>conversation?.id, Page.Art=>art?.source,
             Page.Translations=>translationTable!=null ? translationTable.TableCollectionName+" · "+translationTable.LocaleIdentifier.Code : null,
             Page.Map or Page.Compare or Page.Passage=>Doc?.id,
             _=>null,
         },
-        listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Minions=>minionPage, Page.Parameters=>dataPage, _=>listPage },
+        listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Minions=>minionPage, Page.Equipment=>equipPage, Page.Parameters=>dataPage, _=>listPage },
         scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : page==Page.Minions ? MinionViews[minionView] : dataSearch,
         tab=page==Page.Monsters ? monsterTab : page==Page.Minions ? minionTab : 0,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
-    // 목록-상세가 한 화면인 상태이상·아이템·몬스터·소환수는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터·소환수의 보기 전환은 다른 화면이다.
+    // 목록-상세가 한 화면인 상태이상·아이템·몬스터·소환수·장비는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터·소환수의 보기 전환은 다른 화면이다.
     // 방 비교·연결 미리보기는 방 편집의 한 상태다: [편집으로]로 돌아와도 기록이 쌓이지 않고, 뒤로가기는 Back이 닫기로 처리한다.
     private static Page Screen(Page p)=>p is Page.Compare or Page.Passage ? Page.Map : p;
     private static bool SameScreen(Spot a,Spot b)=>Screen(a.page)==Screen(b.page) &&
@@ -177,6 +178,7 @@ public sealed partial class RoomWorkshopWindow
         Page.Items=>creatingItem || pendingPurge!=null,
         Page.Monsters=>creatingMonster || pendingMonsterPurge!=null,
         Page.Minions=>creatingMinion || standbyBulk!=null || pendingMinionPurge!=null,   // 일괄 미리보기는 생성 창처럼 [취소]로 닫는다
+        Page.Equipment=>creatingEquipment || pendingEquipPurge!=null,
         Page.Translations=>creatingTranslation || translation!=null,
         Page.Game=>routeDraft!=null,
         Page.Desk=>pendingDelete!=null,
@@ -202,6 +204,7 @@ public sealed partial class RoomWorkshopWindow
                     if(s.item==null) SetMinionView(Math.Max(0,Array.IndexOf(MinionViews,s.search)));
                     minionTab=s.tab;
                     OpenMinions(s.item,s.listPage); break;
+                case Page.Equipment: OpenEquipment(s.item,s.listPage); break;
                 case Page.Parameters:
                     showPresets=false;
                     OpenParameters(s.search ?? "");   // 카탈로그를 다시 만든 뒤 그 안의 항목을 고른다(없어졌으면 목록)
@@ -272,6 +275,7 @@ public sealed partial class RoomWorkshopWindow
                 yield return MinionViews[minionView];
                 if(MinionViewDraft!=null) yield return ContentTitle(MinionViewDraft.entry);
                 break;
+            case Page.Equipment: yield return "장비"; if(equipDraft!=null) yield return ContentTitle(equipDraft.entry); break;
             case Page.Balance: yield return "플레이어"; break;
             case Page.Content: break;   // 허브: 탭 캡션 '전체'를 붙이지 않는다(게임 콘텐츠)
             case Page.Map: case Page.Compare: case Page.Passage:
@@ -286,7 +290,8 @@ public sealed partial class RoomWorkshopWindow
         }
     }
     // 탭 끝(left)부터 오른쪽 첫 헤더 버튼(미저장·뒤로·화면의 헤더 버튼)까지. 숨긴 미저장 버튼도 자리를 차지한다(제자리 편집으로 켜진다).
-    // 넘치면 앞 단계부터 "…"로 줄이고, 자리가 좁으면(방 편집 등) 그리지 않는다. 가장 짧은 꼴(… › 이름)도 넘치면 숨긴다(켜진 탭이 화면 이름을 보인다).
+    // 넘치면 앞 단계부터 "…"로 줄이고, 자리가 좁으면(방 편집, 탭 여섯인 게임 콘텐츠) 그리지 않는다. 가장 짧은 꼴(… › 이름)도 넘치면 숨긴다
+    // (켜진 탭이 화면 이름을, 그 이름표가 위치 전체를 보인다).
     private void DrawLocation(int left)
     {
         var path=Location().Where(s=>!string.IsNullOrEmpty(s)).ToList();

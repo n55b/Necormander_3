@@ -16,7 +16,7 @@ using Object = UnityEngine.Object;
 // ProjectPlayerTuning·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
 // P4-1: 1~6(허브 타일로 여는 플레이어 화면과 위치, 묶음 셋의 줄과 표의 필드·종류, 한 칸·원본·고르기·켜기, 저장한 파일, 새 플레이어에 적용,
 // 모르는 키는 실행 중 건너뛰고 저장·빌드 검증은 거부).
-// P4-2b: 7~14(허브 탭 '전체'와 탭/소환수·진화 트리 목록·헤더 탭 자리와 위치 표시, 네 탭의 줄 = 편집 칸 전부, 자동 공격 한 칸·요약·실행 취소,
+// P4-2b: 7~14(허브 탭 '전체'와 탭/소환수·진화 트리 목록·헤더 탭 자리와 위치(켜진 탭 이름표, P5-2), 네 탭의 줄 = 편집 칸 전부, 자동 공격 한 칸·요약·실행 취소,
 // 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기·스킬 탭 그림 칸은 스킬 초안 값).
 // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
 // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
@@ -161,7 +161,8 @@ public static class WorkshopMinionCheck
         var dash=Minion("DashDoll"); var ice=Minion("IceMage"); var fighter=Minion("Fighter"); var knight=Minion("Knight");
         var champion=Minion("Champion"); var warrior=Minion("Warrior"); var warlord=Minion("Warlord");
         string fighterId=Id(fighter), knightId=Id(knight), warriorId=Id(warrior), championId=Id(champion);
-        // 7. 처음 화면 → 게임 콘텐츠(허브 탭 캡션 "전체") → 탭/소환수: 진화 트리 7행, 행 그림 = minionIcon, 탭 켜짐, 헤더 탭 다섯의 자리와 위치 표시
+        // 7. 처음 화면 → 게임 콘텐츠(허브 탭 캡션 "전체") → 탭/소환수: 진화 트리 7행, 행 그림 = minionIcon, 탭 켜짐, 헤더 탭 여섯의 자리,
+        // 위치 표시는 숨고(탭 여섯) 켜진 탭 이름표가 위치 전체
         Click("처음 화면"); yield return Frames();
         Click("게임 콘텐츠"); yield return Frames();
         Require(WorkshopStatusCheck.Find("게임 콘텐츠")?.GetComponentInChildren<TMP_Text>().text=="전체","the hub tab reads 전체 under its fixed id");
@@ -183,8 +184,9 @@ public static class WorkshopMinionCheck
             Require(r.anchoredPosition.x>=end,tab.name+" does not overlap the tab before it");
             end=r.anchoredPosition.x+r.sizeDelta.x;
         }
-        Require(tabs.Length==5 && end<=limit,tabs.Length+" tabs end at x"+end+" before the help button (x"+limit+")");
-        Require(window.CheckText("위치")!=null,"the location label stays on the minion screen ("+window.CheckLocation+")");
+        Require(tabs.Length==6 && end<=limit,tabs.Length+" tabs end at x"+end+" before the help button (x"+limit+")");
+        string tip=WorkshopStatusCheck.Find("탭/소환수")?.GetComponent<WorkshopTip>()?.caption?.Invoke();
+        Require(window.CheckText("위치")==null && tip==window.CheckLocation,"the location label hides and the lit tab tag reads the location ("+tip+" / "+window.CheckLocation+")");
         WorkshopStatusCheck.VerifyText("minions");
         capture?.Invoke("7");
         Debug.Log("[Workshop minions] PASS minion tree, icons, header tabs and location");

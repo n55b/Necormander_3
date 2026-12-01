@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -20,6 +22,9 @@ public class StatEffect
     public float valuePerLevel = 0f;
 
     public float Effective(int level) => value + valuePerLevel * Mathf.Max(0, level);
+
+    /// <summary>그 단계의 문구("공격 +5"). 아이템 능력치 보정과 같은 뜻이라 그 문구를 쓴다.</summary>
+    public string Describe(int level) => new ItemStatEffect { statType = statType, value = Effective(level), isPercent = isPercent }.AutoDescribe(1);
 
     public void Apply(CharacterStat stat, object source, int level)
     {
@@ -56,6 +61,11 @@ public abstract class EquipmentPassive
 
     /// <summary>해제 시. 스탯 보정은 매니저의 Mods.RemoveSource(source) 가 일괄 처리하므로 대개 비워도 된다.</summary>
     public virtual void Remove(CharacterStat stat, object source) { }
+
+    /// <summary>그 강화 레벨의 문구. 제작실 장비 화면의 카드·요약이 쓴다. 기본은 메모(label).</summary>
+    public virtual string Describe(int level) => label;
+
+    protected static string Num(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 }
 
 /// <summary>스탯형: 착용 중 상시 스탯 증가.</summary>
@@ -66,6 +76,7 @@ public class EquipmentStatPassive : EquipmentPassive
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel)
         => effect?.Apply(stat, source, enhanceLevel);
+    public override string Describe(int level) => effect != null ? effect.Describe(level) : label;
     // Remove: 매니저가 Mods.RemoveSource(source) 로 처리 → 오버라이드 불필요.
 }
 
@@ -94,6 +105,16 @@ public class EquipmentStatusPassive : EquipmentPassive
     public float EffectiveStrength(int level) => strengthBonus + strengthPerLevel * Mathf.Max(0, level);
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 질의형 — no-op
+
+    // "<상태> 부여 확률 +a%p · 강도 +b%"(0인 쪽은 뺀다)
+    public override string Describe(int level)
+    {
+        float chance = EffectiveChance(level) * 100f, strength = EffectiveStrength(level) * 100f;
+        var parts = new List<string>();
+        if (chance != 0f) parts.Add("부여 확률 " + (chance > 0f ? "+" : "") + Num(chance) + "%p");
+        if (strength != 0f) parts.Add("강도 " + (strength > 0f ? "+" : "") + Num(strength) + "%");
+        return DesignerInspectorLabels.EnumLabel(typeof(StatusType), status.ToString()) + " " + (parts.Count == 0 ? "(수치 없음)" : string.Join(" · ", parts));
+    }
 }
 
 /// <summary>
@@ -113,12 +134,14 @@ public class EquipmentConditionBuffPassive : EquipmentPassive
     [Tooltip("무피격 시간의 강화 레벨당 증가분(초). 예: -0.1 이면 레벨당 0.1초 단축(5→4.5).")]
     public float reapplyDelayPerLevel = 0f;
 
-    [Tooltip("조건 성립 중 부여할 스탯들(각자 강화 커브 가능).")]
-    public List<StatEffect> effects = new List<StatEffect>();
+    [Tooltip("조건 성립 중 부여할 스탯들(각자 강화 커브 가능). 새로 만든 패시브는 공격 +10% 하나로 시작한다.")]
+    public List<StatEffect> effects = new List<StatEffect> { new StatEffect() };
 
     public float EffectiveDelay(int level) => Mathf.Max(0f, reapplyDelay + reapplyDelayPerLevel * Mathf.Max(0, level));
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 드라이버 관리 — no-op
+    public override string Describe(int level) => "전투 중 " + Num(EffectiveDelay(level)) + "초 무피격 동안 " +
+        (effects != null && effects.Any(e => e != null) ? string.Join(", ", effects.Where(e => e != null).Select(e => e.Describe(level))) : "(능력치 없음)");
 }
 
 /// <summary>조건형 버프 발동 조건. 확장 가능(예: 나중에 Always 추가 → 항시 버프).</summary>
@@ -149,6 +172,7 @@ public class EquipmentTriggerBuffPassive : EquipmentPassive
     public float EffectiveBonus(int level) => damageBonus + damageBonusPerLevel * Mathf.Max(0, level);
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 드라이버 관리 — no-op
+    public override string Describe(int level) => "적을 밀치거나 끌면 " + Num(buffDuration) + "초 안의 다음 타격 +" + Num(EffectiveBonus(level) * 100f) + "%";
 }
 
 /// <summary>발동형 버프 트리거. 확장 가능.</summary>

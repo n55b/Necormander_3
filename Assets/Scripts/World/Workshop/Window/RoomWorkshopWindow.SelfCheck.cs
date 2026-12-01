@@ -15,7 +15,7 @@ using UnityEngine.UI;
 // folder (drafts and stamps), restores every option it touches, and shows a pass/fail list at the end.
 // The user's rooms, drafts and stamps are never read for writing: the folders are swapped before the first step.
 // -Suite Workshop (WorkshopSelfCheckMenu.RunBatch) runs it in the isolated verification copy: after the rooms it also runs the
-// status and item screen checks, which save to that copy's DATA, then writes Logs/Verification/workshop-self-check.txt and exits 0 or 1.
+// status, item, monster, minion and equipment screen checks, which save to that copy's DATA, then writes Logs/Verification/workshop-self-check.txt and exits 0 or 1.
 public sealed partial class RoomWorkshopWindow
 {
     internal WorkshopPreview CheckPreview => preview;
@@ -151,8 +151,10 @@ public sealed partial class RoomWorkshopWindow
         .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).ToArray();
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
-    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 다섯이면 57px라 긴 이름에서 숨는다(DrawLocation). 아이템·몬스터·소환수 검사가 읽는다.
+    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 여섯이면 숨고(DrawLocation) 켜진 탭 이름표가 같은 글을 보인다. 아이템·몬스터·소환수·장비 검사가 읽는다.
     internal string CheckLocation => string.Join(" › ", Location());
+    // 장비 화면에서 고른 장비의 경고 제목(경고 줄은 첫 경고만 보인다). 장비 검사 7이 읽는다.
+    internal string[] CheckEquipmentWarnings => page == Page.Equipment && equipDraft != null ? EquipmentWarnings(equipDraft.entry).Select(w => w.title).ToArray() : Array.Empty<string>();
     // The help card's page buttons ("도움말 <쪽>", not [닫기]) left to right.
     internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
         .Where(b => b.name.StartsWith("도움말 ", StringComparison.Ordinal) && b.name != "도움말 닫기")
@@ -1315,6 +1317,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("소환수", "Minions", new[] { "탭/소환수" }, "소환수 검색"),
             ("소환수 · 스킬", "Minions", new[] { "소환수 보기/스킬" }, "소환수 검색"),
             ("소환수 · 소환수 보기로", "Minions", new[] { "소환수 보기/소환수" }, null),
+            ("장비", "Equipment", new[] { "탭/장비" }, "장비 검색"),
             ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
             ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
@@ -1340,15 +1343,16 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         }
     }
 
-    // 게임 콘텐츠 헤더: 탭 다섯([전체] id 게임 콘텐츠 · 상태이상 · 아이템 · 몬스터 · 소환수)이 서로 겹치지 않고 오른쪽 끝이 [?](id 단축키) x−4 안에 있으며,
-    // 탭 끝~[?] 사이의 위치 표시(이름 "위치")가 숨지 않았다. 탭을 더하다 위치 자리를 밀어내면 여기서 먼저 실패한다(넘침 메뉴는 이관 계획 P4 명세 D3 H2).
+    // 게임 콘텐츠 헤더: 탭 여섯([전체] id 게임 콘텐츠 · 상태이상 · 아이템 · 몬스터 · 소환수 · 장비)이 서로 겹치지 않고 오른쪽 끝이 [?](id 단축키) x−4 안에 있으며,
+    // 위치 표시(이름 "위치")가 숨었으면 켜진 탭 이름표가 위치 전체(CheckLocation)다. 탭 여섯이면 위치 표시는 숨고(22px) 켜진 탭 이름표가 위치를 보인다.
+    // 탭 끝이 ? 앞을 넘으면 넘침 메뉴(이관 계획 P4 명세 D3 H2, P6)를 만든다.
     private static string HeaderTabs()
     {
         var window = Window;
         var help = window != null ? window.CheckButton("단축키") : null;
         if (help == null) return "머리줄 [?] 버튼을 찾지 못했습니다.";
         var tabs = window.CheckHeaderTabs;
-        string[] expected = { "게임 콘텐츠", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수" };
+        string[] expected = { "게임 콘텐츠", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비" };
         if (!tabs.Select(t => t.name).SequenceEqual(expected)) return "탭이 " + string.Join(", ", tabs.Select(t => t.name)) + "입니다.";
         if (tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text != "전체") return "허브 탭 캡션이 '" + tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text + "'입니다.";
         float limit = ((RectTransform)help.transform).anchoredPosition.x - 4, end = 0;
@@ -1359,7 +1363,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             end = r.anchoredPosition.x + r.sizeDelta.x;
             if (end > limit) return "[" + tab.name + "] 오른쪽 끝 x" + end + "이 [?] 앞 x" + limit + "을 넘습니다.";
         }
-        return window.CheckText("위치") == null ? "위치 표시가 숨었습니다(탭이 자리를 차지함)." : null;
+        var lit = tabs.FirstOrDefault(t => t.GetComponentInChildren<TMPro.TMP_Text>().color == WorkshopUI.Ink);
+        string tip = lit != null ? lit.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
+        return window.CheckText("위치") != null || tip == window.CheckLocation ? null : "위치 표시가 숨었는데 켜진 탭 이름표가 위치(" + window.CheckLocation + ")가 아닙니다: " + tip;
     }
 
     // 공용 검색칸(SearchBox): 맞는 것이 없는 검색어로 칸을 떠나면 칸 안에 '0개'와 ×가 보이고(글리프·넘침도 본다), ×를 누르면 빈 칸으로 돌아간다.
@@ -1390,7 +1396,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // ---------- content screens (batch only) ----------
 
-    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck and WorkshopMinionCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck and WorkshopEquipmentCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
     // Both start from [처음 화면], which the room list header has.
     private IEnumerator ContentChecks()
     {
@@ -1402,6 +1408,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
         yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(Capture("monsters")), 600);
         yield return Stage("콘텐츠 · 플레이어·소환수 화면", WorkshopMinionCheck.Run(Capture("minions")), 600);
+        yield return Stage("콘텐츠 · 장비 화면", WorkshopEquipmentCheck.Run(Capture("equipment")), 600);
     }
     // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
     // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.
