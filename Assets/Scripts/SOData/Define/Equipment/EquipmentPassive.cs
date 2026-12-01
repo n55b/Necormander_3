@@ -39,7 +39,6 @@ public class StatEffect
 ///   · 상태이상형 (EquipmentStatusPassive)        — 특정 상태이상의 부여 확률/강도 증가. 질의형.
 ///   · 조건형버프 (EquipmentConditionBuffPassive) — 조건 성립 '중' 계속 유지되는 스탯 버프(전투 고양). 매니저가 매 프레임 토글.
 ///   · 발동형버프 (EquipmentTriggerBuffPassive)   — 이벤트로 발동해 '다음 타격'에 소비되는 1회성 버프(밀침/끌기→다음 1타 강화).
-/// (Q/E 스킬 데미지 강화는 각 스킬의 강화 커브(PlayerSkillSO.enhanceEffects)가 담당 — 장비 패시브 아님.)
 ///
 /// 강화 스케일은 각 패시브가 자기 파라미터별로 enhanceLevel 을 반영한다(전역 배수 아님).
 /// 나중에 미니언 패시브로 이관하려면 이 타입들을 그대로 재사용하면 된다(전부 CharacterStat + source 로만 동작).
@@ -72,7 +71,7 @@ public class EquipmentStatPassive : EquipmentPassive
 
 /// <summary>
 /// 상태이상형: 특정 상태이상의 부여 확률/강도를 올린다. 질의형(착용 시 걸어둘 영구 상태 없음) —
-/// 소비처(스킬 타격이 굴릴 때, DoT/지속 계산 때)가 매니저 질의(GetStatus*)로 값을 가져간다.
+/// 플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 굴린다. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다.
 /// 확률만 / 강도만 / 둘 다 전부 가능 — 안 쓰는 건 0 으로 둔다.
 /// </summary>
 [System.Serializable]
@@ -81,7 +80,7 @@ public class EquipmentStatusPassive : EquipmentPassive
     [Tooltip("어떤 상태이상에 대한 증폭인지. (예: Freeze)")]
     public StatusType status = StatusType.None;
 
-    [Tooltip("Q/E 스킬 타격이 이 상태이상을 부여할 확률 보너스. 0.2 = +20%p.")]
+    [Tooltip("플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 이 상태이상을 부여할 확률 보너스. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다. 0.2 = +20%p.")]
     public float applyChanceBonus = 0f;
     [Tooltip("확률 보너스의 강화 레벨당 증가분.")]
     public float applyChancePerLevel = 0f;

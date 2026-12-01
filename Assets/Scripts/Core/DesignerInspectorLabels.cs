@@ -381,6 +381,40 @@ TextFloating.horizontalJitter|숫자 가로 흩어짐 (유닛)|생성 위치의 
 EquipmentSO.basicRepeatHitInterval|추가 타격 사이 간격 (초)|마리오네트 등 같은 공격의 반복 타격 사이 간격입니다. 늘리면 연속 타격이 더 또렷하게 분리됩니다.
 EquipmentSO.comboMultipliers|콤보별 평타 피해 배율|목록 순서가 플레이어 1타, 2타, 3타 순서입니다. 현재 3타 콤보이므로 세 항목을 유지하세요. 소환수의 평타 피해는 소환수 데이터에서 별도로 조절합니다.
 EquipmentSO.basicDamagePerHit|반복 타격의 1회 피해 배율|각 추가 타격에 곱할 배율. 마리오네트 0.6 = 원래 피해의 60%.
+EquipmentSO.equipmentName|이름|화면에 보이는 이름입니다. 세이브는 에셋 이름(새 콘텐츠는 content_<id>)으로 저장하므로 바꿔도 세이브가 깨지지 않습니다.
+EquipmentSO.description|설명|강화 상점 카드와 설명창(V)에 보입니다.
+EquipmentSO.icon|아이콘|강화 상점 카드·설명창·포탈 아이템 줄에 보입니다.
+EquipmentSO.handAnimationOverride|손 애니메이션|플레이어 손 모양 덮어쓰기입니다. 비우면 기본 손입니다. 새 손은 Unity(HandPoseImporter·Viper 손 설정)에서 만듭니다.
+EquipmentSO.passives|패시브|장비를 들고 있는 동안 주는 효과입니다.
+EquipmentSO.upgradeOptions|강화 선택지|강화 상점이 카드로 보여 줄 다음 장비입니다. 카드는 3장까지 보입니다. 비우면 최종 장비입니다.
+EquipmentSO.upgradeStage|강화 단계|착용하면 이 값이 강화 레벨입니다. 패시브의 단계당 값, 다음 강화 비용, 설명창 '강화 단계 n/3'이 씁니다.|단계
+EquipmentSO.basicHitsPerContact|접촉당 타격 횟수|평타가 한 번 닿을 때 때리는 횟수입니다. 플레이어와 소환수 평타 모두입니다.|회
+EquipmentSO.minionDashDamageMultiplier|소환수 대쉬 피해 배율|소환수 대쉬 공격 피해에 곱합니다.|배
+EquipmentSO.serendipity|세렌디피티|켜면 평타 첫 적중마다 확률로 소환수 스킬 재사용 대기를 초기화하고 이동 속도를 올립니다.
+EquipmentSO.resetChance|초기화 확률|행운만큼 더해집니다.|%|100
+EquipmentSO.guaranteedProcSeconds|확정 발동 시간|이 시간 동안 안 터지면 확정으로 발동합니다.|초
+EquipmentSO.moveBuffSeconds|이동 버프 시간||초
+EquipmentSO.moveBuffPercent|이동 속도 증가||%|100
+EquipmentPassive.label|메모|제작실 식별용. 게임에는 나오지 않습니다.
+EquipmentStatPassive.effect|능력치 보정|
+StatEffect.statType|능력치|
+StatEffect.value|수치|
+StatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
+StatEffect.valuePerLevel|단계당 증가|강화 단계마다 더하는 값(수치와 같은 단위)입니다. 0이면 단계와 무관합니다.
+EquipmentStatusPassive.status|상태이상|
+EquipmentStatusPassive.applyChanceBonus|부여 확률 보너스||%p|100
+EquipmentStatusPassive.applyChancePerLevel|단계당 확률 증가||%p|100
+EquipmentStatusPassive.strengthBonus|강도 보너스||%|100
+EquipmentStatusPassive.strengthPerLevel|단계당 강도 증가||%|100
+EquipmentConditionBuffPassive.condition|발동 조건|
+EquipmentConditionBuffPassive.reapplyDelay|필요한 무피격 시간|이 시간 동안 맞지 않으면 버프가 켜집니다.|초
+EquipmentConditionBuffPassive.reapplyDelayPerLevel|단계당 시간 변화|음수면 단계가 오를수록 짧아집니다.|초
+EquipmentConditionBuffPassive.effects|버프 능력치|
+EquipmentTriggerBuffPassive.trigger|발동 계기|
+EquipmentTriggerBuffPassive.buffDuration|유지 시간|이 안에 타격하지 않으면 사라집니다.|초
+EquipmentTriggerBuffPassive.damageBonus|다음 타격 피해 증가||%|100
+EquipmentTriggerBuffPassive.damageBonusPerLevel|단계당 증가||%|100
+GrowthRegistrySO.startingEquipment|시작 장비|새 게임의 장비이자, 세이브의 장비를 찾지 못할 때 쓰는 장비입니다.
 BoneMasterAIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 무제한. 마지막 조준 고정 구간에는 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.executionCounterAttempts|집행 카운터 시도 횟수|성공 횟수가 아니라 카운터 기회를 준 횟수입니다. 이 횟수 후 집행을 끝냅니다.

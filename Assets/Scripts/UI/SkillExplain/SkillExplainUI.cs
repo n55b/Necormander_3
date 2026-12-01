@@ -272,9 +272,9 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
         string title = string.IsNullOrEmpty(so.equipmentName) ? so.name : so.equipmentName;
 
         // 효과 = 장비 설명(디자이너가 적은 효과 문구) + 강화 등급.
-        string enhance = so.upgradeOnly
-            ? (so.upgradeOptions.Length > 0 ? $"강화 단계 {so.upgradeStage}/3" : "최종 장비")
-            : $"강화 +{eq.enhanceLevel}/{so.maxEnhanceLevel}";
+        // '최종 장비' 판정은 강화 상점(CanEnhanceEquipped)과 같다.
+        string enhance = System.Array.Exists(so.upgradeOptions ?? System.Array.Empty<EquipmentSO>(), e => e != null)
+            ? $"강화 단계 {so.upgradeStage}/3" : "최종 장비";
         string desc = string.IsNullOrEmpty(so.description) ? enhance : $"{enhance}\n{so.description}";
 
         slot.SetData(so.icon, title, ApplyKeywordHighlighting(desc));

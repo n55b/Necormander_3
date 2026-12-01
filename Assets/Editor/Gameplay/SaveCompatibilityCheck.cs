@@ -147,6 +147,9 @@ public static class SaveCompatibilityCheck
             var minion = (MainMinionDataSO)Resolve(loaded, 3);
             Require(minion.minionName == "QA 세이브 굽기 3" && (minion.rewardItemData == null || string.IsNullOrEmpty(minion.rewardItemData.itemName) &&
                 (minion.rewardItemData.localizedItemName == null || minion.rewardItemData.localizedItemName.IsEmpty)), "baked minion names itself by minionName only");
+            var equipment = (EquipmentSO)Resolve(loaded, 1);
+            Require(equipment.equipmentName == "QA 세이브 굽기 1" && equipment.upgradeStage == ((EquipmentSO)templates[1]).upgradeStage,
+                "baked equipment names itself by equipmentName and keeps its stage");
             var saveOnly = (ItemSO)Resolve(loaded, 4);
             Require(growth.items.Contains(saveOnly) && !shop.itemPool.Contains(saveOnly), "autoJoin:false variant baked into the save list only");
             Require(growth.ResolveSavedItem(templates[0].name) == templates[0] && growth.ResolveSavedMinion(templates[3].name) == templates[3],

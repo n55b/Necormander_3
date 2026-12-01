@@ -173,7 +173,78 @@ public static class ProjectDataBakeCheck
         Structure();
         Monsters();
         Minions();
+        Equipment();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 장비 굽기(P5 명세 9장). (a) 강화 선택지 참조 목록 + 장비 변형 이름: 건틀렛의 upgradeOptions(참조 목록 칸)가 굽지 않은 장비 변형을
+    // 가리키면 건틀렛만 굽기는 거부하고, 함께 구우면 새 에셋이 선택지 끝에 들어간다. 같은 id를 두 번 쓴 목록은 빌드 검증이 거부한다.
+    // (b) 패시브 LISTS(새 발동형 + 원래 행 삭제) + 손 AOC(카탈로그 키 "<GUID>") + 평타 배율 Vector 칸(comboMultipliers/z).
+    private static void Equipment()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string weapons = "Assets/SOData/Equipment/Weapons/";
+        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
+        var viper = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Viper.asset");
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        Require(gauntlet != null && viper != null && gauntlet.upgradeOptions.SequenceEqual(new[] { viper }) && growth.equipments.Contains(viper),
+            "the gauntlet upgrades into the viper only, and the viper is in the growth list");
+        fixture.Keep(gauntlet, growth);
+        const string title = "QA 굽기 장비";
+        string variant = fixture.Variant(viper, title, new JObject { ["upgradeStage"] = "2" });
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string viperId = ProjectDataBakeFixture.Guid(viper);
+        string gauntletDoc = fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + viperId });
+        Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an upgrade list with the same id twice");
+        fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + variant });
+        ProjectParameterBindings.WithPublished(() => Require(gauntlet.upgradeOptions.Length == 2 && gauntlet.upgradeOptions[0] == viper &&
+            gauntlet.upgradeOptions[1] != null && gauntlet.upgradeOptions[1].name == "content_" + variant && gauntlet.upgradeOptions[1].equipmentName == title,
+            "(a) the published bindings put the variant copy at the end of the gauntlet's upgrade options"));
+        var plan = ProjectDataBake.Plan();
+        var gauntletItem = plan.FirstOrDefault(i => i.document == gauntletDoc);
+        Require(gauntletItem != null && gauntletItem.error == null && gauntletItem.changes.Any(c => c.Contains("(upgradeOptions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+            plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new upgrade option: " + (gauntletItem?.error ?? string.Join(" | ", gauntletItem?.changes ?? new List<string>())));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { gauntletDoc }, requireCleanGit: false), "함께 고르세요") && gauntlet.upgradeOptions.Length == 1,
+            "(a) the gauntlet alone is refused while its upgrade options point at an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { gauntletDoc, variantDoc }, requireCleanGit: false));
+        string path = weapons + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<EquipmentSO>(path);
+        Require(baked != null && baked.equipmentName == title && baked.upgradeStage == 2 && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
+            "(a) " + path + " carries its title as equipmentName, stage 2 and the save alias");
+        Require(growth.equipments.Contains(baked) && growth.ResolveSavedEquipment("content_" + variant) == baked, "(a) the new equipment joined the growth list and its old save key resolves");
+        Require(gauntlet.upgradeOptions.SequenceEqual(new[] { viper, baked }), "(a) the gauntlet's .asset upgrade options are the viper and the new asset");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, gauntletDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == gauntletDoc || i.document == variantDoc), "(a) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (a) upgrade reference list and equipment variant name");
+
+        // (b) 마리오네트: 발동형 패시브를 더하고 원래 둘째 행(공격 속도)을 지우며, 손을 바이퍼-SC 폴더의 AOC로, 3타 배율을 2로 바꾼다.
+        var marionette = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Marionette.asset");
+        const string keep = "43d85f25fc0a", gone = "94fbfd0ed604", hand = "38ccdd6faf1def442befdfe5bc560887";
+        var viperSC = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(AssetDatabase.GUIDToAssetPath(hand));
+        Require(marionette != null && marionette.passives.Select(p => p.id).SequenceEqual(new[] { keep, gone }) && viperSC != null &&
+            Path.GetFileName(Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(hand))) == "ViperSC" && marionette.handAnimationOverride != viperSC &&
+            Mathf.Approximately(marionette.comboMultipliers.z, 1.5f), "the marionette has two keyed passives, another hand and a 1.5 third-hit multiplier");
+        fixture.Keep(marionette);
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string marionetteDoc = ProjectDataBakeFixture.Document(marionette);
+        fixture.Write(marionetteDoc, "LISTS/passives/" + row + ".json", new JObject { ["type"] = nameof(EquipmentTriggerBuffPassive), ["order"] = 2 });
+        fixture.Write(marionetteDoc, "LISTS/passives/" + gone + ".json", new JObject { ["removed"] = true });
+        fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand, ["comboMultipliers/z"] = "2" });
+        var marionetteItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == marionetteDoc);
+        var changes = marionetteItem?.changes ?? new List<string>();
+        Require(marionetteItem != null && marionetteItem.error == null && changes.Contains("패시브 추가 1개 · " + nameof(EquipmentTriggerBuffPassive)) &&
+            changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): ViperHand → " + hand)) &&
+            changes.Any(c => c.Contains("(comboMultipliers/z): 1.5 → 2")),
+            "(b) preview shows the passive rows, the hand and the third-hit multiplier: " + (marionetteItem?.error ?? string.Join(" | ", changes)));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { marionetteDoc }, requireCleanGit: false));
+        Require(marionette.passives.Count == 2 && marionette.passives[0] is EquipmentStatPassive && marionette.passives[0].id == keep &&
+            marionette.passives[1] is EquipmentTriggerBuffPassive trigger && trigger.id == row && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row), "(b) the .asset passives are the kept stat row and the new trigger buff (+30%)");
+        Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, 2f) && Mathf.Approximately(marionette.comboMultipliers.x, 1f),
+            "(b) the .asset hand is the ViperSC override and the third-hit multiplier is 2");
+        string marionetteFolder = Path.Combine(ProjectContentStore.Root, marionetteDoc);
+        Require(!Directory.Exists(marionetteFolder) || !Directory.EnumerateFiles(marionetteFolder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (b) passive LISTS, hand override and combo multiplier");
     }
 
     // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을

@@ -94,9 +94,7 @@ public class EquipmentEditorPanel
     {
         ClearSerialized();
         all = EquipmentAssets.All()
-            .OrderBy(e => e.upgradeOnly ? 1 : 0)
-            .ThenBy(e => Convert.ToInt32(e.rarity))
-            .ThenBy(e => EquipmentAssets.DisplayName(e), StringComparer.Ordinal)
+            .OrderBy(e => EquipmentAssets.DisplayName(e), StringComparer.Ordinal)
             .ToList();
         if (selected != null && !all.Contains(selected)) selected = null;
         version++;
@@ -198,16 +196,7 @@ public class EquipmentEditorPanel
             using (new EditorGUILayout.VerticalScope(GUILayout.Width(230)))
             {
                 listScroll = EditorGUILayout.BeginScrollView(listScroll);
-                bool upgradeHeader = false;
-                foreach (var e in list)
-                {
-                    if (e.upgradeOnly && !upgradeHeader)
-                    {
-                        upgradeHeader = true;
-                        GUILayout.Label("강화 전용 장비", EditorStyles.miniBoldLabel);
-                    }
-                    DrawListRow(e);
-                }
+                foreach (var e in list) DrawListRow(e);
                 EditorGUILayout.EndScrollView();
             }
 
@@ -230,7 +219,7 @@ public class EquipmentEditorPanel
     {
         var r = GUILayoutUtility.GetRect(10, 26, GUILayout.ExpandWidth(true));
         if (e == selected) EditorGUI.DrawRect(r, new Color(0.24f, 0.48f, 0.90f, 0.35f));
-        EditorGUI.DrawRect(new Rect(r.x + 2, r.y + 4, 4, r.height - 8), EquipmentAssets.RarityColor(e));
+        EditorGUI.DrawRect(new Rect(r.x + 2, r.y + 4, 4, r.height - 8), EquipmentAssets.BarColor);
         DrawSprite(new Rect(r.x + 10, r.y + 3, 20, 20), e.icon);
         GUI.Label(new Rect(r.x + 34, r.y + 4, r.width - 58, 18), new GUIContent(EquipmentAssets.DisplayName(e), e.name));
         if (EquipmentAssets.Warnings(e, EquipmentAssets.Growth).Count > 0)
@@ -297,7 +286,6 @@ public class EquipmentEditorPanel
             var r = GUILayoutUtility.GetRect(40, 40, GUILayout.Width(40), GUILayout.Height(40));
             DrawSprite(r, icon.objectReferenceValue as Sprite);
         }
-        Prop(so, "rarity", "등급", "장비 등급(표시 색).");
 
         // 등록
         Header("게임 등록");
@@ -309,8 +297,6 @@ public class EquipmentEditorPanel
 
         // 강화
         Header("강화");
-        Prop(so, "maxEnhanceLevel", "최대 강화 레벨", "강화 상한 레벨(+N).");
-        Prop(so, "upgradeOnly", "강화 전용 장비", "켜면 다른 장비의 '강화 시 선택지'로만 얻는다.");
         Prop(so, "upgradeStage", "강화 단계", "강화 전용 장비가 몇 단계 장비인지(불러올 때 강화 레벨로 쓰인다).");
         EditorGUILayout.PropertyField(so.FindProperty("upgradeOptions"),
             new GUIContent("강화 시 선택지 (다음 장비)", "비어 있지 않으면 +N 수치 강화 대신 이 장비들 중 하나를 고른다. 비어 있으면 최종 단계."), true);
@@ -360,7 +346,7 @@ public class EquipmentEditorPanel
 
         // 미리보기
         Header("강화 미리보기");
-        int max = Mathf.Max(0, e.maxEnhanceLevel);
+        const int max = 3;
         previewLevel = EditorGUILayout.IntSlider(new GUIContent("강화 레벨", "이 레벨에서 패시브 수치가 얼마인지 본다."), Mathf.Clamp(previewLevel, 0, max), 0, max);
         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
         {
@@ -444,7 +430,7 @@ public class EquipmentEditorPanel
                 if (!string.IsNullOrEmpty(help)) EditorGUILayout.LabelField(help, WrapMini);
                 DrawChildren(el);
                 EditorGUILayout.LabelField("→ 0강: " + EquipmentAssets.PassiveSummary(obj as EquipmentPassive, 0)
-                    + (e.maxEnhanceLevel > 0 ? $"   /   {e.maxEnhanceLevel}강: " + EquipmentAssets.PassiveSummary(obj as EquipmentPassive, e.maxEnhanceLevel) : ""), WrapMini);
+                    + "   /   3강: " + EquipmentAssets.PassiveSummary(obj as EquipmentPassive, 3), WrapMini);
             }
         }
 
@@ -583,9 +569,6 @@ public class EquipmentEditorPanel
     {
         ("", 52, ""),
         ("이름 / 에셋", 150, "게임 표시 이름 / 에셋 파일 이름(세이브 키)"),
-        ("등급", 90, ""),
-        ("최대 강화", 60, ""),
-        ("강화 전용", 56, "켜면 강화 선택지로만 얻음"),
         ("목록", 40, "게임 장비 목록 등록"),
         ("패시브 (0강 기준)", 320, ""),
         ("확인", 220, "확인이 필요한 항목"),
@@ -610,7 +593,7 @@ public class EquipmentEditorPanel
                 using (new EditorGUILayout.VerticalScope(GUILayout.Width(Columns[0].width)))
                 {
                     var r = GUILayoutUtility.GetRect(44, 40, GUILayout.Width(44), GUILayout.Height(40));
-                    EditorGUI.DrawRect(new Rect(r.x, r.y, 3, r.height), EquipmentAssets.RarityColor(e));
+                    EditorGUI.DrawRect(new Rect(r.x, r.y, 3, r.height), EquipmentAssets.BarColor);
                     DrawSprite(new Rect(r.x + 6, r.y + 2, 36, 36), e.icon);
                     if (GUILayout.Button(new GUIContent("편집", "하나씩 편집 화면에서 연다"), EditorStyles.miniButton, GUILayout.Width(44)))
                     { var t = e; Defer(() => { selected = t; view = View.Detail; }); }
@@ -620,16 +603,9 @@ public class EquipmentEditorPanel
                     EditorGUILayout.PropertyField(so.FindProperty("equipmentName"), GUIContent.none, GUILayout.Width(Columns[1].width));
                     EditorGUILayout.LabelField(new GUIContent(e.name, "에셋 파일 이름(세이브 키)"), EditorStyles.miniLabel, GUILayout.Width(Columns[1].width));
                 }
-                EditorGUILayout.PropertyField(so.FindProperty("rarity"), GUIContent.none, GUILayout.Width(Columns[2].width));
-                EditorGUILayout.PropertyField(so.FindProperty("maxEnhanceLevel"), GUIContent.none, GUILayout.Width(Columns[3].width));
-                using (new EditorGUILayout.HorizontalScope(GUILayout.Width(Columns[4].width)))
-                {
-                    GUILayout.Space(16);
-                    EditorGUILayout.PropertyField(so.FindProperty("upgradeOnly"), GUIContent.none, GUILayout.Width(20));
-                }
                 so.ApplyModifiedProperties();
 
-                using (new EditorGUILayout.HorizontalScope(GUILayout.Width(Columns[5].width)))
+                using (new EditorGUILayout.HorizontalScope(GUILayout.Width(Columns[2].width)))
                 {
                     using (new EditorGUI.DisabledScope(g == null))
                     {
@@ -639,17 +615,17 @@ public class EquipmentEditorPanel
                     }
                 }
 
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(Columns[6].width)))
+                using (new EditorGUILayout.VerticalScope(GUILayout.Width(Columns[3].width)))
                 {
-                    if (e.passives == null || e.passives.Count == 0) EditorGUILayout.LabelField("(없음)", EditorStyles.miniLabel, GUILayout.Width(Columns[6].width));
+                    if (e.passives == null || e.passives.Count == 0) EditorGUILayout.LabelField("(없음)", EditorStyles.miniLabel, GUILayout.Width(Columns[3].width));
                     else foreach (var p in e.passives)
-                            EditorGUILayout.LabelField("· " + EquipmentAssets.PassiveSummary(p, 0), WrapMini, GUILayout.Width(Columns[6].width));
+                            EditorGUILayout.LabelField("· " + EquipmentAssets.PassiveSummary(p, 0), WrapMini, GUILayout.Width(Columns[3].width));
                 }
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(Columns[7].width)))
+                using (new EditorGUILayout.VerticalScope(GUILayout.Width(Columns[4].width)))
                 {
                     var ws = EquipmentAssets.Warnings(e, g);
-                    if (ws.Count == 0) EditorGUILayout.LabelField("✓", EditorStyles.miniLabel, GUILayout.Width(Columns[7].width));
-                    foreach (var w in ws) EditorGUILayout.LabelField(new GUIContent("⚠ " + w, w), WrapMini, GUILayout.Width(Columns[7].width));
+                    if (ws.Count == 0) EditorGUILayout.LabelField("✓", EditorStyles.miniLabel, GUILayout.Width(Columns[4].width));
+                    foreach (var w in ws) EditorGUILayout.LabelField(new GUIContent("⚠ " + w, w), WrapMini, GUILayout.Width(Columns[4].width));
                 }
             }
         }
@@ -784,18 +760,7 @@ public static class EquipmentAssets
     }
 
     // ── 표시 문구 ─────────────────────────────────────────────────────
-    private static readonly Color[] RarityColors =
-    {
-        new Color(0.70f, 0.70f, 0.70f), new Color(0.35f, 0.80f, 0.40f), new Color(0.30f, 0.60f, 1.00f),
-        new Color(0.70f, 0.40f, 1.00f), new Color(1.00f, 0.60f, 0.20f), new Color(1.00f, 0.30f, 0.30f),
-    };
-
-    public static Color RarityColor(EquipmentSO e)
-    {
-        int i;
-        try { i = Convert.ToInt32(e.rarity); } catch { i = 0; }
-        return RarityColors[Mathf.Clamp(i, 0, RarityColors.Length - 1)];
-    }
+    public static readonly Color BarColor = new Color(0.70f, 0.70f, 0.70f);
 
     public static string EnumName(Enum value)
     {
@@ -938,8 +903,6 @@ public static class EquipmentAssets
         public string folder = DefaultFolder;
         public EquipmentSO copyFrom;
         public string displayName = "새 장비";
-        public ItemRarity rarity;
-        public int maxEnhanceLevel = 5;
         public Type firstPassive;
         public bool addToGrowth = true;
     }
@@ -974,8 +937,6 @@ public static class EquipmentAssets
         }
 
         e.equipmentName = r.displayName ?? "";
-        e.rarity = r.rarity;
-        e.maxEnhanceLevel = Mathf.Max(0, r.maxEnhanceLevel);
         EditorUtility.SetDirty(e);
 
         if (r.addToGrowth && Growth != null) SetIn(Growth, Growth.equipments, e, true);
@@ -1103,8 +1064,6 @@ public class NewEquipmentPopup : EditorWindow
         req.folder = Path.GetDirectoryName(AssetDatabase.GetAssetPath(src))?.Replace('\\', '/') ?? EquipmentAssets.DefaultFolderOrAssets;
         req.assetName = EquipmentAssets.UniqueName(src.name + "Copy");
         req.displayName = EquipmentAssets.DisplayName(src) + " (사본)";
-        req.rarity = src.rarity;
-        req.maxEnhanceLevel = src.maxEnhanceLevel;
     }
 
     private void OnGUI()
@@ -1136,8 +1095,6 @@ public class NewEquipmentPopup : EditorWindow
         req.displayName = EditorGUILayout.TextField(new GUIContent("게임 표시 이름"), req.displayName);
 
         EquipmentEditorPanel.Header("기본 값");
-        req.rarity = (ItemRarity)EditorGUILayout.EnumPopup(new GUIContent("등급"), req.rarity);
-        req.maxEnhanceLevel = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("최대 강화 레벨"), req.maxEnhanceLevel));
         if (mode == 0)
         {
             var types = EquipmentAssets.PassiveTypes;

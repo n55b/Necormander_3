@@ -25,8 +25,10 @@ public static class ProjectParameters
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
     // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
     private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
-    // 참조 목록 칸(계획 4.1-6): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
-    private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions")};
+    // 참조 목록 칸(계획 4.1-6, 소환수 evolutions·장비 upgradeOptions): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
+    private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions"),(typeof(EquipmentSO),"upgradeOptions")};
+    // Vector3 칸(계획 4.1-3은 P6): 표에 든 최상위 Vector3 필드만 x·y·z를 숫자 칸으로 연다(키 "<필드>/x"). 판정은 실제 타입. P6가 일반화하면 이 표를 지운다.
+    private static readonly (Type owner,string field)[] VectorFields={(typeof(EquipmentSO),"comboMultipliers")};
     // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).
     internal static string[] ReferenceIds(string value)
     {
@@ -51,7 +53,7 @@ public static class ProjectParameters
         internal bool readOnly;
         internal bool IsReference=>typeof(ScriptableObject).IsAssignableFrom(type);
         internal bool IsReferenceList=>type.IsArray && typeof(ScriptableObject).IsAssignableFrom(type.GetElementType());
-        // 그림 참조(Sprite). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다.
+        // 그림 참조(Sprite·손 AOC). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC는 키 "<GUID>".
         internal bool IsAsset=>!IsReference && typeof(UnityEngine.Object).IsAssignableFrom(type);
         internal string Format(object value)=>IsReference ? ProjectParameterBindings.Reference((ScriptableObject)value) :
             IsReferenceList ? string.Join(",",((Array)value ?? Array.Empty<object>()).Cast<ScriptableObject>().Where(x=>x!=null).Select(ProjectParameterBindings.Reference)) :
@@ -155,6 +157,8 @@ public static class ProjectParameters
                 }
                 if(depth==0 && Array.Exists(ReferenceLists,r=>r.owner.IsInstanceOfType(root) && r.field==f.Name))
                 { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly,meta)); continue; }
+                if(depth==0 && f.FieldType==typeof(Vector3) && Array.Exists(VectorFields,v=>v.owner.IsInstanceOfType(root) && v.field==f.Name))
+                { Traverse(typeof(Vector3),get,Set,prefix+f.Name+"/",depth+1,fields,readOnly,keyProblems,labels,meta); continue; }
                 Add(f.FieldType,get,Set,prefix+f.Name,depth,fields,f,readOnly,keyProblems,meta);
             }
         }
@@ -168,7 +172,7 @@ public static class ProjectParameters
     {
         if(typeof(UnityEngine.Object).IsAssignableFrom(t))
         {
-            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite))
+            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite) || t==typeof(AnimatorOverrideController))
                 fields.Add(Make(t,path,info.Name,read,write,readOnly,meta));
             return;
         }
@@ -258,6 +262,7 @@ public static class ProjectParameters
         [typeof(MapGenerationDataSO)]=("다음 층 생성부터",null),
         [typeof(MainMinionDataSO)]=("바로(다음 공격·시전부터) · 마을·보상 후보는 다음에 열 때부터",null),   // 시전·자동 공격·대쉬가 쓸 때마다 SO를 읽는다
         [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
+        [typeof(EquipmentSO)]=("평타·손 모양·세렌디피티는 바로 · 패시브는 다음 장착·층부터",null),   // 스탯형 패시브는 장착·플레이어 생성 때 계산해 붙인다
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()

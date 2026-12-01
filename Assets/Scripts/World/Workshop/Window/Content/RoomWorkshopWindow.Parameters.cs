@@ -90,7 +90,7 @@ public sealed partial class RoomWorkshopWindow
                 // 조각 이름은 시트마다 겹치므로(Frame_0 등) 그림 버튼의 고정 이름은 "그림/<키>"다.
                 var candidates=dataField.IsAsset ?
                     (WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>()).Where(a=>a.asset!=null && dataField.type.IsInstanceOfType(a.asset))
-                        .Select(a=>(id:a.key,title:a.asset.name)).ToArray() :
+                        .Select(a=>(id:a.key,title:string.IsNullOrEmpty(a.title) ? a.asset.name : a.title)).ToArray() :
                     dataCatalog.Where(e=>dataField.type.IsInstanceOfType(e.source)).OrderBy(e=>e.Title,StringComparer.Ordinal).Select(e=>(id:e.id,title:e.Title)).ToArray();
                 int referencePages=Math.Max(1,(candidates.Length+5)/6);
                 referencePage=Mathf.Clamp(referencePage,0,referencePages-1);
@@ -204,8 +204,12 @@ public sealed partial class RoomWorkshopWindow
     private string ValueLabel(ProjectParameters.Field field)
     {
         string value=ParameterValue(field);
-        if(field.IsAsset) return string.IsNullOrEmpty(value) ? "비어 있음" :
-            Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a.key==value)?.asset?.name ?? "기존 연결";
+        if(field.IsAsset)
+        {
+            if(string.IsNullOrEmpty(value)) return "비어 있음";
+            var found=Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a.key==value && a.asset!=null);
+            return found==null ? "기존 연결" : string.IsNullOrEmpty(found.title) ? found.asset.name : found.title;
+        }
         if(!field.IsReference)return value;
         return dataCatalog.FirstOrDefault(e=>e.id==value)?.Title ?? (string.IsNullOrEmpty(value)?"비어 있음":"기존 연결");
     }

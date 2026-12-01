@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>장비 정의. 패시브와 강화만 부여한다.</summary>
+/// <summary>장비 정의. 패시브·평타 수치·세렌디피티·손 모양을 준다. 얻는 길은 시작 장비와 강화 트리(upgradeOptions)뿐이다(상점·보상에 나오지 않음).</summary>
 [CreateAssetMenu(fileName = "Equipment", menuName = "Necromancer/Equipment/Equipment")]
 public class EquipmentSO : ScriptableObject
 {
@@ -9,8 +9,6 @@ public class EquipmentSO : ScriptableObject
     public string equipmentName;
     [TextArea] public string description;
     public Sprite icon;
-    [Tooltip("장비 등급.")]
-    public ItemRarity rarity = ItemRarity.Common;
     [Tooltip("세이브는 장비를 에셋 이름으로 저장한다. DATA 굽기가 새 콘텐츠의 옛 키(content_<id>)를 여기 남긴다.")]
     [WorkshopReadOnly] public string[] formerAssetNames = new string[0];
 
@@ -24,13 +22,10 @@ public class EquipmentSO : ScriptableObject
     [SerializeReference] public List<EquipmentPassive> passives = new List<EquipmentPassive>();
 
     [Header("강화")]
-    [Tooltip("강화 상한 레벨.")]
-    public int maxEnhanceLevel = 5;
-    [Tooltip("1015 장비는 +N 수치 강화 대신 다음 장비를 선택한다. 빈 배열이면 최종 단계.")]
+    [Tooltip("강화 상점이 카드로 보여 줄 다음 장비(카드는 3장까지). 비우면 최종 장비.")]
     public EquipmentSO[] upgradeOptions = new EquipmentSO[0];
-    [Min(0)] public int upgradeStage;
-    [Tooltip("강화 전용 장비는 무작위 보상/진열 판매에 넣지 않는다.")]
-    public bool upgradeOnly;
+    [Range(0, 3), Tooltip("강화 단계. 착용하면 강화 레벨이 이 값이다. 패시브의 단계당 값·강화 비용·설명창 '강화 단계 n/3'·강화 연출이 쓴다.")]
+    public int upgradeStage;
 
     [Header("기본 공격")]
     public Vector3 comboMultipliers = new Vector3(1f, 1f, 1.5f);

@@ -172,13 +172,6 @@ public class RewardManager : MonoBehaviour
                 ProcessNextReward();
                 break;
 
-            case RewardCategory.Equipment:
-                // 장비를 착용한다(한 자루 원칙 → 기존 장비 교체). 후보는 뜰 때 이미 스킬이 굴려진 인스턴스다.
-                var equipInst = (EquipmentInstance)candidate.rawData;
-                EquipmentInventoryManager.Instance?.EquipEquipment(equipInst);
-                ProcessNextReward();
-                break;
-
             case RewardCategory.Item:
                 // [아이템] 절대 즉시 장착하지 않는다 — 플레이어 발밑 바닥에 떨어뜨린다.
                 // 거기서 F 로 습득한다(GroundItem. 길게 눌러 분해는 미니언 전용).
@@ -188,7 +181,7 @@ public class RewardManager : MonoBehaviour
                 break;
 
             // [26/08/03 폐지] EquipmentEnhance — 강화는 전용 상점 NPC(EnhanceShopNPC)가
-            // EquipmentInventoryManager.EnhanceEquipped() 를 직접 부른다. 보상 파이프라인을 안 탄다.
+            // EquipmentInventoryManager.UpgradeTo(강화 선택지 카드)를 직접 부른다. 보상 파이프라인을 안 탄다.
 
         }
 
@@ -233,10 +226,6 @@ public class RewardManager : MonoBehaviour
                 var inventory = InventoryManager.Instance;
                 if (inventory != null && inventory.EquipMinion(minion)) return true; // 빈 칸이 있고 같은 계열이 없을 때만 장착된다
                 return GroundItem.Drop(minion, dropPosition) != null;
-            case RewardCategory.Equipment:
-                if (!(candidate.rawData is EquipmentInstance equipment) || EquipmentInventoryManager.Instance == null) return false;
-                EquipmentInventoryManager.Instance.EquipEquipment(equipment);
-                return true;
             case RewardCategory.Treasure:
                 if (!(candidate.rawData is TreasureSO treasure) || InventoryManager.Instance == null) return false;
                 InventoryManager.Instance.AddTreasure(treasure);
