@@ -1965,5 +1965,3 @@ MonoBehaviour:
   playerPrefab: {fileID: 8389716956321753658, guid: a30e235aa3ef85c48bd0bce9f76be120, type: 3}
   dialogueTable: {fileID: 11400000, guid: 654cad4e2ee69044eb9b012b0cec483f, type: 2}
   roomPool: {fileID: 11400000, guid: 0cabf365deeca87428335ef4d3329951, type: 2}
-  elites:
-  - {fileID: 11400000, guid: 6150fe33738511947bf0d95bbe840e84, type: 2}
