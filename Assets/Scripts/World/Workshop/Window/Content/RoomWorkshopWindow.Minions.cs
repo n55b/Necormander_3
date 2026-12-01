@@ -9,7 +9,8 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면. 옛 Unity 소환수 관리 창(Tools/기획/소환수 관리, 대조는 이관 계획 부록 D)의 목록·수치 비교표·상세를 목록-상세 골격으로 옮겼다.
 // 보기 [소환수 | 스킬]은 한 페이지다. 이 파일은 머리 줄·목록(진화 트리)·행동 줄·표 보기·키이고,
-// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 대기 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs, 대기 효과 탭·일괄은 .Standby.cs다.
+// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 대기 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs, 대기 효과 탭·일괄은 .Standby.cs,
+// 새 소환수·삭제·파일까지 지우기와 시험 짝은 .Lifecycle.cs다.
 // 고른 항목의 초안은 살아 있는 SO에 바로 적용된다(DraftStore.Live). 스킬 탭의 스킬 초안은 live가 아니다(값은 d.Value, 저장하면 살아 있는 스킬에 들어간다).
 // 수치는 DATA 덮어쓰기(BALANCE/MINION/<guid>, 스킬은 BALANCE/SKILLS/<guid>)다. 프리팹·연출 배선·색·소리는 Unity 인스펙터에 남는다.
 public sealed partial class RoomWorkshopWindow
@@ -108,7 +109,7 @@ public sealed partial class RoomWorkshopWindow
     {
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        minionFocus=null; minionBlockers=null; pendingMinionPurge=null; standbyBulk=null;
+        minionFocus=null; minionBlockers=null; pendingMinionPurge=null; standbyBulk=null; creatingMinion=false;
     }
     private void SelectMinion(Entry e)
     {
@@ -130,7 +131,7 @@ public sealed partial class RoomWorkshopWindow
     private void ResetMinions()
     {
         minionDraft=null; skillDraft=null; minionView=0; minionFilter="전체"; minionSearch=""; minionRows=null; minionFocus=null; minionTable=false;
-        minionBlockers=null; pendingMinionPurge=null; standbyBulk=null;
+        minionBlockers=null; pendingMinionPurge=null; standbyBulk=null; creatingMinion=false;
     }
     // 몬스터와 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽). 표 보기는 쪽만 넘긴다.
     private void MinionKeys()
@@ -191,8 +192,9 @@ public sealed partial class RoomWorkshopWindow
             }
         }
         if(minionRows.Length==0) WorkshopUI.Label(content,skills ? "맞는 스킬이 없습니다" : "맞는 소환수가 없습니다",ListX+4,BodyY+(minionTable ? 20 : 4),ListW-8,16,8);
-        // 스킬은 복제만 있다(바탕 = 고른 스킬, 쓰는 소환수 없음). 새 소환수·소환수 복제는 P4-4b.
+        // 스킬은 복제만 있다(바탕 = 고른 스킬, 쓰는 소환수 없음). 소환수는 [새 소환수] 하나가 고른 소환수를 바탕으로 생성 창을 연다(D11).
         if(skills) HintOn(Btn("복제",8,280,40,16,DuplicateSkill,false,"스킬 복제"),"복제  ·  고른 스킬의 저장된 값으로 새 스킬(쓰는 소환수 없음)");
+        else HintOn(Btn("새 소환수",8,280,60,16,BeginNewMinion,false,"새 소환수"),"새 소환수  ·  고른 소환수를 바탕으로 새로 만듭니다");
         string rowKeys=minionTable ? "" : "  ·  ↑↓ 한 줄씩";   // 표 보기는 쪽만 넘긴다(MinionKeys)
         var previous=Btn("◀",112,280,16,16,()=>{minionPage--;Draw(page);},false,"소환수 이전 쪽");
         previous.interactable=minionPage>0; HintOn(previous,"이전 쪽  PgUp"+rowKeys);
@@ -218,6 +220,12 @@ public sealed partial class RoomWorkshopWindow
         else
         {
             OpenSkill();
+            if(creatingMinion)
+            {   // 생성 창이 상세 열 자리를 쓴다(몬스터 생성 창과 같다). 미리보기는 바탕 소환수다.
+                DrawMinionCreate(); DrawMinionAside(d);
+                HelpBox(); ShowHelp("이름을 정하고 [만들기]를 누르면 DATA에 새 콘텐츠 폴더가 생깁니다.","CATALOG/VARIANTS");
+                return;
+            }
             if(standbyBulk is double bulk)
             {   // 일괄 미리보기가 상세 열 자리를 쓴다(몬스터 생성 창과 같다). 행동 줄은 미리보기의 [적용][취소]뿐이다.
                 DrawStandbyBulk(bulk); DrawMinionAside(d);
@@ -254,13 +262,17 @@ public sealed partial class RoomWorkshopWindow
 
         var doc=MinionDraft;   // 스킬 보기·스킬 탭은 스킬 문서
         HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(doc);minionBlockers=null;Draw(page);}),RevertHint);
-        // 삭제·복원은 스킬 보기에서 고른 스킬이다(소환수 삭제는 P4-4b). 쓰는 소환수가 있으면 DeleteSkill이 막는 곳을 보인다.
-        if(skills && ProjectStructure.IsRemoved(d.files))
-            HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"스킬 복원"),"복원  ·  삭제 표시를 걷습니다");
+        // 삭제·복원은 보기에서 고른 항목이다(스킬 탭에서도 소환수라 DeleteMinion이 기본 탭으로 옮긴다). 쓰는 곳이 있으면 막는 곳을 보인다.
+        string what=skills ? "스킬" : "소환수";   // 버튼 이름 "스킬 삭제"·"소환수 삭제"·"… 복원"
+        if(ProjectStructure.IsRemoved(d.files))
+            HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));if(!skills) minionTab=0;Draw(page);},false,what+" 복원"),"복원  ·  삭제 표시를 걷습니다");
         else if(skills) HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteSkill(d),false,"스킬 삭제"),"삭제  ·  삭제 표시 · 저장하면 스킬 선택기와 스킬 목록에서 빠집니다");
+        else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteMinion(d),false,"소환수 삭제"),"삭제  ·  삭제 표시 · 저장하면 마을·보상·진화 목록에서 빠집니다(세이브는 그대로)");
         if(!skills) HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleMinionTable,false,"표 보기"),"표 보기  ·  소환수 전체를 한 표에서 비교·편집");
         HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(doc.entry);}),FieldsHint);
         if(doc.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(doc);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
+        // 시험장에 이 소환수(칸 1, 활성)와 짝(칸 2)을 장착한다(D13). 스킬 보기는 그 스킬을 쓰는 소환수로 시험한다(StartContentTrial).
+        if(!skills) HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),"시험  F6  ·  시험장에서 이 소환수(칸 1, 활성)와 짝(칸 2)으로");
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveMinion,true);
         save.interactable=doc.Blocked==null; HintOn(save,SaveHint);
     }

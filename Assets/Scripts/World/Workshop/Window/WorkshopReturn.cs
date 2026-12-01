@@ -18,6 +18,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private RectTransform foePanel; private int foePage;
     private const int FoesPerPage=12;                                  // 3열×4행: 다섯째 줄 자리(y106)가 [모두 제거]다
     private readonly List<GameObject> spawned=new();                   // 적 패널·F6이 소환한 적. [모두 제거]는 이것만 지운다(허수아비는 남는다)
+    private RectTransform summonPanel; private TMP_Text summonResult; private float summonRefresh; private TMP_Text[] summonLines;   // 소환수 패널(실황 세 줄은 0.25초마다 글자만)
 
     internal static void Block(RectTransform rect){ if(rect!=null && !blockers.Contains(rect)) blockers.Add(rect); }
     // 도구막대·열린 패널 사각형 안이거나, 그 안에서 시작한 드래그 중이면 전투 클릭을 막는다(LightingDebugPanel 방식).
@@ -46,6 +47,8 @@ public sealed class WorkshopReturn : MonoBehaviour
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"아이템",437,4,52,19,()=>ToggleItems(canvas),false,"아이템 지급").transform);
         // 위 줄 275~549는 버튼 넷, 오른쪽은 미니맵이라 적 소환은 그 왼쪽(x229)에 둔다. 마을 시험에는 없다.
         if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"적",229,4,42,19,()=>ToggleFoes(canvas),false,"적 소환").transform);
+        // 소환수 실황은 적 왼쪽(x175~225, 왼쪽 위에는 HUD가 없다). 마을 시험에는 없다.
+        if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"소환수",175,4,50,19,()=>ToggleSummons(canvas),false,"소환수 실황").transform);
         // 다시 시작은 버튼으로만 한다(R 키는 게임 조작과 겹칠 수 있어 쓰지 않는다). 마을 시험은 다시 시작이 없다.
         bool restart=WorkshopTrial.Village==null;
         if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart(),id:"다시 시작").transform);
@@ -65,10 +68,11 @@ public sealed class WorkshopReturn : MonoBehaviour
         StartCoroutine(Give());
     }
     // 콘텐츠 시험의 지급·소환. 아이템은 새 게임 초기화(시작 아이템 등)가 끝난 주머니에 넣고, 적(몬스터 화면 F6)은 count번 소환한다.
+    // 소환수(소환수 화면 F6)는 count가 칸 번호다: 칸 1이면 칸 2를 먼저 비우고(같은 계열 충돌 없이) 칸 1에 넣어 활성으로, 칸 2는 그 짝이다.
     private IEnumerator Give()
     {
         if(WorkshopTrial.Loadout.Count==0) yield break;
-        while(GameManager.Instance==null || !GameManager.Instance.IsPlayerReady || ItemPouch.Instance==null) yield return null;
+        while(GameManager.Instance==null || !GameManager.Instance.IsPlayerReady || ItemPouch.Instance==null || InventoryManager.Instance==null) yield return null;
         var lines=new List<string>();
         foreach(var (id,count) in WorkshopTrial.Loadout)
         {
@@ -82,6 +86,15 @@ public sealed class WorkshopReturn : MonoBehaviour
                 lines.Add("소환: "+Name(foe)+" ×"+(made==count ? count.ToString() : made+"/"+count));
                 continue;
             }
+            if(found is MainMinionDataSO minion)
+            {
+                var inventory=InventoryManager.Instance;
+                if(count==1) inventory.EquipMinion(1,null);
+                bool equipped=inventory.EquipMinion(count-1,minion);
+                if(count==1) inventory.SetActiveSummonSlot(0);
+                lines.Add(equipped ? "장착: "+minion.minionName+" · 칸 "+count : "장착 못 함(같은 계열): "+minion.minionName);
+                continue;
+            }
             if(found is not ItemSO item){ lines.Add("지급할 수 없는 콘텐츠: "+found.name); continue; }
             int given=0;
             while(given<count && ItemPouch.Instance.TryAdd(item)) given++;
@@ -89,16 +102,17 @@ public sealed class WorkshopReturn : MonoBehaviour
         }
         giveResult.text=string.Join(" · ",lines);
     }
-    // 패널(상태이상·아이템·적)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
-    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null);
+    // 패널(상태이상·아이템·적·소환수)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
+    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null && summonPanel==null);
     private void CloseItems(){ if(itemPanel!=null) Destroy(itemPanel.gameObject); itemPanel=null; ShowResult(); }
     private void CloseStatus(){ if(statusPanel!=null) Destroy(statusPanel.gameObject); statusPanel=null; ShowResult(); }
     private void CloseFoes(){ if(foePanel!=null) Destroy(foePanel.gameObject); foePanel=null; ShowResult(); }
+    private void CloseSummons(){ if(summonPanel!=null) Destroy(summonPanel.gameObject); summonPanel=null; ShowResult(); }
     // 아이템 패널(196×150): 방식 · 쪽 넘김 y4 / 3열×5행 아이템 y26(아이콘+이름, 이름 "지급/<문서 id>") / 결과 줄 y127 / 능력치 줄 y138.
     private void ToggleItems(Canvas canvas)
     {
         if(itemPanel!=null){ CloseItems(); return; }
-        CloseStatus(); CloseFoes();
+        CloseStatus(); CloseFoes(); CloseSummons();
         itemPanel=WorkshopUI.Frame(canvas.transform,"Trial items",437,25,196,150).rectTransform; Block(itemPanel);
         giveResult.gameObject.SetActive(false);
         DrawItems("");
@@ -156,7 +170,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleFoes(Canvas canvas)
     {
         if(foePanel!=null){ CloseFoes(); return; }
-        CloseStatus(); CloseItems();
+        CloseStatus(); CloseItems(); CloseSummons();
         foePanel=WorkshopUI.Frame(canvas.transform,"Trial foes",229,25,196,150).rectTransform; Block(foePanel);
         giveResult.gameObject.SetActive(false);
         DrawFoes("");
@@ -212,10 +226,55 @@ public sealed class WorkshopReturn : MonoBehaviour
         spawned.Add(unit);
         return true;
     }
+    // 소환수 패널(196×64): 실황 y4 칸 · y16 다음 대쉬 공격 · y28 평타 대기 효과 / [활성 칸 바꾸기] y44 · 결과 줄. 장착은 F6이 한다(다른 짝은 그 소환수를 골라 F6).
+    // 옛 소환수 관리 창의 '지금 상태'를 대신한다.
+    private void ToggleSummons(Canvas canvas)
+    {
+        if(summonPanel!=null){ CloseSummons(); return; }
+        CloseStatus(); CloseItems(); CloseFoes();
+        summonPanel=WorkshopUI.Frame(canvas.transform,"Trial summons",175,25,196,64).rectTransform; Block(summonPanel);
+        giveResult.gameObject.SetActive(false);
+        // 이름에 '/'가 있어 Transform.Find로 찾지 않고 배열로 든다(검사는 이름으로 읽는다).
+        summonLines=new[]{"실황/슬롯","실황/대쉬","실황/대기"}.Select((id,n)=>{
+            var line=WorkshopUI.Label(summonPanel,"",4,4+12*n,188,12,8);
+            line.name=id; line.overflowMode=TextOverflowModes.Truncate;
+            return line;
+        }).ToArray();
+        WorkshopUI.Button(summonPanel,"활성 칸 바꾸기",4,44,120,16,SwapActiveSlot,false,"활성 칸 바꾸기");
+        summonResult=WorkshopUI.Label(summonPanel,"",128,44,64,16,8); summonResult.overflowMode=TextOverflowModes.Truncate;
+        RefreshSummons();
+    }
+    // 런타임이 읽는 값 그대로: 칸(InventoryManager), 다음 LShift 대쉬 공격(MeleeDodgeController), 지금 평타에 묻는 대기 효과와 마지막에 붙은 효과(MeleeCombatController).
+    private void RefreshSummons()
+    {
+        if(summonPanel==null) return;
+        var inventory=InventoryManager.Instance;
+        var player=GameManager.Instance!=null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        var dodge=player!=null ? player.GetComponentInChildren<MeleeDodgeController>() : null;
+        var melee=player!=null ? player.GetComponentInChildren<MeleeCombatController>() : null;
+        string Slot(int i)=>"칸"+(i+1)+" "+(inventory.GetSummonAt(i) is MainMinionDataSO m ? m.minionName : "비어 있음")+(inventory.ActiveSummonSlot==i ? "(활성)" : "");
+        Line(0,inventory==null ? "소환수 칸 준비 중" : Slot(0)+" · "+Slot(1));
+        var dash=dodge!=null ? dodge.GetPlayerDashAttackMinion() : null;
+        Line(1,"다음 대쉬 공격: "+(dash==null ? "없음" : dash.minionName+(dodge.CanDealPlayerDashAttack(dash) ? "" : "(판정 없음)")));
+        var source=melee!=null ? melee.GetStandbyInfusionSource() : null;
+        var active=source!=null ? source.standbyInfusions.Where(x=>x!=null && x.IsActive).Select(x=>x.DescribeShort()).ToArray() : new string[0];
+        string last=melee!=null && melee.LastInfusionStatuses.Count>0 ? " · 마지막 "+string.Join(",",melee.LastInfusionStatuses.Select(MinionStandbyInfusion.StatusLabel)) : "";
+        Line(2,"대기 효과: "+(active.Length>0 ? string.Join(", ",active) : "없음")+last);
+    }
+    private void Line(int n,string text){ if(summonLines[n].text!=text) summonLines[n].text=text; }
+    // 옛 소환수 관리 창의 [활성 슬롯 전환]과 같은 SetActiveSummonSlot이다(OnMinionUpdated → 스킬 동기화만). Space 교대·스왑 공격 경로가 아니다.
+    private void SwapActiveSlot()
+    {
+        var inventory=InventoryManager.Instance;
+        bool two=inventory!=null && inventory.EquippedSummonCount==InventoryManager.SLOT_COUNT;
+        if(two) inventory.SetActiveSummonSlot(1-inventory.ActiveSummonSlot);
+        summonResult.text=two ? "활성 칸 "+(inventory.ActiveSummonSlot+1) : "2마리일 때만";
+        RefreshSummons();
+    }
     private void ToggleStatus(Canvas canvas)
     {
         if(statusPanel!=null){ CloseStatus(); return; }
-        CloseItems(); CloseFoes(); giveResult.gameObject.SetActive(false);
+        CloseItems(); CloseFoes(); CloseSummons(); giveResult.gameObject.SetActive(false);
         statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,82).rectTransform; Block(statusPanel);
         WorkshopUI.Choice(statusPanel,"대상",4,4,188,18,new[]{"가까운 적","모든 적","플레이어"},()=>target,i=>target=i);   // 버튼 이름 "대상/<라벨>"
         var kinds=new[]{(StatusType.Stun,"기절"),(StatusType.Freeze,"빙결"),(StatusType.Bleed,"출혈"),(StatusType.Poison,"중독"),(StatusType.BloodPop,"비폭"),(StatusType.Vulnerable,"취약")};
@@ -251,6 +310,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     {
         var mouse=Mouse.current;
         if(mouse!=null){ if(mouse.leftButton.wasPressedThisFrame) dragging=Inside(); if(!mouse.leftButton.isPressed) dragging=false; }
+        if(summonPanel!=null && Time.unscaledTime>=summonRefresh){ summonRefresh=Time.unscaledTime+.25f; RefreshSummons(); }
         var keys=Keyboard.current;
         if (keys==null) return;
         if (keys.f6Key.wasPressedThisFrame) WorkshopTrial.Open();

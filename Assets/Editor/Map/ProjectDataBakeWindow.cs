@@ -178,7 +178,8 @@ public static class ProjectDataBakeCheck
 
     // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을
     // 가리키면 전사만 굽기는 거부하고, 함께 구우면 새 에셋이 진화 목록 끝에 들어간다. 새 에셋은 카드 이름(itemName)·번역 없이 title을 minionName으로 든다.
-    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 대기 효과 LISTS(새 행 + 원래 행 삭제).
+    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 대기 효과 LISTS(새 행 + 원래 행 삭제),
+    // (d) 원본 소환수 삭제 표시 + 값(값만 굽고 removed.json은 남아 성장 목록에서 빠지고 세이브 해석만 남는다).
     private static void Minions()
     {
         using var fixture = new ProjectDataBakeFixture();
@@ -260,6 +261,25 @@ public static class ProjectDataBakeCheck
         string iceFolder = Path.Combine(ProjectContentStore.Root, iceDoc);
         Require(!Directory.Exists(iceFolder) || !Directory.EnumerateFiles(iceFolder, "*", SearchOption.AllDirectories).Any(), "(c) baked document removed");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (c) standby LISTS");
+
+        // (d) 원본 소환수 삭제 표시 + 값(소환수 화면의 삭제가 남기는 DATA): 값은 굽고 removed.json은 DATA에 남아 성장 목록에서만 빠지고 세이브 해석은 retired가 맡는다.
+        // removed.json만 있는 문서는 미리보기 목록에 없으므로 값을 함께 쓴다(몬스터 (e)와 같다).
+        var dash = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "DashDoll Minion.asset");
+        Require(dash != null && dash.finisher.hitCount != 2 && growth.minionDatas.Contains(dash), "Dash Doll is in the growth list and its auto attack is not two hits");
+        fixture.Keep(dash);
+        string dashDoc = fixture.Write(ProjectDataBakeFixture.Document(dash), "removed.json", new JObject { ["removed"] = true });
+        fixture.Parameters(dash, new JObject { ["finisher/hitCount"] = "2" });
+        var dashItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == dashDoc);
+        Require(dashItem != null && dashItem.error == null && dashItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
+            "(d) preview says the minion's delete mark stays: " + (dashItem?.error ?? string.Join(" | ", dashItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { dashDoc }, requireCleanGit: false));
+        string dashFolder = Path.Combine(ProjectContentStore.Root, dashDoc);
+        Require(dash.finisher.hitCount == 2 && Directory.EnumerateFiles(dashFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).SequenceEqual(new[] { "removed.json" }),
+            "(d) the removed minion bakes its hit count 2 and keeps only removed.json");
+        Require(growth.minionDatas.Contains(dash), "(d) baking leaves the growth list asset as it was");
+        ProjectParameterBindings.WithPublished(() => Require(!growth.minionDatas.Contains(dash) && growth.ResolveSavedMinion(dash.name) == dash,
+            "(d) the removed minion leaves the published growth list and its save key still resolves (retired)"));
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (d) removed original minion");
     }
 
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.

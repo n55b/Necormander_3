@@ -39,9 +39,9 @@ internal static class ProjectStructure
     {
         var source=entry.source;
         var lists=new Dictionary<string,Dictionary<string,Line>>(StringComparer.Ordinal);
-        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템만 있고 적·군집·패턴·소환수 스킬은 세이브되지 않아 목록(스킬은 제작실 선택기)에서만 빠진다.
+        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템·메인 소환수만 있고 적·군집·패턴·소환수 스킬은 세이브되지 않아 목록(스킬은 제작실 선택기)에서만 빠진다.
         // 그 밖의 타입(장비 등)의 삭제 표시는 무시한다(장비 세이브가 풀리지 않게).
-        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO};
+        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO};
         foreach(var pair in files)
         {
             if(!IsStructure(pair.Key) || pair.Key==RemovedFile) continue;
@@ -171,7 +171,7 @@ internal static class ProjectStructure
                 var data=JObject.Parse(pair.Value);
                 if(data.Count!=1 || data["removed"]?.Type!=JTokenType.Boolean || !(bool)data["removed"])
                     throw new InvalidDataException(where+" · 삭제 표시는 {\"removed\":true}입니다");
-                if(source is not (ItemSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO)) throw new InvalidDataException(where+" · 이 판은 아이템·몬스터·군집·패턴·소환수 스킬 삭제만 지원합니다");
+                if(source is not (ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO)) throw new InvalidDataException(where+" · 이 판은 아이템·소환수·몬스터·군집·패턴·소환수 스킬 삭제만 지원합니다");
                 if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹·패턴이 직접 씁니다)");
                 if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템은 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템을 먼저 바꾸세요");
                 continue;

@@ -53,7 +53,7 @@ public sealed partial class RoomWorkshopWindow
         // 탭 끝이 x439(? 앞 4px)를 넘으면 넘침 메뉴(이관 계획 P4 명세 D3 H2)를 만든다. 자동 점검 '헤더 · 탭 자리'가 먼저 알린다.
         pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>MonsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
-        pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Keys=MinionKeys,Reset=ResetMinions,
+        pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Trial=StartContentTrial,Keys=MinionKeys,Reset=ResetMinions,
             Area=Area.Content,Tab=("소환수",44,"탭/소환수"),Open=()=>OpenMinions(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }

@@ -21,7 +21,9 @@ using Object = UnityEngine.Object;
 // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
 // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
 // P4-4a: 20~23(대기 효과 카드의 확률 한 칸·입력, [+ 효과 추가]의 LISTS 파일과 대표 상태·▲·×·실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용).
-// 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형은 지운다.
+// P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, F6 시험장의 칸과 짝·도구막대 소환수 실황,
+// [활성 칸 바꾸기]는 스왑 경로가 아님, 편집으로 복귀).
+// 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형·새 소환수는 지운다.
 // 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
 public static class WorkshopMinionCheck
 {
@@ -489,6 +491,7 @@ public static class WorkshopMinionCheck
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
         Debug.Log("[Workshop minions] PASS dash badge on the dash tab, summary, DashState and the table state column");
         yield return Standby(window,capture,fighter,knight,new[]{dash,ice,knight,champion,Minion("Warrior"),Minion("Warlord")});
+        yield return Lifecycle(capture,dash,ice,fighter,knight);
     }
 
     // P4-4a: 20~23(기사 대기 효과 카드의 확률, [+ 효과 추가]·▲·×와 실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용). 원본은 바꾸지 않고 초안만 되돌린다.
@@ -564,6 +567,137 @@ public static class WorkshopMinionCheck
         Click("소환수 탭/기본"); yield return Frames();
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
         Debug.Log("[Workshop minions] PASS standby: empty fighter and bulk chance preview, cancel and apply");
+    }
+
+    // P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제와 참조 버튼, 새 소환수 삭제 저장·세이브 해석·복원, 얼음 마법사 F6의 칸과 짝·
+    // 도구막대 소환수 실황, [활성 칸 바꾸기]는 스왑 경로가 아님, 편집으로 같은 소환수·하위 탭). 만든 새 소환수는 지운다.
+    private static IEnumerator Lifecycle(Action<string> capture,MainMinionDataSO dash,MainMinionDataSO ice,MainMinionDataSO fighter,MainMinionDataSO knight)
+    {
+        string fighterId=Id(fighter), iceId=Id(ice), dashId=Id(dash);
+        var growth=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().First();
+        bool Listed(string id)=>growth.minionDatas.Any(m=>m!=null && m.name=="content_"+id);
+        string Toggle()=>WorkshopStatusCheck.Find("마을·보상에 나옴")?.GetComponentInChildren<TMP_Text>().text;
+        var known=ProjectContentVariants.Entries.Select(e=>e.id).ToHashSet();
+        ProjectParameterBindings.Entry Made()=>ProjectContentVariants.Entries.Single(e=>!known.Contains(e.id));
+        // 24. 전사 [새 소환수](복제 버튼은 없다) → 'QA 새 소환수', 마을·보상 꺼짐 → 만들기: 폴더 하나(바탕 전사, autoJoin false, isEvolvedForm "True"·evolutions "",
+        //     JSON null 없음), 살아 있는 복사본의 카드 이름·번역 이름이 비어 있음, 세이브 키 Note, 얻을 수 없음, 카드 제목 = 이름, 목록 요약은 공유 스킬 경고
+        yield return Select(fighterId);
+        Require(WorkshopStatusCheck.Find("새 소환수")?.gameObject.activeInHierarchy==true &&
+            !Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.gameObject.activeInHierarchy && b.name.Contains("복제")),
+            "the minion view has one new-minion button and no separate copy button");
+        Click("새 소환수"); yield return Frames();
+        Require(GameObject.Find("Minion create")!=null && Toggle()=="꺼짐" && Texts().Any(t=>t.text.StartsWith("진화로만 얻는 형태로 만듭니다",StringComparison.Ordinal)),
+            "the create window starts with the village and reward toggle off and says how the minion is reached");
+        GameObject.Find("새 소환수 이름").GetComponent<TMP_InputField>().text="QA 새 소환수";
+        WorkshopStatusCheck.VerifyText("minion create");
+        capture?.Invoke("24");
+        Click("소환수 만들기"); yield return Frames();
+        var made=Made(); known.Add(made.id);
+        string folder=Path.Combine(ProjectContentStore.Root,made.Document);
+        var definition=JObject.Parse(File.ReadAllText(Path.Combine(folder,"definition.json")));
+        var values=JObject.Parse(File.ReadAllText(Path.Combine(folder,"parameters.json")));
+        Require((string)definition["template"]==fighterId && definition["autoJoin"]?.Type==JTokenType.Boolean && !(bool)definition["autoJoin"] && (string)definition["title"]=="QA 새 소환수",
+            "the definition copies the fighter without joining: "+definition.ToString(Newtonsoft.Json.Formatting.None));
+        Require((string)values["isEvolvedForm"]=="True" && (string)values["evolutions"]=="" && !values.Descendants().Any(t=>t.Type==JTokenType.Null),
+            "the new minion starts evolved-only with no evolutions and no null value: "+values.ToString(Newtonsoft.Json.Formatting.None));
+        var copy=(MainMinionDataSO)made.source;
+        Require(Live()==copy && copy.evolutions.Length==0 && copy.rewardItemData!=null && string.IsNullOrEmpty(copy.rewardItemData.itemName) &&
+            (copy.rewardItemData.localizedItemName==null || copy.rewardItemData.localizedItemName.IsEmpty),"the live copy has no evolutions, card name or translated name");
+        Require(Texts().Any(t=>t.text.Contains("세이브 키 content_"+made.id)) && Texts().Any(t=>t.text=="진화 전이 없어 얻을 수 없습니다") &&
+            Text("요약 본문").StartsWith("카드 제목: QA 새 소환수",StringComparison.Ordinal),"the basics tab shows the save key, that it cannot be reached yet and the card title: "+Text("요약 본문"));
+        // 바탕의 스킬을 함께 쓰므로 목록 요약은 '꺼짐'보다 앞서는 경고(⚠1, 공유 스킬)다
+        Require(ListRows().Single(r=>r.name=="소환수/"+made.id).GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="⚠1") && FirstWarning().StartsWith("스킬을 2곳",StringComparison.Ordinal),
+            "the new row warns that it shares the fighter's skill ("+FirstWarning()+")");
+        Debug.Log("[Workshop minions] PASS new minion off: definition, values, card name and save key");
+        // 25. 켜고 만든 'QA 새 기본형': isEvolvedForm 키 없음, 필터 기본형에 보이고 바인딩된 성장 목록에 있다
+        yield return Select(fighterId);
+        Click("새 소환수"); yield return Frames();
+        GameObject.Find("새 소환수 이름").GetComponent<TMP_InputField>().text="QA 새 기본형";
+        Click("마을·보상에 나옴"); yield return Frames();
+        Require(Toggle()=="켜짐" && GameObject.Find("새 소환수 이름").GetComponent<TMP_InputField>().text=="QA 새 기본형" &&
+            Texts().Any(t=>t.text.StartsWith("켜짐: 보상 카드에 나옵니다",StringComparison.Ordinal)),"the toggle turns on, keeps the name and says the reward cards show it");
+        Click("소환수 만들기"); yield return Frames();
+        var shown=Made(); known.Add(shown.id);
+        values=JObject.Parse(File.ReadAllText(Path.Combine(ProjectContentStore.Root,shown.Document,"parameters.json")));
+        Require(!values.ContainsKey("isEvolvedForm") && (string)values["evolutions"]=="" && !((MainMinionDataSO)shown.source).isEvolvedForm,
+            "the shown minion keeps the fighter's basic form: "+values.ToString(Newtonsoft.Json.Formatting.None));
+        Click("소환수 필터/기본형"); yield return Frames();
+        Require(ListRows().Any(r=>r.name=="소환수/"+shown.id) && !ListRows().Any(r=>r.name=="소환수/"+made.id) && Listed(shown.id) && Listed(made.id),
+            "the basic filter lists the shown minion and the growth list holds both new minions");
+        Click("소환수 필터/전체"); yield return Frames();
+        Debug.Log("[Workshop minions] PASS new minion on: basic form and growth list");
+        // 26. 기사 삭제는 전사의 진화 형태가 막고 참조 버튼은 전사 기본 탭의 진화 줄 → 새 소환수 삭제 저장(성장 목록에서 빠지고 세이브 키는 해석) → 복원 저장
+        yield return Select(Id(knight));
+        Click("소환수 삭제"); yield return Frames();
+        string reference="참조/"+Draft(fighter).entry.Document+"/evolutions";
+        Require(WorkshopStatusCheck.Find(reference)?.gameObject.activeInHierarchy==true && !ProjectStructure.IsRemoved(Draft(knight).files),"the fighter's evolutions block deleting the knight");
+        capture?.Invoke("26");
+        Click(reference); yield return Frames();
+        Require(Live()==fighter && WorkshopStatusCheck.Find("소환수 탭/기본")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink && Named("evolutions")!=null,
+            "the reference button opens the fighter's basics tab on the evolutions row");
+        yield return Select(made.id);
+        Click("소환수 삭제"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        string removed=Path.Combine(folder,ProjectStructure.RemovedFile);
+        Require(File.Exists(removed) && !ListRows().Any(r=>r.name=="소환수/"+made.id) && !Listed(made.id) && growth.ResolveSavedMinion("content_"+made.id)?.name=="content_"+made.id,
+            "the deleted new minion leaves the list and the growth list and its save key still resolves");
+        Require(Texts().Any(t=>t.text.StartsWith("삭제됨 · 마을·보상·진화 목록에서 빠졌습니다",StringComparison.Ordinal)) &&
+            WorkshopStatusCheck.Find("소환수 영구 삭제")?.gameObject.activeInHierarchy==true,"the basics tab says it was removed and offers the purge row");
+        Click("소환수 복원"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(!File.Exists(removed) && Listed(made.id) && !DraftStore.Unsaved.Any(),"restoring saves without the mark and the growth list holds it again");
+        // 만든 새 소환수 정리(격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다. 화면이 하는 정리를 같은 순서로 한다)
+        yield return Select(iceId);
+        // Purge가 체크아웃을 다시 묶으면 화면이 카탈로그를 다시 읽기 전까지 변형 목록이 비므로 둘을 먼저 찾는다(Purge는 id·문서만 쓴다)
+        var both=ProjectContentVariants.Entries.Where(e=>e.id==made.id || e.id==shown.id).ToArray();
+        Require(both.Length==2,"both new minions are bound before the cleanup ("+both.Length+")");
+        foreach(var entry in both)
+        {
+            DraftStore.Forget(entry.Document); ProjectContentVariants.Purge(entry,fresh:true);
+        }
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/소환수"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        Require(!ProjectContentVariants.Entries.Any(e=>e.id==made.id || e.id==shown.id) && !Directory.Exists(folder) && !Listed(made.id) && !Listed(shown.id) && Live()==ice,
+            "the new minions are gone after the cleanup");
+        Debug.Log("[Workshop minions] PASS delete block, reference button, delete, save key, restore and cleanup");
+        // 27. 얼음 마법사(대쉬 탭에서) F6: 시험장, 칸 1 얼음 마법사(활성)·칸 2 짝 Dash Doll → 도구막대 소환수 실황
+        Click("소환수 탭/기본"); yield return Frames();
+        Require(Text("요약 본문").Contains("시험 짝: "+dash.minionName),"the summary names the trial partner: "+Text("요약 본문"));
+        Click("소환수 탭/대쉬"); yield return Frames();
+        Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
+        yield return WorkshopStatusCheck.Battle();
+        Require(WorkshopTrial.Loadout.SequenceEqual(new[]{(iceId,1),(dashId,2)}),"the trial equips the ice mage in slot 1 and its partner in slot 2");
+        var inventory=InventoryManager.Instance;
+        float until=Time.realtimeSinceStartup+10;
+        while((inventory==null || inventory.GetSummonAt(0)!=ice || inventory.GetSummonAt(1)!=dash) && Time.realtimeSinceStartup<until){ yield return null; inventory=InventoryManager.Instance; }
+        Require(inventory!=null && inventory.GetSummonAt(0)==ice && inventory.GetSummonAt(1)==dash && inventory.ActiveSummonSlot==0,"slot 1 holds the active ice mage and slot 2 Dash Doll");
+        Require(Texts().Any(t=>t.text.Contains("장착: "+ice.minionName+" · 칸 1") && t.text.Contains("장착: "+dash.minionName+" · 칸 2")) &&
+            !Texts().Any(t=>t.text.Contains("미저장 초안으로 시험 중")),"the toolbar reports both slots and no unsaved draft");
+        Click("소환수 실황"); yield return Frames();
+        Require(GameObject.Find("Trial summons")!=null && Label("실황/슬롯").text=="칸1 "+ice.minionName+"(활성) · 칸2 "+dash.minionName,"the panel shows the slots: "+Label("실황/슬롯").text);
+        Require(Label("실황/대쉬").text=="다음 대쉬 공격: "+dash.minionName,"the standby Dash Doll makes the next dash attack: "+Label("실황/대쉬").text);
+        Require(Label("실황/대기").text.StartsWith("대기 효과: 평타 50% 기절",StringComparison.Ordinal),"the standby Dash Doll's effect rides on the swings: "+Label("실황/대기").text);
+        capture?.Invoke("27");
+        // 28. [활성 칸 바꾸기]: 칸 2가 활성, 대기는 얼음 마법사(평타 50% 빙결·다음 대쉬 공격) → 다시 칸 1. 스왑 재사용 시각이 그대로다(Space 교대 경로가 아님)
+        var skills=GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerSkillController>();
+        float ready=(float)Field(skills,"_swapReadyTime");
+        Click("활성 칸 바꾸기"); yield return Frames();
+        Require(inventory.ActiveSummonSlot==1 && Label("실황/대기").text.StartsWith("대기 효과: 평타 50% 빙결",StringComparison.Ordinal) &&
+            Label("실황/대쉬").text=="다음 대쉬 공격: "+ice.minionName,"switching makes slot 2 active: "+Label("실황/대기").text+" · "+Label("실황/대쉬").text);
+        capture?.Invoke("28");
+        Click("활성 칸 바꾸기"); yield return Frames();
+        Require(inventory.ActiveSummonSlot==0 && (float)Field(skills,"_swapReadyTime")==ready,"switching back restores slot 1 without the swap cooldown");
+        Debug.Log("[Workshop minions] PASS minion trial: slots, partner, live panel and active slot switch");
+        // 29. 편집으로: 소환수 화면·얼음 마법사·대쉬 탭, 미저장 없음
+        Click("편집으로");
+        yield return WorkshopStatusCheck.Workshop();
+        var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        Require(window.CheckPage=="Minions" && GameObject.Find("Minion detail")!=null && Live()==ice &&
+            WorkshopStatusCheck.Find("소환수 탭/대쉬")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"returning reopens the ice mage on the dash tab");
+        Click("소환수 탭/기본"); yield return Frames();
+        Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
+        Debug.Log("[Workshop minions] PASS return to the minion screen");
     }
     private static MainMinionDataSO Minion(string name)
     {

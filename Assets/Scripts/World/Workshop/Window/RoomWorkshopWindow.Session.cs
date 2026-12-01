@@ -46,9 +46,10 @@ public sealed partial class RoomWorkshopWindow
     {
         CommitPendingInputs();
         if(page==Page.Parameters && dataField!=null) AcceptParameter();
-        // 경고(⚠)가 있는 아이템·몬스터는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
+        // 경고(⚠)가 있는 아이템·몬스터·소환수는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
         var (warnedEntry,warnings)=page==Page.Items && itemDraft!=null ? (itemDraft.entry,ItemWarnings(itemDraft.entry).Select(w=>w.title).ToList()) :
-            page==Page.Monsters && monsterView==0 && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) : (null,null);
+            page==Page.Monsters && monsterView==0 && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) :
+            page==Page.Minions && minionView==0 && minionDraft!=null ? (minionDraft.entry,MinionWarnings(minionDraft.entry).Select(w=>w.title).ToList()) : (null,null);
         if(warnedEntry!=null)
         {
             string warned=warnings.Count>0 ? warnedEntry.Document+"\n"+string.Join("\n",warnings) : null;
@@ -80,6 +81,14 @@ public sealed partial class RoomWorkshopWindow
                 if(foe.tier!=EnemyTier.Normal){ if(WorkshopTrial.PlayFoe(foe)) RememberContent(); else Say("시험을 시작할 수 없습니다."); return; }
                 WorkshopTrial.Loadout.Add((monsterDraft.entry.id,1));
             }
+        }
+        // 소환수 화면(D13): 고른 소환수를 칸 1(활성), 짝(MinionPartner)을 칸 2에 장착한다. 스킬 보기는 안내만 한다.
+        if(page==Page.Minions)
+        {
+            if(minionView==1){ Say("스킬은 소환수 보기에서 그 스킬을 쓰는 소환수로 시험합니다."); return; }
+            if(minionDraft==null) return;
+            WorkshopTrial.Loadout.Add((minionDraft.entry.id,1));
+            if(MinionPartner(minionDraft.entry) is ProjectParameterBindings.Entry partner) WorkshopTrial.Loadout.Add((partner.id,2));
         }
         if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); }
     }
@@ -167,7 +176,7 @@ public sealed partial class RoomWorkshopWindow
         Page.Parameters=>dataField!=null || showPresets || creatingContent,
         Page.Items=>creatingItem || pendingPurge!=null,
         Page.Monsters=>creatingMonster || pendingMonsterPurge!=null,
-        Page.Minions=>standbyBulk!=null || pendingMinionPurge!=null,   // 일괄 미리보기는 생성 창처럼 [취소]로 닫는다
+        Page.Minions=>creatingMinion || standbyBulk!=null || pendingMinionPurge!=null,   // 일괄 미리보기는 생성 창처럼 [취소]로 닫는다
         Page.Translations=>creatingTranslation || translation!=null,
         Page.Game=>routeDraft!=null,
         Page.Desk=>pendingDelete!=null,

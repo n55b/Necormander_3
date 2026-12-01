@@ -223,6 +223,77 @@ public static class SaveCompatibilityCheck
         Debug.Log("[SaveCompatibilityCheck] Item lifecycle PASS");
     }
 
+    // 소환수 수명 주기(P4-4b): 원본·새 소환수의 삭제 표시는 성장 목록에서 빠지고 세이브 해석(retired)만 남는다. 새 소환수의 이름·카드 이름·빈 진화,
+    // 진화 참조 목록의 새 진화형, 대기 효과 새 행, 다시 묶어도 같은 목록, 삭제한 소환수를 든 세이브 왕복과 원래 값 복원을 본다.
+    public static void VerifyMinionLifecycle()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        const string main = "Assets/SOData/Minion/Main/";
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        var dash = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "DashDoll Minion.asset");
+        var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Fighter Minion.asset");
+        var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
+        var champion = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Champion Minion.asset");
+        Require(dash != null && fighter != null && knight != null && champion != null && knight.evolutions.SequenceEqual(new[] { champion }) &&
+            knight.standbyInfusions.Count == 1 && growth.minionDatas.Contains(dash), "original minions as expected");
+        var minions = growth.minionDatas.ToList();
+        var evolutions = knight.evolutions.ToArray();
+        var standby = knight.standbyInfusions.ToList();
+        try
+        {
+            using (var fixture = new ProjectDataBakeFixture())
+            {
+                string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+                fixture.Write(ProjectDataBakeFixture.Document(dash), "removed.json", new JObject { ["removed"] = true });
+                string v2 = fixture.Variant(knight, "QA 진화형", new JObject { ["isEvolvedForm"] = "True", ["evolutions"] = "" }, autoJoin: false);
+                string v1 = fixture.Variant(fighter, "QA 새 소환수", new JObject { ["evolutions"] = "" }, autoJoin: false);
+                fixture.Write(ProjectDataBakeFixture.Document(knight), "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
+                fixture.Parameters(knight, new JObject { ["evolutions"] = ProjectDataBakeFixture.Guid(champion) + "," + v2,
+                    ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Freeze), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
+                bool Has(string id) => growth.minionDatas.Any(m => m != null && m.name == "content_" + id);
+
+                ProjectParameterBindings.ValidatePublished();
+                ProjectParameterBindings.WithPublished(() =>
+                {
+                    Require(!growth.minionDatas.Contains(dash) && growth.ResolveSavedMinion(dash.name) == dash, "a removed original leaves the growth list and still resolves");
+                    var copy = growth.ResolveSavedMinion("content_" + v1) as MainMinionDataSO;
+                    Require(Has(v1) && copy != null && copy.name == "content_" + v1, "a new minion joins the growth list under its content_ key");
+                    Require(copy.minionName == "QA 새 소환수" && copy.rewardItemData != null && string.IsNullOrEmpty(copy.rewardItemData.itemName) &&
+                        (copy.rewardItemData.localizedItemName == null || copy.rewardItemData.localizedItemName.IsEmpty) && copy.evolutions.Length == 0,
+                        "the new minion names itself by minionName only and starts without evolutions");
+                    Require(knight.evolutions.Length == 2 && knight.evolutions[0] == champion && knight.evolutions[1] != null && knight.evolutions[1].name == "content_" + v2,
+                        "the knight's evolution list ends with the new evolved form");
+                    Require(knight.standbyInfusions.Count == 2 && knight.standbyInfusions[1].id == row && knight.standbyInfusions[1].status == StatusType.Freeze &&
+                        Mathf.Approximately(knight.standbyInfusions[1].chance, 0.25f), "the knight gets the new standby row");
+                    // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
+                    var once = growth.minionDatas.ToList();
+                    typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, new object[] { ProjectParameterBindings.Published(strict: true) });
+                    Require(growth.minionDatas.SequenceEqual(once), "a second bind gives the same list");
+                });
+                fixture.Write(ProjectDataBakeFixture.Variants + "/" + v1, "removed.json", new JObject { ["removed"] = true });
+                ProjectParameterBindings.WithPublished(() =>
+                {
+                    Require(!Has(v1) && growth.ResolveSavedMinion("content_" + v1)?.name == "content_" + v1, "a removed new minion leaves the list and still resolves");
+                    var save = new SaveData { currentFloor = 1, playerHP = 10, mainSummonEnhanceLevel = 1,
+                        slots = { new CoreSlotSaveData { equippedMinionName = "content_" + v1, quantity = 1 }, new CoreSlotSaveData { equippedMinionName = dash.name, quantity = 1 } } };
+                    Require(SaveSystem.Save(save), "write a save holding removed minions");
+                    var loaded = SaveSystem.Load();
+                    Require(loaded != null && loaded.slots.Count == 2 && loaded.mainSummonEnhanceLevel == 1 &&
+                        loaded.slots.All(s => growth.ResolveSavedMinion(s.equippedMinionName) != null), "every saved minion resolves after reload");
+                });
+            }
+            Require(growth.minionDatas.SequenceEqual(minions) && knight.evolutions.SequenceEqual(evolutions) && knight.standbyInfusions.SequenceEqual(standby) &&
+                growth.ResolveSavedMinion(dash.name) == dash, "lists, evolutions and standby rows are restored after the check");
+        }
+        finally
+        {
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Minion lifecycle PASS");
+    }
+
     public static void WriteAndReload()
     {
         RequireIsolatedProject();

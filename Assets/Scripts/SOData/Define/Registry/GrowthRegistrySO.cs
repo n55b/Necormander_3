@@ -28,7 +28,8 @@ public class GrowthRegistrySO : ScriptableObject
     {
         if (string.IsNullOrEmpty(key)) return null;
         return minionDatas?.Find(m => m != null && m.name == key)
-            ?? minionDatas?.Find(m => m is MainMinionDataSO main && main != null && main.MatchesSaveKey(key));
+            ?? minionDatas?.Find(m => m is MainMinionDataSO main && main != null && main.MatchesSaveKey(key))
+            ?? retired.Find(r => r is MainMinionDataSO m && m != null && m.MatchesSaveKey(key)) as MinionDataSO;   // 삭제 표시한 소환수도 세이브는 불러온다
     }
 
     public TreasureSO ResolveSavedTreasure(string key)
