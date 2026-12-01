@@ -218,7 +218,96 @@ public static class WorkshopMonsterCheck
         Require(GameObject.Find("값 선택")==null && GameObject.Find("Monster detail")!=null,"Esc closes the pattern picker");
         Require(!DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
         Debug.Log("[Workshop monsters] PASS same-kind pattern picker");
+
+        // 14. 등장 탭의 소속 군집 버튼 → 군집 보기·그 군집 → ← 뒤로 → 적 보기·등장 탭
+        var minions=AssetDatabase.LoadAssetAtPath<MinionRegistrySO>("Assets/SOData/Registry/Minion Registry.asset");
+        var clusters=AssetDatabase.LoadAssetAtPath<EnemyClusterRegistrySO>("Assets/SOData/Registry/EnemyClusterRegistry.asset");
+        const string BasicPath="Assets/SOData/Enemy/Enemy Clusters/Basic Enemy Cluster.asset";
+        var basic=AssetDatabase.LoadAssetAtPath<EnemyClusterSO>(BasicPath);
+        Require(minions!=null && clusters!=null && basic!=null && clusters.enemyClusters.Contains(basic),"minion registry, cluster registry and the Basic cluster");
+        string basicId=AssetDatabase.AssetPathToGUID(BasicPath), basicDocument=ProjectParameterBindings.Group(BasicPath)+"/"+basicId;
+        var chargerMinion=Load("Enemy Charger Minion");
+        yield return Select(Id(chargerMinion));
+        Click("몬스터 탭/등장"); yield return Frames();
+        var member=WorkshopStatusCheck.Find("소속 군집/"+basicDocument);
+        Require(member!=null && member.gameObject.activeInHierarchy && member.GetComponentInChildren<TMP_Text>().text.StartsWith(basic.clusterName+" ×1",StringComparison.Ordinal),
+            "uses tab lists the Basic cluster with one charger: "+member?.GetComponentInChildren<TMP_Text>().text);
+        WorkshopStatusCheck.VerifyText("monster uses");
+        capture?.Invoke("14");
+        Click("소속 군집/"+basicDocument); yield return Frames();
+        Require(GameObject.Find("Cluster detail")!=null && Live()==basic,"the cluster button opens the cluster view on Basic");
+        WorkshopStatusCheck.VerifyText("monster clusters");
+        Click("뒤로"); yield return Frames();
+        Require(GameObject.Find("Monster detail")!=null && Live()==chargerMinion && WorkshopStatusCheck.Find("소속 군집/"+basicDocument)?.gameObject.activeInHierarchy==true,
+            "back returns to the enemy view on the uses tab");
+        // 15. 일반 → 엘리트: tier와 몬스터 등록부 MEMBERS 둘이 한 초안에, 살아 있는 엘리트 후보, 군집 안내·경고 → 저장 → 다시 열어도 엘리트 → 일반 → 구조 파일 없음
+        yield return Select(Id(melee));
+        string meleeFolder=Path.Combine(ProjectContentStore.Root,Draft(melee).entry.Document);
+        existed=Directory.Exists(meleeFolder);
+        string minionsId=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(minions));
+        string EliteFile="MEMBERS/"+minionsId+"/eliteMinionData.json", NormalFile="MEMBERS/"+minionsId+"/enemyMinionData.json";
+        Click("tier/엘리트"); yield return Frames();
+        var meleeDraft=Draft(melee);
+        bool Included(string file,bool on)=>meleeDraft.files.TryGetValue(file,out var json) && JObject.Parse(json)["included"]?.Value<bool>()==on;
+        Require((string)meleeDraft.values["tier"]=="Elite" && Included(EliteFile,true) && Included(NormalFile,false) && melee.tier==EnemyTier.Elite,
+            "elite tier writes the tier and both minion registry memberships in one draft: "+string.Join(",",meleeDraft.files.Keys));
+        Require(WorkshopCatalog.Shared.Elites.Contains(melee),"the live floor elite candidates include the converted enemy");
+        Require(Texts().Any(t=>t.text.Contains("군집 1개에 들어 있어")) && Texts().Any(t=>t.text=="엘리트가 일반 군집에 있음"),"the uses tab and the warning line say it is still in a normal cluster");
+        capture?.Invoke("15");
+        Click("프로젝트에 저장"); yield return Frames();
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/몬스터"); yield return Frames();
+        Require(melee.tier==EnemyTier.Elite && WorkshopCatalog.Shared.Elites.Contains(melee) && !Draft(melee).Dirty,"the saved elite stays elite when reopened");
+        Click("tier/일반"); yield return Frames();
+        Require(!Draft(melee).files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)) && !Draft(melee).values.ContainsKey("tier") && !WorkshopCatalog.Shared.Elites.Contains(melee),
+            "back to normal leaves no membership files (the original state)");
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(melee.tier==EnemyTier.Normal && (!Directory.Exists(meleeFolder) || !Directory.EnumerateFiles(meleeFolder,"*",SearchOption.AllDirectories).Any()),
+            "saving the original tier leaves no structure files");
+        if(!existed && Directory.Exists(meleeFolder)) Directory.Delete(meleeFolder,true);
+        Debug.Log("[Workshop monsters] PASS uses tab, cluster link and back, normal ↔ elite with membership");
+        // 16. 엘리트 후보 끄기 → 후보에서 빠짐 → 변경 취소 → 다시 후보
+        yield return Select(Id(charger));
+        Require(WorkshopCatalog.Shared.Elites.Contains(charger),"the charger elite is a floor elite candidate");
+        Child<Button>("엘리트 후보","값").onClick.Invoke(); yield return Frames();
+        Require(!WorkshopCatalog.Shared.Elites.Contains(charger),"turning the candidate off removes it from the live candidates");
+        Click("변경 취소"); yield return Frames();
+        Require(WorkshopCatalog.Shared.Elites.Contains(charger) && !Draft(charger).Dirty,"discarding puts the candidate back");
+        // 17. 군집 보기: 카드 3개 → 적 추가(LISTS 한 파일) → 새 카드 마릿수 + → 카드 삭제 → Ctrl+Z → 변경 취소
+        Click("몬스터 보기/군집"); yield return Frames();
+        Click("군집/"+basicId); yield return Frames();
+        Require(Cards().Length==3 && Live()==basic,"Basic shows three element cards ("+Cards().Length+")");
+        Click("적 추가"); yield return Frames();
+        Click("적 추가/일반 · "+Load("Enemy Magician Minion").minionName); yield return Frames();
+        var basicDraft=DraftStore.All.Single(d=>d.entry.source==basic);
+        var lists=basicDraft.files.Keys.Where(k=>k.StartsWith("LISTS/enemies/",StringComparison.Ordinal)).ToArray();
+        Require(Cards().Length==4 && lists.Length==1,"adding an enemy makes a fourth card and one LISTS file ("+Cards().Length+", "+lists.Length+")");
+        string added=Path.GetFileNameWithoutExtension(lists[0]);
+        Child<Button>("enemies/@"+added+"/count","+").onClick.Invoke(); yield return Frames();
+        Require(basic.enemies.Any(r=>r.id==added && r.count==2) && (string)basicDraft.values["enemies/@"+added+"/count"]=="2","the new card's count steps to two");
+        WorkshopStatusCheck.VerifyText("monster cluster cards");
+        capture?.Invoke("17");
+        Click("군집 원소/"+added+"/삭제"); yield return Frames();
+        Require(Cards().Length==3,"the delete button removes the new card");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(Cards().Length==4,"Ctrl+Z brings the card back");
+        Click("변경 취소"); yield return Frames();
+        Require(!basicDraft.Dirty && !basicDraft.files.Keys.Any(ProjectStructure.IsStructure) && Cards().Length==3,"discarding leaves no structure files");
+        // 18. 군집 후보 끄기 → 등록부에서 빠짐·막대 회색 → 변경 취소
+        Child<Button>("군집 후보","값").onClick.Invoke(); yield return Frames();
+        var stripe=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.gameObject.activeInHierarchy && b.name=="군집/"+basicId).transform.Find("Stripe").GetComponent<Image>().color;
+        Require(!clusters.enemyClusters.Contains(basic) && Close(stripe,TierColor(EnemyTier.Normal)),"turning the candidate off leaves the live registry and greys the row");
+        Click("변경 취소"); yield return Frames();
+        Require(clusters.enemyClusters.Contains(basic) && !basicDraft.Dirty,"discarding puts the cluster back in the registry");
+        Click("몬스터 보기/적"); yield return Frames();
+        Require(GameObject.Find("Monster detail")!=null && !DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
+        Debug.Log("[Workshop monsters] PASS elite candidate toggle, cluster cards and cluster candidate");
     }
+    // 화면이 연(live) 초안의 SO.
+    private static ScriptableObject Live()=>DraftStore.All.SingleOrDefault(d=>d.live)?.entry.source;
+    // 군집 보기의 원소 카드("군집 원소/<id>", [×]는 그 안의 "…/삭제").
+    private static RectTransform[] Cards()=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
+        .Where(t=>t.gameObject.activeInHierarchy && t.name.StartsWith("군집 원소/",StringComparison.Ordinal) && t.name.Count(c=>c=='/')==1).ToArray();
     // 이름에 '/'가 든 칸(도식/<경로>)은 GameObject.Find가 경로로 읽는다. 이름으로 찾는다.
     private static RectTransform Named(string name)=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(t=>t.gameObject.activeInHierarchy && t.name==name);
 

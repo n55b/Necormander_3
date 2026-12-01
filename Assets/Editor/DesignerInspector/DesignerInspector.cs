@@ -50,7 +50,7 @@ public sealed class DesignerInspectorView
     private bool owned;
     // 제작실이 편집을 맡은 타입. 도메인이 제작실로 옮겨 갈 때마다 한 줄씩 더한다. Sunyunie 상태이상 탭도 이 인스펙터라 함께 막힌다.
     // 막는 칸은 제작실이 편집하는 칸(ProjectParameters.EditablePaths)뿐이다. 프리팹·소리·색·곡선처럼 제작실에 없는 칸은 여기서 고친다.
-    internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO), typeof(EnemyMinionDataSO), typeof(AIPatternSO) };
+    internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO), typeof(EnemyMinionDataSO), typeof(AIPatternSO), typeof(EnemyClusterSO) };
     private UnityEngine.Object editableTarget; private HashSet<string> editable = new HashSet<string>();
 
     private static string DataFile(UnityEngine.Object target, string root)

@@ -80,7 +80,6 @@ public static class WorkshopBuild
         var pool=AssetDatabase.LoadAssetAtPath<RoomPrefabDataSO>("Assets/SOData/Map/RoomPrefabData.asset");
         library.roomPool=pool;
         var manager=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab").GetComponentInChildren<DataManager>(true);
-        library.elites=MapGenerator.EligibleFloorElites(manager).ToArray();
         library.clusters=manager.ENEMY_CLUSTERS.Where(c=>c!=null && c.enemies!=null &&
             c.enemies.Exists(e=>e.enemyData!=null && e.count>0)).Distinct()
             .OrderBy(c=>c.name,StringComparer.Ordinal).Select(c=>new WorkshopCatalog.Cluster {

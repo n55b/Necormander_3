@@ -47,7 +47,7 @@ public sealed partial class RoomWorkshopWindow
         if(page==Page.Parameters && dataField!=null) AcceptParameter();
         // 경고(⚠)가 있는 아이템·몬스터는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
         var (warnedEntry,warnings)=page==Page.Items && itemDraft!=null ? (itemDraft.entry,ItemWarnings(itemDraft.entry).Select(w=>w.title).ToList()) :
-            page==Page.Monsters && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) : (null,null);
+            page==Page.Monsters && monsterView==0 && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) : (null,null);
         if(warnedEntry!=null)
         {
             string warned=warnings.Count>0 ? warnedEntry.Document+"\n"+string.Join("\n",warnings) : null;
@@ -164,7 +164,7 @@ public sealed partial class RoomWorkshopWindow
                 case Page.Status: OpenStatus(s.item); break;
                 case Page.Items: OpenItems(s.item,s.listPage); break;
                 case Page.Monsters:
-                    if(s.item==null) monsterView=Math.Max(0,Array.IndexOf(MonsterViews,s.search));   // 고른 항목이 없던 보기: 보기부터 되살린다
+                    if(s.item==null) SetMonsterView(Math.Max(0,Array.IndexOf(MonsterViews,s.search)));   // 고른 항목이 없던 보기: 보기부터 되살린다(항목이 있으면 문서 종류가 정한다)
                     OpenMonsters(s.item,s.listPage); break;
                 case Page.Parameters:
                     showPresets=false;
@@ -230,7 +230,7 @@ public sealed partial class RoomWorkshopWindow
             case Page.Items: yield return "아이템"; if(itemDraft!=null) yield return ContentTitle(itemDraft.entry); break;
             case Page.Monsters:
                 yield return monsterView==0 ? "몬스터" : MonsterViews[monsterView];
-                if(monsterDraft!=null) yield return ContentTitle(monsterDraft.entry);
+                if(MonsterViewDraft!=null) yield return ContentTitle(MonsterViewDraft.entry);
                 break;
             case Page.Balance: yield return "플레이어"; break;
             case Page.Map: case Page.Compare: case Page.Passage:

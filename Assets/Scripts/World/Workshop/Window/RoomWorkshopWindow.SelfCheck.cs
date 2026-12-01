@@ -128,6 +128,7 @@ public sealed partial class RoomWorkshopWindow
     // "Waves" for a normal fight, "Elite"/"Boss" for the test opponent picker, "" when the panel is closed.
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
+    internal List<EnemyMinionDataSO> CheckTrialFoes(RoomType type) => TrialFoes(type);
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
@@ -925,6 +926,15 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             });
             yield return null;
         }
+        // The elite room's test opponents are the floor elites the game rolls, read live from the minion registry (WorkshopCatalog.Elites).
+        // Without DATA it is the list the catalog used to bake. Only reads; no DATA or structure state is written.
+        Run("전투 설정 · 엘리트 시험 상대 = 엘리트 후보", () =>
+        {
+            var elites = catalog.Elites;
+            if (elites.Length == 0) return "엘리트 후보가 없습니다(몬스터 등록부를 찾지 못함).";
+            var foes = window.CheckTrialFoes(RoomType.Elite);
+            return foes.ToHashSet().SetEquals(elites) ? null : "시험 상대 " + string.Join(", ", foes.Select(f => f.name)) + " · 후보 " + string.Join(", ", elites.Select(e => e.name));
+        });
         window.CheckOpen(checkRoom);
         yield return null;
     }
@@ -1119,6 +1129,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("상태이상", "Status", new[] { "상태이상" }),
             ("아이템", "Items", new[] { "탭/아이템" }),
             ("몬스터", "Monsters", new[] { "탭/몬스터" }),
+            // 군집 보기, 그리고 적 보기로 되돌린다(보기는 탭을 다시 열어도 남으므로 다음 화면·몬스터 검사가 적 보기에서 시작하게).
+            ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }),
+            ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }),
             ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }),
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }),
             ("번역", "Translations", new[] { "UI·보상 번역" }),

@@ -163,17 +163,23 @@ internal static class ProjectContentVariants
             case EquipmentSO equipment:equipment.equipmentName=title;break;
             case MinionDataSO minion:minion.minionName=title;break;
             case TreasureSO treasure:treasure.itemName=title;treasure.localizedItemName=null;break;
+            case EnemyClusterSO cluster:cluster.clusterName=title;break;
         }
     }
     internal static string Title(ScriptableObject source)=>source switch
-        {ItemSO i=>i.itemName, EquipmentSO e=>e.equipmentName, MinionDataSO m=>m.minionName, TreasureSO t=>t.itemName, _=>null};
+        {ItemSO i=>i.itemName, EquipmentSO e=>e.equipmentName, MinionDataSO m=>m.minionName, TreasureSO t=>t.itemName, EnemyClusterSO c=>c.clusterName, _=>null};
     // 변형이 원본을 따라 가입하는 레지스트리 목록. DATA 굽기도 같은 목록에 새 에셋을 넣는다.
+    // 몬스터 등록부의 아군 목록(allyMinionData)은 소환수 화면(P4)이 정할 때까지 넣지 않는다.
     internal static (string field,IList list)[] Lists(ScriptableObject registry)=>registry switch
     {
         GrowthRegistrySO g=>new (string,IList)[]{("items",g.items),("equipments",g.equipments),("minionDatas",g.minionDatas),("treasures",g.treasures)},
         ShopRegistrySO s=>new (string,IList)[]{("itemPool",s.itemPool)},
+        MinionRegistrySO m=>new (string,IList)[]{("enemyMinionData",m.enemyMinionData),("eliteMinionData",m.eliteMinionData),("bossMinionData",m.bossMinionData)},
+        EnemyClusterRegistrySO c=>new (string,IList)[]{("enemyClusters",c.enemyClusters)},
         _=>Array.Empty<(string,IList)>()
     };
+    // 레지스트리 판정은 이것 하나다(바인딩·구조 검증·가입·굽기).
+    internal static bool IsRegistry(ScriptableObject so)=>Lists(so).Length>0;
     // 레지스트리 목록은 ProjectStructure.Restore가 먼저 원래 내용으로 돌린다.
     internal static void Release()
     {

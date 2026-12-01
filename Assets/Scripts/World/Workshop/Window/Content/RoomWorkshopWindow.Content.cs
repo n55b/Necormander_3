@@ -45,12 +45,12 @@ public sealed partial class RoomWorkshopWindow
         if(tile.open!=Page.Parameters){ Navigate(tile.open); return; }
         OpenParameters(tile.group ?? "");   // 수치 타일은 늘 그 영역(모든 수치는 전체)의 에셋 목록을 연다. 하던 항목은 최근 칩·뒤로가기로 연다
     }
-    // 소유 화면으로 연다: 상태이상 원본은 상태이상 화면, 아이템·적(변형 포함)은 그 화면, 그 밖은 모든 수치.
+    // 소유 화면으로 연다: 상태이상 원본은 상태이상 화면, 아이템·적·군집(변형 포함)은 그 화면(군집은 몬스터 화면의 군집 보기), 그 밖은 모든 수치.
     private void OpenContent(string document)
     {
         if(EnsureCatalog().Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is ItemSO)){ OpenItems(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO)){ OpenMonsters(document); return; }
+        if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO or EnemyClusterSO)){ OpenMonsters(document); return; }
         OpenParameters();
         var entry=Array.Find(dataCatalog,e=>e.Document==document);
         if(entry!=null) SelectContent(entry);

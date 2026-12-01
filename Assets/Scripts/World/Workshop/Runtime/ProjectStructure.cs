@@ -184,7 +184,7 @@ internal static class ProjectStructure
                 continue;
             }
             var registry=registryById(name);
-            if(registry is not (GrowthRegistrySO or ShopRegistrySO)) throw new InvalidDataException(where+" · 가입할 레지스트리를 찾을 수 없습니다");
+            if(!ProjectContentVariants.IsRegistry(registry)) throw new InvalidDataException(where+" · 가입할 레지스트리를 찾을 수 없습니다");
             var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==id).list;
             if(list==null) throw new InvalidDataException(where+" · 레지스트리에 없는 목록입니다");
             if(registry is GrowthRegistrySO) throw new InvalidDataException(where+" · 세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
@@ -287,7 +287,7 @@ internal static class ProjectStructure
     // 원래 상태(원래 목록에 있었는지, 변형이면 자동 가입)와 같으면 파일을 두지 않는다.
     internal static void SetMember(Dictionary<string,string> files,ScriptableObject target,ScriptableObject registry,string field,bool included)
     {
-        if(registry is not ShopRegistrySO) throw new InvalidOperationException("세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
+        if(registry is GrowthRegistrySO || !ProjectContentVariants.IsRegistry(registry)) throw new InvalidOperationException("세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
         var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==field).list ?? throw new InvalidOperationException("레지스트리에 없는 목록입니다: "+field);
         string rid=ProjectParameterBindings.Reference(registry);
         if(!Guid.TryParseExact(rid,"N",out _)) throw new InvalidOperationException("바인딩되지 않은 레지스트리입니다: "+registry.name);

@@ -17,10 +17,11 @@ using UnityEngine;
 public static class ProjectParameters
 {
     // 세이브·목록 키라 화면에서 뺀다. 아래 표시 이름 표에 있는 원본의 최상위 이름 필드만 연다.
-    private static readonly string[] KeyNames={"id","key","itemName","minionName","equipmentName"};
+    private static readonly string[] KeyNames={"id","key","itemName","minionName","equipmentName","clusterName"};
     // 세이브 키가 아닌 표시 이름. 판정은 SO의 실제 타입(minionName은 MinionDataSO 선언이라 선언 타입으로 보면 메인 소환수까지 열린다).
     // 변형의 이름은 definition.json title 하나라 변형에서는 열지 않는다.
-    private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName")};
+    private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName"),
+        (typeof(EnemyClusterSO),"clusterName")};
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
     // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
     private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
@@ -231,6 +232,10 @@ public static class ProjectParameters
         [typeof(GrowthRegistrySO)]=("다음 보상·새 게임부터",null),
         [typeof(ShopRegistrySO)]=("다음 상점 생성부터",null),
         [typeof(EnemyMinionDataSO)]=("다음에 나오는 적부터",null),   // BaseEntity.Initialize가 소환할 때 읽는다
+        [typeof(EnemyClusterSO)]=("다음 웨이브부터",null),          // NormalRoomEvent가 웨이브마다 군집을 고른다
+        [typeof(EnemyClusterRegistrySO)]=("다음 웨이브부터",null),
+        [typeof(MinionRegistrySO)]=("다음 층부터",null),             // 층 엘리트는 층을 만들 때 뽑는다(MapGenerator.PickFloorElite)
+        [typeof(MapGenerationDataSO)]=("다음 층 생성부터",null),
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()

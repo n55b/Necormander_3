@@ -176,16 +176,23 @@ public static class ProjectDataBakeCheck
     }
 
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
-    // (a) 등급·엘리트 가입, (c) 군집, (d) 층 보스, (e) 군집 삭제 표시는 레지스트리 일반화 뒤 단계가 더한다.
+    // (a) 원본 등급 + 몬스터 등록부 가입(MEMBERS 두 목록), (c) 군집 변형: 군집 등록부 가입 + 새 원소. 그 원소의 적은 자기 문서가 없는 mask라
+    // 새 원소 안 참조가 일반 플레이·빌드 바인딩(Published)에 드는지도 여기서만 본다. (d) 층 보스, (e) 군집 삭제 표시는 다음 단계가 더한다.
     private static void Monsters()
     {
         using var fixture = new ProjectDataBakeFixture();
         const string enemies = "Assets/SOData/Enemy/Enemy Minion Data/";
         var lion = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Lion.asset");
         var mask = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Mask.asset");
+        var melee = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Monster Doll Melee.asset");
+        var minions = AssetDatabase.LoadAssetAtPath<MinionRegistrySO>("Assets/SOData/Registry/Minion Registry.asset");
+        var clusterRegistry = AssetDatabase.LoadAssetAtPath<EnemyClusterRegistrySO>("Assets/SOData/Registry/EnemyClusterRegistry.asset");
+        var basic = AssetDatabase.LoadAssetAtPath<EnemyClusterSO>("Assets/SOData/Enemy/Enemy Clusters/Basic Enemy Cluster.asset");
         Require(lion != null && mask != null && lion.aiPattern is DualSplitAIPatternSO && mask.aiPattern == lion.aiPattern, "small lion and small mask share a dual split pattern");
+        Require(melee != null && minions != null && clusterRegistry != null && basic != null && melee.tier == EnemyTier.Normal &&
+            minions.enemyMinionData.Contains(melee) && !minions.eliteMinionData.Contains(melee), "a normal melee enemy in the minion registry and the Basic cluster");
         var pattern = lion.aiPattern;
-        fixture.Keep(lion, pattern);
+        fixture.Keep(lion, pattern, melee, minions, clusterRegistry, basic);
         const string title = "QA 굽기 패턴";
         string variant = fixture.Variant(pattern, title, new JObject { ["spawnSearchRadius"] = "3" }, autoJoin: false);
         string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
@@ -202,6 +209,36 @@ public static class ProjectDataBakeCheck
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, lionDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(b) baked documents removed");
         Require(!ProjectDataBake.Plan().Any(i => i.document == lionDoc || i.document == variantDoc), "(b) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS monsters (b) pattern variant and enemy reference");
+
+        // (a) melee: tier Elite·maxHP 95 + 몬스터 등록부 엘리트 목록 켬·일반 목록 끔
+        string minionsGuid = ProjectDataBakeFixture.Guid(minions);
+        string meleeDoc = fixture.Parameters(melee, new JObject { ["tier"] = "Elite", ["maxHP"] = "95" });
+        fixture.Write(meleeDoc, "MEMBERS/" + minionsGuid + "/eliteMinionData.json", new JObject { ["included"] = true });
+        fixture.Write(meleeDoc, "MEMBERS/" + minionsGuid + "/enemyMinionData.json", new JObject { ["included"] = false });
+        // (c) Basic의 군집 변형: 군집 후보 켬 + 새 원소(mask 2마리, 순서 3 = 원래 3행 뒤)
+        const string clusterTitle = "QA 굽기 군집";
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string cluster = fixture.Variant(basic, clusterTitle, new JObject { ["enemies/@" + row + "/enemyData"] = ProjectDataBakeFixture.Guid(mask), ["enemies/@" + row + "/count"] = "2" }, autoJoin: false);
+        string clusterDoc = ProjectDataBakeFixture.Variants + "/" + cluster;
+        fixture.Write(clusterDoc, "MEMBERS/" + ProjectDataBakeFixture.Guid(clusterRegistry) + "/enemyClusters.json", new JObject { ["included"] = true });
+        fixture.Write(clusterDoc, "LISTS/enemies/" + row + ".json", new JObject { ["type"] = nameof(EnemyCount), ["order"] = basic.enemies.Count });
+        Require(ProjectParameterBindings.Published().Any(e => e.source == mask), "(c) the published bindings include the enemy a new list element points at (mask has no document)");
+        plan = ProjectDataBake.Plan();
+        var meleeItem = plan.FirstOrDefault(i => i.document == meleeDoc);
+        Require(meleeItem != null && meleeItem.error == null && meleeItem.changes.Any(l => l.EndsWith("(tier): Normal → Elite", StringComparison.Ordinal)) &&
+            meleeItem.changes.Contains("목록 가입 " + minions.name + "/eliteMinionData: 켬"), "(a) preview shows the tier and the elite membership: " + string.Join(" | ", meleeItem?.changes ?? new List<string>()));
+        Require(plan.Any(i => i.document == clusterDoc && i.error == null), "(c) preview lists the cluster variant " + plan.FirstOrDefault(i => i.document == clusterDoc)?.error);
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { meleeDoc, clusterDoc }, requireCleanGit: false));
+        Require(melee.tier == EnemyTier.Elite && melee.maxHP == 95f && File.ReadAllText(AssetDatabase.GetAssetPath(melee)).Contains("maxHP: 95"), "(a) tier Elite and maxHP 95 written to the .asset");
+        Require(minions.eliteMinionData.Contains(melee) && !minions.enemyMinionData.Contains(melee), "(a) melee joined eliteMinionData and left enemyMinionData");
+        string clusterPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(basic)).Replace('\\', '/') + "/" + clusterTitle + ".asset";
+        var bakedCluster = AssetDatabase.LoadAssetAtPath<EnemyClusterSO>(clusterPath);
+        Require(bakedCluster != null && bakedCluster.clusterName == clusterTitle && clusterRegistry.enemyClusters.Contains(bakedCluster), "(c) " + clusterPath + " is named and joined the cluster registry");
+        Require(bakedCluster.enemies.Count == basic.enemies.Count + 1 && bakedCluster.enemies.Last() is var added && added.id == row && added.enemyData == mask && added.count == 2 &&
+            basic.enemies.All(r => bakedCluster.enemies.Any(b => b.id == r.id && b.enemyData == r.enemyData && b.count == r.count)), "(c) the new row " + row + "/mask/2 follows Basic's rows");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, meleeDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, clusterDoc)), "(a)(c) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == meleeDoc || i.document == clusterDoc), "(a)(c) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (a) tier and elite membership, (c) cluster variant with a new row and published reference");
     }
 
     // 구조 문서 굽기: (a) 원본의 LISTS 새 원소·원소 삭제·MEMBERS 끔, (b)(c) autoJoin:false 변형의 가입, (d) 삭제 표시 변형은 고를 수 없음,

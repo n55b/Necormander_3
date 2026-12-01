@@ -129,7 +129,24 @@ public sealed class WorkshopCatalog : ScriptableObject
     public GameObject playerPrefab;
     public DialogueTableSO dialogueTable;
     public RoomPrefabDataSO roomPool;
-    public EnemyMinionDataSO[] elites;
+    // 층 엘리트 후보: 게임과 같은 규칙(MapGenerator.EligibleFloorElites)을 실행 중 몬스터 등록부에 적용한다.
+    // 목록은 Rebuild가 DATA 가입·변형을 반영해 둔 것이고 등급은 살아 있는 값이라 일반 ↔ 엘리트 변경과 새 몬스터가 바로 보인다.
+    // 등록부는 바인딩에서 찾는다. 편집기 플레이는 DATA에 구조 문서가 없으면 콘텐츠 화면을 열기 전까지 등록부를 묶지 않으므로
+    // 그때는 게임처럼 GameManager 프리팹의 DataManager가 가리키는 등록부(원본 그대로)를 읽는다.
+    internal EnemyMinionDataSO[] Elites
+    {
+        get
+        {
+            var registry = ProjectParameterBindings.Registries().OfType<MinionRegistrySO>().FirstOrDefault();
+            if (registry != null) return MapGenerator.EligibleFloorElites(registry.eliteMinionData, registry.enemyMinionData).ToArray();
+#if UNITY_EDITOR
+            var manager = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab")?.GetComponentInChildren<DataManager>(true);
+            return MapGenerator.EligibleFloorElites(manager).ToArray();
+#else
+            return Array.Empty<EnemyMinionDataSO>();
+#endif
+        }
+    }
     public Template DefaultRoom => rooms.FirstOrDefault(r => r.inPool && r.type == RoomType.Normal) ?? rooms[0];
     public Template FindRoom(string id) => Array.Find(rooms, r => r.id == id);
     // A template whose prefab was deleted or re-created keeps its old entry until the catalog is rebuilt.

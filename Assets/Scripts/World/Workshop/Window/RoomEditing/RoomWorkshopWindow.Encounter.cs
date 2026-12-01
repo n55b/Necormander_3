@@ -97,7 +97,7 @@ public sealed partial class RoomWorkshopWindow
         var list=new List<EnemyMinionDataSO>();
         if(type==RoomType.Elite)
         {
-            list.AddRange(catalog.elites.Where(e=>e!=null));
+            list.AddRange(catalog.Elites.Where(e=>e!=null));
             return list.Distinct().ToList();
         }
 #if UNITY_EDITOR

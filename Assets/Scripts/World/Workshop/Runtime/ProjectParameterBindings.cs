@@ -46,7 +46,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         Rebuild();
     }
     // 바인딩된 레지스트리. 초안 적용(DraftStore)과 저장도 구조를 바꾼 뒤 이 목록을 다시 계산한다.
-    internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(s=>s is GrowthRegistrySO or ShopRegistrySO).Distinct().ToArray();
+    internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).Distinct().ToArray();
     internal static void Rebuild()=>ProjectStructure.Rebuild(Registries());
     internal static ScriptableObject Source(string id)=>id!=null && byId.TryGetValue(id,out var e) ? e.source : null;
     // 실행 중 저장 검증의 시작 아이템: 살아 있는 Growth 값(DATA 적용 뒤).
@@ -140,6 +140,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             catch(Exception error) when(!strict && ProjectContentStore.IsDataError(error))
             { Debug.LogWarning("[DATA] "+what+" · "+error.Message+" · 이 문서만 건너뜁니다."); }
         }
+        // 참조 칸은 구조를 적용한 뒤에 찾는다. LISTS로 더한 원소(군집 행의 적, 층 보스)의 참조 대상도 엔트리에 들어야 Load가 그 값을 푼다.
         if(definitions.Length>0)
         {
             foreach(var definition in definitions)
@@ -147,7 +148,10 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                     var template=EntryFor(definition.template);
                     if(template==null || !ProjectContentVariants.CanCreate(template))
                         throw new InvalidDataException("콘텐츠의 기반 원본을 확인하세요. "+definition.id);
-                    return Dependencies(template,ProjectParameters.Values(definition.files));
+                    List<Entry> found=null;
+                    WithStructure(new Entry{id=definition.id,group=ProjectContentVariants.Folder,source=template.source,title=definition.title},definition.files,
+                        ()=>found=Dependencies(template,ProjectParameters.Values(definition.files)));
+                    return found;
                 });
         }
         bool structured=false;
@@ -156,7 +160,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
                 if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
                 var files=ProjectParameters.Snapshot(document);
-                var found=Dependencies(entry,ProjectParameters.Values(files));
+                List<Entry> found=null;
+                WithStructure(entry,files,()=>found=Dependencies(entry,ProjectParameters.Values(files)));
                 foreach(string path in files.Keys.Where(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)))
                 {
                     var parts=path.Split('/');
@@ -166,7 +171,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 return found;
             });
         // 변형 가입과 구조 문서(삭제·가입)는 레지스트리 목록을 다시 계산한다.
-        if(definitions.Length>0 || structured) entries.AddRange(All().Where(e=>e.source is GrowthRegistrySO or ShopRegistrySO));
+        if(definitions.Length>0 || structured) entries.AddRange(All().Where(e=>ProjectContentVariants.IsRegistry(e.source)));
         return entries.GroupBy(e=>e.id).Select(g=>g.First()).ToArray();
     }
     // 원본 문서 = parameters.json·removed.json의 부모, 또는 /LISTS/·/MEMBERS/ 앞. 변형(CATALOG/VARIANTS)은 정의로 따로 읽는다.

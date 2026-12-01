@@ -252,7 +252,7 @@ public static class ProjectDataBake
         }
 
         var all=ProjectParameterBindings.All();
-        var registries=all.Select(e=>e.source).Where(s=>s is GrowthRegistrySO or ShopRegistrySO).ToArray();
+        var registries=all.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).ToArray();
         Dictionary<string,Dictionary<string,string>> expected=null;
         List<string> expectedMembers=null;
         // 새 에셋이 들어갈 목록: 굽기 전 플레이에서 그 변형 복사본이 든 목록(autoJoin·MEMBERS를 반영한 결과).
