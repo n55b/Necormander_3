@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DashDoll Minion
   m_EditorClassIdentifier: 
   minionType: 0
-  minionName: Dash Doll
+  minionName: "\uB3CC\uC9C4 \uC778\uD615"
   minionIcon: {fileID: -5783352143196586617, guid: 36208386774834c4ba2d366cd31db059, type: 3}
   shopCost: 150
   rewardItemData:

@@ -49,6 +49,12 @@ public static class DesignerInspectorLabels
     }
     private static string Key(FieldInfo f) => f.DeclaringType.Name + "." + f.Name;
 
+    // 은퇴한 우클릭 가드 연출. 재생하는 코드가 없어 연출 설정 화면에서 숨긴다(번호·에셋 데이터는 호환을 위해 보존).
+    public static readonly HashSet<FeedbackCue> RetiredCues = new HashSet<FeedbackCue>
+    {
+        FeedbackCue.PerfectGuardFlash, FeedbackCue.PerfectGuardRing, FeedbackCue.GuardRaise
+    };
+
     public static GUIContent Content(FieldInfo field, string fallback, string existingHelp, bool code = false)
     {
         if (field == null) return new GUIContent(fallback, existingHelp);
@@ -306,6 +312,9 @@ FloorBossEntry.floor|층|
 FloorBossEntry.boss|보스|
 GrowthRegistrySO.startingItem|시작 아이템|새 게임과 옛 세이브에 없을 때 1개 지급합니다.
 ShopRegistrySO.itemPool|상점 아이템 후보|진열할 아이템 후보입니다. 구매하면 바로 주머니에 들어갑니다. 중첩 한도가 찬 아이템은 골드를 쓰기 전에 구매를 막고, 주머니가 없을 때만 바닥에 드롭합니다.
+ShopRegistrySO.itemTierPrice|아이템 등급별 가격 (골드)|상점 구매가입니다. 칸 0 = 1등급 … 칸 3 = 4등급. 아이템마다 적지 않고 등급으로 정합니다.
+ShopRegistrySO.itemTierRewardWeight|아이템 등급별 보상 등장 비중|방 보상으로 아이템이 떨어질 때 이 등급 아이템 한 개가 뽑힐 상대 비중입니다. 칸 0 = 1등급 … 칸 3 = 4등급. 모두 같으면 후보 아이템마다 같은 확률이고, 0 이면 그 등급은 방 보상으로 나오지 않습니다. 상점 진열에는 영향이 없습니다.
+ShopRegistrySO.normalClearGold|일반 방 클리어 골드|일반 방 · 증강 방을 깼을 때 기본으로 주는 골드입니다. 증강 '골드' 보상과 증강 카드 문구의 골드 수치도 이 값을 따릅니다.
 ShopRegistrySO.enhanceCostPerLevel|강화 단계당 추가 비용 (골드)|기본 강화 비용 + 현재 단계 × 이 값. 상점당 강화 제한은 강화 NPC/디버그 옵션에서 결정합니다.
 MainMinionDataSO.isEvolvedForm|진화로만 얻음|켜면 마을 소환수 선택과 보상 카드에서 빠지고 진화로만 얻습니다.|
 MainMinionDataSO.evolutions|진화 형태|이 소환수가 진화할 수 있는 소환수입니다. 보통 둘입니다.|

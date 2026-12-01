@@ -23,11 +23,16 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 616334008320
-    m_Localized: Increases damage taken by 20%.
+    m_Localized: Increases physical damage taken by 20%, including Bleed damage.
     m_Metadata:
       m_Items: []
   - m_Id: 4410816994385920
     m_Localized: Stun
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4410933583454208
+    m_Localized: Unable to act for a short time. Can't be stunned again for a
+      moment after it wears off.
     m_Metadata:
       m_Items: []
   - m_Id: 40506764393824256

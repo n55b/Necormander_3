@@ -7,7 +7,16 @@ using UnityEngine;
 /// </summary>
 public class RewardManager : MonoBehaviour
 {
-    public const int NormalClearGold = 200;
+    /// <summary>일반 · 증강 방 클리어 기본 골드. 값은 상점 데이터(ShopRegistrySO.normalClearGold)에 있다. 데이터를 못 찾으면 0.</summary>
+    public static int NormalClearGold
+    {
+        get
+        {
+            var dm = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+            var shop = dm != null ? dm.SHOP_REGISTRY : null;
+            return shop != null ? shop.normalClearGold : 0;
+        }
+    }
     public static RewardManager Instance;
 
     [Header("UI 연결")]
@@ -39,7 +48,7 @@ public class RewardManager : MonoBehaviour
             if (type == RoomType.Augment && ActiveAugment.PendingRewardIsGold)
                 GameManager.Instance.inventoryManager.AddGold(goldAmount);
             else
-                GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+200G)를 플레이어 앞에 띄운다
+                GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
             Debug.Log($"<color=yellow>[Reward]</color> {type} Room Cleared! {goldAmount} Gold obtained (기본 보상).");
 
             if (type == RoomType.Augment)

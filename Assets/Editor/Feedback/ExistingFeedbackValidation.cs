@@ -33,7 +33,7 @@ public static class ExistingFeedbackValidation
         catalog.existingEffects.First(e => e.cue == ExistingFeedbackCue.Squash).enabled = oldEnabled;
         EditorUtility.SetDirty(catalog); AssetDatabase.SaveAssetIfDirty(catalog);
         foreach (var pair in originals) Require(pair.Value == EditorJsonUtility.ToJson(pair.Key), "원본 값 유지: " + pair.Key.name);
-        Require(recipes == JsonUtility.ToJson(new Recipes { entries = catalog.effects }), "기존 66개 신규 설정 유지");
+        Require(recipes == JsonUtility.ToJson(new Recipes { entries = catalog.effects }), "기존 신규 연출 설정 유지");
 
         var impact = catalog.existingEffects.First(e => e.cue == ExistingFeedbackCue.Slash).sources.OfType<ImpactFeedback>().First();
         var data = new SerializedObject(impact); float old = data.FindProperty("lifetime").floatValue;

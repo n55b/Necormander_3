@@ -32,11 +32,6 @@ public static class PlaytestRegressionCheck
         SessionState.SetBool(Key + ".Threats", true);
         Run();
     }
-    public static void RunGuard()
-    {
-        SessionState.SetBool(Key + ".GuardOnly", true);
-        Run();
-    }
     [InitializeOnLoadMethod]
     private static void Resume() { if (SessionState.GetBool(Key, false)) EditorApplication.update += Tick; }
     private static void Tick()
@@ -44,7 +39,7 @@ public static class PlaytestRegressionCheck
         if (!EditorApplication.isPlaying) return;
         try
         {
-            if (checks == null) { deadline = EditorApplication.timeSinceStartup + 120; checks = SessionState.GetBool(Key + ".Threats", false) ? CheckThreats() : SessionState.GetBool(Key + ".GuardOnly", false) ? CheckGuard() : Check(); }
+            if (checks == null) { deadline = EditorApplication.timeSinceStartup + 120; checks = SessionState.GetBool(Key + ".Threats", false) ? CheckThreats() : Check(); }
             if (EditorApplication.timeSinceStartup > deadline) throw new TimeoutException("검사 120초 초과");
             if (!checks.MoveNext()) Finish(0);
         }
@@ -56,7 +51,6 @@ public static class PlaytestRegressionCheck
         Physics2D.simulationMode = SimulationMode2D.FixedUpdate;
         MapGenerator.Instance = null;
         SessionState.EraseBool(Key);
-        SessionState.EraseBool(Key + ".GuardOnly");
         SessionState.EraseBool(Key + ".Threats");
         EditorApplication.update -= Tick;
         EditorApplication.Exit(code);
@@ -132,38 +126,6 @@ public static class PlaytestRegressionCheck
         yield return null;
     }
 
-    private static IEnumerator CheckGuard()
-    {
-        var managerHost = new GameObject("Inactive guard data"); managerHost.SetActive(false);
-        var gm = managerHost.AddComponent<GameManager>(); GameManager.Instance = gm;
-        var data = managerHost.AddComponent<DataManager>(); gm.dataManager = data;
-        Set(data, "growthRegistry", AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>(
-            AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("t:GrowthRegistrySO")[0])));
-        var root = new GameObject("Guard visual fixture", typeof(Rigidbody2D)); root.SetActive(false);
-        var player = root.AddComponent<PlayerController>();
-        var stat = root.AddComponent<CharacterStat>(); Set(stat, "setDoneActions", new UnityEngine.Events.UnityEvent());
-        Set(player, "stat", stat);
-        var body = new GameObject("Body", typeof(SpriteRenderer), typeof(Animator)); body.transform.SetParent(root.transform, false);
-        var hand = new GameObject("Hand", typeof(SpriteRenderer)); hand.transform.SetParent(body.transform, false);
-        var animator = body.GetComponent<Animator>();
-        animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/Animations/Player/Player_Animator.controller");
-        Set(player, "BodyAnimator", animator);
-        root.SetActive(true); player.enabled = false;
-        var baseIdle = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animations/Player/Player_AnimClip_Idle.anim");
-        foreach (string name in new[] { "Viper", "ViperSC", "ViperAS", "Serendipity", "Marionette" })
-        {
-            var weapon = AssetDatabase.LoadAssetAtPath<EquipmentSO>($"Assets/SOData/Equipment/Weapons/{name}.asset");
-            animator.runtimeAnimatorController = weapon.handAnimationOverride; animator.Rebind(); animator.Update(0);
-            var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>(); weapon.handAnimationOverride.GetOverrides(pairs);
-            var clip = pairs.Single(p => p.Key == baseIdle).Value;
-            var binding = AnimationUtility.GetObjectReferenceCurveBindings(clip).Single(b => b.path == "Hand" && b.propertyName == "m_Sprite");
-            var expected = (Sprite)AnimationUtility.GetObjectReferenceCurve(clip, binding)[0].value;
-            Set(player, "moveInput", Vector2.zero);
-        }
-        root.SetActive(false); GameManager.Instance = null;
-        Debug.Log($"[PlaytestGuard] PASS: {passed} weapon/line/locomotion checks plus existing guard damage, projectile, break/recovery regressions.");
-        yield break;
-    }
     private static IEnumerator Check()
     {
         while (UnityNote.SceneLoader.IsLoading) yield return null;
