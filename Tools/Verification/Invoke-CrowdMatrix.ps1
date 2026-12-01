@@ -103,9 +103,9 @@ for ($run = 1; $run -le $Runs; $run++) {
                     if ($spread.Count -ne 1 -or $spread[0] -notmatch 'sparkTargets=64 ') {
                         throw "Hit sparks did not reach the crowd in $section. See $file"
                     }
-                    $flights = if ($drops) { 6 } else { 0 }
-                    if ($report.sceneResources -notcontains "$section hitFlashes=64 finishingFlights=$flights") {
-                        throw "Hit flashes or finishing poses changed in $section. See $file"
+                    # Finishing flights were retired with FinisherFlight (51aef674); kills no longer launch a pose.
+                    if ($report.sceneResources -notcontains "$section hitFlashes=64") {
+                        throw "Hit flashes changed in $section. See $file"
                     }
                 }
                 if ($report.sceneResources -notcontains "${prefix}area clear=True items=9 picked=9 gold=200") {
