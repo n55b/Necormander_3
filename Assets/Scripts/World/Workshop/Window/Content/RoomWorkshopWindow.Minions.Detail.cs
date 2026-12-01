@@ -137,8 +137,9 @@ public sealed partial class RoomWorkshopWindow
         return DashState(Main(e),deals,origin,catalog.playerPrefab!=null ? catalog.playerPrefab.GetComponentInChildren<MeleeDodgeController>(true) : null);
     }
     private static Color DashColor(string state)=>state=="발동 가능" ? WorkshopUI.Mint : state=="히트박스 없음" ? Warn : MonsterColor(EnemyTier.Normal);
-    private const string DashHelp="대쉬 상태 · 발동 가능: 대쉬 공격이 판정을 냅니다. 히트박스 없음: 피해 설정은 있지만 전용 히트박스와 플레이어 프리팹 기본 히트박스가 "+
-        "모두 비어 판정이 나지 않습니다(Unity 인스펙터). 연출만: 타수가 0이거나 경로 폭이 0이라 판정 없이 인형만 지나갑니다. 없음: 판정도 연출도 없습니다.";
+    // 설명 칸(HelpBox 150×68, Micro 8 = 6줄, 넘치면 잘림)에 5줄로 들어간다. 길게 고치면 마지막 뜻이 잘린다. 제목은 경로 줄의 "대쉬 상태".
+    private const string DashHelp="발동 가능: 판정이 납니다. 히트박스 없음: 피해 설정은 있지만 히트박스가 모두 비어 판정이 없습니다(Unity). "+
+        "연출만: 타수나 폭이 0이라 인형만 지나갑니다. 없음: 둘 다 없습니다.";
     private int PlayerRulesButton(RectTransform detail,int y)
     {
         HintOn(WorkshopUI.Button(detail,"플레이어 규칙",2,y,90,18,()=>Safe(()=>{ playerGroup=Array.IndexOf(ProjectPlayerTuning.Groups,"소환수 규칙"); Navigate(Page.Balance); }),
