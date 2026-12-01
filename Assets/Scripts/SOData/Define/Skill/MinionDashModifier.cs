@@ -22,10 +22,6 @@ public class MinionDashModifier
     public Sprite uiIcon;
 
     [Header("형태")]
-    // 사용하지 않는다. 대쉬 거리·스왑 대쉬 공격 사거리는 모든 소환수가 같다(MeleeDodgeController).
-    // 기존 에셋 값이 깨지지 않도록 필드만 남겨 두고 인스펙터에서 숨긴다.
-    [HideInInspector] public float lengthMultiplier = 1f;
-
     [Tooltip("대쉬 히트박스의 폭(유닛). 0 이면 (경로 모드에서) 히트박스를 만들지 않는다.")]
     public float width = 0f;
 

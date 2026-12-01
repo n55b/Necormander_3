@@ -322,7 +322,8 @@ internal static class ProjectStructure
     // 바인딩된 엔트리의 참조 필드 중 asset을 가리키는 것. 살아 있는 SO라 에셋 배선과 DATA 덮어쓰기를 함께 잡는다.
     internal static IEnumerable<(string owner,string label,string document,string path)> References(ScriptableObject asset,IEnumerable<Entry> catalog)=>
         catalog.Where(e=>e.source!=null && e.source!=asset).SelectMany(e=>ProjectParameters.Fields(e.source,labels:true)
-            .Where(f=>f.IsReference && ReferenceEquals(f.read(),asset)).Select(f=>(e.Title,f.label,e.Document,f.path)));
+            .Where(f=>f.IsReference && ReferenceEquals(f.read(),asset) || f.IsReferenceList && f.read() is Array a && Array.IndexOf(a,asset)>=0)
+            .Select(f=>(e.Title,f.label,e.Document,f.path)));
     private static Type Element(Type element,string name,string where)
     {
         var type=element.Assembly.GetType(name);

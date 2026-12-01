@@ -121,15 +121,20 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         List<Entry> Dependencies(Entry domain,Newtonsoft.Json.Linq.JObject values)
         {
             var found=new List<Entry>{domain};
-            foreach(var field in ProjectParameters.Fields(domain.source).Where(f=>f.IsReference))
+            // 참조 목록 칸은 id마다 같다. 빌드 검증(ValidatePublished)은 참조 칸의 Parse를 건너뛰므로 같은 id 두 번은 여기서 거부한다.
+            foreach(var field in ProjectParameters.Fields(domain.source).Where(f=>f.IsReference || f.IsReferenceList))
             {
-                string id=(string)values[field.path];
-                if(string.IsNullOrEmpty(id))continue;
-                var definition=Array.Find(definitions,d=>d.id==id);
-                var target=EntryFor(definition?.template ?? id);
-                if(target==null || !field.type.IsInstanceOfType(target.source))
-                    throw new InvalidDataException(domain.Document+"/"+field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
-                found.Add(target);
+                string value=(string)values[field.path];
+                var type=field.IsReferenceList ? field.type.GetElementType() : field.type;
+                foreach(string id in field.IsReferenceList ? ProjectParameters.ReferenceIds(value) : new[]{value})
+                {
+                    if(string.IsNullOrEmpty(id))continue;
+                    var definition=Array.Find(definitions,d=>d.id==id);
+                    var target=EntryFor(definition?.template ?? id);
+                    if(target==null || !type.IsInstanceOfType(target.source))
+                        throw new InvalidDataException(domain.Document+"/"+field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
+                    found.Add(target);
+                }
             }
             return found;
         }
@@ -240,7 +245,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 foreach(var pair in values)
                 {
                     if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(entry.Document+"/"+pair.Key);
-                    if(field.readOnly || !field.IsReference)field.Parse((string)pair.Value);
+                    if(field.readOnly || !(field.IsReference || field.IsReferenceList))field.Parse((string)pair.Value);
                 }
             });
         }

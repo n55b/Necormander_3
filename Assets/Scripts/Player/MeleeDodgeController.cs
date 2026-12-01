@@ -20,7 +20,7 @@ public class MeleeDodgeController : MonoBehaviour
     [Header("플레이어 대쉬 공격 (LShift)")]
     [SerializeField, Tooltip("LShift 대쉬 때 어느 소환수의 대쉬 공격(dashModifier)을 대쉬 경로에 붙일지.\n" +
         "기본은 필드에 나와 있지 않은 '대기 소환수'. 소환수가 1마리뿐이면 대기 소환수가 없어 발동하지 않는다.\n" +
-        "대쉬 거리는 소환수와 무관하게 항상 같다(dashModifier.lengthMultiplier 는 쓰지 않는다).")]
+        "대쉬 거리는 소환수와 무관하게 항상 같다.")]
     private PlayerDashAttackSource playerDashAttackSource = PlayerDashAttackSource.StandbySummon;
 
     public PlayerDashAttackSource DashAttackSource

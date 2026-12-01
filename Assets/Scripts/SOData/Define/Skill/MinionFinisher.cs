@@ -12,7 +12,7 @@ using UnityEngine;
 /// 이사했다. 여기 남은 건 데미지·판정·넉백 같은 로직뿐이다. 기획자는 애니를 미니언 한 곳에서 설정한다.
 /// ▶ 애니메이션 연결 방법은 repo 루트의 Docs/Guides/MINION_ANIMATION_GUIDE.md 참조.
 ///
-/// (옛 설계의 '플레이어 평타 콤보에 소환수 일격이 같이 나간다'는 폐기됐다 — internalCooldown 은 쓰지 않는다.)
+/// (옛 설계의 '플레이어 평타 콤보에 소환수 일격이 같이 나간다'는 폐기됐다.)
 /// </summary>
 [System.Serializable]
 public class MinionFinisher
@@ -24,10 +24,6 @@ public class MinionFinisher
     [TextArea] public string uiDescription;
     [Tooltip("스킬 설명창 아이콘(선택). 비우면 아이콘 숨김.")]
     public Sprite uiIcon;
-
-    // 사용하지 않는다. 자동 공격 주기는 Player Melee 프리팹의 PlayerSkillController.autoAttackInterval 이 정한다.
-    // 기존 에셋 값이 깨지지 않도록 필드만 남겨 두고 인스펙터에서 숨긴다.
-    [HideInInspector] public float internalCooldown = 1.5f;
 
     [Header("피해")]
     [Tooltip("자동 공격 1회에 몇 번 때릴지. 0 이면 이 소환수는 자동 공격을 하지 않는다.")]
@@ -54,10 +50,6 @@ public class MinionFinisher
     [Tooltip("조준 방향으로 소환수를 얼마나 밀지. 소환수 스프라이트는 좌우로만 뒤집히므로, " +
              "대각선 조준은 히트박스를 기울이는 대신 소환 위치를 그쪽으로 밀어서 맞춘다.")]
     public float spawnOffset = 1f;
-
-    [Tooltip("소환수(비주얼)를 히트박스 중심에서 '플레이어 쪽'으로 이만큼 뒤로 물린다. 0=히트박스 자리에 그대로.\n" +
-             "히트박스와 안 겹치게 바깥에서 때리는 느낌을 줄 때 키운다(히트박스는 조준 위치 그대로 유지).")]
-    public float minionOffsetFromHitBox = 0f;
 
     [Header("소환수 자동 공격")]
     [Tooltip("소환수가 적과 이 거리까지 다가가면 멈춰서 기본 공격을 한다(유닛). 원거리 소환수는 크게 잡는다. 판정이 이 거리에 닿도록 자동으로 앞으로 밀린다.")]

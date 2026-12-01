@@ -21,10 +21,19 @@ public static class ProjectParameters
     // 세이브 키가 아닌 표시 이름. 판정은 SO의 실제 타입(minionName은 MinionDataSO 선언이라 선언 타입으로 보면 메인 소환수까지 열린다).
     // 변형의 이름은 definition.json title 하나라 변형에서는 열지 않는다.
     private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName"),
-        (typeof(EnemyClusterSO),"clusterName")};
+        (typeof(MainMinionDataSO),"minionName"),(typeof(EnemyClusterSO),"clusterName")};
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
     // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
     private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
+    // 참조 목록 칸(계획 4.1-6): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
+    private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions")};
+    // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).
+    internal static string[] ReferenceIds(string value)
+    {
+        var ids=(value ?? "").Split(',').Where(id=>id.Length>0).ToArray();
+        if(ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length) throw new InvalidDataException("같은 항목이 두 번 들어 있습니다. "+value);
+        return ids;
+    }
     // DesignerInspector(Editor 어셈블리)가 소유 타입에서 막을 칸. 읽기 전용(WorkshopReadOnly)은 Unity가 고치는 칸이라 뺀다.
     public static HashSet<string> EditablePaths(ScriptableObject target)=>new(Fields(target).Where(f=>!f.readOnly).Select(f=>f.path),StringComparer.Ordinal);
     // 애니메이터 상태 이름과 패턴 문구 원본은 보이기만 한다.
@@ -41,9 +50,11 @@ public static class ProjectParameters
         internal float min=float.NegativeInfinity,max=float.PositiveInfinity;
         internal bool readOnly;
         internal bool IsReference=>typeof(ScriptableObject).IsAssignableFrom(type);
+        internal bool IsReferenceList=>type.IsArray && typeof(ScriptableObject).IsAssignableFrom(type.GetElementType());
         // 그림 참조(Sprite). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다.
         internal bool IsAsset=>!IsReference && typeof(UnityEngine.Object).IsAssignableFrom(type);
         internal string Format(object value)=>IsReference ? ProjectParameterBindings.Reference((ScriptableObject)value) :
+            IsReferenceList ? string.Join(",",((Array)value ?? Array.Empty<object>()).Cast<ScriptableObject>().Where(x=>x!=null).Select(ProjectParameterBindings.Reference)) :
             IsAsset ? WorkshopCatalog.AssetKey((UnityEngine.Object)value) ?? "(기존 연결)" :
             Convert.ToString(value,CultureInfo.InvariantCulture);
         internal string Text()=>Format(read());
@@ -51,6 +62,13 @@ public static class ProjectParameters
         {
             if(readOnly) throw new InvalidDataException(label+" 은(는) 읽기 전용입니다.");
             if(IsReference)return ProjectParameterBindings.Resolve(value,type);
+            if(IsReferenceList)
+            {
+                var ids=ReferenceIds(value);
+                var array=Array.CreateInstance(type.GetElementType(),ids.Length);
+                for(int i=0;i<ids.Length;i++) array.SetValue(ProjectParameterBindings.Resolve(ids[i],type.GetElementType()),i);
+                return array;
+            }
             if(IsAsset) return value.Length==0 ? null : WorkshopCatalog.FindAsset(value,type);
             if(type==typeof(string)) return value;
             if(type.IsEnum)
@@ -135,6 +153,8 @@ public static class ProjectParameters
                     meta=new Meta{label=parent==null ? d.label : parent.label+" · "+d.label,help=d.help,unit=d.unit,scale=d.scale,
                         group=parent==null ? header : parent.group};
                 }
+                if(depth==0 && Array.Exists(ReferenceLists,r=>r.owner.IsInstanceOfType(root) && r.field==f.Name))
+                { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly,meta)); continue; }
                 Add(f.FieldType,get,Set,prefix+f.Name,depth,fields,f,readOnly,keyProblems,meta);
             }
         }
@@ -236,6 +256,8 @@ public static class ProjectParameters
         [typeof(EnemyClusterRegistrySO)]=("다음 웨이브부터",null),
         [typeof(MinionRegistrySO)]=("다음 층부터",null),             // 층 엘리트는 층을 만들 때 뽑는다(MapGenerator.PickFloorElite)
         [typeof(MapGenerationDataSO)]=("다음 층 생성부터",null),
+        [typeof(MainMinionDataSO)]=("바로(다음 공격·시전부터) · 마을·보상 후보는 다음에 열 때부터",null),   // 시전·자동 공격·대쉬가 쓸 때마다 SO를 읽는다
+        [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()

@@ -38,6 +38,7 @@ public class AnimPhase
 /// aseprite 임포터는 태그마다 상태를 만들고 트랜지션을 하나도 안 걸어, 여기 안 적은 태그는 영원히 안 나온다.
 /// </summary>
 [System.Serializable]
+// 애니메이터 상태·이벤트 배선([WorkshopReadOnly])은 Unity가 원본이다. 제작실(DATA)은 duration만 고친다.
 public class MinionAnimSet
 {
     [Tooltip("재생할 aseprite 프리팹(애니메이터 포함). 비우면 인형은 안 보이고 히트박스만 나간다.")]
@@ -50,22 +51,22 @@ public class MinionAnimSet
     [Tooltip("재생할 태그 순서 + (선택) 태그별 이동. 1개=한 번, 여러 개=순서대로 연속. " +
              "여기 안 적은 태그는 영원히 재생되지 않는다. 각 항목 offset 이 0 이면 안 움직이고(순수 재생), " +
              "값을 주면 그 태그가 재생되는 '동안' 그 위치로 이동한다(snap 체크 시 즉시).")]
-    public List<AnimPhase> sequence = new List<AnimPhase>();
+    [WorkshopReadOnly] public List<AnimPhase> sequence = new List<AnimPhase>();
 
     [Tooltip("동시에 '겹쳐' 재생할 이펙트 태그 — 타이밍이 아니라 연출 레이어다. 코드가 visual 을 한 벌 더 복제해 " +
              "본체 뒤에 깔고 시전시간에 맞춰 같이 굴린다. 예: DashDoll 의 Skill_Attack_Effect(본체 Skill_Attack 과 겹쳐 재생). " +
              "숨은 기능: OnHitEvent 를 본체가 아니라 이 이펙트 클립에 박아도 타격 타이밍으로 인식한다. 이펙트 레이어 없으면 비움.")]
-    public string effectState = "";
+    [WorkshopReadOnly] public string effectState = "";
 
     [Tooltip("판정을 열 '타이밍'을 태그로 지정 — 이 태그가 재생되는 '동안'만 히트박스가 열린다. " +
              "예: MeleeDoll 이 Start(준비)/Slash(때리는 중)/End(마무리)면 Slash 를 적는다(준비·마무리엔 안 맞음). " +
              "★폴백용★ — hitEvent 를 클립에 실제로 박아뒀으면 그게 이기고 이 값은 무시된다. 이벤트를 아직 안 박았을 때만 쓴다. " +
              "hitEvent·damageState 둘 다 비면 시퀀스 전체를 판정창으로 친다(부정확, 경고 뜸).")]
-    public string damageState = "";
+    [WorkshopReadOnly] public string damageState = "";
 
     [Tooltip("(이벤트 방식, 권장) 보통 OnHitEvent. Aseprite 타격 프레임 셀 user data 에 `event:OnHitEvent` 를 " +
              "박아야 실제로 동작한다. OnHitEvent 하나 = 1타(2타면 2번 박음). 없으면 damageState(태그) 방식으로 폴백. 적으면 이쪽이 우선.")]
-    public string hitEvent = "";
+    [WorkshopReadOnly] public string hitEvent = "";
 
     [Range(0f, 1f)]
     [Tooltip("판정 창 길이 = 전체 시전시간(duration) × 이 비율. 예: 1s × 0.15 = 0.15초. " +
@@ -73,7 +74,7 @@ public class MinionAnimSet
              "그 '두 이벤트 사이 실제 간격'을 창으로 쓴다. 이 비율이 실제로 쓰이는 건 애니메이터/컨트롤러가 없는 " +
              "정적·임시 미니언일 때뿐(그림에 타이밍 정보가 없어서 이 길이만큼 판정을 연다. 다단히트면 그 창에 hitCount 균등 배분). " +
              "애니가 제대로 박힌 미니언이면 신경 안 써도 됨.")]
-    public float hitWindowRatio = 0.15f;
+    [WorkshopReadOnly] public float hitWindowRatio = 0.15f;
 
     /// <summary>0 이면 1초로 친다(기존 skillAnimDuration / castDuration 폴백과 동일).</summary>
     public float ResolvedDuration => duration > 0f ? duration : 1f;
@@ -107,6 +108,7 @@ public class MinionAnimSet
 /// 빈 칸은 건너뛰고, 채워진 것만 '하나 끝나면 다음' 순서로 재생한다(대쉬보다 길어질 수 있어 인형이 늦게까지 남는다).
 /// </summary>
 [System.Serializable]
+// 클립 배선([WorkshopReadOnly])은 Unity가 원본이다. 제작실(DATA)은 clipDuration만 고친다.
 public class MinionDashAnim
 {
     [Tooltip("재생할 aseprite 프리팹(애니메이터 포함). 비우면 대쉬 연출 없음(히트박스만 — 기존 동작).")]
@@ -117,17 +119,17 @@ public class MinionDashAnim
 
     [Header("클립 (빈 칸은 건너뜀)")]
     [Tooltip("대쉬 '출발 지점'에서 재생할 클립. hitAtOrigin(네크 인형)은 이것만 쓰면 된다(출발점=히트박스).")]
-    public string startClip = "";
+    [WorkshopReadOnly] public string startClip = "";
 
     [Tooltip("대쉬 '히트박스 위치'(경로 박스 중앙)에서 재생할 클립. hitAtOrigin 대쉬에서는 무시된다.")]
-    public string hitBoxClip = "";
+    [WorkshopReadOnly] public string hitBoxClip = "";
 
     [Tooltip("hitBoxClip 을 대쉬 방향(= 히트박스 회전)에 맞춰 통째로 회전시킨다. 직선형 대쉬 연출(빔/궤적)이 " +
              "대각선·위 대쉬에서 그 방향으로 눕도록. 끄면 좌우 반전만(기존).")]
-    public bool rotateHitBoxClipToDir = false;
+    [WorkshopReadOnly] public bool rotateHitBoxClipToDir = false;
 
     [Tooltip("대쉬 '종료 지점'에서 재생할 클립. hitAtOrigin 대쉬에서는 무시된다.")]
-    public string endClip = "";
+    [WorkshopReadOnly] public string endClip = "";
 
     public bool HasVisual => visual != null;
 }

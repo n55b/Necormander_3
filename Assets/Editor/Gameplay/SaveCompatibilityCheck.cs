@@ -143,6 +143,10 @@ public static class SaveCompatibilityCheck
                 Require(asset != null && asset.name == "QA 세이브 굽기 " + n && AssetDatabase.Contains(asset)
                     && asset.GetType() == templates[n].GetType(), "content_ save key resolves to the baked asset " + n);
             }
+            // 소환수 변형의 이름은 minionName 하나다. 카드 이름(itemName)과 원본 번역을 비워 카드가 title을 보인다(DashDoll은 번역 키가 있다).
+            var minion = (MainMinionDataSO)Resolve(loaded, 3);
+            Require(minion.minionName == "QA 세이브 굽기 3" && (minion.rewardItemData == null || string.IsNullOrEmpty(minion.rewardItemData.itemName) &&
+                (minion.rewardItemData.localizedItemName == null || minion.rewardItemData.localizedItemName.IsEmpty)), "baked minion names itself by minionName only");
             var saveOnly = (ItemSO)Resolve(loaded, 4);
             Require(growth.items.Contains(saveOnly) && !shop.itemPool.Contains(saveOnly), "autoJoin:false variant baked into the save list only");
             Require(growth.ResolveSavedItem(templates[0].name) == templates[0] && growth.ResolveSavedMinion(templates[3].name) == templates[3],

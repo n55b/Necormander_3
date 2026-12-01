@@ -172,7 +172,51 @@ public static class ProjectDataBakeCheck
         }
         Structure();
         Monsters();
+        Minions();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을
+    // 가리키면 전사만 굽기는 거부하고, 함께 구우면 새 에셋이 진화 목록 끝에 들어간다. 새 에셋은 카드 이름(itemName)·번역 없이 title을 minionName으로 든다.
+    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다.
+    private static void Minions()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string main = "Assets/SOData/Minion/Main/";
+        var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Fighter Minion.asset");
+        var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
+        var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Warrior Minion.asset");
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        Require(fighter != null && knight != null && warrior != null && fighter.evolutions.SequenceEqual(new[] { knight, warrior }) && growth.minionDatas.Contains(knight),
+            "the fighter evolves into the knight and the warrior, and the knight is in the growth list");
+        fixture.Keep(fighter, growth);
+        const string title = "QA 굽기 진화형";
+        string variant = fixture.Variant(knight, title, new JObject { ["isEvolvedForm"] = "True" });
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string knightId = ProjectDataBakeFixture.Guid(knight), warriorId = ProjectDataBakeFixture.Guid(warrior);
+        string fighterDoc = fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + knightId });
+        Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an evolution list with the same id twice");
+        fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + warriorId + "," + variant });
+        ProjectParameterBindings.WithPublished(() => Require(fighter.evolutions.Length == 3 && fighter.evolutions[0] == knight && fighter.evolutions[1] == warrior &&
+            fighter.evolutions[2] != null && fighter.evolutions[2].name == "content_" + variant && fighter.evolutions[2].minionName == title,
+            "(a) the published bindings put the variant copy at the end of the fighter's evolutions"));
+        var plan = ProjectDataBake.Plan();
+        var fighterItem = plan.FirstOrDefault(i => i.document == fighterDoc);
+        Require(fighterItem != null && fighterItem.error == null && fighterItem.changes.Any(c => c.Contains("(evolutions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+            plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new evolution: " + (fighterItem?.error ?? string.Join(" | ", fighterItem?.changes ?? new List<string>())));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { fighterDoc }, requireCleanGit: false), "함께 고르세요") && fighter.evolutions.Length == 2,
+            "(a) the fighter alone is refused while its evolutions point at an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { fighterDoc, variantDoc }, requireCleanGit: false));
+        string path = main + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(path);
+        Require(baked != null && baked.minionName == title && baked.isEvolvedForm && baked.rewardItemData != null && string.IsNullOrEmpty(baked.rewardItemData.itemName) &&
+            (baked.rewardItemData.localizedItemName == null || baked.rewardItemData.localizedItemName.IsEmpty) && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
+            "(a) " + path + " carries its title as minionName only, no card name or translation, and the save alias");
+        Require(growth.minionDatas.Contains(baked) && growth.ResolveSavedMinion("content_" + variant) == baked, "(a) the new minion joined the growth list and its old save key resolves");
+        Require(fighter.evolutions.SequenceEqual(new[] { knight, warrior, baked }), "(a) the fighter's .asset evolutions are the knight, the warrior and the new asset");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, fighterDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == fighterDoc || i.document == variantDoc), "(a) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (a) evolution reference list and minion variant name");
     }
 
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.

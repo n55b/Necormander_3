@@ -17,7 +17,7 @@ MonoBehaviour:
   minionIcon: {fileID: -1289681012, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
   shopCost: 150
   rewardItemData:
-    itemName: "\uC6A9\uC0AC"
+    itemName: 
     description: 
     localizedItemName:
       m_TableReference:

@@ -163,6 +163,11 @@ internal static class ProjectContentVariants
         {
             case ItemSO item:item.itemName=title;break;
             case EquipmentSO equipment:equipment.equipmentName=title;break;
+            // 보상·마을 카드 제목은 번역 → itemName → minionName 순이다. 원본의 번역과 itemName을 비워 카드가 title을 보이게 한다(계획 4.3).
+            case MainMinionDataSO main:
+                main.minionName=title;
+                if(main.rewardItemData!=null){ main.rewardItemData.itemName=""; main.rewardItemData.localizedItemName=null; main.rewardItemData.localizedDescription=null; }
+                break;
             case MinionDataSO minion:minion.minionName=title;break;
             case TreasureSO treasure:treasure.itemName=title;treasure.localizedItemName=null;break;
             case EnemyClusterSO cluster:cluster.clusterName=title;break;
@@ -171,7 +176,6 @@ internal static class ProjectContentVariants
     internal static string Title(ScriptableObject source)=>source switch
         {ItemSO i=>i.itemName, EquipmentSO e=>e.equipmentName, MinionDataSO m=>m.minionName, TreasureSO t=>t.itemName, EnemyClusterSO c=>c.clusterName, _=>null};
     // 변형이 원본을 따라 가입하는 레지스트리 목록. DATA 굽기도 같은 목록에 새 에셋을 넣는다.
-    // 몬스터 등록부의 아군 목록(allyMinionData)은 소환수 화면(P4)이 정할 때까지 넣지 않는다.
     internal static (string field,IList list)[] Lists(ScriptableObject registry)=>registry switch
     {
         GrowthRegistrySO g=>new (string,IList)[]{("items",g.items),("equipments",g.equipments),("minionDatas",g.minionDatas),("treasures",g.treasures)},

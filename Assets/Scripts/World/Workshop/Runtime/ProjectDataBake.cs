@@ -117,11 +117,14 @@ public static class ProjectDataBake
             {
                 if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException("이 판에 없는 항목 "+pair.Key);
                 string data=(string)pair.Value, shown=data;
-                if(field.IsReference)
-                    shown=data.Length==0 ? "(없음)" : Array.Find(definitions,d=>d.id==data) is {} d ? "새 콘텐츠 "+d.title :
-                        Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(data)) is {Length:>0} name ? name : data;
+                string Shown(string id)=>Array.Find(definitions,d=>d.id==id) is {} d ? "새 콘텐츠 "+d.title :
+                    Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(id)) is {Length:>0} name ? name : id;
+                if(field.IsReference) shown=data.Length==0 ? "(없음)" : Shown(data);
+                if(field.IsReferenceList) shown=ProjectParameters.ReferenceIds(data) is {Length:>0} ids ? string.Join(",",ids.Select(Shown)) : "(없음)";
                 object now=field.read();
-                string current=field.IsReference || field.IsAsset ? (now as UnityEngine.Object)?.name ?? "(없음)" : Convert.ToString(now,CultureInfo.InvariantCulture);
+                string current=field.IsReference || field.IsAsset ? (now as UnityEngine.Object)?.name ?? "(없음)" :
+                    field.IsReferenceList ? (now is Array a && a.Length>0 ? string.Join(",",a.Cast<UnityEngine.Object>().Select(o=>o!=null ? o.name : "(없음)")) : "(없음)") :
+                    Convert.ToString(now,CultureInfo.InvariantCulture);
                 item.changes.Add(field.label+" ("+pair.Key+"): "+current+" → "+shown);
             }
         });
@@ -135,7 +138,7 @@ public static class ProjectDataBake
             try{ values=JObject.Parse(File.ReadAllText(file)); }
             catch(Exception e) when(ProjectContentStore.IsDataError(e)){ continue; }
             foreach(var pair in values)
-                if(pair.Value.Type==JTokenType.String && (string)pair.Value==id)
+                if(pair.Value.Type==JTokenType.String && Tokens((string)pair.Value).Contains(id))
                     yield return Path.GetDirectoryName(Path.GetRelativePath(ProjectContentStore.Root,file)).Replace('\\','/')+"/"+pair.Key;
         }
     }
@@ -189,7 +192,9 @@ public static class ProjectDataBake
         // 표시 이름 필드는 변형(실행 중 복제본)에는 없고 구운 새 에셋에는 있다. 아래 (표시 이름)이 비교한다.
         string displayName=ProjectParameters.DisplayNameField(source);
         var values=ProjectParameters.Fields(source).Where(f=>!f.path.StartsWith("formerAssetNames/",StringComparison.Ordinal) && f.path!=displayName)
-            .ToDictionary(f=>f.path,f=>f.IsReference ? key((UnityEngine.Object)f.read()) : Convert.ToString(f.read(),CultureInfo.InvariantCulture),StringComparer.Ordinal);
+            .ToDictionary(f=>f.path,f=>f.IsReference ? key((UnityEngine.Object)f.read()) :
+                f.IsReferenceList ? string.Join(",",((Array)f.read() ?? Array.Empty<object>()).Cast<UnityEngine.Object>().Select(key)) :
+                Convert.ToString(f.read(),CultureInfo.InvariantCulture),StringComparer.Ordinal);
         values["(표시 이름)"]=ProjectContentVariants.Title(source) ?? "";
         return values;
     }
@@ -199,13 +204,22 @@ public static class ProjectDataBake
 
     private static object Parse(ProjectParameters.Field field,string value,Dictionary<string,ScriptableObject> created)
     {
-        if(!field.IsReference) return field.Parse(value);
+        if(!field.IsReference && !field.IsReferenceList) return field.Parse(value);
         if(field.readOnly) throw new InvalidDataException(field.path+" 은(는) 읽기 전용입니다.");
-        if(value.Length==0) return null;
-        var target=created.TryGetValue(value,out var made) ? made : AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(value));
-        if(target==null || !field.type.IsInstanceOfType(target)) throw new InvalidDataException(field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+value);
-        return target;
+        ScriptableObject Target(string id,Type type)
+        {
+            var target=created.TryGetValue(id,out var made) ? made : AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(id));
+            if(target==null || !type.IsInstanceOfType(target)) throw new InvalidDataException(field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
+            return target;
+        }
+        if(field.IsReference) return value.Length==0 ? null : Target(value,field.type);
+        var ids=ProjectParameters.ReferenceIds(value);
+        var array=Array.CreateInstance(field.type.GetElementType(),ids.Length);
+        for(int i=0;i<ids.Length;i++) array.SetValue(Target(ids[i],field.type.GetElementType()),i);
+        return array;
     }
+    // 문서 값 안의 참조 id. 참조 칸은 값 하나, 참조 목록 칸은 ","로 이은 id들이다(ProjectParameters.ReferenceIds).
+    private static string[] Tokens(string value)=>value.Split(',');
     // 방 굽기(Assets/Editor/Map/ProjectRoomBake.cs)도 이 경로로 문서를 지운다. 비면 폴더까지 지운다.
     public static void Rewrite(string document,Func<Dictionary<string,string>,Dictionary<string,string>> next)
     {
@@ -231,8 +245,8 @@ public static class ProjectDataBake
         var baking=items.Where(i=>i.variant).Select(i=>i.definition.id).ToHashSet(StringComparer.Ordinal);
         foreach(var item in items)
             foreach(var pair in item.values)
-                if(pair.Value.Type==JTokenType.String && variantIds.Contains((string)pair.Value) && !baking.Contains((string)pair.Value))
-                    throw new InvalidDataException(item.title+"/"+pair.Key+" 이(가) 굽지 않는 새 콘텐츠를 참조합니다. 그 콘텐츠도 함께 고르세요. "+(string)pair.Value);
+                if(pair.Value.Type==JTokenType.String && Tokens((string)pair.Value).FirstOrDefault(t=>variantIds.Contains(t) && !baking.Contains(t)) is string unbaked)
+                    throw new InvalidDataException(item.title+"/"+pair.Key+" 이(가) 굽지 않는 새 콘텐츠를 참조합니다. 그 콘텐츠도 함께 고르세요. "+unbaked);
         // 실행 중 새 콘텐츠는 DATA 값이 적용되기 전의 원본 .asset을 복제한다. 원본 수치만 구우면 남은 새 콘텐츠가
         // 자기 parameters에 없는 항목에서 구운 값을 물려받아 바뀌므로 함께 고르게 한다.
         // 원본의 목록 원소(LISTS)·가입(MEMBERS)을 구우면 남은 새 콘텐츠가 원소를 물려받거나 잃고, 자동 가입한 목록도 바뀐다.
@@ -345,7 +359,12 @@ public static class ProjectDataBake
             var values=JObject.Parse(File.ReadAllText(file));
             bool changed=false;
             foreach(var pair in values.Properties().ToArray())
-                if(pair.Value.Type==JTokenType.String && guids.TryGetValue((string)pair.Value,out var guid)){ pair.Value=guid; changed=true; }
+            {
+                if(pair.Value.Type!=JTokenType.String) continue;
+                var tokens=Tokens((string)pair.Value);
+                if(!tokens.Any(guids.ContainsKey)) continue;
+                pair.Value=string.Join(",",tokens.Select(t=>guids.TryGetValue(t,out var guid) ? guid : t)); changed=true;
+            }
             if(changed) Rewrite(document,files=>new Dictionary<string,string>(files){["parameters.json"]=ProjectContentStore.Json(values)});
         }
 

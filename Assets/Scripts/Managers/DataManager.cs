@@ -21,7 +21,6 @@ public class DataManager : MonoBehaviour
     public AIPatternSO DEFAULT_AI_PATTERN => defaultAIPattern;
 
     // 데이터 게터
-    public List<MinionDataSO> ALL_MINION_DATA => minionRegistry != null ? minionRegistry.allyMinionData : null;
     public List<EnemyMinionDataSO> ENEMY_MINION_DATA => minionRegistry != null ? minionRegistry.enemyMinionData : null;
     public List<EnemyMinionDataSO> ELITE_MINION_DATA => minionRegistry != null ? minionRegistry.eliteMinionData : null; // 엘리트 데이터 접근
     public List<EnemyMinionDataSO> BOSS_MINION_DATA => minionRegistry != null ? minionRegistry.bossMinionData : null; // 보스 데이터 접근
@@ -35,31 +34,6 @@ public class DataManager : MonoBehaviour
     public void Initialize()
     {
         Debug.Log("<color=green>[DataManager]</color> Initialized.");
-    }
-
-    public MinionDataSO GetMinionData(CommandData type)
-    {
-        if (minionRegistry == null) return null;
-
-        foreach (var data in minionRegistry.allyMinionData)
-            if (data.minionType == type) return data;
-        
-        foreach (var data in minionRegistry.enemyMinionData)
-            if (data.minionType == type) return data;
-
-        if (minionRegistry.eliteMinionData != null)
-        {
-            foreach (var data in minionRegistry.eliteMinionData)
-                if (data.minionType == type) return data;
-        }
-
-        if (minionRegistry.bossMinionData != null)
-        {
-            foreach (var data in minionRegistry.bossMinionData)
-                if (data.minionType == type) return data;
-        }
-        
-        return null;
     }
 
     [Header("몬스터·등장 및 이펙트 사전 준비")]
