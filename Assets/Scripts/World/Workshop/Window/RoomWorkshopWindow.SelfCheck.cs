@@ -129,6 +129,8 @@ public sealed partial class RoomWorkshopWindow
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
     internal List<EnemyMinionDataSO> CheckTrialFoes(RoomType type) => TrialFoes(type);
+    internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
+    internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
@@ -258,6 +260,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return StampChecks();
         yield return LibraryChecks();
         yield return EncounterChecks();
+        yield return LinkChecks();
         yield return ComparisonChecks();
         yield return TrialChecks();
         yield return HintChecks();
@@ -937,6 +940,92 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         });
         window.CheckOpen(checkRoom);
         yield return null;
+    }
+
+    // ---------- links to the monster screen (menu and batch, no DATA writes) ----------
+
+    // 방 편집의 두 연결 버튼(배치물 수치 창 [몬스터 화면], 전투 설정의 군집 이름)과 ← 뒤로로 같은 방 지도에 돌아오기.
+    // 몬스터 화면은 문서를 열기만 한다. 연 문서·방의 '마지막으로 연 시각'은 Cleanup이 되돌린다. 원본 방은 저장하지 않고 더한 웨이브는 실행 취소로 되돌린다.
+    // 클릭 뒤 한 프레임을 기다려야 LateUpdate가 지도를 뒤로가기 기록에 넣는다.
+    private IEnumerator LinkChecks()
+    {
+        var window = Window; var catalog = window.CheckCatalog; var checkRoom = window.CheckDoc;
+        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
+        static string Try(Func<string> body) { try { return body(); } catch (Exception ex) { return ex.GetType().Name + ": " + ex.Message; } }
+        string Opened(string button, ScriptableObject expected)
+        {
+            var open = window.CheckButton(button);
+            if (open == null) return "[" + button + "] 버튼이 없습니다.";
+            open.onClick.Invoke();
+            if (window.CheckPage != "Monsters") return window.CheckPage + " 화면입니다 · " + window.CheckNotice;
+            return window.CheckMonsterSource == expected ? null : "다른 항목이 열렸습니다: " + (window.CheckMonsterSource != null ? window.CheckMonsterSource.name : "없음") + " (기대 " + expected.name + ")";
+        }
+        string BackToMap(string id)
+        {
+            var back = window.CheckButton("뒤로");
+            if (back == null || !back.interactable) return "[← 뒤로]를 누를 수 없습니다.";
+            back.onClick.Invoke();
+            return window.CheckPage != "Map" ? "뒤로가 " + window.CheckPage + " 화면으로 갔습니다." : window.CheckDoc?.id == id ? null : "다른 방 지도로 돌아왔습니다.";
+        }
+
+        // 점검 방에 적 하나를 놓고 고른다 → [선택한 배치물 수치] → [몬스터 화면] → 그 프리팹의 적 → ← 뒤로 → 같은 방
+        var piece = catalog.pieces.FirstOrDefault(p => p.enemy && p.prefab != null && p.prefab.GetComponentInChildren<BaseEntity>(true)?.MinionData != null);
+        string pieceId = Guid.NewGuid().ToString("N");
+        string failure = Try(() =>
+        {
+            if (piece == null) return "적 프리팹 배치물이 카탈로그에 없습니다.";
+            window.CheckTool("Select");
+            window.CheckBeginStroke();
+            window.CheckDoc.pieces.Add(new WorkshopRoom.Piece { id = pieceId, catalog = piece.id, local = Vector3.zero });
+            window.CheckEndStroke(); window.CheckRebuild();
+            window.CheckSelect(pieceId);
+            return null;
+        });
+        yield return null;
+        failure ??= Try(() =>
+        {
+            var numbers = window.CheckButton("선택한 배치물 수치");
+            if (numbers == null) return "[선택한 배치물 수치] 버튼이 없습니다.";
+            numbers.onClick.Invoke();
+            return Opened("몬스터 화면에서 열기", piece.prefab.GetComponentInChildren<BaseEntity>(true).MinionData);
+        });
+        yield return null;
+        Run("연결 · 배치한 적에서 몬스터 화면", () => failure ?? BackToMap(roomId));
+        checkRoom.pieces.RemoveAll(p => p.id == pieceId);
+        window.CheckOpen(checkRoom);
+        yield return null;
+
+        // 일반 방 원본 → [전투 설정] → [웨이브 추가] → 군집 이름 [군집 열기] → 군집 보기·그 군집 → ← 뒤로 → 같은 방.
+        // 실행 취소로 원본과 같아지면 방의 임시 저장이 지워진다. 임시 저장 폴더(점검 중에는 임시 폴더)에 새 파일이 남지 않아야 한다.
+        var template = catalog.DefaultRoom;
+        string[] Drafts() => Directory.Exists(WorkshopDrafts.Folder) ? Directory.GetFiles(WorkshopDrafts.Folder).Select(Path.GetFileName).ToArray() : Array.Empty<string>();
+        var draftsBefore = Drafts();
+        int waves = 0;
+        failure = Try(() =>
+        {
+            if (template == null) return "일반 방 원본이 없습니다.";
+            KeepPref("Workshop.Opened." + template.id);
+            window.CheckOpen(WorkshopRoom.FromTemplate(template));
+            return null;
+        });
+        yield return null;
+        failure ??= Try(() =>
+        {
+            var encounter = window.CheckButton("전투 설정");
+            if (encounter == null) return "[전투 설정] 버튼이 없습니다.";
+            encounter.onClick.Invoke();
+            var add = window.CheckButton("웨이브 추가");
+            if (add == null || !add.interactable) return "[웨이브 추가]를 누를 수 없습니다.";
+            waves = window.CheckDoc.waves.Count;
+            add.onClick.Invoke();
+            return Opened("군집 열기", catalog.FindCluster(window.CheckDoc.waves[^1])?.asset);
+        });
+        yield return null;
+        failure ??= Try(() => BackToMap(template.id));
+        failure ??= Try(() => { window.CheckUndo(); return window.CheckDoc.waves.Count == waves ? null : "실행 취소 뒤 웨이브가 " + window.CheckDoc.waves.Count + "개입니다 (" + waves + "개 기대)."; });
+        window.CheckOpen(checkRoom);
+        yield return null;
+        Run("연결 · 전투 설정 군집에서 군집 보기", () => failure ?? (Drafts().Except(draftsBefore).ToArray() is { Length: > 0 } added ? "임시 저장 파일이 새로 남았습니다: " + string.Join(", ", added) : null));
     }
 
     private static int Enemies() =>

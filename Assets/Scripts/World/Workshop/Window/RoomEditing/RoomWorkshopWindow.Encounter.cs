@@ -32,7 +32,10 @@ public sealed partial class RoomWorkshopWindow
                 Btn((i+1).ToString(),18+i*39,116,35,22,()=>{waveIndex=index;Draw(page);},waveIndex==i);
             }
             var entry=catalog.FindCluster(Doc.waves[waveIndex]);
-            WorkshopUI.Label(content,string.IsNullOrWhiteSpace(entry.asset.clusterName) ? entry.asset.name : entry.asset.clusterName,20,146,306,22,12);
+            // 군집 이름은 몬스터 화면 군집 보기로 가는 버튼이다(연결 이동, 문서 id = 카탈로그 군집 id인 에셋 GUID). ← 뒤로가 이 지도로 돌아온다.
+            var caption=Btn(string.IsNullOrWhiteSpace(entry.asset.clusterName) ? entry.asset.name : entry.asset.clusterName,20,146,298,22,
+                ()=>OpenMonsters("BALANCE/ENEMY/"+entry.id),false,"군집 열기").GetComponentInChildren<TMPro.TMP_Text>();
+            PixelText.Configure(caption,12); caption.alignment=TMPro.TextAlignmentOptions.MidlineLeft;
             string members=string.Join("  ·  ",entry.asset.enemies.Where(e=>e.enemyData!=null && e.count>0)
                 .Select(e=>e.enemyData.minionName+" ×"+e.count));
             WorkshopUI.Label(content,members,20,170,450,20);
