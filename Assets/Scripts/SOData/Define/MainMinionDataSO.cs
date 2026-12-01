@@ -23,7 +23,7 @@ public class MainMinionDataSO : MinionDataSO
     public MinionDashModifier dashModifier = new MinionDashModifier();
 
     [Tooltip("필드에 나온 이 소환수가 자기 주기로 내는 자동 공격(이름은 옛 '마무리'를 그대로 둔다 — 에셋 직렬화 호환).\n" +
-             "주기·발견 범위·공통 피해 배율은 Player Melee 프리팹의 PlayerSkillController 에 있다.")]
+             "주기·발견 범위·공통 피해 배율은 플레이어 공통 규칙이다(기본값은 Player Melee 프리팹의 PlayerSkillController, 제작실 > 게임 콘텐츠 > 플레이어가 DATA로 덮어쓴다).")]
     public MinionFinisher finisher = new MinionFinisher();
 
     [Header("대기 효과 (필드에 없을 때 플레이어 평타에 묻어남)")]

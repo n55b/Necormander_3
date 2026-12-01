@@ -4,8 +4,9 @@ using UnityEngine;
 /// 메인 소환수의 자동 공격 — '게임플레이' 부분만.
 ///
 /// 필드에 나온 소환수가 자기 주기로 적을 친다(SummonFieldAgent → MeleeCombatController.CastSummonBasicAttack).
-/// 플레이어 평타와는 연결되지 않는다. 주기·발견 범위·공통 피해 배율은 Player Melee 프리팹의
+/// 플레이어 평타와는 연결되지 않는다. 주기·발견 범위·공통 피해 배율은
 /// PlayerSkillController(autoAttackInterval / autoAttackRange / autoAttackDamageMultiplier)가 정한다.
+/// 기본값은 Player Melee 프리팹이고, 제작실 > 게임 콘텐츠 > 플레이어가 DATA(summons.json)로 덮어쓴다.
 /// 클래스/필드 이름(finisher)은 에셋 직렬화 호환을 위해 그대로 둔다.
 ///
 /// 애니메이션(비주얼/시퀀스/타이밍/이펙트)은 MainMinionDataSO.basicAnim(MinionAnimSet)으로

@@ -6,9 +6,9 @@ public class PlayerSkillController : MonoBehaviour
     /// <summary>현재 스킬은 취소하지 않고 활성 슬롯의 남은 재사용 대기시간만 없앤다.</summary>
     public void ResetMainSummonCooldown() => _summonCooldownEnd[ActiveSlot] = 0f;
 
-    // 스왑 쿨타임은 이 필드 하나가 기준이다. 값은 Player Melee 프리팹 인스펙터에서 바꾼다(UI·테스트도 SwapCooldownDuration 으로 읽는다).
+    // 스왑 쿨타임은 이 필드 하나가 기준이다. 기본값은 Player Melee 프리팹이고 제작실 > 게임 콘텐츠 > 플레이어가 DATA(summons.json)로 덮어쓴다(UI·테스트도 SwapCooldownDuration 으로 읽는다).
     [Header("소환수 스왑")]
-    [SerializeField, Min(0f), Tooltip("Space 스왑의 재사용 대기시간(초). 밸런스 조정은 Player Melee 프리팹에서 이 값만 바꾸면 된다.")]
+    [SerializeField, Min(0f), Tooltip("Space 스왑의 재사용 대기시간(초). 기본값은 Player Melee 프리팹이고, 제작실 > 게임 콘텐츠 > 플레이어가 DATA로 덮어쓴다.")]
     private float swapCooldown = 15f;
     [SerializeField, Tooltip("스왑할 때 스왑 전 소환수의 대쉬 공격을 발동한다. 대쉬 공격이 없는 소환수는 스킬로 대체하며, 스킬 쿨타임을 확인하지도 돌리지도 않는다.")]
     private bool swapTriggersSkill = true;
