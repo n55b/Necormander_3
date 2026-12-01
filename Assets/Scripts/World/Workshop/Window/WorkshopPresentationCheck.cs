@@ -118,6 +118,8 @@ public static class WorkshopPresentationCheck
         yield return Select(cameraDoc,"#벡터 이펙트");
         var cameraDraft=Draft(camera);
         Color32 stroke=camera.vectorIndicatorStroke;
+        // 방향 표시가 쓰는 공용 재질은 외곽선 색을 따로 들고 있다. 하나 만들어 두고 초안 쓰기가 재질도 다시 칠하는지 본다(ProjectParameters.Reflect).
+        var shape=PixelVectorShape.Create("QA vector stroke",PixelVectorShape.Kind.Locator,Color.white,0);
         Child<Button>("vectorIndicatorStroke","값").onClick.Invoke(); yield return Frames();
         var cell=PaletteCell(stroke);
         Color32 picked=cell.GetComponent<Image>().color;
@@ -126,6 +128,9 @@ public static class WorkshopPresentationCheck
         Color32 live=camera.vectorIndicatorStroke;
         Require((string)cameraDraft.values["vectorIndicatorStroke"]==expectedColor && live.r==picked.r && live.g==picked.g && live.b==picked.b && live.a==stroke.a,
             "a palette cell writes its RGB with the old alpha ("+cameraDraft.values["vectorIndicatorStroke"]+" / "+expectedColor+")");
+        Color32 material=shape.sharedMaterial.GetColor("_IndicatorStroke");
+        Object.Destroy(shape.gameObject);
+        Require(material.Equals(live),"the shared vector material repaints the stroke color ("+material+" / "+live+")");
         Named("알파").GetComponent<Slider>().value=.5f; yield return Frames();
         Require(((string)cameraDraft.values["vectorIndicatorStroke"]).EndsWith("80",StringComparison.Ordinal),"the alpha slider writes 80 ("+cameraDraft.values["vectorIndicatorStroke"]+")");
         capture?.Invoke("5");

@@ -119,7 +119,9 @@ public static class PixelVectorShape
         renderer.GetPropertyBlock(properties);
     }
 
-    private static void ApplyStyle()
+    // The shared material copies the stroke settings only here: on creation and CameraSettingsSO.Changed (inspector),
+    // and from the workshop's DATA apply (ProjectParameters.Reflect), which writes the SO without raising Changed.
+    internal static void ApplyStyle()
     {
         if (material == null) return;
         var settings = CameraSettingsSO.Instance;
