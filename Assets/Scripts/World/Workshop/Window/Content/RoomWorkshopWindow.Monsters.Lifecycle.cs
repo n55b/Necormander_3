@@ -19,13 +19,13 @@ public sealed partial class RoomWorkshopWindow
     private int RemovedBlock(RectTransform detail,int y,DraftStore.Draft d)
     {
         if(!ProjectStructure.IsRemoved(d.files)) return y;
-        var source=d.entry.source;
-        string what=source is EnemyClusterSO ? "군집 후보(일반 방 웨이브의 무작위 목록)에서 빠졌습니다. 방 편집 전투 설정에서는 계속 고를 수 있습니다." :
+        var source=d.entry.source; bool variant=IsItemVariant(d.entry);   // 새 콘텐츠는 방 프리팹·분열 프리팹에 놓일 수 없다
+        string what=source is EnemyClusterSO ? "군집 후보(일반 방 웨이브의 무작위 목록)에서 빠졌습니다."+(variant ? "" : " 방 편집 전투 설정에서는 계속 고를 수 있습니다.") :
             source is AIPatternSO ? "적의 AI 패턴 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
-            "몬스터 등록부(엘리트 후보 포함)에서 빠졌습니다. 방 프리팹에 직접 놓은 이 적과 분열로 나오는 이 적은 계속 나옵니다.";
+            "몬스터 등록부(엘리트 후보 포함)에서 빠졌습니다."+(variant ? "" : " 방 프리팹에 직접 놓은 이 적과 분열로 나오는 이 적은 계속 나옵니다.");
         y=Note(detail,y,"삭제됨 · "+what+" 되돌리려면 아래 [복원]을 누르세요.");
         string id=(source is EnemyClusterSO ? "군집" : source is AIPatternSO ? "패턴" : "몬스터")+" 영구 삭제";
-        return (IsItemVariant(d.entry) ? PurgeRow(detail,y,d,pendingMonsterPurge==d.entry.Document,id,()=>PurgeMonster(d),"지우면 되돌릴 수 없습니다.") : y)+4;
+        return (variant ? PurgeRow(detail,y,d,pendingMonsterPurge==d.entry.Document,id,()=>PurgeMonster(d),"지우면 되돌릴 수 없습니다.") : y)+4;
     }
     // 바탕 = 고른 항목. 적은 복제로만(새 적도 바탕의 프리팹·패턴), 군집은 [복제|빈 군집], 패턴은 복제만. 바탕의 값을 복사하므로 미저장이면 막는다.
     private void BeginNewMonster(bool duplicate)

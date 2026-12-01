@@ -124,8 +124,9 @@ public sealed partial class RoomWorkshopWindow
             if(uses.clusters.Length==0) y=Note(detail,y,"어떤 군집에도 없어 일반 방 웨이브에 나오지 않습니다");
             else if(m.tier==EnemyTier.Elite) y=Note(detail,y,"군집 "+uses.clusters.Length+"개에 들어 있어 일반 웨이브에도 엘리트 등급으로 나옵니다 · 군집 보기에서 빼세요");
             // 넣을 곳: 삭제 표시 아닌 군집 중 이 적이 없는 것. 고르면 그 군집 문서에 1마리로 바로 저장한다(마릿수·빼기는 군집 보기).
+            // 삭제 표시한 적은 넣지 않는다(군집 보기 [+ 적 추가]와 같다. 넣은 뒤 파일까지 지우면 그 행이 없는 콘텐츠를 가리킨다).
             var choices=Clusters().Where(c=>!Removed(c) && Array.IndexOf(uses.clusters,c)<0).ToArray();
-            if(choices.Length>0)
+            if(choices.Length>0 && !ProjectStructure.IsRemoved(d.files))
             {
                 WorkshopUI.Picker(detail,content,"군집에 넣기",2,y,120,MonsterLabels(choices),()=>-1,i=>Safe(()=>AddToCluster(e,choices[i])),caption:"군집에 넣기");
                 y+=24;
