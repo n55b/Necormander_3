@@ -243,8 +243,8 @@ public sealed class SunyuniePanel : EditorWindow
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab");
         if (prefab == null) return;
         // DATA 파일의 모든 키를 돈다(키 = 컴포넌트 필드 이름, 목록은 런타임 ProjectPlayerTuning.Knobs). 키가 없는 값은 프리팹 값을 쓴다.
-        var authored = new Component[] { prefab.GetComponent<PlayerController>(), prefab.GetComponent<MeleeCombatController>(),
-            prefab.GetComponent<MeleeDodgeController>(), prefab.GetComponent<PlayerSkillController>() };
+        var authored = Array.ConvertAll(new Component[] { prefab.GetComponent<PlayerController>(), prefab.GetComponent<MeleeCombatController>(),
+            prefab.GetComponent<MeleeDodgeController>(), prefab.GetComponent<PlayerSkillController>() }, c => c != null ? new SerializedObject(c) : null);
         var folder = Path.Combine(ProjectContentStore.Root, "BALANCE", "PLAYER");
         var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : Array.Empty<string>();
         if (files.Length == 0) Label("DATA", "없음 · 모두 프리팹 값");
@@ -257,7 +257,7 @@ public sealed class SunyuniePanel : EditorWindow
             {
                 SerializedProperty property = null;
                 foreach (var owner in authored)
-                    if (owner != null && (property = new SerializedObject(owner).FindProperty(pair.Key)) != null) break;
+                    if (owner != null && (property = owner.FindProperty(pair.Key)) != null) break;
                 var field = property?.serializedObject.targetObject.GetType().GetField(pair.Key,
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
                 string caption = field != null ? DesignerInspectorLabels.Describe(field).label : pair.Key;

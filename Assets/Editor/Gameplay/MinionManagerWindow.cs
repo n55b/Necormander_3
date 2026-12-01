@@ -375,7 +375,8 @@ public class MinionManagerWindow : EditorWindow
                 if (so.ApplyModifiedProperties())
                 {
                     AssetDatabase.SaveAssetIfDirty(prefab);
-                    SyncLiveDodge(dodgeAsset);
+                    // 히트박스 두 칸만 옮긴다. 대쉬 공격 소환수는 DATA가 덮어쓴 지금 플레이어 값을 그대로 둔다.
+                    SyncLive(dodgeAsset, "dashHitBoxPrefab", "originHitBoxPrefab");
                 }
             }
             defaultPath = so.FindProperty("dashHitBoxPrefab").objectReferenceValue;
@@ -485,7 +486,7 @@ public class MinionManagerWindow : EditorWindow
                 EditorGUILayout.LabelField("다음 LShift 대쉬 공격", nextText, bold);
                 EditorGUILayout.LabelField("마지막으로 나간 대쉬 공격", MinionLabel(live.LastDashAttackMinion));
                 if (live.DashAttackSource != dodgeAsset?.DashAttackSource)
-                    EditorGUILayout.HelpBox("플레이 중인 플레이어의 값이 프리팹과 다릅니다.", MessageType.Warning);
+                    EditorGUILayout.HelpBox("플레이 중인 플레이어의 값이 프리팹과 다릅니다(DATA BALANCE/PLAYER/summons.json이 덮어썼으면 정상).", MessageType.Info);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(inv.EquippedSummonCount < InventoryManager.SLOT_COUNT))
@@ -576,20 +577,6 @@ public class MinionManagerWindow : EditorWindow
         {
             var dst = new SerializedObject(live);
             foreach (var path in paths) dst.CopyFromSerializedProperty(src.FindProperty(path));
-            dst.ApplyModifiedPropertiesWithoutUndo();
-        }
-    }
-
-    /// <summary>플레이 중이면 프리팹에서 바뀐 값을 지금 플레이어에도 바로 넣는다.</summary>
-    private static void SyncLiveDodge(MeleeDodgeController asset)
-    {
-        if (!Application.isPlaying) return;
-        foreach (var live in FindObjectsByType<MeleeDodgeController>(FindObjectsSortMode.None))
-        {
-            var src = new SerializedObject(asset);
-            var dst = new SerializedObject(live);
-            foreach (var path in new[] { "playerDashAttackSource", "dashHitBoxPrefab", "originHitBoxPrefab" })
-                dst.CopyFromSerializedProperty(src.FindProperty(path));
             dst.ApplyModifiedPropertiesWithoutUndo();
         }
     }
