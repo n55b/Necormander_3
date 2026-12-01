@@ -178,8 +178,8 @@ public sealed class WorkshopReturn : MonoBehaviour
             var caption=button.GetComponentInChildren<TMP_Text>();
             PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft;
             caption.rectTransform.anchoredPosition=new Vector2(20,0); caption.rectTransform.sizeDelta=new Vector2(38,18);
-            var prefab=foe.minionPrefab;
-            WorkshopUI.FitPicture(button.transform,"Icon",prefab!=null ? prefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null,2,1,16);
+            WorkshopTip.Clipped(button);   // 적 이름은 대개 "Enemy …"로 잘려 구별되지 않으므로 가리키면 전체 이름
+            WorkshopUI.FitPicture(button.transform,"Icon",RoomWorkshopWindow.MonsterPicture(foe),2,1,16);
         }
         WorkshopUI.Button(foePanel,"모두 제거",4,106,80,18,()=>{
             int removed=spawned.Count(x=>x!=null);

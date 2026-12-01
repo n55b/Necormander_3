@@ -52,10 +52,11 @@ public sealed partial class RoomWorkshopWindow
     private static Color MonsterColor(EnemyTier tier)=>tier switch
         { EnemyTier.Boss=>new Color32(255,90,77,255), EnemyTier.Elite=>new Color32(190,115,255,255), _=>new Color32(180,180,180,255) };
     private static string TierName(EnemyTier tier)=>DesignerInspectorLabels.EnumLabel(typeof(EnemyTier),tier.ToString());
-    // 프리팹에서 스프라이트가 있는 첫 렌더러(적 프리팹의 DirectionIndicator·Shadow 렌더러는 비어 있다). 목록·표가 쓴다.
-    private static Sprite MonsterPicture(Entry e)
+    // 프리팹에서 스프라이트가 있는 첫 렌더러(적 프리팹의 DirectionIndicator·Shadow 렌더러는 비어 있다). 목록·표·시험 도구막대 적 패널이 쓴다.
+    private static Sprite MonsterPicture(Entry e)=>MonsterPicture((EnemyMinionDataSO)e.source);
+    internal static Sprite MonsterPicture(EnemyMinionDataSO m)
     {
-        var prefab=((EnemyMinionDataSO)e.source).minionPrefab;
+        var prefab=m.minionPrefab;
         return prefab!=null ? prefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null;
     }
     // 확인 필요(옛 편집기의 경고와 같은 조건). 제목은 Micro 8로 경고 줄 버튼(122px)에 들어간다. field는 누르면 스크롤할 능력치 탭 줄(""은 상세 맨 위).
