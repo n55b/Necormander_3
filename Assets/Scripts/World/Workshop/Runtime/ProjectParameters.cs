@@ -189,12 +189,19 @@ public static class ProjectParameters
             {
                 var prop=t.GetProperty(axis);
                 fields.Add(Make(typeof(int),path+"/"+axis,axis,()=>prop.GetValue(read()),v=>{ var o=read(); prop.SetValue(o,v); write(o); },readOnly,
-                    meta==null ? null : new Meta{label=meta.label+" · "+axis,help=meta.help,unit=meta.unit,group=meta.group,scale=meta.scale}));
+                    meta==null ? null : new Meta{label=meta.label+" · "+axis.ToUpperInvariant(),help=meta.help,unit=meta.unit,group=meta.group,scale=meta.scale}));
             }
             return;
         }
         // 실수 벡터: 공개 필드 x·y·z·w를 숫자 칸 "<칸>/x"로 연다(Traverse의 값 타입 되쓰기).
-        if(t==typeof(Vector2) || t==typeof(Vector3) || t==typeof(Vector4)){ Traverse(t,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta); return; }
+        // 축 필드(Vector2.x)에는 라벨 사전 줄이 없으므로 설명·단위·배율은 정수 벡터처럼 상위 칸의 것을 쓴다(MinionFinisher.hitBoxSize의 "유닛" 등).
+        if(t==typeof(Vector2) || t==typeof(Vector3) || t==typeof(Vector4))
+        {
+            int first=fields.Count;
+            Traverse(t,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta);
+            if(meta!=null) for(int i=first;i<fields.Count;i++){ fields[i].help=meta.help; fields[i].unit=meta.unit; fields[i].scale=meta.scale; }
+            return;
+        }
         if(t.IsEnum || t==typeof(bool) || t==typeof(string) || t==typeof(int) || t==typeof(byte) || t==typeof(float) || t==typeof(double))
         {
             var range=info.GetCustomAttribute<RangeAttribute>();

@@ -19,7 +19,7 @@
 조절 위치
 - Assets/Resources/FeedbackCatalog.asset: 20/21 대시, 27/28 미니언, 39 회복, 82 퍼펙트 가드, 86/87 발걸음, 92/93 사망·분열, 100/101 엘리트 공격.
 - 같은 Catalog의 기존 연출 > 스쿼시 > 조절 대상: 플레이어/미니언 프리팹의 실체화·귀환 사용 여부, 시간, 올라가는 높이, 크기, 진행 곡선. 개별 프리팹의 VisualSquashStretch에서도 동일한 원본 값 편집 가능.
-- Assets/Resources/UI/UISkinSettings.asset > 마우스 반응: 높이 / 크기 / 시간. 버튼의 UIHoverMotion > target으로 움직일 그림 선택.
+- 버튼의 UIHoverMotion(포커스 표시): 마우스 올림·선택을 윤곽으로만 보인다. 높이·크기 변화 설정(UISkinSettings의 옛 '마우스 반응')은 2026-12 P6-1에서 지웠다.
 - Assets/Resources/UI/UISoundSettings.asset: Hover/Click 음원·음량.
 - Assets/Prefabs/Traps/TrapArrow.prefab 및 방에 배치한 TrapArrow: 압력판 / 발사 음량.
 - Assets/Prefabs/Minion/Melee/Knight_2.prefab > EntitySoundSet: 휘두르기 / 실제 적중 / 스킬.
