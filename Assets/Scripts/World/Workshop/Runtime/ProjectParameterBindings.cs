@@ -141,6 +141,15 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             { Debug.LogWarning("[DATA] "+what+" · "+error.Message+" · 이 문서만 건너뜁니다."); }
         }
         // 참조 칸은 구조를 적용한 뒤에 찾는다. LISTS로 더한 원소(군집 행의 적, 층 보스)의 참조 대상도 엔트리에 들어야 Load가 그 값을 푼다.
+        // 이미 묶은 뒤(WithPublished 안에서 다시 부를 때)는 살아 있는 SO가 구조를 들고 있다. 그때 잠시 적용하면 WithStructure 끝의 None이
+        // 그 구조(삭제 표시·가입·원소)와 값을 지운다. loaded는 플레이 종료·WithPublished 끝에 비므로 묶기 전에만 잠시 적용한다.
+        List<Entry> Structured(Entry entry,IReadOnlyDictionary<string,string> files,Func<List<Entry>> read)
+        {
+            if(loaded.Count>0) return read();
+            List<Entry> found=null;
+            WithStructure(entry,files,()=>found=read());
+            return found;
+        }
         if(definitions.Length>0)
         {
             foreach(var definition in definitions)
@@ -148,10 +157,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                     var template=EntryFor(definition.template);
                     if(template==null || !ProjectContentVariants.CanCreate(template))
                         throw new InvalidDataException("콘텐츠의 기반 원본을 확인하세요. "+definition.id);
-                    List<Entry> found=null;
-                    WithStructure(new Entry{id=definition.id,group=ProjectContentVariants.Folder,source=template.source,title=definition.title},definition.files,
-                        ()=>found=Dependencies(template,ProjectParameters.Values(definition.files)));
-                    return found;
+                    return Structured(new Entry{id=definition.id,group=ProjectContentVariants.Folder,source=template.source,title=definition.title},definition.files,
+                        ()=>Dependencies(template,ProjectParameters.Values(definition.files)));
                 });
         }
         bool structured=false;
@@ -160,8 +167,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
                 if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
                 var files=ProjectParameters.Snapshot(document);
-                List<Entry> found=null;
-                WithStructure(entry,files,()=>found=Dependencies(entry,ProjectParameters.Values(files)));
+                var found=Structured(entry,files,()=>Dependencies(entry,ProjectParameters.Values(files)));
                 foreach(string path in files.Keys.Where(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)))
                 {
                     var parts=path.Split('/');
