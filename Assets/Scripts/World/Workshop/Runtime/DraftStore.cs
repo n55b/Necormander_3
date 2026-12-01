@@ -102,23 +102,22 @@ internal static class DraftStore
     internal static void Set(Draft d,ProjectParameters.Field f,string value)
     {
         if(value!=null && value!=ProjectParameters.Original(d.entry.source,f)) f.Parse(value); else value=null;
-        if(d.lastPath!=f.path)
-        {
-            Push(d); d.lastPath=f.path;   // Push가 lastPath를 비우므로 그 뒤에 넣는다
-            var key=(d.entry.Document,f.path);
-            Recent.Remove(key); Recent.Insert(0,key);
-            if(Recent.Count>8) Recent.RemoveAt(8);
-        }
+        if(d.lastPath!=f.path){ Push(d); d.lastPath=f.path; }   // Push가 lastPath를 비우므로 그 뒤에 넣는다
+        // 쓸 때마다 맨 앞으로: 다른 문서를 고친 뒤 같은 칸으로 돌아와도(lastPath는 그대로) 가장 최근이 앞이다.
+        var key=(d.entry.Document,f.path);
+        Recent.Remove(key); Recent.Insert(0,key);
+        if(Recent.Count>8) Recent.RemoveAt(8);
         if(value==null) d.values.Remove(f.path); else d.values[f.path]=value;
         if(d.live) Apply(d,valuesOnly:true);
     }
     // 시험 중 F7: 미저장 초안을 시험 세계에 바로 적용한다. live가 아닌 초안은 시험이 끝나면 Preview(false)가 저장값으로 되돌리고(초안 ●는 남는다),
     // live 초안은 Set이 이미 적용했고 돌아오면 Preview(false)가 다시 적용한다.
+    // 값 한 칸이라 구조가 그대로다: Set의 live 쓰기처럼 칸 목록을 다시 만들지 않는다(연출 카탈로그 슬라이더가 끊기지 않게).
     internal static void Tune(Draft d,ProjectParameters.Field f,string value)
     {
         Set(d,f,value);
         if(d.live) return;
-        Apply(d);
+        Apply(d,valuesOnly:true);
         if(!previewed.Contains(d)) previewed.Add(d);
     }
     // 구조 편집(ProjectStructure.AddElement 등)과 여러 값을 한 번에 바꾸는 편집. 실행 취소 한 번이다.

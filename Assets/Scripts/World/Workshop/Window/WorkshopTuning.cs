@@ -191,6 +191,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
         if(entry==null){ Say("카메라 설정 문서를 찾지 못했습니다 · 제작실 화면·연출을 연 뒤 시험하세요"); return; }
         var d=DraftStore.Open(entry);
         if(d.Dirty){ Say("카메라 설정에 저장하지 않은 변경이 있습니다 · 제작실 화면·연출에서 먼저 저장하세요"); return; }
+        if(d.Blocked is string reason){ Say(reason); return; }   // 저장이 거부될 문서에 조명 값을 미저장으로 남기지 않는다
         // 미리보기는 float다. 정수 칸(외곽 폭·나무 바람)은 반올림해 쓴다(Parse가 "44.2"를 int로 바꾸지 못한다). 실수는 소수 4자리.
         var values=new (string path,object value)[]
         {

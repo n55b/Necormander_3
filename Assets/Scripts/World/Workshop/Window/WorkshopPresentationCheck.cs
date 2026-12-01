@@ -23,7 +23,7 @@ using Object = UnityEngine.Object;
 // 1 헤더 넘침 메뉴(H2)·Esc·화면 열기, 2 보기 여섯(연출 효과 제목 "01 …", 연출 카탈로그 live 쓰기 시간 기록), 3 자리 검사(묶음 경로 합 = 문서 칸 전부, 연출은 소리 칸 뺌),
 // 4 읽기 전용(렌즈·PPU·효과 번호), 5 색 칸(팔레트·알파·원본), 6 실수·정수 벡터 칸, 7 저장(키 하나·반영 시점·원본으로 저장), 8 바인딩 그룹,
 // 9 UI 스타일(역할 20·쓰는 곳 표와 실제 프리팹·씬·견본 다시 칠하기), 10 글자 모션 견본 재생, 13 글자 모션 ID(빈 값·중복·번역 문구 <fx=…> 연결).
-// 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장), 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
+// 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장)·F7 Ctrl+S, 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
 // 11(플레이테스트 카드)은 P6-6, 12(인스펙터 소유)는 Editor 어셈블리라 ProjectDataBakeCheck.Presentation(-Suite ProjectContent)이 본다.
 // 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장해 키를 남기지 않는다. 끝나면 미저장이 없다. 캡처 presentation-<n>.
 public static class WorkshopPresentationCheck
@@ -264,6 +264,8 @@ public static class WorkshopPresentationCheck
         string playerFolder=Path.Combine(ProjectContentStore.Root,"BALANCE","PLAYER");
         string PlayerData()=>Directory.Exists(playerFolder) ? string.Join("|",Directory.GetFiles(playerFolder).OrderBy(f=>f,StringComparer.Ordinal).Select(f=>f+"="+File.ReadAllText(f))) : "";
         string playerData=PlayerData();
+        bool playerExisted=Directory.Exists(playerFolder);
+        var playerFiles=playerExisted ? Directory.GetFiles(playerFolder).ToDictionary(f=>f,f=>File.ReadAllText(f)) : new Dictionary<string,string>();   // 16의 Ctrl+S 뒤 되돌린다
         Child<Button>("튜닝/플레이어/dashSpeed","+").onClick.Invoke(); yield return Frames();
         Require((float)dashField.GetValue(dodge)>dash && PlayerData()==playerData,"F7 player + changes the live dash speed and leaves BALANCE/PLAYER alone ("+dash+" → "+dashField.GetValue(dodge)+")");
         capture?.Invoke("15");
@@ -271,7 +273,7 @@ public static class WorkshopPresentationCheck
 
         // 16. 장면 조명: 미리보기가 없을 때의 전역 값(빛 1·블룸 .53/1.35·하이라이트) → 미리보기(방위 +40, 햇빛 색, 빛 1.3) → [던전 조명 저장]은 카메라 초안의 미저장(14)이 막는다
         //     → 최근 줄 − 두 번으로 깨끗하게 → 저장 = 키 groundShadowAngle·sunColor·sunIntensity, 미리보기 없음, 전역 값이 저장 전 미리보기와 같다(1e-3)
-        //     → 원본 그대로의 미리보기를 저장하면 키가 없어지고 전역 값이 처음과 같다 → 최근 줄 + 한 번(20이 돌아와서 본다)
+        //     → 원본 그대로의 미리보기를 저장하면 키가 없어지고 전역 값이 처음과 같다 → Ctrl+S = 15의 플레이어 값만 저장(파일은 되돌림) → 최근 줄 + 한 번(20이 돌아와서 본다)
         Click("튜닝 탭/조명"); yield return Frames();
         LightingPreview.Active=null; yield return Frames();
         Require(WorldAtmosphere.Current!=null,"the trial has a world atmosphere");
@@ -304,6 +306,16 @@ public static class WorkshopPresentationCheck
         LightingPreview.Active=original;
         Click("튜닝/던전 조명 저장"); yield return Frames(3);
         Require(!File.Exists(file) && LightingPreview.Active==null && Same(Globals(),start),"saving the original look removes the keys and restores the start: "+Shown(Globals()));
+        // F7 Ctrl+S: 미저장 최근 초안이 없으니 15의 플레이어 값만 BALANCE/PLAYER에 저장한다 → 파일을 처음 상태로 되돌린다
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.S);
+        string dashFile=Path.Combine(playerFolder,"dash.json");
+        var dashSaved=File.Exists(dashFile) ? JObject.Parse(File.ReadAllText(dashFile)) : new JObject();
+        Require(Label("튜닝/결과").text=="저장됨 · 플레이어" && dashSaved["dashSpeed"]!=null && Math.Abs((double)dashSaved["dashSpeed"]-(float)dashField.GetValue(dodge))<1e-3,
+            "F7 Ctrl+S saves the tuned player value ("+Label("튜닝/결과").text+" · "+dashSaved.ToString(Newtonsoft.Json.Formatting.None)+")");
+        foreach(string path in Directory.GetFiles(playerFolder)) if(!playerFiles.ContainsKey(path)) File.Delete(path);
+        foreach(var pair in playerFiles) File.WriteAllText(pair.Key,pair.Value);
+        if(!playerExisted) Directory.Delete(playerFolder,true);
+        Require(PlayerData()==playerData,"the player files are back to the start");
         Click("튜닝 탭/최근"); yield return Frames();
         Child<Button>("튜닝/최근/0","+").onClick.Invoke(); yield return Frames();
         Require(camera.comboZoomMaxPixels==zoom+1 && Draft(camera).Dirty,"the recent row tunes the camera again");
