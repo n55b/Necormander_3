@@ -4,7 +4,9 @@ param(
     [string[]] $Suite = @('Baseline'),
     [string] $UnityEditor,
     [string] $CompareTo,
-    [switch] $IncludeWindowsBuild
+    [switch] $IncludeWindowsBuild,
+    # 다른 작업이 기본 작업 공간을 쓰는 동안 별도 복사본을 쓴다. CombatPolish의 Invoke-CrowdMatrix는 12자리 16진수만 인식한다.
+    [ValidatePattern('^[0-9A-Za-z]+$')] [string] $RunId = '5a4dbc0ffee0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,8 +38,7 @@ if (-not $UnityEditor) {
 $UnityEditor = (Resolve-Path -LiteralPath $UnityEditor).Path
 
 # One reusable isolated copy. Mirroring keeps its Library (import cache), so only the first run imports everything.
-# The id must stay 12 hex digits: helper scripts check the folder name and derive the product name from it.
-$runId = '5a4dbc0ffee0'
+# The product name comes from $RunId (PowerShell names are case-insensitive, so $runId below is the parameter).
 $sandbox = Join-Path ([IO.Path]::GetTempPath()) "NecromanderVerification-$runId"
 New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
 $lock = try { [IO.File]::Open("$sandbox.lock", 'OpenOrCreate', 'ReadWrite', 'None') }
