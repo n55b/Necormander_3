@@ -94,7 +94,7 @@ public class RegistryMenuTools
                 Debug.Log($"<color=green>[MinionRegistry]</color> 자동 분류 갱신 완료! 아군: {minionReg.allyMinionData.Count}, 적군: {minionReg.enemyMinionData.Count}, 엘리트(유지): {minionReg.eliteMinionData.Count}, 보스: {minionReg.bossMinionData.Count}");
                 if (missingElites.Count > 0)
                     Debug.LogWarning($"[MinionRegistry] 엘리트 목록에 없는 스폰 가능 엘리트 {missingElites.Count}개: {string.Join(", ", missingElites)}\n" +
-                                     $"층 엘리트로 나오게 하려면 제작실 > 게임 콘텐츠 > 몬스터의 등장 탭에서 '엘리트 후보'를 켜세요. 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
+                                     $"층 엘리트로 나오게 하려면 제작실 > 게임 콘텐츠 > 몬스터의 등장 탭에서 '엘리트 후보'를 켜세요(DATA에 저장되므로 Tools > DATA 굽기 전까지는 이 경고가 남습니다). 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
 
                 report.AppendLine($"[{minionReg.name}]");
                 report.AppendLine($"· 다시 분류: 아군 {minionReg.allyMinionData.Count} / 일반 적 {minionReg.enemyMinionData.Count} / 보스 {minionReg.bossMinionData.Count}");
