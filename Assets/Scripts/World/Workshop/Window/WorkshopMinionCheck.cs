@@ -20,6 +20,7 @@ using Object = UnityEngine.Object;
 // 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기·스킬 탭 그림 칸은 스킬 초안 값).
 // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
 // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
+// P4-4a: 20~23(대기 효과 카드의 확률 한 칸·입력, [+ 효과 추가]의 LISTS 파일과 대표 상태·▲·×·실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용).
 // 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형은 지운다.
 // 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
 public static class WorkshopMinionCheck
@@ -487,6 +488,80 @@ public static class WorkshopMinionCheck
         Click("소환수 탭/기본"); yield return Frames();
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
         Debug.Log("[Workshop minions] PASS dash badge on the dash tab, summary, DashState and the table state column");
+        yield return Standby(window,capture,fighter,knight,new[]{dash,ice,knight,champion,Minion("Warrior"),Minion("Warlord")});
+    }
+
+    // P4-4a: 20~23(기사 대기 효과 카드의 확률, [+ 효과 추가]·▲·×와 실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용). 원본은 바꾸지 않고 초안만 되돌린다.
+    private static IEnumerator Standby(RoomWorkshopWindow window,Action<string> capture,MainMinionDataSO fighter,MainMinionDataSO knight,MainMinionDataSO[] withRows)
+    {
+        // 20. 기사 대기 효과 카드 하나: 확률 + 한 칸 = 1%p(50 → 51) → 40 직접 입력 → 초안 값 "0.4", 카드 머리가 따른다
+        yield return Select(Id(knight));
+        Click("소환수 탭/대기 효과"); yield return Frames();
+        Require(knight.standbyInfusions.Count==1 && !string.IsNullOrEmpty(knight.standbyInfusions[0].id),"the knight has one keyed standby effect");
+        string orig=knight.standbyInfusions[0].id, chance="standbyInfusions/@"+orig+"/chance";
+        Require(Named("대기/"+orig)!=null && !Texts().Any(t=>t.text.StartsWith("대기 효과 없음",StringComparison.Ordinal)),"the knight shows its one standby card");
+        Require(Texts().Any(t=>t.text.StartsWith("대표 상태 취약(스킬)",StringComparison.Ordinal)),"the representative status is the Breaker's 취약: "+
+            (Texts().FirstOrDefault(t=>t.text.StartsWith("대표 상태",StringComparison.Ordinal))?.text ?? "(none)"));
+        WorkshopStatusCheck.VerifyText("minion standby");
+        var draft=Draft(knight);
+        Child<Button>(chance,"+").onClick.Invoke(); yield return Frames();
+        Require(Mathf.Abs(knight.standbyInfusions[0].chance-.51f)<1e-4f,"+ steps the chance by one percent point ("+knight.standbyInfusions[0].chance+")");
+        Child<Button>(chance,"값").onClick.Invoke(); yield return Frames();
+        var typed=Child<TMP_InputField>(chance,"값 입력");
+        typed.text="40"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
+        Require(draft.values[chance]?.ToString()=="0.4" && Named("대기/"+orig).GetComponentInChildren<TMP_Text>().text=="효과 1 · 평타 40% 취약",
+            "typing 40 writes 0.4 and the card head follows ("+draft.values[chance]+")");
+        capture?.Invoke("20");
+        Click("변경 취소"); yield return Frames();
+        Require(!draft.Dirty,"revert leaves the knight clean");
+        // 21. [+ 효과 추가] → LISTS 파일 하나(type, order 1)·대표 상태 → ▲ 순서(두 파일에 order) → 새 카드 × 파일 지움 → 원래 카드 × 삭제 표시 → Ctrl+Z 네 번 → 원래
+        Click("대기 효과 추가"); yield return Frames();
+        var lists=draft.files.Where(p=>p.Key.StartsWith("LISTS/standbyInfusions/",StringComparison.Ordinal)).ToArray();
+        Require(lists.Length==1 && (string)JObject.Parse(lists[0].Value)["type"]==nameof(MinionStandbyInfusion) && (int)JObject.Parse(lists[0].Value)["order"]==1,
+            "add writes one list file of the effect type at order 1: "+string.Join(" | ",lists.Select(p=>p.Key+" "+p.Value)));
+        string added=Path.GetFileNameWithoutExtension(lists[0].Key);
+        Require(knight.standbyInfusions.Count==2 && knight.standbyInfusions[1].id==added && knight.standbyInfusions[1].status==StatusType.Vulnerable,
+            "the new card starts with the representative status");
+        Click("대기/"+added+"/위"); yield return Frames();
+        Require(knight.standbyInfusions[0].id==added && draft.files.Keys.Count(k=>k.StartsWith("LISTS/standbyInfusions/",StringComparison.Ordinal))==2 &&
+            (int)JObject.Parse(draft.files["LISTS/standbyInfusions/"+orig+".json"])["order"]==1,"▲ moves the new card first and writes both orders");
+        capture?.Invoke("21");
+        Click("대기/"+added+"/삭제"); yield return Frames();
+        Require(!draft.files.ContainsKey("LISTS/standbyInfusions/"+added+".json") && knight.standbyInfusions.Count==1,"× on the new card deletes its file");
+        Click("대기/"+orig+"/삭제"); yield return Frames();
+        Require(JToken.DeepEquals(JObject.Parse(draft.files["LISTS/standbyInfusions/"+orig+".json"]),new JObject{["removed"]=true}) && knight.standbyInfusions.Count==0 &&
+            Texts().Any(t=>t.text.StartsWith("대기 효과 없음",StringComparison.Ordinal)),"× on the original card marks it removed and the tab says there is none");
+        for(int i=0;i<4;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!draft.Dirty && knight.standbyInfusions.Count==1 && knight.standbyInfusions[0].id==orig,"four Ctrl+Z restore the original card");
+        Debug.Log("[Workshop minions] PASS standby cards: chance step, add, move, remove and undo");
+        // 22. 전사: 카드 없음, '대기 효과 없음' Note(사용자 결정으로 비워 둔다)
+        yield return Select(Id(fighter));
+        Click("소환수 탭/대기 효과"); yield return Frames();
+        Require(fighter.standbyInfusions.Count==0 && !Texts().Any(t=>t.transform.parent.name.StartsWith("대기/",StringComparison.Ordinal)) &&
+            Texts().Any(t=>t.text=="대기 효과 없음 · 대기 칸에 있어도 평타에 묻는 효과가 없습니다"),"the fighter has no standby card and says so");
+        capture?.Invoke("22");
+        // 23. 일괄 30% → 미리보기 줄 = 행 있는 소환수의 행(6) → [취소]는 아무것도 바꾸지 않음 → 다시 미리보기 → [적용]: 그 6개 초안만 "0.3", 전사는 깨끗 → 모두 되돌림
+        Child<Button>("일괄 확률","값").onClick.Invoke(); yield return Frames();
+        var bulk=Child<TMP_InputField>("일괄 확률","값 입력");
+        bulk.text="30"; bulk.onEndEdit.Invoke(bulk.text); yield return Frames();
+        Click("일괄 미리보기"); yield return Frames();
+        int lines=Texts().Count(t=>t.name=="일괄 줄");
+        Require(GameObject.Find("Standby bulk")!=null && lines==withRows.Sum(m=>m.standbyInfusions.Count) && lines==6,"the preview lists every standby row ("+lines+")");
+        WorkshopStatusCheck.VerifyText("minion standby bulk");
+        capture?.Invoke("23");
+        Click("일괄 취소"); yield return Frames();
+        Require(GameObject.Find("Standby bulk")==null && GameObject.Find("Minion detail")!=null && !DraftStore.Unsaved.Any(),"cancel changes nothing");
+        Click("일괄 미리보기"); yield return Frames();
+        Click("일괄 적용"); yield return Frames();
+        var dirty=DraftStore.Unsaved.Select(d=>d.entry.source).ToHashSet();
+        Require(dirty.SetEquals(withRows) && !Draft(fighter).Dirty && window.CheckNotice.StartsWith("6개 소환수 초안에 넣었습니다",StringComparison.Ordinal),
+            "apply writes the six minions with rows and leaves the fighter clean ("+dirty.Count+" · "+window.CheckNotice+")");
+        foreach(var m in withRows)
+            Require(m.standbyInfusions.All(x=>Draft(m).values["standbyInfusions/@"+x.id+"/chance"]?.ToString()=="0.3"),m.name+" drafts 0.3 for every row");
+        foreach(var d in DraftStore.Unsaved.ToArray()) DraftStore.Revert(d);
+        Click("소환수 탭/기본"); yield return Frames();
+        Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
+        Debug.Log("[Workshop minions] PASS standby: empty fighter and bulk chance preview, cancel and apply");
     }
     private static MainMinionDataSO Minion(string name)
     {

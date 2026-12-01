@@ -331,6 +331,7 @@ MinionDashModifier.width|경로 폭|경로 판정의 폭입니다. 0이면 경�
 MinionDashModifier.originRadius|출발점 반지름|출발점 판정 원의 반지름입니다.|유닛
 MinionDashModifier.hitCount|타수|0이면 피해 없음(연출만)입니다.|회
 MinionDashModifier.damageMultiplier|피해 배율|타당 피해 = 플레이어 공격력 × 이 값.|배
+MainMinionDataSO.standbyInfusions|대기 효과|대기 칸에 있을 때 플레이어 평타에 붙는 상태이상들입니다. 효과마다 따로 추첨합니다.|
 MinionStandbyInfusion.status|상태이상|대기 중일 때 플레이어 평타에 거는 상태이상입니다.|
 MinionStandbyInfusion.chance|확률|휘두르기 1회마다 효과마다 따로 추첨합니다. 100%면 항상 붙습니다.|%|100
 MinionStandbyInfusion.swings|적용 타|모든 타 또는 3타만.|

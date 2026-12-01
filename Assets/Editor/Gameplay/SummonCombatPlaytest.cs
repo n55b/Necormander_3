@@ -466,26 +466,26 @@ public static class SummonCombatPlaytest
                 { status = s, chance = c, swings = finalOnly ? MinionStandbyInfusion.SwingFilter.FinalSwingOnly : MinionStandbyInfusion.SwingFilter.AllSwings };
             try
             {
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
-                onField.standbyInfusions = new[] { E(StatusType.Bleed, 1f) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 1f) };
+                onField.standbyInfusions = new() { E(StatusType.Bleed, 1f) };
                 var hit = Roll(0);
                 Check(hit.Count == 1 && hit[0] == StatusType.Freeze && melee.LastInfusionMinion == standby,
                     $"대기 효과: 필드가 아닌 대기 소환수({standby.minionName}) 효과가 평타에 묻음 ({string.Join(",", hit)})");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f, finalOnly: true) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 1f, finalOnly: true) };
                 Check(Roll(0).Count == 0 && Roll(2).Contains(StatusType.Freeze), "대기 효과: '3타만' 설정이 1타에는 안 붙고 3타에 붙음");
                 // 효과마다 다른 확률: 100% 와 0% 를 같이 둔다 → 100% 효과만 붙는다.
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 0f), E(StatusType.Vulnerable, 1f) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 0f), E(StatusType.Vulnerable, 1f) };
                 var mixed = Roll(0);
                 Check(mixed.Count == 1 && mixed[0] == StatusType.Vulnerable, $"대기 효과: 효과마다 확률을 따로 추첨 (0% 빙결·100% 취약 → {string.Join(",", mixed)})");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f), E(StatusType.Vulnerable, 1f) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 1f), E(StatusType.Vulnerable, 1f) };
                 var both = Roll(0);
                 Check(both.Count == 2 && both.Contains(StatusType.Freeze) && both.Contains(StatusType.Vulnerable), "대기 효과: 여러 효과가 동시에 붙을 수 있음");
                 // 50% 는 대략 절반만 붙는다(400회 추첨).
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 0.5f) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 0.5f) };
                 int procs = 0;
                 for (int i = 0; i < 400; i++) if (Roll(0).Count > 0) procs++;
                 Check(procs > 140 && procs < 260, $"대기 효과: 50% 확률 (400회 중 {procs}회)");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
+                standby.standbyInfusions = new() { E(StatusType.Freeze, 1f) };
                 melee.StandbyInfusionEnabled = false;
                 Check(Roll(2).Count == 0, "대기 효과: 꺼짐 설정이면 안 붙음");
                 melee.StandbyInfusionEnabled = true;

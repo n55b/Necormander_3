@@ -7,7 +7,7 @@ using TMPro;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 소환수 화면의 하위 탭 기본·자동 공격·대쉬·대기 효과(값), 진화, 미리보기 열 요약·경고.
+// 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 대기 효과 탭(카드·일괄)은 .Standby.cs다.
 // 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹·색·소리는 Unity 인스펙터에 남는다.
 // 진화 판정은 살아 있는 SO다(고른 소환수는 초안이 live라 미저장 진화 편집도 반영된다).
 public sealed partial class RoomWorkshopWindow
@@ -146,21 +146,6 @@ public sealed partial class RoomWorkshopWindow
             false,"플레이어 규칙 열기"),"플레이어 규칙  ·  자동 공격 주기·발견 범위·공통 배율, 스왑·대쉬 공격 규칙");
         return y+22;
     }
-    // 대기 효과 탭(값만): 행마다 상태이상·확률·적용 타·지속. 행이 없으면(전사) 그 안내.
-    private int DrawMinionStandby(RectTransform detail,DraftStore.Draft d)
-    {
-        int y=2, n=0;
-        var rows=d.fields.Where(f=>!f.readOnly && f.path.StartsWith("standbyInfusions/",StringComparison.Ordinal))
-            .GroupBy(f=>f.path.Substring(0,f.path.LastIndexOf('/'))).ToArray();
-        if(rows.Length==0) y=Note(detail,y,"대기 효과 없음 · 대기 칸에 있어도 평타에 묻는 효과가 없습니다");
-        foreach(var row in rows)
-        {
-            Section(detail,ref y,"효과 "+(++n));
-            foreach(var f in row) y=MinionRow(detail,y,d,f.path,choices:f.path.EndsWith("/swings",StringComparison.Ordinal) ? Swings : null);
-        }
-        return Note(detail,y+4,"효과마다 휘두르기 1회마다 따로 추첨합니다(여러 개가 함께 붙을 수 있음)\n대기 효과를 쓸지는 플레이어 화면 · 상태이상 수치는 상태이상 화면")+4;
-    }
-
     // 이 소환수를 진화 형태로 가진 소환수(삭제 표시 제외, 살아 있는 SO).
     private Entry[] Parents(Entry e)=>Minions().Where(p=>p.source!=e.source && !Removed(p) && Main(p).evolutions?.Contains(Main(e))==true).ToArray();
     private HashSet<MainMinionDataSO> Ancestors(MainMinionDataSO m)
@@ -206,11 +191,10 @@ public sealed partial class RoomWorkshopWindow
         var parents=Parents(e);
         if(!m.isEvolvedForm && parents.Length>0)
             list.Add(("isEvolvedForm","기본형인데 진화로도 나옴","진화 전("+string.Join(", ",parents.Select(MonsterName))+")이 있는데 기본형이라 마을·보상 카드에도 나옵니다. '진화로만 얻음'을 켜세요."));
-        var standby=m.standbyInfusions ?? Array.Empty<MinionStandbyInfusion>();
-        for(int i=0;i<standby.Length;i++)
+        var standby=m.standbyInfusions ?? new List<MinionStandbyInfusion>();
+        for(int i=0;i<standby.Count;i++)
             if(standby[i]!=null && !standby[i].IsActive)
-                list.Add(("standbyInfusions/"+(string.IsNullOrEmpty(standby[i].id) ? i.ToString() : "@"+Uri.EscapeDataString(standby[i].id))+"/status","대기 효과 "+(i+1)+"이 비어 있음",
-                    "상태이상이 없음이거나 확률이 0이라 평타에 붙지 않습니다."));
+                list.Add((StandbyPath(standby,i)+"/status","대기 효과 "+(i+1)+"이 비어 있음","상태이상이 없음이거나 확률이 0이라 평타에 붙지 않습니다."));
         if(m.skillAnim?.visual==null) list.Add(("skillAnim/duration","스킬 연출 없음 · Unity","우클릭 스킬 연출 프리팹(skillAnim.visual)이 없어 인형이 보이지 않습니다. Unity 인스펙터에서 연결합니다."));
         if(m.basicAnim?.visual==null) list.Add(("basicAnim/duration","자동 공격 연출 없음 · Unity","자동 공격 연출 프리팹(basicAnim.visual)이 없어 인형이 보이지 않습니다. Unity 인스펙터에서 연결합니다."));
         return list;

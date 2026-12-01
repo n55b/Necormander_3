@@ -9,7 +9,7 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면. 옛 Unity 소환수 관리 창(Tools/기획/소환수 관리, 대조는 이관 계획 부록 D)의 목록·수치 비교표·상세를 목록-상세 골격으로 옮겼다.
 // 보기 [소환수 | 스킬]은 한 페이지다. 이 파일은 머리 줄·목록(진화 트리)·행동 줄·표 보기·키이고,
-// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 대기 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs다.
+// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 대기 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs, 대기 효과 탭·일괄은 .Standby.cs다.
 // 고른 항목의 초안은 살아 있는 SO에 바로 적용된다(DraftStore.Live). 스킬 탭의 스킬 초안은 live가 아니다(값은 d.Value, 저장하면 살아 있는 스킬에 들어간다).
 // 수치는 DATA 덮어쓰기(BALANCE/MINION/<guid>, 스킬은 BALANCE/SKILLS/<guid>)다. 프리팹·연출 배선·색·소리는 Unity 인스펙터에 남는다.
 public sealed partial class RoomWorkshopWindow
@@ -108,7 +108,7 @@ public sealed partial class RoomWorkshopWindow
     {
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        minionFocus=null; minionBlockers=null; pendingMinionPurge=null;
+        minionFocus=null; minionBlockers=null; pendingMinionPurge=null; standbyBulk=null;
     }
     private void SelectMinion(Entry e)
     {
@@ -130,7 +130,7 @@ public sealed partial class RoomWorkshopWindow
     private void ResetMinions()
     {
         minionDraft=null; skillDraft=null; minionView=0; minionFilter="전체"; minionSearch=""; minionRows=null; minionFocus=null; minionTable=false;
-        minionBlockers=null; pendingMinionPurge=null;
+        minionBlockers=null; pendingMinionPurge=null; standbyBulk=null;
     }
     // 몬스터와 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽). 표 보기는 쪽만 넘긴다.
     private void MinionKeys()
@@ -218,6 +218,12 @@ public sealed partial class RoomWorkshopWindow
         else
         {
             OpenSkill();
+            if(standbyBulk is double bulk)
+            {   // 일괄 미리보기가 상세 열 자리를 쓴다(몬스터 생성 창과 같다). 행동 줄은 미리보기의 [적용][취소]뿐이다.
+                DrawStandbyBulk(bulk); DrawMinionAside(d);
+                HelpBox(); ShowHelp("[적용]은 대기 효과 행이 있는 소환수의 초안에만 씁니다(행이 없는 소환수는 그대로). 저장은 모두 저장 Ctrl+Shift+S.","standbyInfusions");
+                return;
+            }
             int tabsW=60*MinionTabs.Length;
             WorkshopUI.Choice(content,"소환수 탭",168,BodyY,tabsW,18,MinionTabs,()=>minionTab,i=>{ minionTab=i; Draw(page); });
             // 스킬 초안 미저장: 탭 라벨은 그대로 두고 스킬 탭 오른쪽 끝 위에 ●(이름 "스킬 미저장")를 켠다.

@@ -61,7 +61,7 @@ public class MinionStandbyInfusion
     public string Describe() => IsActive ? $"대기 중일 때 {DescribeShort()}." : "대기 효과 없음.";
 
     /// <summary>여러 효과를 한 줄로. 예) "대기 중일 때 평타 50% 빙결, 평타 3타 20% 취약."</summary>
-    public static string DescribeAll(MinionStandbyInfusion[] list)
+    public static string DescribeAll(System.Collections.Generic.IReadOnlyList<MinionStandbyInfusion> list)
     {
         if (list == null) return "대기 효과 없음.";
         var parts = new System.Collections.Generic.List<string>();
@@ -69,7 +69,7 @@ public class MinionStandbyInfusion
         return parts.Count == 0 ? "대기 효과 없음." : "대기 중일 때 " + string.Join(", ", parts) + ".";
     }
 
-    public static bool AnyActive(MinionStandbyInfusion[] list)
+    public static bool AnyActive(System.Collections.Generic.IReadOnlyList<MinionStandbyInfusion> list)
     {
         if (list == null) return false;
         foreach (var e in list) if (e != null && e.IsActive) return true;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -28,7 +29,8 @@ public class MainMinionDataSO : MinionDataSO
     [Header("대기 효과 (필드에 없을 때 플레이어 평타에 묻어남)")]
     [Tooltip("이 소환수가 대기 슬롯에 있을 때(현현하지 않았을 때) 플레이어 평타에 붙는 상태이상들.\n" +
              "효과마다 확률을 따로 추첨한다(여러 개가 동시에 붙을 수 있다).")]
-    public MinionStandbyInfusion[] standbyInfusions = new MinionStandbyInfusion[0];
+    // List: 제작실이 행을 더하고 지우는 LISTS 구조는 List<T>만 받는다. 에셋 YAML은 배열과 같다.
+    public List<MinionStandbyInfusion> standbyInfusions = new List<MinionStandbyInfusion>();
 
     public bool HasStandbyInfusion => MinionStandbyInfusion.AnyActive(standbyInfusions);
 

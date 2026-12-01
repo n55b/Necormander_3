@@ -178,7 +178,7 @@ public static class ProjectDataBakeCheck
 
     // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을
     // 가리키면 전사만 굽기는 거부하고, 함께 구우면 새 에셋이 진화 목록 끝에 들어간다. 새 에셋은 카드 이름(itemName)·번역 없이 title을 minionName으로 든다.
-    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다.
+    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 대기 효과 LISTS(새 행 + 원래 행 삭제).
     private static void Minions()
     {
         using var fixture = new ProjectDataBakeFixture();
@@ -240,6 +240,26 @@ public static class ProjectDataBakeCheck
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, knightDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, skillDoc)), "(b) baked documents removed");
         Require(!ProjectDataBake.Plan().Any(i => i.document == knightDoc || i.document == skillDoc), "(b) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (b) skill variant and minion reference");
+
+        // (c) 대기 효과 LISTS(대기 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 원래 행을 지운다.
+        var ice = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "IceMage Minion.asset");
+        Require(ice != null && ice.standbyInfusions.Count == 1 && !string.IsNullOrEmpty(ice.standbyInfusions[0].id), "the ice mage has one keyed standby effect");
+        fixture.Keep(ice);
+        string gone = ice.standbyInfusions[0].id, row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string iceDoc = ProjectDataBakeFixture.Document(ice);
+        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
+        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + gone + ".json", new JObject { ["removed"] = true });
+        fixture.Parameters(ice, new JObject { ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Vulnerable), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
+        var iceItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == iceDoc);
+        Require(iceItem != null && iceItem.error == null && iceItem.changes.Contains("대기 효과 추가 1개 · " + nameof(MinionStandbyInfusion)) && iceItem.changes.Contains("대기 효과 삭제 " + gone),
+            "(c) preview shows the added and the removed standby row: " + (iceItem?.error ?? string.Join(" | ", iceItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { iceDoc }, requireCleanGit: false));
+        Require(ice.standbyInfusions.Count == 1 && ice.standbyInfusions[0].id == row && ice.standbyInfusions[0].status == StatusType.Vulnerable &&
+            Mathf.Approximately(ice.standbyInfusions[0].chance, 0.25f) && File.ReadAllText(AssetDatabase.GetAssetPath(ice)).Contains("id: " + row),
+            "(c) the .asset standby list is the new row (취약 25%) only");
+        string iceFolder = Path.Combine(ProjectContentStore.Root, iceDoc);
+        Require(!Directory.Exists(iceFolder) || !Directory.EnumerateFiles(iceFolder, "*", SearchOption.AllDirectories).Any(), "(c) baked document removed");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (c) standby LISTS");
     }
 
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
