@@ -14,5 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   cliffFace: {fileID: 11400000, guid: 2ea66efd0c0ed55419bb2cbb0bb8bd27, type: 2}
   cliffFoot: {fileID: 11400000, guid: 7c34e5d5a59815e4d844d9afa06562ce, type: 2}
+  footVariants:
+  - {fileID: 11400000, guid: 28af817f51b729b4d826bbd12fc5246e, type: 2}
+  - {fileID: 11400000, guid: 60f3b160f7b928c49b0a7639790eed89, type: 2}
+  - {fileID: 11400000, guid: d2c5782197b9b0843abadabe450c27ae, type: 2}
+  - {fileID: 11400000, guid: fd508d03383e5be45a7f9e64eb531a0d, type: 2}
+  - {fileID: 11400000, guid: 53903203ac1b00b458c0d2704691d7d6, type: 2}
+  - {fileID: 11400000, guid: bded3c0697a83054aab5eff3ae3c1881, type: 2}
+  - {fileID: 11400000, guid: d01cadaa4b1f5e640ab74e1e736c1b39, type: 2}
+  - {fileID: 11400000, guid: 05f9c675b16d3e247a1a759cece1e025, type: 2}
   footInset: 0.6875
   wallHeight: 1

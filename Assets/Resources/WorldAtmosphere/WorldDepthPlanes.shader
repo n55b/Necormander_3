@@ -4,6 +4,8 @@ Shader "Necromancer/World Depth Planes"
     {
         _Palette ("Artist swatches", 2D) = "white" {}
         _FloorMask ("Open floor", 2D) = "black" {}
+        _WallMask ("Contact walls", 2D) = "black" {}
+        _FootMask ("Cliff foot inset", 2D) = "black" {}
     }
     SubShader
     {
@@ -21,6 +23,8 @@ Shader "Necromancer/World Depth Planes"
             #include "AtmospherePlane.hlsl"
             #include "CloudLight.hlsl"
             TEXTURE2D(_FloorMask);
+            TEXTURE2D(_WallMask);
+            TEXTURE2D(_FootMask);
             float4x4 _FloorUV;
             float4 _FloorMask_TexelSize, _AirLook;
             float _Mist, _AtmosphereWindTime;
@@ -28,6 +32,12 @@ Shader "Necromancer/World Depth Planes"
             float Open(float2 uv)
             {
                 return all(uv >= 0) && all(uv < 1) ? SAMPLE_TEXTURE2D_LOD(_FloorMask,sampler_PointClamp,uv,0).r : 0;
+            }
+
+            // Raised walls only. Flat rims, filler, shores, unsteppable cells and void cast nothing here.
+            float Wall(float2 uv)
+            {
+                return all(uv >= 0) && all(uv < 1) ? SAMPLE_TEXTURE2D_LOD(_WallMask,sampler_PointClamp,uv,0).r : 0;
             }
 
             half4 Frag(V i) : SV_Target
@@ -53,17 +63,24 @@ Shader "Necromancer/World Depth Planes"
                     float2 grid = mul(_FloorUV,float4(i.world,0,1)).xy * _FloorMask_TexelSize.zw;
                     float2 cell = floor(grid);
                     float2 centerUV = (cell + .5) * stepUV;
-                    if (Open(centerUV) < .5) return 0;
+                    float2 f = grid - cell;
+                    // Below a cliff foot's inset the cell shows floor: carry low mist and cloud shade
+                    // up to the visible foot line, without contact shadow (WallContactShadows owns that).
+                    float footInset = SAMPLE_TEXTURE2D_LOD(_FootMask,sampler_PointClamp,centerUV,0).r;
+                    bool underFoot = footInset > 0 && f.y < footInset;
+                    if (Open(centerUV) < .5 && !underFoot) return 0;
                     // Fetch occupancy at texel centers. A boundary sample can otherwise belong
                     // to a different tile than the fractional distance used to shade it.
-                    float2 f = grid - cell;
                     float2 side = float2(f.x < .5 ? -1 : 1, f.y < .5 ? -1 : 1);
                     float2 edge = min(f, 1-f);
                     float2 neighbor = side * stepUV;
                     float distance = 1;
-                    if (Open(centerUV + float2(neighbor.x,0)) < .5) distance = edge.x;
-                    if (Open(centerUV + float2(0,neighbor.y)) < .5) distance = min(distance, edge.y);
-                    if (Open(centerUV + neighbor) < .5) distance = min(distance, length(edge));
+                    if (!underFoot)
+                    {
+                        if (Wall(centerUV + float2(neighbor.x,0)) > .5) distance = edge.x;
+                        if (Wall(centerUV + float2(0,neighbor.y)) > .5) distance = min(distance, edge.y);
+                        if (Wall(centerUV + neighbor) > .5) distance = min(distance, length(edge));
+                    }
                     float occlusion = 1-smoothstep(0,.5,distance);
                     float sky = GroundCloud(world);
                     float wash = CloudBank(world/float2(17,11)-_CloudProjection.xy+float2(.36,.27));

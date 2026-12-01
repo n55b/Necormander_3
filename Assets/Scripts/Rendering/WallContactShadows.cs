@@ -109,7 +109,7 @@ public sealed class WallContactShadows : MonoBehaviour
                     var tile = tiles[i];
                     if (tile == null || tile is WorkshopTerrainTile { Kind: WorkshopTerrainTile.Surface.Shore }) continue;
                     var cell = new Vector3Int(bounds.xMin + i % w, y + i / w, z);
-                    bool foot = tile == profile.cliffFoot;
+                    bool foot = profile.IsFoot(tile);
                     float elevation = profile.wallHeight;
                     bool front = foot || tile == profile.cliffFace;
                     if (front)

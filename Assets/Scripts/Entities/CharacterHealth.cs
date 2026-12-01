@@ -10,7 +10,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
 {
     private CharacterStat _stat;
     private CharacterStatus _status;
-    private SpriteRenderer hiddenFinisherPose;
     private SpriteRenderer hitBody;
 
     internal SpriteRenderer HitBody
@@ -26,12 +25,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
                 hitBody = player.transform.Find("Body")?.GetComponent<SpriteRenderer>();
             return hitBody;
         }
-    }
-
-    private void OnEnable()
-    {
-        if (hiddenFinisherPose != null) hiddenFinisherPose.forceRenderingOff = false;
-        hiddenFinisherPose = null;
     }
 
     [SerializeField] private float curHP;
@@ -325,7 +318,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
             // 사망 직전 이벤트
             GetComponentInParent<MonsterDeathHandler>()?.BeginDeathPositionTrace();
-            hiddenFinisherPose = FinisherFlight.Play(this, info, isCritical || info.feedbackComboFinish || remainingDamage >= MaxHP * .4f);
             DamageEventBus.TriggerEntityDied(this, info);
             Die(info);
         }
