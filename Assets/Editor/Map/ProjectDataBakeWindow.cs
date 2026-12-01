@@ -273,11 +273,12 @@ public static class ProjectDataBakeCheck
             "(a) the camera .asset has the scene light intensity and the widened shadow length (" + camera.sunIntensity + ", " + camera.groundShadowLength + ")");
         foreach (string document in documents)
             Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
-        // 인스펙터 소유(P6 명세 9장 12 → 11장 (a) 검토, P6-2): 화면·연출 설정 SO 11개와 맵 생성 SO는 제작실이 맡는다.
+        // 인스펙터 소유(P6 명세 9장 12 → 11장 (a) 검토, P6-2·P6-5): 화면·연출 설정 SO 11개·맵 생성 SO·소리 셋(UI 소리·플레이어 소리·소리 프로필)은 제작실이 맡는다.
         // Locked는 편집 칸(그 아래 편집 칸이 있는 묶음 포함)만 회색이고 프리팹 칸·읽기 전용 칸(렌즈)은 열어 둔다.
         Type[] owned = { typeof(CameraSettingsSO), typeof(FeedbackCatalog), typeof(AtmosphereLibrary), typeof(TerrainReliefProfile), typeof(ParticleLibrary), typeof(TextMotionLibrary),
-            typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO) };
-        Require(owned.All(t => DesignerInspectorView.OwnedByWorkshop.Contains(t)), "(a) the inspector hands the presentation settings and map generation to the workshop: missing " +
+            typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO),
+            typeof(UISoundSettings), typeof(PlayerAttackSoundData), typeof(EntitySoundProfile) };
+        Require(owned.All(t => DesignerInspectorView.OwnedByWorkshop.Contains(t)), "(a) the inspector hands the presentation settings, map generation and sounds to the workshop: missing " +
             string.Join(", ", owned.Where(t => !DesignerInspectorView.OwnedByWorkshop.Contains(t)).Select(t => t.Name)));
         var feedbackProperties = new SerializedObject(feedback);
         Require(DesignerInspectorView.Locked(feedbackProperties.FindProperty("effects.Array.data[0].intensity")) && !DesignerInspectorView.Locked(feedbackProperties.FindProperty("overlayPrefab")) &&

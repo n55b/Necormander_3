@@ -25,12 +25,14 @@ public sealed partial class RoomWorkshopWindow
             source is MinionSkillSO ? "소환수의 우클릭 스킬 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
             source is MainMinionDataSO minion ? MinionRemovedText(minion) :
             source is EquipmentSO ? "강화 트리·장비 목록에서 빠졌습니다. 이 장비를 든 세이브는 그대로 불러오고 그 장비의 강화 선택지로 계속 강화합니다." :
+            source is EntitySoundProfile ? "소환수 선택지와 이 목록에서 빠졌습니다." :
             "몬스터 등록부(엘리트 후보 포함)에서 빠졌습니다."+(variant ? "" : " 방 프리팹에 직접 놓은 이 적과 분열로 나오는 이 적은 계속 나옵니다.");
         y=Note(detail,y,"삭제됨 · "+what+" 되돌리려면 아래 [복원]을 누르세요.");
         if(!variant) return y+4;
         if(source is MinionSkillSO) return PurgeRow(detail,y,d,pendingMinionPurge==d.entry.Document,"스킬 영구 삭제",()=>PurgeSkill(d),"지우면 되돌릴 수 없습니다.")+4;
         if(source is MainMinionDataSO) return PurgeRow(detail,y,d,pendingMinionPurge==d.entry.Document,"소환수 영구 삭제",()=>PurgeMinion(d),"지우면 되돌릴 수 없습니다.")+4;
         if(source is EquipmentSO) return PurgeRow(detail,y,d,pendingEquipPurge==d.entry.Document,"장비 영구 삭제",()=>PurgeEquipment(d),"지우면 되돌릴 수 없습니다.")+4;
+        if(source is EntitySoundProfile) return PurgeRow(detail,y,d,pendingProfilePurge==d.entry.Document,"프로필 영구 삭제",()=>PurgeProfile(d),"지우면 되돌릴 수 없습니다.")+4;
         string id=(source is EnemyClusterSO ? "군집" : source is AIPatternSO ? "패턴" : "몬스터")+" 영구 삭제";
         return PurgeRow(detail,y,d,pendingMonsterPurge==d.entry.Document,id,()=>PurgeMonster(d),"지우면 되돌릴 수 없습니다.")+4;
     }

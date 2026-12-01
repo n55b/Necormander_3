@@ -61,6 +61,9 @@ public sealed partial class RoomWorkshopWindow
         // 화면·연출(묶음 화면, Groups.cs·Presentation.cs). 탭은 허브 화면에서 넘침 메뉴에 든다. F6은 빈 시험장이다(월드 연출을 직접 보며 다듬는다).
         pages[(int)Page.Presentation]=new PageEntry{Draw=DrawPresentation,Save=()=>SaveGroup(presentation),Draft=()=>presentation.draft,Trial=StartContentTrial,
             Keys=()=>GroupKeys(presentation),Reset=()=>ResetGroups(presentation),Area=Area.Content,Tab=("화면·연출",58,"탭/화면·연출"),Open=()=>OpenPresentation(null)};
+        // 사운드(묶음 화면 + 전체 음원, Sound.cs). 탭은 허브·화면·연출 화면에서 넘침 메뉴에 든다. F6은 오브젝트 보기면 그 프로필을 쓰는 첫 소환수를 칸 1에 장착한다.
+        pages[(int)Page.Sound]       =new PageEntry{Draw=DrawSound,Save=SaveSound,Draft=()=>SoundDraft,Trial=StartContentTrial,Keys=SoundKeys,Reset=ResetSound,
+            Area=Area.Content,Tab=("사운드",44,"탭/사운드"),Open=()=>OpenSound(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }

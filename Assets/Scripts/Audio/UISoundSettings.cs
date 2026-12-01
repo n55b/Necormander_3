@@ -5,7 +5,7 @@ using UnityEngine;
 /// <summary>
 /// UI 소리 설정 — 창 열림/닫힘(창마다 다르게), 버튼·아이템 칸 마우스 올림/클릭, 상점 구매 성공/실패.
 /// 위치: Assets/Resources/UI/UISoundSettings.asset
-/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > UI(P6-5 전까지는 이 인스펙터)
+/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > UI(창 추가·빼기 포함. 인스펙터는 제작실이 편집하는 칸이 읽기 전용)
 /// </summary>
 [CreateAssetMenu(fileName = "UISoundSettings", menuName = "사운드/UI 소리 설정", order = 1)]
 public class UISoundSettings : ScriptableObject

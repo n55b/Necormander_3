@@ -38,18 +38,18 @@ public static class WorkshopPresentationCheck
         var motion=Load<TextMotionLibrary>("Assets/Resources/UI/TextMotion.asset");
         string cameraDoc=Doc(camera), skinDoc=Doc(skin), motionDoc=Doc(motion), feedbackDoc=Doc(feedback);
 
-        // 1. 허브 헤더: 탭 여섯 + [탭 더 보기](마지막 탭 뒤, ? 앞, 이름표 = 숨은 탭) · 메뉴는 Esc로 닫힘 · 메뉴 행 탭/화면·연출 → 화면·연출,
-        //    그 화면의 헤더는 켜진 탭을 보이는 줄 끝에 둔다(전체·상태이상·아이템·몬스터·화면·연출 + [탭 더 보기] = 소환수 · 장비).
+        // 1. 허브 헤더: 탭 여섯 + [탭 더 보기](마지막 탭 뒤, ? 앞, 이름표 = 숨은 탭 '화면·연출 · 사운드') · 메뉴는 Esc로 닫힘 · 메뉴 행 탭/화면·연출 → 화면·연출,
+        //    그 화면의 헤더는 켜진 탭을 보이는 줄 끝에 둔다(전체·상태이상·아이템·몬스터·화면·연출 + [탭 더 보기] = 소환수 · 장비 · 사운드).
         Click("처음 화면"); yield return Frames();
         Click("게임 콘텐츠"); yield return Frames();
-        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비"},"화면·연출");
+        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비"},"화면·연출 · 사운드");
         Click("탭 더 보기"); yield return Frames();
         Require(window.CheckTabMenu && Active("탭/화면·연출")!=null && window.CheckHeaderTabs.Length==6,"the overflow menu lists the hidden tab without adding header tabs");
         yield return WorkshopItemCheck.Press(Key.Escape);
         Require(!window.CheckTabMenu && window.CheckPage=="Content" && Active("탭/화면·연출")==null,"Esc closes the overflow menu and stays on the hub ("+window.CheckPage+")");
         yield return WorkshopStatusCheck.Tab("탭/화면·연출");
         Require(window.CheckPage=="Presentation" && !window.CheckTabMenu,"the menu row opens the presentation screen ("+window.CheckPage+" · "+window.CheckNotice+")");
-        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/화면·연출"},"소환수 · 장비");
+        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/화면·연출"},"소환수 · 장비 · 사운드");
         var lit=Active("탭/화면·연출");
         string tip=lit.GetComponent<WorkshopTip>()?.caption?.Invoke();
         Require(lit.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink && window.CheckText("위치")==null && tip==window.CheckLocation && tip.StartsWith("게임 콘텐츠 › 화면·연출 › ",StringComparison.Ordinal),
@@ -390,7 +390,7 @@ public static class WorkshopPresentationCheck
     }
 
     // 헤더 탭이 이 순서이고 겹치지 않으며, [탭 더 보기]가 마지막 탭 뒤 ? 앞(x−4) 안에 있고 이름표가 숨은 탭 캡션이다.
-    private static void RequireTabs(RoomWorkshopWindow window,string[] names,string hidden)
+    internal static void RequireTabs(RoomWorkshopWindow window,string[] names,string hidden)   // 사운드 검사 1도 쓴다
     {
         var tabs=window.CheckHeaderTabs;
         Require(tabs.Select(t=>t.name).SequenceEqual(names),"header tabs are "+string.Join(", ",tabs.Select(t=>t.name)));

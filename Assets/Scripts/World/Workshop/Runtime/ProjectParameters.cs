@@ -289,6 +289,9 @@ public static class ProjectParameters
         [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
         [typeof(EquipmentSO)]=("평타·손 모양·세렌디피티는 바로 · 패시브는 다음 장착·층부터",null),   // 스탯형 패시브는 장착·플레이어 생성 때 계산해 붙인다
         [typeof(EntitySoundProfile)]=("바로(다음 소리부터)",null),   // EntitySoundSet이 재생할 때마다 프로필 목록을 읽는다
+        // 사운드 화면(이관 계획 P6 명세 7.6). UI 소리의 창 이름 찾기 캐시는 창 목록이 바뀌면 비운다. 플레이어 소리는 재생할 때마다 읽는다.
+        [typeof(UISoundSettings)]=("바로",s=>((UISoundSettings)s).InvalidateCache()),
+        [typeof(PlayerAttackSoundData)]=("바로",null),
         // 화면·연출 설정 SO(이관 계획 P6 명세 4.3). 렌즈는 읽기 전용이라 CameraSettingsSO.Changed(렌즈 다시 적용)는 부르지 않는다.
         // 방향 표시·공격 전조 외곽선(색·굵기)은 공용 재질이 Changed 때만 복사하므로 그 재질만 다시 칠한다.
         [typeof(CameraSettingsSO)]=("바로",_=>PixelVectorShape.ApplyStyle()),

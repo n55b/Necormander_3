@@ -10,12 +10,12 @@ using UnityEngine;
 public sealed class SunyuniePanel : EditorWindow
 {
     // 수치 탭(던전·상태이상·글자 모션·분위기·GPU 입자·피해 숫자, 화면 탭의 카메라 수치)은 제작실로 옮겼다(이관 계획 P6 명세 0.3·D7):
-    // 던전 = 모든 수치 WORLD/GENERATION, 상태이상 = 상태이상 화면, 나머지 = 화면·연출 화면. 연출 탭은 기존 연출 원본·프리팹 연결(Unity 전용) 때문에 남는다.
-    private static readonly string[] Pages = { "화면", "연출", "UI 소리", "아트" };
+    // 던전 = 모든 수치 WORLD/GENERATION, 상태이상 = 상태이상 화면, 나머지 = 화면·연출 화면, UI 소리 = 사운드 화면 UI 보기(P6-5).
+    // 연출 탭은 기존 연출 원본·프리팹 연결(Unity 전용) 때문에 남는다.
+    private static readonly string[] Pages = { "화면", "연출", "아트" };
     private static readonly string[] AssetsByPage =
     {
-        "Assets/Resources/FeedbackCatalog.asset",
-        "Assets/Resources/UI/UISoundSettings.asset"
+        "Assets/Resources/FeedbackCatalog.asset"
     };
 
     private SerializedObject settings;

@@ -13,7 +13,7 @@ public sealed class FeedbackCatalogEditor : Editor
     {
         serializedObject.Update();
         // 수치 칸은 제작실이 맡는다(DesignerInspectorView.Locked, 이관 계획 P6 명세 D8). 미리보기 버튼·기존 연출 원본 편집기·프리팹 칸은 그대로 쓴다.
-        KoreanEditorText.Help("수치는 제작실 > 게임 콘텐츠 > 화면·연출 > 연출, 효과음 칸은 제작실 모든 수치에서 편집합니다. 회색 칸은 여기서 바꿔도 반영되지 않습니다.", MessageType.Info);
+        KoreanEditorText.Help("수치는 제작실 > 게임 콘텐츠 > 화면·연출 > 연출, 효과음은 제작실 > 게임 콘텐츠 > 사운드 > 게임 행동에서 편집합니다. 회색 칸은 여기서 바꿔도 반영되지 않습니다.", MessageType.Info);
         EditorGUILayout.LabelField("카메라·시간 연출", KoreanEditorText.Style(EditorStyles.boldLabel));
         var impacts = serializedObject.FindProperty("impactProfiles");
         using (new EditorGUI.DisabledScope(DesignerInspectorView.Locked(impacts)))

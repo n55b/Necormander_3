@@ -11,10 +11,10 @@ public sealed partial class RoomWorkshopWindow
     private struct Spot
     {
         public Page page;
-        public string item;     // 상태이상 행 key, 아이템·몬스터·소환수·장비 문서 경로, 화면·연출 "<문서>|<묶음 키>", 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
-        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 소환수 minionPage, 장비 equipPage, 화면·연출 묶음 쪽, 방 목록 listPage
+        public string item;     // 상태이상 행 key, 아이템·몬스터·소환수·장비 문서 경로, 화면·연출·사운드 "<문서>|<묶음 키>"(사운드 전체 음원은 음원 키), 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
+        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 소환수 minionPage, 장비 equipPage, 화면·연출·사운드 목록 쪽, 방 목록 listPage
         public float scroll;    // 상세 content y(논리 px, 정수)
-        public string search;   // 모든 수치 dataSearch, 몬스터·소환수·화면·연출은 보기 이름(MonsterViews·MinionViews·PresentationViews)
+        public string search;   // 모든 수치 dataSearch, 몬스터·소환수·화면·연출·사운드는 보기 이름(MonsterViews·MinionViews·PresentationViews·SoundViews)
         public int tab;         // 몬스터 적 보기·소환수 보기의 하위 탭(monsterTab·minionTab). 같은 화면 판정에는 쓰지 않는다(탭 전환은 기록하지 않는다)
     }
     private string trialWarned;            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
@@ -93,6 +93,9 @@ public sealed partial class RoomWorkshopWindow
         }
         // 장비 화면: 고른 장비를 그 단계로 장착한다(강화 ±는 도구막대 장비 패널).
         if(page==Page.Equipment && equipDraft!=null) WorkshopTrial.Loadout.Add((equipDraft.entry.id,1));
+        // 사운드 오브젝트 보기: 그 프로필을 쓰는 첫 소환수('쓰는 소환수')를 칸 1에. 없거나 다른 보기면 빈 시험장이다.
+        if(page==Page.Sound && sound.view==ObjectView && sound.draft?.entry.source is EntitySoundProfile profile &&
+            ProfileUsers(profile).FirstOrDefault() is ProjectParameterBindings.Entry user) WorkshopTrial.Loadout.Add((user.id,1));
         if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); }
     }
     // PlayArena는 씬 로드를 요청만 하므로 같은 프레임의 창·선택·스크롤을 그 뒤에 기록해도 된다.
@@ -116,6 +119,7 @@ public sealed partial class RoomWorkshopWindow
         {
             Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Minions=>MinionDocument, Page.Equipment=>equipDraft?.entry.Document,
             Page.Presentation=>presentation.group?.Id,
+            Page.Sound=>sound.view==ClipView ? soundClip : sound.group?.Id,
             Page.Parameters=>dataEntry?.id,
             Page.Dialogue=>conversation?.id, Page.Art=>art?.source,
             Page.Translations=>translationTable!=null ? translationTable.TableCollectionName+" · "+translationTable.LocaleIdentifier.Code : null,
@@ -123,18 +127,18 @@ public sealed partial class RoomWorkshopWindow
             _=>null,
         },
         listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Minions=>minionPage, Page.Equipment=>equipPage, Page.Parameters=>dataPage,
-            Page.Presentation=>presentation.listPage, _=>listPage },
+            Page.Presentation=>presentation.listPage, Page.Sound=>sound.listPage, _=>listPage },
         scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : page==Page.Minions ? MinionViews[minionView] :
-            page==Page.Presentation ? presentation.views[presentation.view].name : dataSearch,
+            page==Page.Presentation ? presentation.views[presentation.view].name : page==Page.Sound ? sound.views[sound.view].name : dataSearch,
         tab=page==Page.Monsters ? monsterTab : page==Page.Minions ? minionTab : 0,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
-    // 목록-상세가 한 화면인 상태이상·아이템·몬스터·소환수·장비·화면·연출은 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터·소환수·화면·연출의 보기 전환은 다른 화면이다.
+    // 목록-상세가 한 화면인 상태이상·아이템·몬스터·소환수·장비·화면·연출·사운드는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터·소환수·화면·연출·사운드의 보기 전환은 다른 화면이다.
     // 방 비교·연결 미리보기는 방 편집의 한 상태다: [편집으로]로 돌아와도 기록이 쌓이지 않고, 뒤로가기는 Back이 닫기로 처리한다.
     private static Page Screen(Page p)=>p is Page.Compare or Page.Passage ? Page.Map : p;
     private static bool SameScreen(Spot a,Spot b)=>Screen(a.page)==Screen(b.page) &&
         (a.page is not (Page.Parameters or Page.Dialogue or Page.Art or Page.Translations) || a.item==b.item) &&
-        (a.page is not (Page.Monsters or Page.Minions or Page.Presentation) || a.search==b.search);
+        (a.page is not (Page.Monsters or Page.Minions or Page.Presentation or Page.Sound) || a.search==b.search);
 
     // 화면 이동 기록: 한 번의 클릭이 Draw를 여러 번 불러도(Navigate 뒤 SelectContent 등) 프레임 끝의 화면만 비교한다.
     private void LateUpdate()
@@ -185,6 +189,7 @@ public sealed partial class RoomWorkshopWindow
         Page.Monsters=>creatingMonster || pendingMonsterPurge!=null,
         Page.Minions=>creatingMinion || standbyBulk!=null || pendingMinionPurge!=null,   // 일괄 미리보기는 생성 창처럼 [취소]로 닫는다
         Page.Equipment=>creatingEquipment || pendingEquipPurge!=null,
+        Page.Sound=>creatingProfile || pendingProfilePurge!=null,   // 소리 조건·창 추가 선택 창은 오버레이라 Esc가 먼저 닫는다
         Page.Translations=>creatingTranslation || translation!=null,
         Page.Game=>routeDraft!=null,
         Page.Desk=>pendingDelete!=null,
@@ -212,6 +217,7 @@ public sealed partial class RoomWorkshopWindow
                     OpenMinions(s.item,s.listPage); break;
                 case Page.Equipment: OpenEquipment(s.item,s.listPage); break;
                 case Page.Presentation: OpenGroups(presentation,Page.Presentation,s.item,s.listPage,Array.FindIndex(presentation.views,v=>v.name==s.search)); break;
+                case Page.Sound: OpenSound(s.item,s.listPage,Array.FindIndex(sound.views,v=>v.name==s.search)); break;
                 case Page.Parameters:
                     showPresets=false;
                     OpenParameters(s.search ?? "");   // 카탈로그를 다시 만든 뒤 그 안의 항목을 고른다(없어졌으면 목록)
@@ -284,6 +290,11 @@ public sealed partial class RoomWorkshopWindow
                 break;
             case Page.Equipment: yield return "장비"; if(equipDraft!=null) yield return ContentTitle(equipDraft.entry); break;
             case Page.Presentation: yield return "화면·연출"; if(presentation.group!=null) yield return presentation.group.title; break;   // 기본 갈래는 "문서|키" 원문을 보인다
+            case Page.Sound:
+                yield return "사운드"; yield return sound.views[sound.view].name;
+                if(sound.view==ClipView){ if(CatalogRef(soundClip) is WorkshopCatalog.AssetRef clip) yield return ClipName(clip); }
+                else if(sound.group!=null) yield return sound.group.title;
+                break;
             case Page.Balance: yield return "플레이어"; break;
             case Page.Content: break;   // 허브: 탭 캡션 '전체'를 붙이지 않는다(게임 콘텐츠)
             case Page.Map: case Page.Compare: case Page.Passage:

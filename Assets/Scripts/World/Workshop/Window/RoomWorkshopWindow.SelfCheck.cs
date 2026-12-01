@@ -151,11 +151,14 @@ public sealed partial class RoomWorkshopWindow
         .Where(b => (b.name == "게임 콘텐츠" || b.name.StartsWith("탭/", StringComparison.Ordinal)) && b.transform.parent == content && ((RectTransform)b.transform).anchoredPosition.y > -30)
         .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).ToArray();
     internal bool CheckTabMenu => tabMenuOpen;
-    // 화면·연출 화면의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출 검사가 읽는다.
+    // 묶음 화면(화면·연출, 사운드 화면이면 사운드)의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출·사운드 검사가 읽는다.
+    private GroupScreen CheckScreen => page == Page.Sound ? sound : presentation;
     internal (string document, string key, string title, string[] paths)[] CheckGroups =>
-        presentation.rows?.Select(g => (g.entry.Document, g.key, g.title, g.paths.ToArray())).ToArray() ?? Array.Empty<(string, string, string, string[])>();
-    internal string CheckGroup => presentation.group?.Id;
-    internal string CheckView => presentation.views[presentation.view].name;
+        CheckScreen.rows?.Select(g => (g.entry.Document, g.key, g.title, g.paths.ToArray())).ToArray() ?? Array.Empty<(string, string, string, string[])>();
+    internal string CheckGroup => CheckScreen.group?.Id;
+    internal string CheckView => CheckScreen.views[CheckScreen.view].name;
+    internal int CheckSoundClips => SoundClips().Length;   // 사운드 전체 음원 보기의 행 수(검색 반영)
+    internal string CheckSoundClip => soundClip;
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
     // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 여섯이면 숨고(DrawLocation) 켜진 탭 이름표가 같은 글을 보인다. 아이템·몬스터·소환수·장비 검사가 읽는다.
@@ -1327,6 +1330,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("장비", "Equipment", new[] { "탭/장비" }, "장비 검색"),
             // 화면·연출 탭은 허브·장비 화면에서 넘침 메뉴에 있다(이관 계획 P6 명세 D3).
             ("화면·연출", "Presentation", new[] { "탭 더 보기", "탭/화면·연출" }, "연출 검색"),
+            ("사운드", "Sound", new[] { "탭 더 보기", "탭/사운드" }, "소리 검색"),
             ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
             ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
@@ -1374,7 +1378,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (end > limit) return "[" + tab.name + "] 오른쪽 끝 x" + end + "이 [?] 앞 x" + limit + "을 넘습니다.";
         }
         string hidden = more != null ? more.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
-        if (hidden != "화면·연출") return "[탭 더 보기] 이름표가 숨은 탭 '화면·연출'이 아니라 '" + hidden + "'입니다.";
+        if (hidden != "화면·연출 · 사운드") return "[탭 더 보기] 이름표가 숨은 탭 '화면·연출 · 사운드'가 아니라 '" + hidden + "'입니다.";
         var lit = tabs.FirstOrDefault(t => t.GetComponentInChildren<TMPro.TMP_Text>().color == WorkshopUI.Ink);
         string tip = lit != null ? lit.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
         return window.CheckText("위치") != null || tip == window.CheckLocation ? null : "위치 표시가 숨었는데 켜진 탭 이름표가 위치(" + window.CheckLocation + ")가 아닙니다: " + tip;
@@ -1408,7 +1412,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // ---------- content screens (batch only) ----------
 
-    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck and WorkshopPresentationCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck, WorkshopPresentationCheck and WorkshopSoundCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
     // Both start from [처음 화면], which the room list header has.
     private IEnumerator ContentChecks()
     {
@@ -1422,6 +1426,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("콘텐츠 · 플레이어·소환수 화면", WorkshopMinionCheck.Run(Capture("minions")), 600);
         yield return Stage("콘텐츠 · 장비 화면", WorkshopEquipmentCheck.Run(Capture("equipment")), 600);
         yield return Stage("콘텐츠 · 화면·연출 화면", WorkshopPresentationCheck.Run(Capture("presentation")), 600);
+        yield return Stage("콘텐츠 · 사운드 화면", WorkshopSoundCheck.Run(Capture("sound")), 600);
     }
     // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
     // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.

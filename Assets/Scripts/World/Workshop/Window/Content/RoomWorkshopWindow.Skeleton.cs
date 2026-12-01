@@ -75,10 +75,11 @@ public sealed partial class RoomWorkshopWindow
         helpPath=WorkshopUI.Label(box,"",4,73,AsideW-8,12,8);
     }
     private void ShowHelp(string text,string path){ if(help==null) return; help.text=text; helpPath.text=path; }
-    // Micro 8 줄바꿈 블록. 다음 y를 돌려준다.
-    private int Note(RectTransform parent,int y,string text)
+    // Micro 8 줄바꿈 블록. 다음 y를 돌려준다. name: 검사가 찾는 라벨 이름(없으면 "Label").
+    private int Note(RectTransform parent,int y,string text,string name=null)
     {
         var label=WorkshopUI.Label(parent,text,2,y,DetailW-6,0,8);
+        if(name!=null) label.name=name;
         label.textWrappingMode=TextWrappingModes.Normal; label.overflowMode=TextOverflowModes.Overflow; label.alignment=TextAlignmentOptions.TopLeft;
         int height=Mathf.CeilToInt(label.GetPreferredValues(text,DetailW-6,0).y);
         label.rectTransform.sizeDelta=new Vector2(DetailW-6,height);

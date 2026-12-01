@@ -13,7 +13,7 @@ public sealed partial class RoomWorkshopWindow
     private static readonly (string caption,string summary)[] areas=
     {
         ("레벨","방 목록 · 방 편집 · 층 · 튜토리얼 · 마을"),
-        ("게임 콘텐츠","플레이어 · 소환수 · 몬스터 · 아이템 · 장비 · 상태이상 · 화면·연출"),
+        ("게임 콘텐츠","플레이어 · 소환수 · 몬스터 · 아이템 · 장비 · 상태이상 · 화면·연출 · 사운드"),
         ("글","대사 편집 · UI·보상 번역"),
         ("아트","ARTIST 원본 · 기준 팔레트"),
     };

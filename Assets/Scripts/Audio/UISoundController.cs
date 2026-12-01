@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// UIEventBus 의 창 열림/닫힘 신호를 받아 'UI 소리 설정'(Resources/UI/UISoundSettings.asset)대로 소리를 낸다.
-/// 소리 값은 제작실 > 게임 콘텐츠 > 사운드 > UI(P6-5 전까지는 UISoundSettings 인스펙터)에서 고친다.
+/// 소리 값은 제작실 > 게임 콘텐츠 > 사운드 > UI에서 고친다.
 ///
 /// 핵심 규칙:
 ///   SetReady()가 호출되기 전(게임 로딩 중)에는 모든 사운드를 차단합니다.

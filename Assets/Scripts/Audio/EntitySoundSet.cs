@@ -45,7 +45,7 @@ public class SoundEntry : SoundClipGroup
 /// · 소리 목록은 프로필 SO(EntitySoundProfile)에 있다. 같은 그림의 동시 인스턴스가 프로필을 공유하므로
 ///   소리 묶음의 실행 상태(묶음별 최소 간격·직전 클립 피하기)도 공유된다. 소환수는 데이터의 soundProfile이 덮어쓴다(MinionSkillCaster).
 ///
-/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > 오브젝트(P6-5 전까지는 프로필 인스펙터)
+/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > 오브젝트(재생 기록은 그 화면 미리보기 열·시험 중 F7 › 소리)
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("사운드/사운드 세트")]

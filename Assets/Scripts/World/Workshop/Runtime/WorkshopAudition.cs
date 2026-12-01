@@ -27,6 +27,13 @@ internal static class WorkshopAudition
         source.Play();   // PlayOneShot이 아니라 clip으로 내야 ■가 멈춘다
         Last=(clip,volume,pitch);
     }
+    // 소리 카드 ▶ 테스트: 묶음의 클립 고르기(직전 피하기)·음높이 범위·음량 변화를 게임과 같게 적용한다. 간격·거리·옵션 볼륨은 보지 않는다.
+    internal static void Play(SoundClipGroup group)
+    {
+        var clip=group?.PickClip();
+        if(clip==null) return;
+        Play(clip,group.volume*(1f+Random.Range(-group.volumeVariation,group.volumeVariation)),group.PickPitch());
+    }
     internal static void Stop()
     {
         if(source==null) return;

@@ -299,7 +299,7 @@ public static class WorkshopItemCheck
         Require(!DraftStore.Unsaved.Any() && cloth.MaxStack==stack,"tab check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS content header tabs keep drafts across domains");
         // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다.
-        // 영역 타일은 전용 화면이 없는 '사운드'(사운드 화면이 생기는 P6-5까지 모든 수치의 영역 목록)다. '화면·연출'은 P6-2에 전용 화면이 생겼다.
+        // 영역 거름은 모든 수치 검색칸의 'AUDIO/'다(P6-5에 사운드도 전용 화면이 생겨 영역 목록을 여는 허브 타일이 없다). 위치 표시는 그 영역의 타일 이름 '사운드'다.
         GameObject.Find("Item detail").GetComponent<ScrollRect>().verticalNormalizedPosition=.5f; yield return Frames();
         scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0 && Location().Contains("아이템"),"item screen shows where it is ("+Location()+")");
@@ -313,8 +313,10 @@ public static class WorkshopItemCheck
         Require(Texts().Any(t=>t.text.StartsWith("2 / ",StringComparison.Ordinal)) && Search()=="" && AssetRows().Length>0,"back returns to the same asset list page");
         yield return Press(Key.Escape);
         Require(WorkshopStatusCheck.Find("콘텐츠 수치")?.gameObject.activeInHierarchy==true,"Esc goes back to the content hub");
-        Click("사운드"); yield return Frames();
-        Require(Search()=="AUDIO/" && Location().Contains("사운드"),"domain tile opens its filtered list ("+Location()+")");
+        Click("콘텐츠 수치"); yield return Frames();
+        var filter=GameObject.Find("데이터 검색").GetComponent<TMP_InputField>();
+        filter.text="AUDIO/"; filter.onEndEdit.Invoke(filter.text); yield return Frames();
+        Require(Search()=="AUDIO/" && Location().Contains("사운드"),"the area filter lists the sound documents ("+Location()+")");
         var asset=AssetRows()[0].name;
         Click(asset); yield return Frames();
         string title=asset.Substring(asset.IndexOf("   ",StringComparison.Ordinal)+3);

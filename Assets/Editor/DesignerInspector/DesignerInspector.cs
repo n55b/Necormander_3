@@ -54,7 +54,8 @@ public sealed class DesignerInspectorView
     internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO), typeof(EnemyMinionDataSO), typeof(AIPatternSO), typeof(EnemyClusterSO),
         typeof(MainMinionDataSO), typeof(MinionSkillSO), typeof(EquipmentSO),
         typeof(CameraSettingsSO), typeof(FeedbackCatalog), typeof(AtmosphereLibrary), typeof(TerrainReliefProfile), typeof(ParticleLibrary), typeof(TextMotionLibrary),
-        typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO) };
+        typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO),
+        typeof(UISoundSettings), typeof(PlayerAttackSoundData), typeof(EntitySoundProfile) };
     private static UnityEngine.Object lockedTarget; private static HashSet<string> lockedPaths = new HashSet<string>();
 
     private static string DataFile(UnityEngine.Object target, string root)

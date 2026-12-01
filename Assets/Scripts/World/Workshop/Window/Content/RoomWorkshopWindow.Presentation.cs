@@ -6,7 +6,7 @@ using TMPro;
 using UnityEngine;
 
 // 화면·연출 화면(이관 계획 P6 명세 4.3): 설정 SO 11개(PRESENTATION/·UI/STYLE)를 보기 여섯으로 나눈 묶음 화면(Groups.cs).
-// 연출 보기는 소리 칸을 뺀다(사운드 화면 몫. 그때까지는 [모든 필드]에서 고친다). 렌즈·PPU·제외 씬·효과 번호(cue)는 읽기 전용이다(명세 D5, Unity에서 고친다).
+// 연출 보기는 소리 칸을 뺀다(사운드 화면 게임 행동 보기 몫, 미리보기 열 [소리 열기]). 렌즈·PPU·제외 씬·효과 번호(cue)는 읽기 전용이다(명세 D5, Unity에서 고친다).
 // 미리보기 열: 연출 효과의 설명, 글자 모션 프리셋 견본(▶), UI 스타일 역할 견본(UISkinPart, UI 원본 1px = 논리 1px). 월드 연출은 시험(F6)에서 본다.
 public sealed partial class RoomWorkshopWindow
 {
@@ -15,7 +15,7 @@ public sealed partial class RoomWorkshopWindow
         new GroupView{name="화면",docs=new[]{typeof(CameraSettingsSO),typeof(HitBoxColorConfigSO)},
             note="카메라·벡터·분위기 수치는 바로 반영됩니다. 시험(F6) 중 F7 › 최근에서 고친 칸을 바로 다듬고, F7 › 조명에서 F8 조명을 장면 기본값으로 저장합니다. 렌즈·PPU는 Unity Sunyunie 화면 탭에서 고칩니다."},
         new GroupView{name="연출",docs=new[]{typeof(FeedbackCatalog)},include=f=>!FeedbackSound(f),
-            note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 하거나 F7 › 미리보기로 이 효과를 재생해 확인합니다. 효과음 칸은 [모든 필드]에서 고칩니다."},
+            note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 하거나 F7 › 미리보기로 이 효과를 재생해 확인합니다. 효과음은 [소리 열기](사운드 › 게임 행동)에서 고칩니다."},
         new GroupView{name="분위기",docs=new[]{typeof(AtmosphereLibrary),typeof(TerrainReliefProfile)},
             note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 방부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
         new GroupView{name="입자",docs=new[]{typeof(ParticleLibrary)},
@@ -79,7 +79,8 @@ public sealed partial class RoomWorkshopWindow
         Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"연출/고정");
         DrawGroups(s,PresentationAside,(detail,y,g)=>g.entry.source is UISkinSettings && SkinRole(g.key) is UISkinRole role ? Note(detail,y,"쓰는 곳: "+SkinUses[role]) : y);
     }
-    // 미리보기 열(158×148): "미리보기" y2 · 역할 견본(4,22,150×60) / 글자 견본(4,24,150×40)과 [▶](4,70) / 본문(보기 안내, 연출 효과는 그 설명 먼저).
+    // 미리보기 열(158×148): "미리보기" y2 · 역할 견본(4,22,150×60) / 글자 견본(4,24,150×40)과 [▶](4,70) / 본문(보기 안내, 연출 효과는 그 설명 먼저)
+    // · 연출 효과는 [소리 열기](4,128, id "연출/소리") → 사운드 화면 게임 행동 보기의 그 효과.
     private void PresentationAside(RectTransform aside,Group g)
     {
         WorkshopUI.Label(aside,"미리보기",4,2,150,16,10);
@@ -88,7 +89,7 @@ public sealed partial class RoomWorkshopWindow
             WorkshopTuning.PreviewCue=picked;
         if(g.entry.source is CombatTextLibrary && g.key.StartsWith("styles/@",StringComparison.Ordinal)) WorkshopTuning.PreviewStyle=Uri.UnescapeDataString(g.key.Substring("styles/@".Length));
         string body=presentation.views[presentation.view].note;
-        int top=22;
+        int top=22, bottom=144;
         if(g.entry.source is UISkinSettings && SkinRole(g.key) is UISkinRole role)
         {   // AddComponent가 OnEnable에서 기본 역할로 한 번 칠한다. 역할을 정한 뒤 다시 칠하고, 설정이 바뀌면(NotifyChanged) 스스로 다시 칠한다.
             var part=WorkshopUI.Box(aside,"스킨 견본",4,22,150,60,Color.white).gameObject.AddComponent<UISkinPart>();
@@ -105,10 +106,13 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Button(aside,"▶",4,70,40,16,()=>Safe(()=>player.PlayPreset(id)),false,"글자/재생");
             top=92; body="▶로 이 프리셋을 견본 글에 재생합니다. 게임에서는 번역 문구의 <fx="+id+"> 태그가 이 프리셋을 씁니다.";
         }
-        else if(g.entry.source is FeedbackCatalog && g.key.StartsWith("effects/",StringComparison.Ordinal) &&
-            presentation.draft.byPath.TryGetValue(g.key+"/description",out var description) && presentation.draft.Value(description) is {Length:>0} text)
-            body=text+"\n\n"+body;
-        var label=WorkshopUI.Label(aside,body,4,top,150,144-top,8);
+        else if(g.entry.source is FeedbackCatalog && g.key.StartsWith("effects/",StringComparison.Ordinal))
+        {
+            if(presentation.draft.byPath.TryGetValue(g.key+"/description",out var description) && presentation.draft.Value(description) is {Length:>0} text) body=text+"\n\n"+body;
+            WorkshopUI.Button(aside,"소리 열기",4,128,80,16,()=>Safe(()=>OpenSound(g.entry.Document+"|"+g.key,null,ActionView)),false,"연출/소리");
+            bottom=126;
+        }
+        var label=WorkshopUI.Label(aside,body,4,top,150,bottom-top,8);
         label.name="미리보기 본문"; label.richText=false;
         label.textWrappingMode=TextWrappingModes.Normal; label.overflowMode=TextOverflowModes.Truncate; label.alignment=TextAlignmentOptions.TopLeft;
     }

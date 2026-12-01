@@ -12,21 +12,21 @@ using Kind = ProjectPlayerTuning.Kind;
 
 // 시험 중 튜닝 오버레이 F7(이관 계획 5.4, P6 명세 5.1). WorkshopReturn이 붙인다. 비모달: 틀 사각형만 전투 클릭을 막는다(WorkshopReturn.Block).
 // 틀(240×244)은 전투 x8 · 마을 x172(F8 패널 x417과 겹치지 않게), y26이고 도구막대 패널과 자리가 겹쳐 '패널은 하나만' 규칙에 든다
-// (열면 WorkshopReturn.ClosePanels, 패널을 열면 Hide). 탭 최근 · 플레이어 · 조명 · 미리보기. Ctrl+S = Authoring이면 최근 줄의 초안과 플레이어 값을 저장한다.
+// (열면 WorkshopReturn.ClosePanels, 패널을 열면 Hide). 탭 최근 · 플레이어 · 조명 · 미리보기 · 소리(재생 기록). Ctrl+S = Authoring이면 최근 줄의 초안과 플레이어 값을 저장한다.
 // 핀은 만들지 않는다(명세 16장 2). F8 패널(LightingDebugPanel)은 바꾸지 않고 조명 탭이 열기·장면 기본값·저장을 맡는다(D10 위임).
 internal sealed class WorkshopTuning : MonoBehaviour
 {
     // 미리보기 탭의 기본값: 화면·연출 화면에서 마지막으로 고른 연출 효과·피해 숫자 스타일(Presentation.cs).
     internal static FeedbackCue? PreviewCue;
     internal static string PreviewStyle;
-    private static readonly string[] Tabs={"최근","플레이어","조명","미리보기"};
-    private const int Lighting=2;
+    private static readonly string[] Tabs={"최근","플레이어","조명","미리보기","소리"};
+    private const int Lighting=2, Sounds=4;
     private static readonly string[] Passes={"합성","월드 색","발광 마스크","바닥 마스크","안개 농도"};   // WorldAtmosphere.View 순서
     private Canvas canvas;
     private WorkshopReturn owner;
     private RectTransform frame;
     private TMP_Text result, live;
-    private int tab, playerGroup;
+    private int tab, playerGroup, logShown=-1;
     private ImpactKind impact;
     private ProjectPlayerTuning player;
     private float refreshAt;
@@ -66,7 +66,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
         WorkshopUI.Label(frame,"튜닝 F7",6,4,80,16,12);
         WorkshopUI.Button(frame,"닫기",198,4,36,16,Hide,false,"튜닝/닫기");
         WorkshopUI.Choice(frame,"튜닝 탭",6,22,228,16,Tabs,()=>tab,i=>{ tab=i; Draw(""); });
-        if(tab==0) DrawRecent(); else if(tab==1) DrawPlayer(); else if(tab==Lighting) DrawLighting(); else DrawPreview();
+        if(tab==0) DrawRecent(); else if(tab==1) DrawPlayer(); else if(tab==Lighting) DrawLighting(); else if(tab==Sounds) DrawSounds(); else DrawPreview();
         result=WorkshopUI.Label(frame,message,6,226,228,14,8); result.name="튜닝/결과";
         refreshAt=0;
     }
@@ -257,6 +257,12 @@ internal sealed class WorkshopTuning : MonoBehaviour
             i=>{ if(WorldAtmosphere.Current!=null) WorldAtmosphere.Current.Preview=(WorldAtmosphere.View)i; });
         live=Note("",6,130,228,90); live.name="튜닝/실황";
     }
+    // 소리: 재생 기록(SoundLog) 앞 14줄(6,42,228×160, Micro 8) · [지우기](6,204). 시험 씬에는 제작실 창이 없어 시험 중 기록은 여기서 본다.
+    private void DrawSounds()
+    {
+        live=Note("",6,42,228,160); live.name="튜닝/소리 기록"; live.richText=false; logShown=-1;
+        WorkshopUI.Button(frame,"지우기",6,204,60,16,()=>{ SoundLog.Clear(); RefreshLive(); },false,"튜닝/기록 지우기");
+    }
     private void Hit(int count)
     {
         var manager=CameraManager.Instance;
@@ -277,6 +283,13 @@ internal sealed class WorkshopTuning : MonoBehaviour
     private void RefreshLive()
     {
         if(live==null) return;
+        if(tab==Sounds)
+        {   // 기록이 바뀔 때만 글을 다시 쓴다
+            if(logShown==SoundLog.Version) return;
+            logShown=SoundLog.Version;
+            live.text=SoundLog.Lines.Count==0 ? "아직 재생한 소리가 없습니다 · 시험 중 나는 소리와 창 열림·닫힘이 여기에 쌓입니다" : string.Join("\n",SoundLog.Lines.Take(14));
+            return;
+        }
         var atmosphere=WorldAtmosphere.Current;
         string mood="분위기 "+(atmosphere!=null ? atmosphere.ProfileSource : "없음");
         if(tab==Lighting)

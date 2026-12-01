@@ -48,7 +48,7 @@ public sealed partial class RoomWorkshopWindow
         foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path);
         y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2);
         Section(detail,ref y,"소리");
-        y=MinionRow(detail,y,d,"soundProfile",note:"(없음) = 그림 프리팹의 프로필 · 프로필의 소리는 허브 사운드 타일");
+        y=MinionRow(detail,y,d,"soundProfile",note:"(없음) = 그림 프리팹의 프로필 · 소리는 사운드 › 오브젝트");
         Section(detail,ref y,"보상 카드");
         y=MinionRow(detail,y,d,"rewardItemData/description",lines:2);
         y=MinionRow(detail,y,d,"rewardItemData/icon");

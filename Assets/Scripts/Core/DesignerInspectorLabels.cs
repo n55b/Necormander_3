@@ -355,6 +355,16 @@ MinionDashAnim.clipDuration|대쉬 연출 클립 시간|0이면 클립의 원래
 SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨감 적용 전).|초
 SkillSO.skillSound|시전음|스킬을 쓸 때 냅니다.
 SkillSO.skillSoundVolume|시전음 볼륨||%|100
+PlayerAttackSoundData.attackClips|공격 소리|콤보 공격마다 이 중 하나를 냅니다(직전과 같은 파일은 피함).
+PlayerAttackSoundData.hitClips|적 피격 소리|플레이어 공격이 적에게 맞을 때 냅니다.
+PlayerAttackSoundData.playerHurtClips|플레이어 피격 소리|플레이어가 맞을 때 냅니다.
+PlayerAttackSoundData.pitchIncreasePerCombo|콤보당 음높이 상승|콤보 단계마다 공격 소리 음높이에 더합니다.
+PlayerAttackSoundData.maxPitch|최대 음높이|콤보 음높이 상승의 상한입니다.
+PlayerAttackSoundData.dodgeClips|구르기 소리|연출 '20 대시 출발'에 소리가 있으면 그것이 대신 납니다.
+PlayerAttackSoundData.dodgeVolume|구르기 볼륨|
+PlayerAttackSoundData.attackVolume|공격 볼륨|
+PlayerAttackSoundData.hitVolume|적 피격 볼륨|
+PlayerAttackSoundData.playerHurtVolume|플레이어 피격 볼륨|
 MinionActionSkillSO.hitBoxSize|판정 크기|스킬 판정 상자의 폭·높이(유닛)입니다.|유닛
 MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
 MinionActionSkillSO.hitCount|타수|구역 충격파(구역 2 이상)면 무시되고 구역마다 1타입니다.|회
