@@ -174,7 +174,60 @@ public static class ProjectDataBakeCheck
         Monsters();
         Minions();
         Equipment();
+        Presentation();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 화면·연출 칸 굽기(P6 명세 11장 (a)): 색 한 칸 "#RRGGBBAA", 음원 "<GUID>", 음원 목록 "<GUID>,<GUID>", 실수 벡터 "<칸>/y", 정수 벡터 "<칸>/x|z".
+    // 미리보기(색의 지금 값은 에셋 값의 8비트 표기를 계산해 비교, 음원은 카탈로그 제목)와 구운 .asset 값·문서 삭제를 본다. fixture가 에셋을 되돌린다.
+    private static void Presentation()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        var charger = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>("Assets/SOData/Enemy/Enemy Minion Data/Enemy Charger Minion.asset");
+        var feedback = AssetDatabase.LoadAssetAtPath<FeedbackCatalog>("Assets/Resources/FeedbackCatalog.asset");
+        var motion = AssetDatabase.LoadAssetAtPath<TextMotionLibrary>("Assets/Resources/UI/TextMotion.asset");
+        var particles = AssetDatabase.LoadAssetAtPath<ParticleLibrary>("Assets/Resources/WorldAtmosphere/Particles.asset");
+        var camera = AssetDatabase.LoadAssetAtPath<CameraSettingsSO>("Assets/Resources/CameraSettings.asset");
+        var sounds = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.Where(r => r.asset is AudioClip).ToArray();
+        var preset = motion.presets.FirstOrDefault(p => p.swatches is { Length: > 0 });
+        Require(charger != null && charger.AttackSound == null && feedback != null && feedback.effects.Length > 0 && preset != null && particles != null &&
+            particles.decorativePixelBudget.z != 9000 && camera != null && sounds.Length >= 2,
+            "the charger has no attack sound, a preset has swatches and the catalog lists sounds (re-bake it after adding sounds)");
+        fixture.Keep(charger, feedback, motion, particles, camera);
+        var (a, b) = (sounds[0], sounds[1]);
+        var effect = feedback.effects[0];
+        int swatchX = preset.swatches[0].x == 3 ? 4 : 3;
+        string clipsKey = "effects/@" + Uri.EscapeDataString(effect.id) + "/audio/clips";
+        string chargerDoc = fixture.Parameters(charger, new JObject { ["impactColor"] = "#FF336680", ["AttackSound"] = a.key });
+        string feedbackDoc = fixture.Parameters(feedback, new JObject { ["chestOpenOffset/y"] = "0.7", [clipsKey] = a.key + "," + b.key });
+        string motionDoc = fixture.Parameters(motion, new JObject { ["presets/@" + Uri.EscapeDataString(preset.id) + "/swatches/0/x"] = swatchX.ToString() });
+        string particlesDoc = fixture.Parameters(particles, new JObject { ["decorativePixelBudget/z"] = "9000" });
+        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF" });
+        string[] documents = { chargerDoc, feedbackDoc, motionDoc, particlesDoc, cameraDoc };
+
+        var plan = ProjectDataBake.Plan();
+        foreach (string document in documents)
+            Require(plan.Any(i => i.document == document && i.error == null), "(a) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
+        var chargerChanges = plan.First(i => i.document == chargerDoc).changes;
+        Require(chargerChanges.Any(c => c.EndsWith("(impactColor): #" + ColorUtility.ToHtmlStringRGBA(charger.impactColor) + " → #FF336680", StringComparison.Ordinal)) &&
+            chargerChanges.Any(c => c.EndsWith("(AttackSound): (없음) → " + a.title, StringComparison.Ordinal)),
+            "(a) preview shows the color as #RRGGBBAA and the sound by its catalog title: " + string.Join(" | ", chargerChanges));
+        var feedbackChanges = plan.First(i => i.document == feedbackDoc).changes;
+        Require(feedbackChanges.Any(c => c.Contains("(" + clipsKey + "): ") && c.EndsWith(" → " + a.title + "," + b.title, StringComparison.Ordinal)),
+            "(a) preview names each clip of the sound list: " + string.Join(" | ", feedbackChanges));
+
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(documents, requireCleanGit: false));
+        Color32 impact = charger.impactColor, stroke = camera.vectorIndicatorStroke;
+        var clipA = (AudioClip)a.asset;
+        Require(impact.r == 255 && impact.g == 0x33 && impact.b == 0x66 && impact.a == 0x80 && charger.AttackSound == clipA &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(charger)).Contains("AttackSound: {fileID: 8300000, guid: " + a.key), "(a) the charger .asset has the color and the sound reference");
+        Require(Mathf.Approximately(feedback.chestOpenOffset.y, .7f) && feedback.effects[0].audio.clips.SequenceEqual(new[] { clipA, (AudioClip)b.asset }),
+            "(a) the feedback .asset has the chest offset and the two-clip list");
+        Require(motion.Find(preset.id).swatches[0].x == swatchX && particles.decorativePixelBudget.z == 9000 && stroke.r == 0x11 && stroke.g == 0x22 && stroke.b == 0x33 && stroke.a == 255,
+            "(a) the int vector element, the int vector field and the camera color are baked");
+        foreach (string document in documents)
+            Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
+        Debug.Log("[ProjectDataBakeCheck] PASS presentation (a) color, sound, sound list and vectors");
     }
 
     // 장비 굽기(P5 명세 9장). (a) 강화 선택지 참조 목록 + 장비 변형 이름: 건틀렛의 upgradeOptions(참조 목록 칸)가 굽지 않은 장비 변형을

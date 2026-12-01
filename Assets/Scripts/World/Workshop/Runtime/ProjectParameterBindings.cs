@@ -101,7 +101,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             "Assets/Resources/WorldAtmosphere/Particles.asset"=>"PRESENTATION/PARTICLES",
             "Assets/Resources/WorldAtmosphere/Profiles.asset" or "Assets/Resources/WorldAtmosphere/TerrainRelief.asset"=>"PRESENTATION/ATMOSPHERE",
             "Assets/Resources/UI/UISoundSettings.asset"=>"AUDIO/UI",
-            "Assets/Resources/UI/UISkinSettings.asset" or "Assets/Resources/UI/TextMotion.asset"=>"UI/STYLE",
+            "Assets/Resources/UI/CombatText.asset" or "Assets/Resources/StatusEffectPalette.asset" or "Assets/Resources/HitBoxColorConfig.asset"=>"PRESENTATION/COMBAT",
+            "Assets/Resources/UI/UISkinSettings.asset" or "Assets/Resources/UI/TextMotion.asset" or "Assets/Resources/UI/Chrome.asset"=>"UI/STYLE",
             _=>null};
     }
     internal static Entry EntryFor(string id)

@@ -330,7 +330,7 @@ public sealed partial class RoomWorkshopWindow
         return IsItemVariant(e) ? "새" : "";
     }
 
-    // 능력치 탭: 기본 · 능력치 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
+    // 능력치 탭: 기본 · 능력치 · 연출·소리 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawMonsterStats(RectTransform detail,DraftStore.Draft d)
     {
         var e=d.entry; var m=(EnemyMinionDataSO)e.source; bool variant=IsItemVariant(e);
@@ -346,7 +346,10 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"능력치");
         foreach(string path in new[]{"maxHP","attack","attackSpeed","defense","moveSpeed","attackRange","detectRange","baseEvasion","baseAccuracy"})
             y=FieldRow(detail,y,d,path);
-        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹 "+(m.minionPrefab!=null ? m.minionPrefab.name : "없음")+" · 피격 색·공격음·전용 방은 Unity 인스펙터")+4;
+        Section(detail,ref y,"연출·소리");
+        y=FieldRow(detail,y,d,"impactColor");
+        y=FieldRow(detail,y,d,"AttackSound");
+        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹 "+(m.minionPrefab!=null ? m.minionPrefab.name : "없음")+" · 전용 방은 Unity 인스펙터")+4;
     }
     // 상세 맨 아래 코드 경로의 바탕: 원본은 에셋 이름, 새 콘텐츠는 복제 원본(definition.json template)의 에셋 이름.
     private static string Basis(DraftStore.Draft d)=>!IsItemVariant(d.entry) ? "에셋 이름 "+d.entry.source.name :

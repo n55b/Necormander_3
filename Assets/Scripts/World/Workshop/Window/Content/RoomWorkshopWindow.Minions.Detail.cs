@@ -35,6 +35,7 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,"minionIcon");
         y=MinionRow(detail,y,d,"minionSkill");
         y=MinionRow(detail,y,d,"feedbackTier");
+        y=MinionRow(detail,y,d,"feedbackColor");
         Section(detail,ref y,"진화");
         y=FieldRow(detail,y,d,"evolutions",refFilter:x=>EvolutionCandidate(m,x));
         var parents=Parents(e);
@@ -52,7 +53,7 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,"rewardItemData/rarity");
         Section(detail,ref y,"스킬 연출");
         y=MinionRow(detail,y,d,"skillAnim/duration");
-        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹·그림 배선·태그·색·소리는 Unity 인스펙터")+4;
+        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹·그림 배선·태그는 Unity 인스펙터")+4;
     }
     // "진화 전" 줄: 이 소환수를 진화 형태로 가진 소환수마다 [열기](id "진화 전/<문서>").
     private int ParentsRow(RectTransform detail,int y,Entry[] parents)
@@ -79,12 +80,15 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,"finisher/onHitStatus");
         y=MinionRow(detail,y,d,"finisher/summonAttackDistance");
         y=MinionRow(detail,y,d,"finisher/spawnOffset");
+        // MinionRow는 라벨 마지막 단계(" · x")만 쓰므로 판정 크기 두 칸은 라벨을 넘긴다.
+        y=FieldRow(detail,y,d,"finisher/hitBoxSize/x",label:"판정 폭");
+        y=FieldRow(detail,y,d,"finisher/hitBoxSize/y",label:"판정 높이");
         Section(detail,ref y,"타격감");
         foreach(string path in new[]{"causesHitstun","knockbackForce","superArmorDamage"}) y=MinionRow(detail,y,d,"finisher/"+path);
         Section(detail,ref y,"연출");
         y=MinionRow(detail,y,d,"basicAnim/duration");
         y=Explanation(detail,y,d,"finisher/");
-        y=Note(detail,y+4,"판정 크기(hitBoxSize)·전용 히트박스는 Unity 인스펙터\n주기·발견 범위·공통 배율은 플레이어 화면");
+        y=Note(detail,y+4,"전용 히트박스는 Unity 인스펙터\n주기·발견 범위·공통 배율은 플레이어 화면");
         return PlayerRulesButton(detail,y);
     }
     // 대쉬 탭: 대쉬 상태(배지) · 판정 · 연출 · 설명창 · 플레이어 규칙 연결. 폭과 반지름은 판정 방식에 따라 하나만 쓰인다.

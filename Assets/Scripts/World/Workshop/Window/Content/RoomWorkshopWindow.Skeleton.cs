@@ -95,6 +95,7 @@ public sealed partial class RoomWorkshopWindow
     // choices: 열거형을 가로 묶음(Choice, 이름 "<경로>/<라벨>")으로 그린다. disabledReason: 열거형 Picker의 막힌 칸과 이유.
     // 문자열 행(높이 20×lines+16): 입력칸 "값"(120,1,176) · 그 아래 "글꼴 경고"(아틀라스에 없는 글자) · 바뀐 칸이면 라벨 아래 [원본으로].
     // 그림 행(높이 36): 32px 그림 버튼 "아이콘" · 이름 · [기본](비우기). 누르면 같은 시트의 조각 격자가 뜬다. Sprite가 아닌 그림(손 AOC)은 AssetRow.
+    // 색 행(높이 24)은 ColorRow, 음원 행(높이 24)은 SoundRow, 음원 목록 칸(AudioClip[])은 ClipListRow. 바뀌면 [원본으로](238)·[원본 n개].
     // SO 참조 행: Picker "값"(120,1,116). 선택지는 "(없음)" + 같은 타입의 바인딩된 항목(refFilter로 좁힘, 삭제 표시는 빼되 지금 값은 남김).
     private int FieldRow(RectTransform parent,int y,DraftStore.Draft d,string path,string note=null,string label=null,
         Func<(float scale,string unit)> unitOf=null,bool redraw=false,int lines=1,string[] choices=null,Func<int,string> disabledReason=null,
@@ -102,13 +103,14 @@ public sealed partial class RoomWorkshopWindow
     {
         // 참조 목록 칸은 배열 타입이라 아래 number 판정이 참이다. 스테퍼보다 먼저 가로챈다.
         if(d.byPath.TryGetValue(path,out var list) && list.IsReferenceList) return RefListRow(parent,y,d,path,refFilter);
+        if(list!=null && list.IsAssetList) return ClipListRow(parent,y,d,path,label);   // 음원 목록도 배열이라 같이 가로챈다
         if(!d.byPath.TryGetValue(path,out var f))
         { WorkshopUI.Label(parent,"필드 없음: "+path,2,y,DetailW-6,22,8); return y+24; }
         var (scale,unit)=unitOf?.Invoke() ?? (f.scale,f.unit);
         bool text=f.type==typeof(string) && !f.readOnly;
-        bool number=!f.IsReference && !f.IsAsset && f.type!=typeof(bool) && f.type!=typeof(string) && !f.type.IsEnum;
+        bool number=!f.IsReference && !f.IsAsset && f.type!=typeof(bool) && f.type!=typeof(string) && !f.type.IsEnum && f.type!=typeof(Color);
         bool slider=number && !float.IsInfinity(f.min) && !float.IsInfinity(f.max);
-        int height=text ? 20*lines+16 : f.IsAsset ? 36 : slider ? 40 : 24;
+        int height=text ? 20*lines+16 : f.IsAsset && f.type!=typeof(AudioClip) ? 36 : slider ? 40 : 24;
         var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
         void Write(string value)=>Safe(()=>{ DraftStore.Set(d,f,value); if(redraw) Draw(page); else Refresh(); });
         var caption=WorkshopUI.Label(row.transform,label ?? f.label,0,0,118,22,10);
@@ -155,6 +157,8 @@ public sealed partial class RoomWorkshopWindow
                 ()=>{ string v=d.Value(f); if(string.IsNullOrEmpty(v)) return 0; int i=Array.FindIndex(options,o=>o.id==v); return i>=0 ? i+1 : -1; },
                 i=>Write(i==0 ? "" : options[i-1].id),caption:RefTitle(d.Value(f))));   // 선택지 밖의 값(다른 판·기존 연결)은 그 이름을 보인다
         }
+        else if(f.type==typeof(Color)) ColorRow(row,d,f,Write);
+        else if(f.type==typeof(AudioClip)) SoundRow(row,d,f,Write);
         else if(f.IsAsset && f.type==typeof(Sprite)) IconRow(row,d,f,Write);
         else if(f.IsAsset) AssetRow(row,d,f,Write);
         else WorkshopUI.Label(row.transform,d.Value(f),120,0,90,22,8);
@@ -164,7 +168,7 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Label(row.transform,"읽기 전용",238,0,58,22,8);
             foreach(var s in row.GetComponentsInChildren<Selectable>()) s.interactable=false;
         }
-        else if(text || f.IsAsset)
+        else if(text || f.IsAsset || f.type==typeof(Color))
         {
             reset=text ? WorkshopUI.Button(row.transform,"원본으로",0,22,60,16,()=>Write(null),false,"원본") :
                 WorkshopUI.Button(row.transform,"원본으로",238,2,58,18,()=>Write(null),false,"원본");
@@ -326,6 +330,91 @@ public sealed partial class RoomWorkshopWindow
         refreshers.Add(WorkshopUI.Picker(row.transform,content,"값",156,1,80,new[]{"(없음)"}.Concat(table.Select(AssetTitle)).ToArray(),
             Index,i=>write(i==0 ? "" : table[i-1].key),caption:"(기존 연결)"));
     }
+    // 색 행: 견본 버튼 "값"(120,1,40,20) · 글 "색 값"(164,1,72, Micro 8) "E6D9B3 · 100%", 팔레트 밖이면 끝에 주황 "·밖".
+    // 지금 값은 초안 값(d.Value "#RRGGBBAA"). 누르면 WorkshopUI.ColorPicker가 뜨고 고를 때마다 쓴다.
+    private void ColorRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
+    {
+        Color Current()=>ColorUtility.TryParseHtmlString(d.Value(f),out var c) ? c : Color.clear;
+        var button=WorkshopUI.Button(row.transform,"",120,1,40,20,()=>WorkshopUI.ColorPicker(content,"색",Current,
+            c=>write("#"+ColorUtility.ToHtmlStringRGBA(c))),false,"값");
+        var swatch=WorkshopUI.Box(button.transform,"견본",4,4,32,12,Color.clear); swatch.raycastTarget=false;
+        var shown=WorkshopUI.Label(row.transform,"",164,1,72,20,8); shown.name="색 값";
+        void Show()
+        {
+            var c=Current(); swatch.color=c;
+            shown.text=ColorUtility.ToHtmlStringRGB(c)+" · "+Mathf.RoundToInt(c.a*100)+"%"+(WorkshopUI.InPalette(c) ? "" : "<color=#FFB040>·밖</color>");
+        }
+        Show(); refreshers.Add(Show);
+    }
+    // 음원 행: [▶](120,1,20, id "▶") = 미리듣기(WorkshopAudition) · 이름 버튼 "값"(142,1,94): 카탈로그 제목, 비었으면 "(없음)", 표 밖이면 "(기존 연결)".
+    // 누르면 SoundPicker("(없음)" 줄 + Resources/Sound 음원). 쓰기 = 카탈로그 키(GUID), "(없음)" = "".
+    private void SoundRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
+    {
+        var options=SoundOptions(true);
+        WorkshopUI.Button(row.transform,"▶",120,1,20,20,()=>{ string v=d.Value(f); WorkshopAudition.Play(v.Length==0 ? null : CatalogClip(v) ?? f.read() as AudioClip); },false,"▶");
+        var name=WorkshopUI.Button(row.transform,"",142,1,94,20,()=>WorkshopUI.SoundPicker(content,"음원",options,
+            ()=>Array.FindIndex(options,o=>o.key==d.Value(f)),i=>write(options[i].key)),false,"값");
+        var label=name.GetComponentInChildren<TMP_Text>(); PixelText.Configure(label,8);
+        WorkshopTip.Clipped(name);
+        void Show()=>label.text=SoundTitle(d.Value(f));
+        Show(); refreshers.Add(Show);
+    }
+    // 음원 목록 칸(AudioClip[], SoundClipGroup.clips) 한 줄. RefListRow 모양이고 높이 20 + 18×원소 수다(빈 칸 = "(없음)" 원소).
+    // 원소마다 [▶](120,18i,16, id "<경로>/▶/<i>") · 이름(138,18i,78×16, Micro 8, 잘리면 이름표) · [×](218, id "<경로>/×/<i>") ·
+    // 맨 아래 [+ 음원](120,18n,116,18, id "<경로>/추가") → SoundPicker, 고르면 끝에 붙인다 · 바뀐 칸이면 [원본 n개](238,2,58,18, id "원본").
+    // 값에 카탈로그 밖 음원("(기존 연결)")이 있으면 쓰기가 거부되므로 편집 버튼을 막고 다시 굽기를 안내한다. 쓰기는 원소 수가 바뀌므로 다시 그린다.
+    private int ClipListRow(RectTransform parent,int y,DraftStore.Draft d,string path,string label)
+    {
+        var f=d.byPath[path];
+        string value=d.Value(f) ?? "";
+        var keys=value.Length==0 ? new List<string>() : value.Split(',').ToList();
+        bool stale=keys.Contains("(기존 연결)"), editable=!f.readOnly && !stale;
+        int height=20+18*keys.Count;
+        var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
+        void Write(string v)=>Safe(()=>{ DraftStore.Set(d,f,v); Draw(page); });
+        var caption=WorkshopUI.Label(row.transform,label ?? f.label,0,0,118,22,10);
+        caption.color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
+        for(int i=0;i<keys.Count;i++)
+        {
+            int index=i; string key=keys[i];
+            var play=WorkshopUI.Button(row.transform,"▶",120,18*i,16,16,()=>WorkshopAudition.Play(CatalogClip(key) ?? (f.read() as AudioClip[])?.ElementAtOrDefault(index)),false,path+"/▶/"+i);
+            PixelText.Configure(play.GetComponentInChildren<TMP_Text>(),8);
+            var cell=WorkshopUI.Box(row.transform,"원소/"+i,138,18*i,78,16,Color.clear);
+            WorkshopUI.Label(cell.transform,SoundTitle(key),2,0,74,16,8).overflowMode=TextOverflowModes.Truncate;
+            WorkshopTip.Clipped(cell);
+            if(!editable) continue;
+            var remove=WorkshopUI.Button(row.transform,"×",218,18*i,16,16,()=>Write(string.Join(",",keys.Where((_,k)=>k!=index))),false,path+"/×/"+i);
+            PixelText.Configure(remove.GetComponentInChildren<TMP_Text>(),8);
+        }
+        if(f.readOnly) WorkshopUI.Label(row.transform,"읽기 전용",238,0,58,22,8);
+        if(editable)
+        {
+            var options=SoundOptions(false);
+            var add=WorkshopUI.Button(row.transform,"+ 음원",120,18*keys.Count,116,18,()=>WorkshopUI.SoundPicker(content,"음원",options,()=>-1,
+                i=>Write(string.Join(",",keys.Append(options[i].key)))),false,path+"/추가");
+            PixelText.Configure(add.GetComponentInChildren<TMP_Text>(),8);
+            if(d.Changed(f))
+            {
+                string original=ProjectParameters.Original(d.entry.source,f);
+                var reset=WorkshopUI.Button(row.transform,"원본 "+(original.Length==0 ? 0 : original.Split(',').Length)+"개",238,2,58,18,()=>Write(null),false,"원본");
+                PixelText.Configure(reset.GetComponentInChildren<TMP_Text>(),8);
+            }
+        }
+        string help=HelpText(f);
+        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
+        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+        y+=height;
+        return stale && !f.readOnly ? Note(parent,y,"원본 카탈로그에 없는 음원이 있습니다 · Tools > 제작실 > 원본 카탈로그 다시 굽기") : y;
+    }
+    // 음원 후보: 구운 카탈로그의 AudioClip 줄, 제목 순. none이면 맨 앞에 "(없음)"(키 "").
+    private static WorkshopCatalog.AssetRef[] SoundOptions(bool none)=>
+        (none ? new[]{new WorkshopCatalog.AssetRef{key="",title="(없음)"}} : Array.Empty<WorkshopCatalog.AssetRef>())
+        .Concat((WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>()).Where(a=>a?.asset is AudioClip).OrderBy(AssetTitle,StringComparer.Ordinal)).ToArray();
+    private static WorkshopCatalog.AssetRef CatalogRef(string key)=>string.IsNullOrEmpty(key) ? null :
+        Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a?.key==key && a.asset!=null);
+    private static AudioClip CatalogClip(string key)=>CatalogRef(key)?.asset as AudioClip;
+    // 음원 값(키)의 이름. 빈 키 = "(없음)", 카탈로그에 없으면 "(기존 연결)".
+    private static string SoundTitle(string key)=>string.IsNullOrEmpty(key) ? "(없음)" : CatalogRef(key) is {} a ? AssetTitle(a) : "(기존 연결)";
     // 구운 그림 줄의 이름: 손 AOC는 굽힌 폴더 이름(파일 이름이 모두 ViperHand), 그 밖은 에셋 이름.
     private static string AssetTitle(WorkshopCatalog.AssetRef a)=>string.IsNullOrEmpty(a.title) ? a.asset.name : a.title;
     private static string HelpText(ProjectParameters.Field f)

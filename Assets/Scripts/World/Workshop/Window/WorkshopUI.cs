@@ -434,6 +434,108 @@ internal static class WorkshopUI
         Button(box,"다음",BoxW-54,BoxH-26,46,20,()=>{ pageIndex++; Fill(); },false,id+" 다음");
         Fill();
     }
+    // 효과 기준 팔레트(ARTIST/PALETTE → Resources/WorldAtmosphere/necrohanderPalette, 읽기 가능). 칸 (x,y)의 원점은 왼쪽 위다(TextMotionLibrary.PaletteColor와 같다).
+    private static Color32[] palette;
+    private static int paletteW,paletteH;
+    private static bool LoadPalette()
+    {
+        if(palette!=null) return true;
+        var texture=Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        if(texture==null || !texture.isReadable) return false;
+        paletteW=texture.width; paletteH=texture.height; palette=texture.GetPixels32();
+        return true;
+    }
+    private static Color32 PaletteAt(int x,int y)=>palette[(paletteH-1-y)*paletteW+x];
+    // 색 행의 '팔레트 밖' 표시: RGB가 팔레트의 불투명 칸 어느 것과도 같지 않다(알파는 보지 않는다). 팔레트를 못 읽으면 밖이라 하지 않는다.
+    internal static bool InPalette(Color color)
+    {
+        if(!LoadPalette()) return true;
+        Color32 c=color;
+        return palette.Any(p=>p.a>0 && p.r==c.r && p.g==c.g && p.b==c.b);
+    }
+    // 색 고르기(200,60,240×240): 팔레트 격자(8,8, 칸 12px, 이름 id+"/x,y", 투명 칸은 비움) — 누르면 RGB만 바꾸고 알파는 그대로 ·
+    // 알파 슬라이더(y122) · [고급] 켜짐이면 R·G·B 슬라이더(0~255, y166~) · 견본(176,142) · [닫기](184,218). 고를 때마다 write한다.
+    internal static void ColorPicker(RectTransform overlayParent,string id,Func<Color> read,Action<Color> write)
+    {
+        var box=Frame(Overlay(overlayParent,id+" 선택"),"Color picker",200,60,240,240).rectTransform;
+        var shows=new List<Action>();
+        void Show(){ foreach(var s in shows) s(); }
+        void Set(Color c){ write(c); Show(); }
+        if(LoadPalette())
+        {
+            var grid=Rect(box,"Grid",8,8,paletteW*12,paletteH*12);
+            for(int y=0;y<paletteH;y++)
+            for(int x=0;x<paletteW;x++)
+            {
+                Color32 c=PaletteAt(x,y);
+                if(c.a==0) continue;
+                var cell=Box(grid,id+"/"+x+","+y,x*12,y*12,12,12,c);
+                var button=cell.gameObject.AddComponent<Button>(); button.targetGraphic=cell;
+                button.onClick.AddListener(()=>{ Color rgb=(Color)c; rgb.a=read().a; Set(rgb); });
+                var dot=Box(cell.transform,"선택",4,4,4,4,c.r*.3f+c.g*.59f+c.b*.11f>128 ? Ink : Paper); dot.raycastTarget=false;
+                shows.Add(()=>{ Color32 now=read(); dot.gameObject.SetActive(now.r==c.r && now.g==c.g && now.b==c.b); });
+            }
+        }
+        Label(box,"알파",8,122,40,16,8);
+        shows.Add(Slider(box,"알파",52,122,140,0,1,()=>read().a,v=>{ var c=read(); c.a=v; Set(c); }));
+        var alpha=Label(box,"",196,122,36,16,8);
+        shows.Add(()=>alpha.text=Mathf.RoundToInt(read().a*100)+"%");
+        var rgbRows=Rect(box,"RGB",8,166,224,48);
+        for(int i=0;i<3;i++)
+        {
+            int channel=i;
+            Label(rgbRows,"RGB"[i].ToString(),0,i*16,12,14,8);
+            shows.Add(Slider(rgbRows,"RGB"[i].ToString(),14,i*16,170,0,255,()=>Mathf.Round(read()[channel]*255),v=>{ var c=read(); c[channel]=v/255f; Set(c); },true));
+            var number=Label(rgbRows,"",188,i*16,36,14,8);
+            shows.Add(()=>number.text=Mathf.RoundToInt(read()[channel]*255).ToString(CultureInfo.InvariantCulture));
+        }
+        rgbRows.gameObject.SetActive(false);
+        Label(box,"고급",8,142,30,20,8);
+        Toggle(box,"고급",40,142,44,()=>rgbRows.gameObject.activeSelf,on=>rgbRows.gameObject.SetActive(on));
+        var swatch=Box(box,"견본",176,142,56,16,read()); swatch.raycastTarget=false;
+        shows.Add(()=>swatch.color=read());
+        Button(box,"닫기",184,218,48,16,()=>CloseOverlay(),false,id+" 닫기");
+        Show();
+    }
+    // 음원 고르기(120,36,400×288): 검색칸 "음원 검색" · [■ 정지](id "음원 정지") · 10행(▶ "음원/▶/<키>" · 제목 버튼 "음원/<키>" · 길이) · 이전/다음.
+    // 제목(Sound/ 아래 경로)이 길어 Picker(3열 100px) 대신 한 줄에 하나고, 고르기 전에 들어 볼 ▶가 있다. 골격(Overlay·Frame·검색·쪽)은 Picker와 같다.
+    // 음원이 없는 줄(키 "", 제목 "(없음)")은 ▶·길이가 없다. 고르면 닫고 write(번호).
+    internal static void SoundPicker(RectTransform overlayParent,string id,WorkshopCatalog.AssetRef[] options,Func<int> current,Action<int> write)
+    {
+        const int PerPage=10, BoxW=400, BoxH=288;
+        var box=Frame(Overlay(overlayParent,id+" 선택"),"Sound picker",120,36,BoxW,BoxH).rectTransform;
+        var search=Input(box,"음원 검색",8,8,300,20);
+        Button(box,"■ 정지",316,8,76,20,WorkshopAudition.Stop,false,"음원 정지");
+        var list=Rect(box,"List",8,34,BoxW-16,PerPage*22);
+        var pageLabel=Label(box,"",8,262,80,20,8);
+        int pageIndex=Mathf.Max(0,current())/PerPage;
+        void Fill()
+        {
+            foreach(Transform child in list){ child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
+            var shown=Enumerable.Range(0,options.Length).Where(i=>(options[i].title ?? "").IndexOf(search.text,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+            int pages=Math.Max(1,(shown.Length+PerPage-1)/PerPage); pageIndex=Mathf.Clamp(pageIndex,0,pages-1);
+            int now=current();
+            for(int n=pageIndex*PerPage;n<Math.Min(shown.Length,(pageIndex+1)*PerPage);n++)
+            {
+                int i=shown[n], y=n%PerPage*22;
+                var option=options[i];
+                if(option.asset is AudioClip clip)
+                {
+                    Button(list,"▶",0,y,20,20,()=>WorkshopAudition.Play(clip),false,"음원/▶/"+option.key);
+                    Label(list,clip.length.ToString("0.00",CultureInfo.InvariantCulture)+"초",324,y,60,20,8);
+                }
+                var pick=Button(list,option.title,24,y,296,20,()=>{ CloseOverlay(); write(i); },i==now,"음원/"+option.key);
+                PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
+                WorkshopTip.Clipped(pick);
+            }
+            pageLabel.text=(pageIndex+1)+" / "+pages;
+        }
+        Button(box,"이전",BoxW-120,262,52,20,()=>{ pageIndex--; Fill(); },false,"음원 이전");
+        Button(box,"다음",BoxW-60,262,52,20,()=>{ pageIndex++; Fill(); },false,"음원 다음");
+        search.onValueChanged.AddListener(_=>{ pageIndex=0; Fill(); });
+        Fill();
+        search.Select(); search.ActivateInputField();
+    }
     private static GameObject overlay;
     // 차단막(바깥 클릭 = 닫기)이 깔린 전체 화면 오버레이. 하나만 둔다. Esc는 창 Update가 CloseOverlay()로 닫는다.
     internal static RectTransform Overlay(RectTransform parent,string name,float shade=.5f)

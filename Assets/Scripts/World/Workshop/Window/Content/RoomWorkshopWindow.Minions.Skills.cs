@@ -77,7 +77,7 @@ public sealed partial class RoomWorkshopWindow
             if(first || f.group!=group){ Section(detail,ref y,f.group ?? "스킬"); group=f.group; first=false; }
             y=FieldRow(detail,y,d,f.path);
         }
-        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n게임 이름은 skillName 칸 · 판정 프리팹·박스 크기(hitBoxSize)·소리는 Unity 인스펙터")+4;
+        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n게임 이름은 skillName 칸 · 판정 프리팹은 Unity 인스펙터")+4;
     }
     // 스킬 보기의 미리보기 열(158×148): "쓰는 소환수" y2 · 소환수마다 버튼(id "쓰는 소환수/<문서>", 누르면 그 소환수의 스킬 탭) 최대 6개.
     private void DrawSkillAside(DraftStore.Draft d)

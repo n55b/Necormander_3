@@ -5,7 +5,7 @@ using UnityEngine;
 
 // Keeps the workshop catalog in step with the room prefabs so a deleted, renamed or re-created
 // prefab never leaves a stale entry behind (the cause of the empty-room crashes in the workshop lists).
-// 그림·손 후보(assets)가 바뀌어도 플레이 시작 전에 다시 굽는다.
+// 그림·손·음원 후보(assets)가 바뀌어도 플레이 시작 전에 다시 굽는다.
 internal sealed class WorkshopCatalogWatcher : AssetPostprocessor
 {
     private const string Rooms = "Assets/Prefabs/Map/Room Map Prefabs";

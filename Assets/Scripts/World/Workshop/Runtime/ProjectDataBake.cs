@@ -121,9 +121,15 @@ public static class ProjectDataBake
                     Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(id)) is {Length:>0} name ? name : id;
                 if(field.IsReference) shown=data.Length==0 ? "(없음)" : Shown(data);
                 if(field.IsReferenceList) shown=ProjectParameters.ReferenceIds(data) is {Length:>0} ids ? string.Join(",",ids.Select(Shown)) : "(없음)";
+                // 음원은 카탈로그 제목(Sound/ 아래 경로), 음원 목록은 원소마다 제목. 표에 없는 키는 그대로 보인다.
+                string Sound(string key)=>key.Length==0 ? "(없음)" :
+                    Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),r=>r?.key==key)?.title ?? key;
+                if(field.type==typeof(AudioClip)) shown=Sound(data);
+                if(field.IsAssetList) shown=data.Length==0 ? "(없음)" : string.Join(",",data.Split(',').Select(Sound));
                 object now=field.read();
-                string current=field.IsReference || field.IsAsset ? (now as UnityEngine.Object)?.name ?? "(없음)" :
-                    field.IsReferenceList ? (now is Array a && a.Length>0 ? string.Join(",",a.Cast<UnityEngine.Object>().Select(o=>o!=null ? o.name : "(없음)")) : "(없음)") :
+                string current=field.IsReference || field.IsAsset ? (now is UnityEngine.Object obj && obj!=null ? obj.name : "(없음)") :
+                    field.IsReferenceList || field.IsAssetList ? (now is Array a && a.Length>0 ? string.Join(",",a.Cast<UnityEngine.Object>().Select(o=>o!=null ? o.name : "(없음)")) : "(없음)") :
+                    field.type==typeof(Color) ? field.Format(now) :
                     Convert.ToString(now,CultureInfo.InvariantCulture);
                 item.changes.Add(field.label+" ("+pair.Key+"): "+current+" → "+shown);
             }
@@ -193,7 +199,8 @@ public static class ProjectDataBake
         string displayName=ProjectParameters.DisplayNameField(source);
         var values=ProjectParameters.Fields(source).Where(f=>!f.path.StartsWith("formerAssetNames/",StringComparison.Ordinal) && f.path!=displayName)
             .ToDictionary(f=>f.path,f=>f.IsReference ? key((UnityEngine.Object)f.read()) :
-                f.IsReferenceList ? string.Join(",",((Array)f.read() ?? Array.Empty<object>()).Cast<UnityEngine.Object>().Select(key)) :
+                f.IsReferenceList || f.IsAssetList ? string.Join(",",((Array)f.read() ?? Array.Empty<object>()).Cast<UnityEngine.Object>().Select(key)) :
+                f.type==typeof(Color) ? f.Format(f.read()) :   // 8비트 "#RRGGBBAA"(DATA 값과 같은 정밀도)
                 Convert.ToString(f.read(),CultureInfo.InvariantCulture),StringComparer.Ordinal);
         values["(표시 이름)"]=ProjectContentVariants.Title(source) ?? "";
         return values;

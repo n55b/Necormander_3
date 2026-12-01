@@ -170,7 +170,6 @@ public class FeedbackCatalog : ScriptableObject
     [Min(.1f)] public float lowHealthInterval = 1.25f;
     [Min(.05f)] public float ambientInterval = .9f;
     [Min(.05f)] public float trailInterval = .075f;
-    [Min(.05f)] public float stepInterval = .23f;
     [Min(.05f)] public float waterInterval = .35f;
     [Min(.01f)] public float dashTrailRampDuration = .3f;
     public Vector2 dashTrailIntervalRange = new Vector2(.6f,1.4f);

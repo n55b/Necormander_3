@@ -27,8 +27,6 @@ public static class ProjectParameters
     private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
     // 참조 목록 칸(계획 4.1-6, 소환수 evolutions·장비 upgradeOptions): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
     private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions"),(typeof(EquipmentSO),"upgradeOptions")};
-    // Vector3 칸(계획 4.1-3은 P6): 표에 든 최상위 Vector3 필드만 x·y·z를 숫자 칸으로 연다(키 "<필드>/x"). 판정은 실제 타입. P6가 일반화하면 이 표를 지운다.
-    private static readonly (Type owner,string field)[] VectorFields={(typeof(EquipmentSO),"comboMultipliers")};
     // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).
     internal static string[] ReferenceIds(string value)
     {
@@ -53,11 +51,15 @@ public static class ProjectParameters
         internal bool readOnly;
         internal bool IsReference=>typeof(ScriptableObject).IsAssignableFrom(type);
         internal bool IsReferenceList=>type.IsArray && typeof(ScriptableObject).IsAssignableFrom(type.GetElementType());
-        // 그림 참조(Sprite·손 AOC). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC는 키 "<GUID>".
+        // 그림·음원 참조(Sprite·손 AOC·AudioClip). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC·음원은 키 "<GUID>".
         internal bool IsAsset=>!IsReference && typeof(UnityEngine.Object).IsAssignableFrom(type);
+        // 음원 목록 칸(SoundClipGroup.clips 등): 값 하나 "<키>,<키>". 같은 키 반복과 빈 칸(빈 토큰 = null)을 그대로 둔다.
+        internal bool IsAssetList=>type==typeof(AudioClip[]);
         internal string Format(object value)=>IsReference ? ProjectParameterBindings.Reference((ScriptableObject)value) :
             IsReferenceList ? string.Join(",",((Array)value ?? Array.Empty<object>()).Cast<ScriptableObject>().Where(x=>x!=null).Select(ProjectParameterBindings.Reference)) :
             IsAsset ? WorkshopCatalog.AssetKey((UnityEngine.Object)value) ?? "(기존 연결)" :
+            IsAssetList ? string.Join(",",((AudioClip[])value ?? Array.Empty<AudioClip>()).Select(c=>WorkshopCatalog.AssetKey(c) ?? "(기존 연결)")) :
+            type==typeof(Color) ? "#"+ColorUtility.ToHtmlStringRGBA((Color)value) :
             Convert.ToString(value,CultureInfo.InvariantCulture);
         internal string Text()=>Format(read());
         internal object Parse(string value)
@@ -72,6 +74,10 @@ public static class ProjectParameters
                 return array;
             }
             if(IsAsset) return value.Length==0 ? null : WorkshopCatalog.FindAsset(value,type);
+            if(IsAssetList) return value.Length==0 ? Array.Empty<AudioClip>() :
+                value.Split(',').Select(k=>k.Length==0 ? null : (AudioClip)WorkshopCatalog.FindAsset(k,typeof(AudioClip))).ToArray();
+            if(type==typeof(Color)) return ColorUtility.TryParseHtmlString(value,out var color) && value.StartsWith("#",StringComparison.Ordinal) ? color :
+                throw new InvalidDataException(label+" 색은 #RRGGBBAA입니다.");
             if(type==typeof(string)) return value;
             if(type.IsEnum)
             {
@@ -157,8 +163,6 @@ public static class ProjectParameters
                 }
                 if(depth==0 && Array.Exists(ReferenceLists,r=>r.owner.IsInstanceOfType(root) && r.field==f.Name))
                 { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly,meta)); continue; }
-                if(depth==0 && f.FieldType==typeof(Vector3) && Array.Exists(VectorFields,v=>v.owner.IsInstanceOfType(root) && v.field==f.Name))
-                { Traverse(typeof(Vector3),get,Set,prefix+f.Name+"/",depth+1,fields,readOnly,keyProblems,labels,meta); continue; }
                 Add(f.FieldType,get,Set,prefix+f.Name,depth,fields,f,readOnly,keyProblems,meta);
             }
         }
@@ -172,10 +176,25 @@ public static class ProjectParameters
     {
         if(typeof(UnityEngine.Object).IsAssignableFrom(t))
         {
-            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite) || t==typeof(AnimatorOverrideController))
+            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite) || t==typeof(AnimatorOverrideController) || t==typeof(AudioClip))
                 fields.Add(Make(t,path,info.Name,read,write,readOnly,meta));
             return;
         }
+        // 음원 목록과 색은 값 하나다(위젯·3자 병합 단위). 음원 목록은 아래 null 반환·목록 펼치기보다 먼저 가로챈다.
+        if(t==typeof(AudioClip[]) || t==typeof(Color)){ fields.Add(Make(t,path,info.Name,read,write,readOnly,meta)); return; }
+        // 정수 벡터: 필드가 private(m_X)라 프로퍼티 x·y·z를 정수 칸 "<칸>/x"로 연다. 상자 사본을 고친 뒤 write로 되쓴다.
+        if(t==typeof(Vector2Int) || t==typeof(Vector3Int))
+        {
+            foreach(string axis in t==typeof(Vector2Int) ? new[]{"x","y"} : new[]{"x","y","z"})
+            {
+                var prop=t.GetProperty(axis);
+                fields.Add(Make(typeof(int),path+"/"+axis,axis,()=>prop.GetValue(read()),v=>{ var o=read(); prop.SetValue(o,v); write(o); },readOnly,
+                    meta==null ? null : new Meta{label=meta.label+" · "+axis,help=meta.help,unit=meta.unit,group=meta.group,scale=meta.scale}));
+            }
+            return;
+        }
+        // 실수 벡터: 공개 필드 x·y·z·w를 숫자 칸 "<칸>/x"로 연다(Traverse의 값 타입 되쓰기).
+        if(t==typeof(Vector2) || t==typeof(Vector3) || t==typeof(Vector4)){ Traverse(t,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta); return; }
         if(t.IsEnum || t==typeof(bool) || t==typeof(string) || t==typeof(int) || t==typeof(byte) || t==typeof(float) || t==typeof(double))
         {
             var range=info.GetCustomAttribute<RangeAttribute>();
@@ -207,9 +226,7 @@ public static class ProjectParameters
             return;
         }
         var concrete=read().GetType();
-        if(concrete.IsSerializable && (concrete.Assembly==typeof(ProjectParameters).Assembly ||
-            concrete==typeof(Color) || concrete==typeof(Color32) || concrete==typeof(Vector2) || concrete==typeof(Vector3) ||
-            concrete==typeof(Vector2Int) || concrete==typeof(Vector3Int)))
+        if(concrete.IsSerializable && concrete.Assembly==typeof(ProjectParameters).Assembly)
             Traverse(concrete,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta);
     }
 

@@ -158,7 +158,6 @@ FeedbackCatalog.lowHealthRatio|저체력 기준 비율|이 비율 아래일 때 
 FeedbackCatalog.lowHealthInterval|저체력 호흡 주기|가장자리 밝기가 반복되는 시간입니다.
 FeedbackCatalog.ambientInterval|환경 효과 반복 간격|포탈·드롭·환경 먼지의 생성 간격입니다.
 FeedbackCatalog.trailInterval|탄환·대시 보조 잔광 간격|높이면 성기게 생성합니다.
-FeedbackCatalog.stepInterval|발걸음 간격|움직이는 동안의 발 먼지 생성 간격입니다.
 FeedbackCatalog.waterInterval|물가 파문 간격|플레이어 주변 물가만 검사합니다.
 FeedbackCatalog.dirtColor|흙 발걸음 색|기본 지면 색입니다.
 FeedbackCatalog.stoneColor|돌 발걸음 색|타일 이름에 stone/rock/brick이 있는 지면입니다.
@@ -191,6 +190,7 @@ FeedbackSurface.offset|효과 위치 보정|게임 판정 위치를 바꾸지 �
 MainMinionDataSO.feedbackTier|연출 성장 단계|미니언 강화 단계가 추가됩니다.
 MainMinionDataSO.feedbackColor|계통 연출 색|기사·무사의 적중 연출 색입니다.
 EnemyMinionDataSO.impactColor|피격 재질 색|금속은 노랑, 뼈는 흰색 등으로 조절합니다.
+EnemyMinionDataSO.AttackSound|공격음|공격할 때 냅니다(소리 화면이 아니라 여기서 고릅니다).
 MeleeDodgeController.upwardEffectState|위쪽 대시 이펙트 상태|위쪽 대시에 재생할 Animator 상태 이름입니다. 기본은 원본 Aseprite 태그 Up입니다.
 MeleeDodgeController.downwardEffectState|아래·수평 대시 이펙트 상태|아래쪽 또는 수평 대시에 재생할 Animator 상태 이름입니다. 기본은 Down입니다. 좌우는 이동 방향에 맞춰 반전합니다.
 BaseAIPatternSO.attackRangeInset|공격 거리 안쪽 여유 (유닛)|사거리에서 이 거리만큼 더 접근한 뒤 공격합니다. 0이면 사거리 경계에서 공격합니다.
@@ -325,6 +325,7 @@ MinionFinisher.damageMultiplier|피해 배율|1타 피해 = 플레이어 공격�
 MinionFinisher.summonAttackDistance|공격 거리|적과 이 거리까지 다가가 공격합니다.|유닛
 MinionFinisher.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
 MinionFinisher.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionFinisher.hitBoxSize|판정 크기|자동 공격 판정 상자의 폭·높이(유닛)입니다.|유닛
 MinionFinisher.spawnOffset|조준 방향 밀기|소환수를 조준 방향으로 미는 거리입니다. 대각선 조준에서 판정을 적 높이에 맞춥니다.|유닛
 MinionFinisher.causesHitstun|경직|켜면 맞은 적이 잠깐 멈춥니다.|
 MinionFinisher.knockbackForce|넉백 세기|0이면 밀지 않습니다.|
@@ -351,6 +352,9 @@ MinionEnhanceStep.skillDamageMultiplier|스킬 강화 배율|기본 대비 총 �
 MinionAnimSet.duration|시전 시간|애니메이션 전체가 이 길이에 맞춰 재생됩니다. 0이면 1초.|초
 MinionDashAnim.clipDuration|대쉬 연출 클립 시간|0이면 클립의 원래 길이입니다.|초
 SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨감 적용 전).|초
+SkillSO.skillSound|시전음|스킬을 쓸 때 냅니다.
+SkillSO.skillSoundVolume|시전음 볼륨||%|100
+MinionActionSkillSO.hitBoxSize|판정 크기|스킬 판정 상자의 폭·높이(유닛)입니다.|유닛
 MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
 MinionActionSkillSO.hitCount|타수|구역 충격파(구역 2 이상)면 무시되고 구역마다 1타입니다.|회
 MinionActionSkillSO.zoneCount|구역 수|1이면 끔. 2 이상이면 직선 박스를 나눠 차례로 터집니다.|개

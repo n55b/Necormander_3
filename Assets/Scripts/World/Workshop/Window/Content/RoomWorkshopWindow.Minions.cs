@@ -293,7 +293,7 @@ public sealed partial class RoomWorkshopWindow
         ProjectParameters.Fields(e.source).FirstOrDefault(x=>x.path==path)?.Text();
     // 구역 충격파: 런타임 MinionActionSkillSO.UsesZones와 같은 조건(판정 프리팹·박스 크기는 Unity 값).
     private static bool SkillZones(Entry skill)=>skill?.source is MinionActionSkillSO a && On(Raw(skill,"useHitBox")) && a.hitBoxPrefab!=null &&
-        Number(Raw(skill,"zoneCount"))>1 && a.hitBoxSize.x>0 && a.hitBoxSize.y>0;
+        Number(Raw(skill,"zoneCount"))>1 && Number(Raw(skill,"hitBoxSize/x"))>0 && Number(Raw(skill,"hitBoxSize/y"))>0;
     // 한 번 시전으로 한 대상이 받는 배율(옛 창 총배율). 구역 충격파는 구역마다 1타라 대상당 배율 그대로다.
     private static double SkillTotal(Entry skill)=>skill==null ? 0 :
         Number(Raw(skill,"damageMultiplier"))*(SkillZones(skill) ? 1 : Math.Max(1,Number(Raw(skill,"hitCount"))));

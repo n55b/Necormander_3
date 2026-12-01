@@ -61,9 +61,9 @@ public sealed class WorkshopCatalog : ScriptableObject
         liveFonts.Clear();
     }
 
-    // DATA의 그림 참조 후보. 키는 "<텍스처 GUID>:<조각 이름>"(주 에셋은 "<GUID>"). WorkshopBuild.Bake가 굽는다.
-    // 플레이어 빌드에는 GUID가 없으므로 DATA의 그림 값은 이 표로만 풀린다.
-    // title·preview: 손 AOC 줄만(이름이 모두 ViperHand라 폴더 이름, 미리보기는 Idle 클립의 손 첫 그림). 그림 줄은 비움.
+    // DATA의 그림·손·음원 참조 후보. 키는 "<텍스처 GUID>:<조각 이름>"(주 에셋은 "<GUID>"). WorkshopBuild.Bake가 굽는다.
+    // 플레이어 빌드에는 GUID가 없으므로 DATA의 그림·음원 값은 이 표로만 풀린다.
+    // title: 손 AOC는 폴더 이름(이름이 모두 ViperHand), 음원은 Resources/Sound 아래 경로(확장자 없음). preview: 손 AOC만(Idle 클립의 손 첫 그림). 그림 줄은 비움.
     [Serializable] public sealed class AssetRef { public string key; public UnityEngine.Object asset; public string title; public Sprite preview; }
     public AssetRef[] assets = Array.Empty<AssetRef>();
     // 아이템 화면 크게 보기의 주머니 실물(Assets/Prefabs/UI/PouchUI.prefab, Resources 밖이라 여기서 참조한다).
@@ -100,12 +100,12 @@ public sealed class WorkshopCatalog : ScriptableObject
     {
         IndexAssets();
         if (key != null && assetsByKey.TryGetValue(key, out var asset) && type.IsInstanceOfType(asset)) return asset;
-        throw new System.IO.InvalidDataException("그림을 찾을 수 없습니다. 원본 카탈로그를 다시 구우세요: " + key);
+        throw new System.IO.InvalidDataException("원본 카탈로그에 없는 그림·소리입니다. 원본 카탈로그를 다시 구우세요: " + key);
     }
 #if UNITY_EDITOR
     // WorkshopBuild.Bake가 부른다(ProjectParameters.Fields는 런타임 어셈블리 internal이다).
     // SOData·Resources의 Sprite 필드가 지금 가리키는 시트의 모든 조각(키 = 텍스처 GUID + ":" + 조각 이름)과
-    // 플레이어 몸(PlayerEquipmentVisualController의 Animator)과 같은 기본 컨트롤러를 쓰는 손 AOC(키 = GUID). 전체를 키 순으로.
+    // 플레이어 몸(PlayerEquipmentVisualController의 Animator)과 같은 기본 컨트롤러를 쓰는 손 AOC(키 = GUID), Resources/Sound 아래 음원(키 = GUID). 전체를 키 순으로.
     public static AssetRef[] BakeAssets(GameObject player)
     {
         var sheets = ProjectParameterBindings.All()
@@ -115,8 +115,15 @@ public sealed class WorkshopCatalog : ScriptableObject
         var sprites = sheets.SelectMany(path => UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
                 .Select(s => new AssetRef { key = UnityEditor.AssetDatabase.AssetPathToGUID(path) + ":" + s.name, asset = s }))
             .GroupBy(a => a.key).Select(g => g.First());
-        return sprites.Concat(BakeHands(player)).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
+        return sprites.Concat(BakeHands(player)).Concat(BakeSounds()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
     }
+
+    // 음원은 모두 Resources/Sound 아래다(밖의 음원은 AssetKey가 null → "(기존 연결)"로 드러난다).
+    private static IEnumerable<AssetRef> BakeSounds() =>
+        UnityEditor.AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/Sound" })
+            .Select(guid => (guid, path: UnityEditor.AssetDatabase.GUIDToAssetPath(guid)))
+            .Select(x => new AssetRef { key = x.guid, asset = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(x.path),
+                title = System.IO.Path.ChangeExtension(x.path.Substring("Assets/Resources/Sound/".Length), null) });
 
     // 손 후보 판정은 런타임(PlayerEquipmentVisualController.SynchronizeEquipment)과 같다: 기본 컨트롤러가 몸의 원래 컨트롤러와 같은 AOC.
     private static IEnumerable<AssetRef> BakeHands(GameObject player)

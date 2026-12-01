@@ -117,7 +117,6 @@ public static class UISkinApplyTool
         s.hpBar = BarMotion.Hp();
         s.guardBar = BarMotion.Guard();
         s.skill = new SkillMotion();
-        s.hover = new HoverMotion();
         EditorUtility.SetDirty(s);
     }
 

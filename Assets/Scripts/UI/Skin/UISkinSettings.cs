@@ -123,9 +123,6 @@ public class UISkinSettings : ScriptableObject
     [Header("⑦ 스킬 아이콘 연출")]
     [KoLabel("스킬 아이콘")] public SkillMotion skill = new SkillMotion();
 
-    [Header("⑧ 마우스 반응")]
-    [KoLabel("아이템 칸 · 버튼")] public HoverMotion hover = new HoverMotion();
-
     // ─────────────────────────────────────────────────────────────────
     public SkinEntry Get(UISkinRole role)
     {
@@ -165,10 +162,11 @@ public class UISkinSettings : ScriptableObject
         }
     }
 
-    /// <summary>연출을 해도 되는가 (설정 파일이 없으면 기본값으로 켬).</summary>
+    [Header("⑧ HUD 대기 연출")]
     [Range(2f, 6f)] public float idlePeriodSeconds = 3.4f;
     [Range(0f, 1f)] public float idleStrength = .85f;
 
+    /// <summary>연출을 해도 되는가 (설정 파일이 없으면 기본값으로 켬).</summary>
     public static bool MotionOn => Active == null || Active.motionEnabled;
 
     public static float EvaluatePunch(float t)
@@ -267,16 +265,6 @@ public class SkillMotion
     [KoLabel("튀어오르는 크기", 1f, 1.6f), Tooltip("쿨타임이 끝나는 순간 아이콘이 이만큼 커졌다 돌아옵니다. 1이면 튀지 않습니다.")]
     public float readyPunch = 1.18f;
     [KoLabel("튀어오르는 시간 (초)", 0f, 1f)] public float readyPunchTime = 0.22f;
-}
-
-[Serializable]
-public class HoverMotion
-{
-    [KoLabel("사용")] public bool enabled = true;
-    [KoLabel("마우스를 올렸을 때 높이 (UI 픽셀)", 0f, 12f)] public float liftPixels = 3f;
-    [KoLabel("마우스를 올렸을 때 크기", 0.8f, 1.5f)] public float hoverScale = 1.06f;
-    [KoLabel("눌렀을 때 크기", 0.6f, 1.2f)] public float pressScale = 0.94f;
-    [KoLabel("크기가 바뀌는 시간 (초)", 0f, 0.5f), Tooltip("0이면 즉시 바뀝니다.")] public float time = 0.08f;
 }
 
 /// <summary>기본 곡선 모음.</summary>
