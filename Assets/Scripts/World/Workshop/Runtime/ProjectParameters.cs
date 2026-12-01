@@ -288,6 +288,7 @@ public static class ProjectParameters
         [typeof(MainMinionDataSO)]=("바로(다음 공격·시전부터) · 마을·보상 후보는 다음에 열 때부터",null),   // 시전·자동 공격·대쉬가 쓸 때마다 SO를 읽는다
         [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
         [typeof(EquipmentSO)]=("평타·손 모양·세렌디피티는 바로 · 패시브는 다음 장착·층부터",null),   // 스탯형 패시브는 장착·플레이어 생성 때 계산해 붙인다
+        [typeof(EntitySoundProfile)]=("바로(다음 소리부터)",null),   // EntitySoundSet이 재생할 때마다 프로필 목록을 읽는다
         // 화면·연출 설정 SO(이관 계획 P6 명세 4.3). 렌즈는 읽기 전용이라 CameraSettingsSO.Changed(렌즈 다시 적용)는 부르지 않는다.
         // 방향 표시·공격 전조 외곽선(색·굵기)은 공용 재질이 Changed 때만 복사하므로 그 재질만 다시 칠한다.
         [typeof(CameraSettingsSO)]=("바로",_=>PixelVectorShape.ApplyStyle()),

@@ -13,6 +13,8 @@ public class MainMinionDataSO : MinionDataSO
     [Range(0,3), Tooltip("0=기본, 1=강화/첫 진화, 2=상위, 3=최종. 실제 강화 수치가 추가되며 최대 3입니다.")]
     public int feedbackTier;
     public Color feedbackColor = new Color(.45f, .85f, 1f);
+    [Tooltip("비우면 그림 프리팹의 소리 프로필을 씁니다. 새 소환수(복제)에 다른 소리를 줄 때 고릅니다.")]
+    public EntitySoundProfile soundProfile;
     [Header("우클릭 액티브")]
     [Tooltip("우클릭으로 발동하는 일회성 스킬. 쿨타임만 확인하고 조건 없이 나간다.\n" +
              "Space 스왑 때 범위 안에 적이 있는데 스왑 전 소환수가 대쉬 공격을 낼 수 없으면, 이 스킬이 쿨타임을 무시하고(돌리지도 않고) 대신 나간다.")]

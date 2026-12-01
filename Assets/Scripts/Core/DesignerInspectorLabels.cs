@@ -189,6 +189,7 @@ FeedbackSurface.touchDistance|풀 반응 거리|가까이 들어올 때 한 번 
 FeedbackSurface.offset|효과 위치 보정|게임 판정 위치를 바꾸지 않고 연출 위치만 옮깁니다.
 MainMinionDataSO.feedbackTier|연출 성장 단계|미니언 강화 단계가 추가됩니다.
 MainMinionDataSO.feedbackColor|계통 연출 색|기사·무사의 적중 연출 색입니다.
+MainMinionDataSO.soundProfile|소리 프로필|비우면 그림 프리팹의 소리 프로필을 씁니다. 새 소환수(복제)에 다른 소리를 줄 때 고릅니다.
 EnemyMinionDataSO.impactColor|피격 재질 색|금속은 노랑, 뼈는 흰색 등으로 조절합니다.
 EnemyMinionDataSO.AttackSound|공격음|공격할 때 냅니다(소리 화면이 아니라 여기서 고릅니다).
 MeleeDodgeController.upwardEffectState|위쪽 대시 이펙트 상태|위쪽 대시에 재생할 Animator 상태 이름입니다. 기본은 원본 Aseprite 태그 Up입니다.

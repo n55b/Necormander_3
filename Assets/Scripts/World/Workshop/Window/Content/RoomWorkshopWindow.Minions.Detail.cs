@@ -8,7 +8,7 @@ using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 대기 효과 탭(카드·일괄)은 .Standby.cs다.
-// 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹·색·소리는 Unity 인스펙터에 남는다.
+// 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹은 Unity 인스펙터에 남는다(소리는 프로필 참조 soundProfile만 이 문서).
 // 진화 판정은 살아 있는 SO다(고른 소환수는 초안이 live라 미저장 진화 편집도 반영된다).
 public sealed partial class RoomWorkshopWindow
 {
@@ -23,7 +23,7 @@ public sealed partial class RoomWorkshopWindow
         return FieldRow(detail,y,d,path,note,label,redraw:redraw,lines:lines,choices:choices);
     }
 
-    // 기본 탭: (삭제됨) · 기본 · 진화 · 강화 · 보상 카드 · 스킬 연출 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
+    // 기본 탭: (삭제됨) · 기본 · 진화 · 강화 · 소리 · 보상 카드 · 스킬 연출 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawMinionBasics(RectTransform detail,DraftStore.Draft d)
     {
         var e=d.entry; var m=Main(e); bool variant=IsItemVariant(e);
@@ -47,6 +47,8 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"강화");
         foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path);
         y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2);
+        Section(detail,ref y,"소리");
+        y=MinionRow(detail,y,d,"soundProfile",note:"(없음) = 그림 프리팹의 프로필 · 프로필의 소리는 허브 사운드 타일");
         Section(detail,ref y,"보상 카드");
         y=MinionRow(detail,y,d,"rewardItemData/description",lines:2);
         y=MinionRow(detail,y,d,"rewardItemData/icon");

@@ -175,7 +175,50 @@ public static class ProjectDataBakeCheck
         Minions();
         Equipment();
         Presentation();
+        Sounds();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 소리 프로필 굽기(P6 명세 11장 (b)): 전사 그림의 프로필을 복제한 변형에 새 소리(맞았을 때, 음원 A)를 LISTS로 더하고, 전사 소환수가
+    // soundProfile로 그 변형을 가리키며, UI 소리 설정에 창 원소(uiName "QA")를 더한다. 소환수만 굽기는 거부, 함께 구우면 프로필 폴더에 새 에셋이 생긴다.
+    private static void Sounds()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string profiles = "Assets/SOData/Sound/Entities/";
+        var fighter = AssetDatabase.LoadAssetAtPath<EntitySoundProfile>(profiles + "Fighter.asset");
+        var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/Warrior Minion.asset");
+        var ui = AssetDatabase.LoadAssetAtPath<UISoundSettings>("Assets/Resources/UI/UISoundSettings.asset");
+        var a = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.First(r => r.asset is AudioClip);
+        Require(fighter != null && fighter.sounds.Count == 4 && fighter.sounds.All(s => !string.IsNullOrEmpty(s.id)) && warrior != null && warrior.soundProfile == null && ui != null,
+            "the fighter profile has four keyed sounds, the warrior has no sound profile override and the UI sound settings exist");
+        fixture.Keep(fighter, warrior, ui);
+        int windows = ui.windows.Count;
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12), window = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        const string title = "QA 굽기 소리";
+        string variant = fixture.Variant(fighter, title, new JObject { ["sounds/@" + row + "/trigger"] = nameof(SoundTrigger.OnHurt), ["sounds/@" + row + "/clips"] = a.key }, autoJoin: false);
+        string variantDoc = fixture.Write(ProjectDataBakeFixture.Variants + "/" + variant, "LISTS/sounds/" + row + ".json", new JObject { ["type"] = nameof(SoundEntry), ["order"] = 9 });
+        string warriorDoc = fixture.Parameters(warrior, new JObject { ["soundProfile"] = variant });
+        string uiDoc = fixture.Write(ProjectDataBakeFixture.Document(ui), "LISTS/windows/" + window + ".json", new JObject { ["type"] = typeof(UISoundSettings.WindowSound).FullName, ["order"] = windows });
+        fixture.Parameters(ui, new JObject { ["windows/@" + window + "/uiName"] = "QA" });
+        var plan = ProjectDataBake.Plan();
+        foreach (string document in new[] { variantDoc, warriorDoc, uiDoc })
+            Require(plan.Any(i => i.document == document && i.error == null), "(b) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
+        string path = profiles + title + ".asset";
+        Require(plan.First(i => i.document == variantDoc).changes.Any(c => c.StartsWith("새 에셋 " + path, StringComparison.Ordinal)) &&
+            plan.First(i => i.document == warriorDoc).changes.Any(c => c.EndsWith("(soundProfile): (없음) → 새 콘텐츠 " + title, StringComparison.Ordinal)),
+            "(b) preview names the new profile next to the originals and the warrior's override: " + string.Join(" | ", plan.First(i => i.document == warriorDoc).changes));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { warriorDoc }, requireCleanGit: false), "함께 고르세요") && warrior.soundProfile == null,
+            "(b) the warrior alone is refused while its sound profile is an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { variantDoc, warriorDoc, uiDoc }, requireCleanGit: false));
+        var baked = AssetDatabase.LoadAssetAtPath<EntitySoundProfile>(path);
+        Require(baked != null && baked.sounds.Count == 5 && baked.sounds.Take(4).Select(s => s.id).SequenceEqual(fighter.sounds.Select(s => s.id)) &&
+            baked.sounds[4].id == row && baked.sounds[4].trigger == SoundTrigger.OnHurt && baked.sounds[4].clips.SequenceEqual(new[] { (AudioClip)a.asset }),
+            "(b) " + path + " has the fighter's four sounds and the new hurt sound");
+        Require(warrior.soundProfile == baked, "(b) the warrior's .asset sound profile is the new asset");
+        Require(ui.windows.Count == windows + 1 && ui.windows[windows].id == window && ui.windows[windows].uiName == "QA", "(b) the UI sound settings .asset has the new window");
+        foreach (string folder in new[] { variantDoc, warriorDoc, uiDoc }.Select(d => Path.Combine(ProjectContentStore.Root, d)))
+            Require(!Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed " + folder);
+        Debug.Log("[ProjectDataBakeCheck] PASS sounds (b) profile variant, minion override and UI window");
     }
 
     // 화면·연출 칸 굽기(P6 명세 11장 (a)): 색 한 칸 "#RRGGBBAA", 음원 "<GUID>", 음원 목록 "<GUID>,<GUID>", 실수 벡터 "<칸>/y", 정수 벡터 "<칸>/x|z".

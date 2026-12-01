@@ -15,8 +15,8 @@ internal static class ProjectContentVariants
     private static readonly Dictionary<string,Entry> live=new();
     internal static IEnumerable<Entry> Entries=>live.Values;
     internal static bool IsVariant(ScriptableObject so)=>so!=null && live.Values.Any(e=>e.source==so);
-    // 상태이상 공통 설정은 StatusRules가 하나만 읽는 싱글턴이라 복제하지 않는다.
-    internal static bool CanCreate(Entry source)=>source.group!=Folder && (source.source is ItemSO or EquipmentSO or MainMinionDataSO or TreasureSO ||
+    // 상태이상 공통 설정은 StatusRules가 하나만 읽는 싱글턴이라 복제하지 않는다. 소리 프로필은 그룹 AUDIO/CUES라 BALANCE 밖이어서 타입으로 연다.
+    internal static bool CanCreate(Entry source)=>source.group!=Folder && (source.source is ItemSO or EquipmentSO or MainMinionDataSO or TreasureSO or EntitySoundProfile ||
         source.group.StartsWith("BALANCE/",StringComparison.Ordinal) && !source.group.EndsWith("/REGISTRY",StringComparison.Ordinal)) &&
         source.source is not StatusBalanceSO;
     private static readonly HashSet<string> warned=new(StringComparer.Ordinal);

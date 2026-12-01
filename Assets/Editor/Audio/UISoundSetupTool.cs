@@ -14,23 +14,6 @@ public static class UISoundSetupTool
 {
     public const string SettingsPath = "Assets/Resources/UI/UISoundSettings.asset";
 
-    /// <summary>게임에서 열림/닫힘 신호를 보내는 창들. (코드 이름, 설명)</summary>
-    public static readonly (string name, string label)[] KnownWindows =
-    {
-        ("Reward", "보상 선택"),
-        ("HandSlot", "소환수 습득 · 교체"),
-        ("Augment", "증강 선택"),
-        ("Map", "전체 지도 (M)"),
-        ("Shop", "상점"),
-        ("Dialogue", "대화"),
-        ("Pouch", "아이템 주머니 (V)"),
-        ("PlayerInfo", "장착 정보 (C)"),
-        ("PlayerInfoDetails", "장착 정보 · 상세 펼치기"),
-        ("Option", "옵션 (ESC)"),
-        ("GameOver", "게임 오버 (열림만)"),
-        ("GameClear", "게임 클리어 (열림만)"),
-    };
-
     [MenuItem("Tools/사운드/UI 소리 설정 열기", priority = 10)]
     public static void OpenSettings()
     {
@@ -117,23 +100,12 @@ public static class UISoundSetupTool
         if (s != null) return s;
 
         s = ScriptableObject.CreateInstance<UISoundSettings>();
-        foreach (var (name, label) in KnownWindows)
+        foreach (var (name, label) in UISoundSettings.KnownWindows)
             s.windows.Add(new UISoundSettings.WindowSound { uiName = name, label = label });
         ProjectParameters.IssueKeys(s, s.windows);
         AssetDatabase.CreateAsset(s, SettingsPath);
         AssetDatabase.SaveAssets();
         Debug.Log($"[UI 소리] 설정 파일을 만들었습니다: {SettingsPath}");
         return s;
-    }
-
-    /// <summary>목록에 없는 창 이름을 추가한다(사운드 테스트 툴에서 씀).</summary>
-    public static void AddWindow(UISoundSettings s, string uiName, string label = "")
-    {
-        if (s == null || string.IsNullOrEmpty(uiName) || s.FindWindow(uiName) != null) return;
-        Undo.RecordObject(s, "UI 소리 창 추가");
-        s.windows.Add(new UISoundSettings.WindowSound { uiName = uiName, label = label });
-        ProjectParameters.IssueKeys(s, s.windows);
-        EditorUtility.SetDirty(s);
-        s.InvalidateCache();
     }
 }
