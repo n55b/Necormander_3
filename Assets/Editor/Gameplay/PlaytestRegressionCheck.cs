@@ -577,9 +577,15 @@ public static class PlaytestRegressionCheck
             player.SetDashLayer(false);
             Require(rb.position.x > dashPot.transform.position.x + 1.2f, $"대시는 폭탄 항아리를 통과 ({rb.position.x - start.x:0.00})");
             rb.position = start; rb.linearVelocity = Vector2.zero; Physics2D.SyncTransforms();
+            // 착지 계산: 항아리 안에서 끝날 대시는 앞에서 멈추고(걷기 레이어로 돌아올 때 밀려나지 않게), 너머의 빈 자리면 그대로 간다.
+            float into = player.GetSafeDashPosition(start, Vector2.right, 2f).x;
+            Require(into < dashPot.transform.position.x - .9f, $"항아리 안에서 끝날 대시는 항아리 앞에 착지 ({into - start.x:0.00})");
+            float past = player.GetSafeDashPosition(start, Vector2.right, 3.5f).x;
+            Require(past > dashPot.transform.position.x + 1.2f, $"항아리 너머 빈 자리까지는 그대로 대시 ({past - start.x:0.00})");
             for (int i = 0; i < 25; i++) { rb.linearVelocity = Vector2.right * 5; Physics2D.Simulate(.02f); }
             Require(rb.position.x < dashPot.transform.position.x - .9f, $"걷기는 폭탄 항아리에 막힘 ({rb.position.x - start.x:0.00})");
-            Require(!dashPot.IsDead, "통과한 대시는 항아리를 터뜨리지 않음");
+            // 몸만 지나가는 경우다. 소환수 대시 공격 판정(MeleeDodgeController)은 Enemy 레이어인 항아리를 맞혀 터뜨린다.
+            Require(!dashPot.IsDead, "몸이 지나가는 것만으로는 항아리가 터지지 않음");
         }
         finally
         {

@@ -31,6 +31,8 @@ public static class DashWallSweep
         object savedEffect = effect.GetValue(dodge);
         string savedTag = player.tag;
         var savedMode = Physics2D.simulationMode;
+        Vector2 savedPosition = rb.position;
+        bool savedInvincible = health.Invincible;
         // 문 순간이동·방 입장 트리거는 Player 태그로 거른다. 대시 판정만 보도록 잠시 뗀다.
         player.tag = "Untagged";
         effect.SetValue(dodge, null);
@@ -131,9 +133,19 @@ public static class DashWallSweep
             Physics2D.simulationMode = savedMode;
             effect.SetValue(dodge, savedEffect);
             player.tag = savedTag;
-            health.Invincible = false;
+            Restore(player, rb, savedPosition);
+            health.Invincible = savedInvincible;
         }
         return failures;
+    }
+
+    /// <summary>조사가 끝나면 플레이어를 시작 자리로 돌려 뒤의 검사가 조사 중 마지막 착지(다른 방일 수 있다)에서 시작하지 않게 한다.</summary>
+    private static void Restore(PlayerController player, Rigidbody2D rb, Vector2 position)
+    {
+        rb.position = position;
+        player.transform.position = position;
+        rb.linearVelocity = Vector2.zero;
+        Physics2D.SyncTransforms();
     }
 
     /// <summary>
@@ -160,6 +172,8 @@ public static class DashWallSweep
         object savedEffect = effect.GetValue(dodge);
         string savedTag = player.tag;
         var savedMode = Physics2D.simulationMode;
+        Vector2 savedPosition = rb.position;
+        bool savedInvincible = health.Invincible;
         player.tag = "Untagged";
         effect.SetValue(dodge, null);
         Physics2D.simulationMode = SimulationMode2D.Script;
@@ -299,7 +313,9 @@ public static class DashWallSweep
             Physics2D.simulationMode = savedMode;
             effect.SetValue(dodge, savedEffect);
             player.tag = savedTag;
-            health.Invincible = false;
+            reset.Invoke(player, new object[] { Vector2.zero, true });
+            Restore(player, rb, savedPosition);
+            health.Invincible = savedInvincible;
         }
         return failures;
     }

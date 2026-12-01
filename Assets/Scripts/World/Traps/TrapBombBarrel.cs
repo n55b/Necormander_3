@@ -52,16 +52,19 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
 
     // 항아리는 Enemy 레이어라 적을 노리는 공격만 맞혔다. 적 공격(대상 Player·Army)도 터뜨리도록
     // 피해 판정(BaseHitBox·Projectile)이 대상 레이어와 별도로 이 충돌체들을 받는다. 적 AI의 대상 탐색은 그대로다.
-    private static readonly HashSet<Collider2D> PotColliders = new HashSet<Collider2D>();
+    private static readonly Dictionary<Collider2D, TrapBombBarrel> PotColliders = new Dictionary<Collider2D, TrapBombBarrel>();
     private Collider2D[] _colliders;
 
     /// <summary>어느 편의 공격이든 맞힐 수 있는 폭탄 항아리 충돌체인가.</summary>
-    public static bool IsPot(Collider2D collider) => collider != null && PotColliders.Contains(collider);
+    public static bool IsPot(Collider2D collider) => collider != null && PotColliders.ContainsKey(collider);
+
+    /// <summary>아직 맞지 않은 항아리인가. 투사체는 이런 항아리에 맞으면 사라지고, 터지는 중인 항아리는 지나간다.</summary>
+    public static bool IsLivePot(Collider2D collider) => collider != null && PotColliders.TryGetValue(collider, out var pot) && !pot.IsDead;
 
     private void Awake()
     {
         _colliders = GetComponentsInChildren<Collider2D>(true);
-        foreach (var col in _colliders) PotColliders.Add(col);
+        foreach (var col in _colliders) PotColliders[col] = this;
     }
 
     private void Start()

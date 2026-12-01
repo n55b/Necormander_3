@@ -441,8 +441,8 @@ public class BaseHitBox : MonoBehaviour
         if (col.gameObject.layer == Layers.Player) graze.Cancel();
         if (_manualHitOnly) return; // 이벤트 펄스 전용 모드 — 자동타격 안 함(PulseDamageOverlapping 로만 때린다)
 
-        // 타겟 레이어 검사. 폭탄 항아리는 어느 편의 공격이든 맞는다.
-        if (((1 << col.gameObject.layer) & _targetLayer) == 0 && !TrapBombBarrel.IsPot(col)) return;
+        // 타겟 레이어 검사. 폭탄 항아리는 어느 편의 공격이든 맞는다. 대상 마스크 0은 시각 전용 예고라 항아리도 때리지 않는다.
+        if (((1 << col.gameObject.layer) & _targetLayer) == 0 && (_targetLayer.value == 0 || !TrapBombBarrel.IsPot(col))) return;
 
         var damageable = col.GetComponent<IDamageable>();
         if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();

@@ -147,8 +147,9 @@ public static class SkillCombatUtil
         var map = MapGenerator.Instance;
         if (map != null && !map.HasGroundSupport(center, size)) return false;
         Vector2 core = Vector2.Max(Vector2.zero, size - Vector2.one * ContactTolerance * 2f);
-        foreach (var col in Physics2D.OverlapBoxAll(center, core, 0f, Layers.WallMask | Layers.UnsteppableMask))
-            if (!col.isTrigger) return false;
+        // 대시는 폭탄 항아리를 통과하지만(충돌체가 Player_Dash 제외) 그 안에서 멈추면 걷기 레이어로 돌아올 때 밀려나므로 착지로 받지 않는다.
+        foreach (var col in Physics2D.OverlapBoxAll(center, core, 0f, Layers.WallMask | Layers.UnsteppableMask | Layers.ObjectMask))
+            if (!col.isTrigger && (col.gameObject.layer != Layers.ObjectLayer || TrapBombBarrel.IsPot(col))) return false;
         return true;
     }
 

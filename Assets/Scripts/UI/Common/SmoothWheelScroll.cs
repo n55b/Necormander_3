@@ -41,6 +41,7 @@ public class SmoothWheelScroll : MonoBehaviour, IScrollHandler
         float tick = EventSystem.current != null && EventSystem.current.currentInputModule is InputSystemUIInputModule module &&
             module.scrollDeltaPerTick > 0f ? module.scrollDeltaPerTick : 6f;
         float notches = eventData.scrollDelta.y / tick;
+        scroll.StopMovement(); // 드래그를 놓은 뒤의 관성 이동이 남아 있으면 휠이 넘겨받는다(아니면 바깥 변경으로 읽혀 휠이 버려진다).
         if (!moving) target = scroll.verticalNormalizedPosition;
         target = Mathf.Clamp01(target + notches * LinesPerNotch * LineHeight() / range);
         written = scroll.verticalNormalizedPosition;
@@ -60,11 +61,14 @@ public class SmoothWheelScroll : MonoBehaviour, IScrollHandler
 
     private float Range() => scroll.content.rect.height - (scroll.viewport != null ? scroll.viewport : (RectTransform)transform).rect.height;
 
-    /// <summary>내용 글의 줄 높이(캔버스 논리 픽셀).</summary>
+    /// <summary>내용 글의 줄 간격(캔버스 논리 픽셀). 두 줄 이상이면 줄 간격 설정(lineSpacing)까지 든 기준선 사이 거리.</summary>
     private float LineHeight()
     {
         var text = scroll.content.GetComponentInChildren<TMP_Text>();
         if (text == null) return 14f;
-        return text.textInfo != null && text.textInfo.lineCount > 0 ? text.textInfo.lineInfo[0].lineHeight : text.fontSize * 1.2f;
+        var info = text.textInfo;
+        if (info == null || info.lineCount == 0) return text.fontSize * 1.2f;
+        float pitch = info.lineCount > 1 ? info.lineInfo[0].baseline - info.lineInfo[1].baseline : 0f;
+        return pitch > 0f ? pitch : info.lineInfo[0].lineHeight;
     }
 }

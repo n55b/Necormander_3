@@ -42,6 +42,6 @@
 
 ## 미니언 선택
 
-마을 NPC의 세 후보와 던전 보상은 `Reward Selection/RewardSelectionUI.prefab`에 있습니다. `RewardCard 1.prefab`에서 초상화, 이름, 설명의 여백을 편집하고 `RewardCardSurface`에서 카드 색을 조절합니다. 설명이 길면 카드 안에서 휠로 스크롤합니다. 시작 소환수 이름과 스킬 문구는 한글·영문 Reward Text Table에 있습니다.
+마을 NPC의 세 후보와 던전 보상은 `Reward Selection/RewardSelectionUI.prefab`에 있습니다. `RewardCard 1.prefab`에서 초상화, 이름, 설명의 여백을 편집하고 `RewardCardSurface`에서 카드 색을 조절합니다. 설명이 길면 카드 안에서 휠로 스크롤합니다. 휠 한 칸은 설명 한 줄이고 약 0.1초에 걸쳐 미끄러집니다(`SmoothWheelScroll`, 상점·주머니·스킬 설명도 같은 부품). 이 부품이 ScrollRect의 Scroll Sensitivity를 실행 중 0으로 바꾸므로 프리팹의 감도 값은 휠에 쓰이지 않습니다. 시작 소환수 이름과 스킬 문구는 한글·영문 Reward Text Table에 있습니다.
 
 바닥에서 소환수를 줍거나 교체할 때는 `Hand Slot Selection/HandSlotSelectionUI.prefab`을 사용합니다. 빈 슬롯에는 후보 카드를 클릭해 장착합니다. 두 칸이 차면 현재 카드를 클릭해 교체할 슬롯을 바꾸고, 가운데 비교 영역에 포인터를 올려 두 상세 설명을 읽을 수 있습니다. 교체와 건너뛰기는 각각 1초 홀드입니다.

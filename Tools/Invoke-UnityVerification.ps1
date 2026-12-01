@@ -5,7 +5,7 @@ param(
     [string] $UnityEditor,
     [string] $CompareTo,
     [switch] $IncludeWindowsBuild,
-    # 다른 작업이 기본 작업 공간을 쓰는 동안 별도 복사본을 쓴다. CombatPolish의 Invoke-CrowdMatrix는 12자리 16진수만 인식한다.
+    # 다른 작업이 기본 작업 공간을 쓰는 동안 별도 복사본을 쓴다. Invoke-CrowdMatrix -AreaBurst -FloorCount 2+를 직접 돌릴 때만 12자리 16진수 이름이 필요하다.
     [ValidatePattern('^[0-9A-Za-z]+$')] [string] $RunId = '5a4dbc0ffee0'
 )
 

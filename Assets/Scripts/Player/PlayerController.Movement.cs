@@ -15,6 +15,7 @@ public partial class PlayerController
     {
         _locomotion.Reset(input);
         MoveDirection = input;
+        cornerStepTime = 0f; // 대시 끝·입력 차단·경직으로 걷기가 끊기면 모서리 비키기 기억도 버린다.
         if (stopVelocity && _rb != null) _rb.linearVelocity = Vector2.zero;
     }
 
@@ -115,6 +116,8 @@ public partial class PlayerController
 
     private void FixedUpdate()
     {
+        // 걷기 밖의 분기(피격 밀림·공격 한 걸음·대시)에서도 흘러야 그 뒤 걷기에 남지 않는다.
+        if (cornerStepTime > 0f) cornerStepTime -= Time.fixedDeltaTime;
         if (_inputBlocked || stat == null || stat.Health == null || stat.Health.IsDead)
         {
             StopLocomotion();
@@ -189,11 +192,12 @@ public partial class PlayerController
     private Vector2 SlideAroundCorner(Vector2 velocity)
     {
         // 방금 비켜선 쪽으로 다시 밀어 넣는 입력(벽에 비비는 대각선 입력)은 모서리를 지날 동안 빼서, 같은 턱에 되걸리지 않게 한다.
+        // 비킨 쪽 반대로 돌아서는 입력(정면 약 32도 이내)은 의도한 방향 전환이라 바로 놓는다.
         if (cornerStepTime > 0f)
         {
-            cornerStepTime -= Time.fixedDeltaTime;
             float back = Vector2.Dot(velocity, -cornerStep);
-            if (back > 0f) velocity += cornerStep * back;
+            if (back >= velocity.magnitude * CornerHeadOn) cornerStepTime = 0f;
+            else if (back > 0f) velocity += cornerStep * back;
         }
         float walk = velocity.magnitude;
         if (cornerSlideDistance <= 0f || walk < .01f || _dashBody == null) return velocity;
