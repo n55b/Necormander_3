@@ -672,8 +672,11 @@ public static class WorkshopMinionCheck
         float until=Time.realtimeSinceStartup+10;
         while((inventory==null || inventory.GetSummonAt(0)!=ice || inventory.GetSummonAt(1)!=dash) && Time.realtimeSinceStartup<until){ yield return null; inventory=InventoryManager.Instance; }
         Require(inventory!=null && inventory.GetSummonAt(0)==ice && inventory.GetSummonAt(1)==dash && inventory.ActiveSummonSlot==0,"slot 1 holds the active ice mage and slot 2 Dash Doll");
-        Require(Texts().Any(t=>t.text.Contains("장착: "+ice.minionName+" · 칸 1") && t.text.Contains("장착: "+dash.minionName+" · 칸 2")) &&
-            !Texts().Any(t=>t.text.Contains("미저장 초안으로 시험 중")),"the toolbar reports both slots and no unsaved draft");
+        // 결과 줄(140px)은 두 칸을 잘리지 않고 보인다(VerifyText는 도구막대 캔버스를 보지 않는다)
+        var given=Texts().FirstOrDefault(t=>t.text=="칸1 "+ice.minionName+" · 칸2 "+dash.minionName);
+        given?.ForceMeshUpdate();
+        Require(given!=null && !given.isTextOverflowing && !Texts().Any(t=>t.text.Contains("미저장 초안으로 시험 중")),
+            "the toolbar result line names both slots within its box and there is no unsaved draft: "+given?.text);
         Click("소환수 실황"); yield return Frames();
         Require(GameObject.Find("Trial summons")!=null && Label("실황/슬롯").text=="칸1 "+ice.minionName+"(활성) · 칸2 "+dash.minionName,"the panel shows the slots: "+Label("실황/슬롯").text);
         Require(Label("실황/대쉬").text=="다음 대쉬 공격: "+dash.minionName,"the standby Dash Doll makes the next dash attack: "+Label("실황/대쉬").text);

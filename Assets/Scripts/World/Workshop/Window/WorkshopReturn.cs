@@ -92,7 +92,8 @@ public sealed class WorkshopReturn : MonoBehaviour
                 if(count==1) inventory.EquipMinion(1,null);
                 bool equipped=inventory.EquipMinion(count-1,minion);
                 if(count==1) inventory.SetActiveSummonSlot(0);
-                lines.Add(equipped ? "장착: "+minion.minionName+" · 칸 "+count : "장착 못 함(같은 계열): "+minion.minionName);
+                // 결과 줄은 140px다. 두 칸이 한 줄에 들어가게 실황/슬롯과 같은 '칸n 이름'으로 쓴다('장착: … · 칸 n' 둘은 넘쳐 짝이 잘렸다).
+                lines.Add("칸"+count+" "+(equipped ? "" : "장착 못 함(같은 계열): ")+minion.minionName);
                 continue;
             }
             if(found is not ItemSO item){ lines.Add("지급할 수 없는 콘텐츠: "+found.name); continue; }
