@@ -12,16 +12,18 @@ using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Localization.Tables;
 using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
-// 제작실 화면·연출 화면 검사(이관 계획 P6 명세 9장, P6-2: 1~10·13). WorkshopEquipmentCheck 다음에 같은 조건으로 부른다:
+// 제작실 화면·연출 화면 검사(이관 계획 P6 명세 9장, P6-2: 1~10·13, P6-3: 14~20). WorkshopEquipmentCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(PRESENTATION/CAMERA)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
 // 1 헤더 넘침 메뉴(H2)·Esc·화면 열기, 2 보기 여섯(연출 효과 제목 "01 …", 연출 카탈로그 live 쓰기 시간 기록), 3 자리 검사(묶음 경로 합 = 문서 칸 전부, 연출은 소리 칸 뺌),
 // 4 읽기 전용(렌즈·PPU·효과 번호), 5 색 칸(팔레트·알파·원본), 6 실수·정수 벡터 칸, 7 저장(키 하나·반영 시점·원본으로 저장), 8 바인딩 그룹,
 // 9 UI 스타일(역할 20·쓰는 곳 표와 실제 프리팹·씬·견본 다시 칠하기), 10 글자 모션 견본 재생, 13 글자 모션 ID(빈 값·중복·번역 문구 <fx=…> 연결).
+// 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장), 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
 // 11(플레이테스트 카드)은 P6-6, 12(인스펙터 소유)는 Editor 어셈블리라 ProjectDataBakeCheck.Presentation(-Suite ProjectContent)이 본다.
 // 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장해 키를 남기지 않는다. 끝나면 미저장이 없다. 캡처 presentation-<n>.
 public static class WorkshopPresentationCheck
@@ -234,6 +236,144 @@ public static class WorkshopPresentationCheck
         Require(broken.Count==0,"translations point at missing presets: "+string.Join(" | ",broken.Distinct().Take(6)));
         Debug.Log("[Workshop presentation] PASS text motion ids and translation tags");
 
+        // 14. F7 최근: 화면 보기 연속 명중 줌 최대 +(미저장) → 시험 F6 → [튜닝 F7] → 최근 줄 0 = 카메라·화면의 그 칸 → + → 시험 세계의 값이 또 오른다, 결과 줄 '미저장'
+        Click("연출 보기/화면"); yield return Frames();
+        yield return Select(cameraDoc,"#연속 명중 줌");
+        int zoom=camera.comboZoomMaxPixels;
+        Child<Button>("comboZoomMaxPixels","+").onClick.Invoke(); yield return Frames();
+        Require(camera.comboZoomMaxPixels==zoom+1 && DraftStore.Recent.FirstOrDefault()==(cameraDoc,"comboZoomMaxPixels"),"the unsaved camera edit leads the recent fields");
+        Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
+        yield return WorkshopStatusCheck.Battle();
+        Require(camera.comboZoomMaxPixels==zoom+1,"the trial previews the unsaved camera draft");
+        Click("튜닝 F7"); yield return Frames();
+        Require(GameObject.Find("Tuning F7")!=null && Label("튜닝/최근/0/이름").text.StartsWith("카메라·화면 › ",StringComparison.Ordinal),
+            "[튜닝 F7] opens on the recent tab with the camera field first: "+Label("튜닝/최근/0/이름").text);
+        Child<Button>("튜닝/최근/0","+").onClick.Invoke(); yield return Frames();
+        Require(camera.comboZoomMaxPixels==zoom+2 && Draft(camera).Dirty && Label("튜닝/결과").text.Contains("미저장"),
+            "+ on the recent row tunes the trial world and stays unsaved ("+camera.comboZoomMaxPixels+" · "+Label("튜닝/결과").text+")");
+        capture?.Invoke("14");
+        Debug.Log("[Workshop presentation] PASS F7 recent row tunes the trial");
+
+        // 15. 플레이어: 대쉬 묶음 dashSpeed + → 지금 플레이어 컴포넌트 값이 오르고 DATA BALANCE/PLAYER는 그대로다(Ctrl+S 전)
+        Click("튜닝 탭/플레이어"); yield return Frames();
+        Click("튜닝 플레이어/대쉬"); yield return Frames();
+        var dodge=GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<MeleeDodgeController>(true);
+        var dashField=ProjectPlayerTuning.Field(Array.FindIndex(ProjectPlayerTuning.Knobs,n=>n.key=="dashSpeed"));
+        float dash=(float)dashField.GetValue(dodge);
+        string playerFolder=Path.Combine(ProjectContentStore.Root,"BALANCE","PLAYER");
+        string PlayerData()=>Directory.Exists(playerFolder) ? string.Join("|",Directory.GetFiles(playerFolder).OrderBy(f=>f,StringComparer.Ordinal).Select(f=>f+"="+File.ReadAllText(f))) : "";
+        string playerData=PlayerData();
+        Child<Button>("튜닝/플레이어/dashSpeed","+").onClick.Invoke(); yield return Frames();
+        Require((float)dashField.GetValue(dodge)>dash && PlayerData()==playerData,"F7 player + changes the live dash speed and leaves BALANCE/PLAYER alone ("+dash+" → "+dashField.GetValue(dodge)+")");
+        capture?.Invoke("15");
+        Debug.Log("[Workshop presentation] PASS F7 player knob on the live player");
+
+        // 16. 장면 조명: 미리보기가 없을 때의 전역 값(빛 1·블룸 .53/1.35·하이라이트) → 미리보기(방위 +40, 햇빛 색, 빛 1.3) → [던전 조명 저장]은 카메라 초안의 미저장(14)이 막는다
+        //     → 최근 줄 − 두 번으로 깨끗하게 → 저장 = 키 groundShadowAngle·sunColor·sunIntensity, 미리보기 없음, 전역 값이 저장 전 미리보기와 같다(1e-3)
+        //     → 원본 그대로의 미리보기를 저장하면 키가 없어지고 전역 값이 처음과 같다 → 최근 줄 + 한 번(20이 돌아와서 본다)
+        Click("튜닝 탭/조명"); yield return Frames();
+        LightingPreview.Active=null; yield return Frames();
+        Require(WorldAtmosphere.Current!=null,"the trial has a world atmosphere");
+        var atmosphere=WorldAtmosphere.Current.GetComponentsInChildren<MeshRenderer>().Single(r=>r.sharedMaterial.shader.name=="Necromancer/World Atmosphere").sharedMaterial;
+        Vector4[] Globals()=>new[]{new Vector4(Shader.GetGlobalFloat("_GroundSunWeight"),0,0,0),Shader.GetGlobalVector("_GroundKey"),atmosphere.GetVector("_Sun"),atmosphere.GetVector("_BloomShape")};
+        bool Same(Vector4[] a,Vector4[] b)=>a.Zip(b,(x,y)=>Mathf.Max(Mathf.Abs(x.x-y.x),Mathf.Abs(x.y-y.y),Mathf.Abs(x.z-y.z),Mathf.Abs(x.w-y.w))).All(d=>d<1e-3f);
+        string Shown(Vector4[] v)=>string.Join(" ",v.Select(x=>x.ToString("F3")));
+        var start=Globals();
+        Require(Mathf.Abs(start[0].x-1)<1e-3f && Mathf.Abs(start[3].x-.53f)<1e-3f && Mathf.Abs(start[3].y-1.35f)<1e-3f && Mathf.Abs(start[2].w-camera.sunHighlight*camera.sunIntensity)<1e-3f,
+            "without a preview the renderers use the scene defaults: "+Shown(start));
+        var original=LightingPreview.From(camera);
+        var look=LightingPreview.From(camera); look.azimuth+=40; look.sun=new Color(1,.8f,.6f); look.intensity=1.3f;
+        LightingPreview.Active=look; yield return Frames();
+        var previewed=Globals();
+        Click("튜닝/던전 조명 저장"); yield return Frames();
+        Require(LightingPreview.Active==look && !File.Exists(file) && Label("튜닝/결과").text.Contains("저장하지 않은 변경"),
+            "an unsaved camera draft blocks saving the scene lighting: "+Label("튜닝/결과").text);
+        Click("튜닝 탭/최근"); yield return Frames();
+        Child<Button>("튜닝/최근/0","−").onClick.Invoke(); Child<Button>("튜닝/최근/0","−").onClick.Invoke(); yield return Frames();
+        Require(!Draft(camera).Dirty && camera.comboZoomMaxPixels==zoom,"two − steps clean the camera draft ("+camera.comboZoomMaxPixels+")");
+        Click("튜닝 탭/조명"); yield return Frames();
+        Click("튜닝/던전 조명 저장"); yield return Frames(3);
+        var written=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
+        Require(written.Properties().Select(p=>p.Name).OrderBy(n=>n,StringComparer.Ordinal).SequenceEqual(new[]{"groundShadowAngle","sunColor","sunIntensity"}) && LightingPreview.Active==null &&
+            Label("튜닝/결과").text.StartsWith("던전 조명을 저장했습니다",StringComparison.Ordinal),
+            "saving writes the changed lighting keys and drops the preview ("+written.ToString(Newtonsoft.Json.Formatting.None)+" · "+Label("튜닝/결과").text+")");
+        var after=Globals();
+        Require(Same(after,previewed),"the saved scene default renders like the preview: "+Shown(previewed)+" / "+Shown(after));
+        capture?.Invoke("16");
+        LightingPreview.Active=original;
+        Click("튜닝/던전 조명 저장"); yield return Frames(3);
+        Require(!File.Exists(file) && LightingPreview.Active==null && Same(Globals(),start),"saving the original look removes the keys and restores the start: "+Shown(Globals()));
+        Click("튜닝 탭/최근"); yield return Frames();
+        Child<Button>("튜닝/최근/0","+").onClick.Invoke(); yield return Frames();
+        Require(camera.comboZoomMaxPixels==zoom+1 && Draft(camera).Dirty,"the recent row tunes the camera again");
+        Debug.Log("[Workshop presentation] PASS scene lighting defaults, unsaved guard, save and save back");
+
+        // 17. F8: 오버레이가 열린 채 F8 → 오버레이는 조명 탭, 패널 열림 → F8 → 패널 닫힘
+        var panel=LightingDebugPanel.Instance;
+        Require(panel!=null && !panel.IsOpen,"the trial has a closed lighting panel");
+        yield return WorkshopItemCheck.Press(Key.F8);
+        Require(Active("튜닝/조명 패널")!=null && panel.IsOpen,"F8 opens the panel and turns the overlay to its lighting tab");
+        capture?.Invoke("17");
+        yield return WorkshopItemCheck.Press(Key.F8);
+        Require(!panel.IsOpen,"F8 closes the panel again");
+        Debug.Log("[Workshop presentation] PASS F8 with the overlay");
+
+        // 18. 미리보기: 연출 ▶(화면·연출에서 고른 01 효과) → 재생 결과, 피해 숫자 ▶ → TextFloating +1, 월드 패스 '월드 색' → 닫으면 합성
+        Click("튜닝 탭/미리보기"); yield return Frames();
+        Click("튜닝/연출 재생"); yield return Frames();
+        Require(Label("튜닝/결과").text.StartsWith("연출 재생: ",StringComparison.Ordinal),"▶ plays the chosen effect: "+Label("튜닝/결과").text);
+        int floating=Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).Length;
+        Click("튜닝/피해 숫자 재생"); yield return Frames();
+        Require(Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).Length>floating,"▶ shows a damage number over the player");
+        Click("튜닝/월드 패스"); yield return Frames();
+        Click("튜닝/월드 패스/월드 색"); yield return Frames();
+        Require(WorldAtmosphere.Current.Preview==WorldAtmosphere.View.WorldColor,"the world pass picker shows the world color pass");
+        capture?.Invoke("18");
+        Click("튜닝/닫기"); yield return Frames();
+        Require(GameObject.Find("Tuning F7")==null && WorldAtmosphere.Current.Preview==WorldAtmosphere.View.Composite,"closing the overlay returns to the composite pass");
+        Debug.Log("[Workshop presentation] PASS F7 previews");
+
+        // 19. 패널은 하나만: 장비 패널을 연 채 [튜닝 F7] → 패널이 닫힌다 · 틀 가운데의 포인터는 전투 클릭을 막는다 · 패널을 다시 열면 F7이 숨는다
+        Click("장비 실황"); yield return Frames();
+        Require(GameObject.Find("Trial equipment")!=null,"the equipment panel opens");
+        Click("튜닝 F7"); yield return Frames();
+        var tuningFrame=GameObject.Find("Tuning F7");
+        Require(tuningFrame!=null && GameObject.Find("Trial equipment")==null,"opening F7 closes the open toolbar panel");
+        bool captured;
+        var previousInput=InputSystem.settings;
+        var inputSettings=Object.Instantiate(previousInput);
+        inputSettings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+        inputSettings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        InputSystem.settings=inputSettings;
+        var mouse=InputSystem.AddDevice<Mouse>();
+        try
+        {
+            var rect=(RectTransform)tuningFrame.transform;
+            Vector2 logical=PixelViewport.CanvasToGamePoint(rect.GetComponentInParent<Canvas>(),rect.TransformPoint(rect.rect.center));
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=PixelViewport.GameToScreenPoint(logical,PixelViewport.CalculateDisplayRect(Screen.width,Screen.height))});
+            yield return Frames();
+            captured=WorkshopReturn.CapturesPointer;
+        }
+        finally { InputSystem.RemoveDevice(mouse); InputSystem.settings=previousInput; Object.Destroy(inputSettings); }
+        Require(captured,"a pointer over the F7 frame blocks combat clicks");
+        capture?.Invoke("19");
+        Click("장비 실황"); yield return Frames();
+        Require(GameObject.Find("Tuning F7")==null && GameObject.Find("Trial equipment")!=null,"opening a toolbar panel hides F7");
+        Click("장비 실황"); yield return Frames();
+        Debug.Log("[Workshop presentation] PASS one panel at a time and the pointer block");
+
+        // 20. 편집으로: 화면·연출 화면의 같은 묶음, 연속 명중 줌 초안은 미저장(●)으로 남는다 → [변경 취소] → 미저장 없음
+        Click("편집으로");
+        yield return WorkshopStatusCheck.Workshop();
+        window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        Require(window.CheckPage=="Presentation" && window.CheckGroup==cameraDoc+"|#연속 명중 줌" && Draft(camera).values.ContainsKey("comboZoomMaxPixels") && Draft(camera).Dirty &&
+            camera.comboZoomMaxPixels==zoom+1,"returning reopens the zoom group with the tuned value unsaved ("+window.CheckPage+" · "+window.CheckGroup+")");
+        Click("변경 취소"); yield return Frames();
+        Require(!Draft(camera).Dirty && camera.comboZoomMaxPixels==zoom,"[변경 취소] drops the tuned value");
+        capture?.Invoke("20");
+        Debug.Log("[Workshop presentation] PASS return keeps the F7 draft");
+
         Require(!DraftStore.Unsaved.Any(),"the presentation check leaves nothing unsaved: "+string.Join(", ",DraftStore.Unsaved.Select(d=>d.entry.Document)));
     }
 
@@ -309,6 +449,12 @@ public static class WorkshopPresentationCheck
     private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
     private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
+    private static TMP_Text Label(string name)
+    {
+        var found=Texts().Where(t=>t.name==name).ToArray();
+        Require(found.Length==1,found.Length+" active labels named '"+name+"'");
+        return found[0];
+    }
     private static RectTransform Named(string name)
     {
         var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();

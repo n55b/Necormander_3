@@ -155,7 +155,8 @@ public sealed partial class RoomWorkshopWindow
 
             // Debug keys of the game itself (DPSMeter, LightingDebugPanel, DialogueUI, StatusDebugKeys, ShopPopupUI).
             // Help lines only: those scripts handle them, mostly while test playing, not this table.
-            Note("시험 중 디버그", "F8", "조명 디버그 창 (태양·빛·그림자·구름) · 편집 화면에서도 열림"),
+            Note("시험 중 디버그", "F7", "튜닝 오버레이 · 최근 고친 칸·플레이어·조명 저장·미리보기"),
+            Note("시험 중 디버그", "F8", "조명 디버그 창 · 시험 중에는 F7 › 조명에서 던전 조명 저장"),
             Note("시험 중 디버그", "F5", "DPS·스탯 패널 보이기 · 숨기기"),
             Note("시험 중 디버그", "F4", "DPS 기록 초기화"),
             Note("시험 중 디버그", "F9", "대사 디버그 · 지정한 대사 바로 재생"),

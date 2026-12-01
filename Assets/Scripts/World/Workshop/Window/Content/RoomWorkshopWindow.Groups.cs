@@ -90,7 +90,7 @@ public sealed partial class RoomWorkshopWindow
         return name;
     }
     // 줄 라벨: 묶음 라벨(head, 원소면 head + " n")을 떼고 " · " 마지막 두 단계까지(벡터 축은 "시작 위치 차이 · X").
-    private static string LineLabel(string label,string head)
+    internal static string LineLabel(string label,string head)
     {
         if(head!=null && label.StartsWith(head,StringComparison.Ordinal))
         {

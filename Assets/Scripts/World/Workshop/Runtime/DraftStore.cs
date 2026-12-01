@@ -68,6 +68,8 @@ internal static class DraftStore
     private static readonly Dictionary<string,Draft> drafts=new(StringComparer.Ordinal);
     private static readonly List<Draft> previewed=new();
     internal static bool Previewing=>previewed.Count>0;
+    // 최근에 고친 칸(문서, 경로), 맨 앞이 가장 최근, 최대 8개. 시험 중 F7 '최근' 탭이 앞 4개를 보인다(이관 계획 P6 명세 5.1·5.2).
+    internal static readonly List<(string document,string path)> Recent=new();
     internal static IEnumerable<Draft> All=>drafts.Values;
     internal static IEnumerable<Draft> Unsaved=>drafts.Values.Where(d=>d.Dirty);
 
@@ -100,9 +102,24 @@ internal static class DraftStore
     internal static void Set(Draft d,ProjectParameters.Field f,string value)
     {
         if(value!=null && value!=ProjectParameters.Original(d.entry.source,f)) f.Parse(value); else value=null;
-        if(d.lastPath!=f.path){ Push(d); d.lastPath=f.path; }   // Push가 lastPath를 비우므로 그 뒤에 넣는다
+        if(d.lastPath!=f.path)
+        {
+            Push(d); d.lastPath=f.path;   // Push가 lastPath를 비우므로 그 뒤에 넣는다
+            var key=(d.entry.Document,f.path);
+            Recent.Remove(key); Recent.Insert(0,key);
+            if(Recent.Count>8) Recent.RemoveAt(8);
+        }
         if(value==null) d.values.Remove(f.path); else d.values[f.path]=value;
         if(d.live) Apply(d,valuesOnly:true);
+    }
+    // 시험 중 F7: 미저장 초안을 시험 세계에 바로 적용한다. live가 아닌 초안은 시험이 끝나면 Preview(false)가 저장값으로 되돌리고(초안 ●는 남는다),
+    // live 초안은 Set이 이미 적용했고 돌아오면 Preview(false)가 다시 적용한다.
+    internal static void Tune(Draft d,ProjectParameters.Field f,string value)
+    {
+        Set(d,f,value);
+        if(d.live) return;
+        Apply(d);
+        if(!previewed.Contains(d)) previewed.Add(d);
     }
     // 구조 편집(ProjectStructure.AddElement 등)과 여러 값을 한 번에 바꾸는 편집. 실행 취소 한 번이다.
     internal static void Edit(Draft d,Action<Dictionary<string,string>,JObject> change)
@@ -178,7 +195,7 @@ internal static class DraftStore
     internal static void Clear()
     {
         foreach(var d in drafts.Values.Where(o=>o.live).ToArray()) Unlive(d);
-        Preview(false); drafts.Clear();
+        Preview(false); drafts.Clear(); Recent.Clear();
     }
 
     private static void Apply(Draft d,bool valuesOnly=false)=>Apply(d,d.files,d.values,valuesOnly);
@@ -220,5 +237,5 @@ internal static class DraftStore
         d.lastPath=null;
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset(){ drafts.Clear(); previewed.Clear(); }
+    private static void Reset(){ drafts.Clear(); previewed.Clear(); Recent.Clear(); }
 }

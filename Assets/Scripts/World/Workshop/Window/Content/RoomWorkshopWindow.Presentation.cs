@@ -13,15 +13,15 @@ public sealed partial class RoomWorkshopWindow
     internal static readonly GroupView[] PresentationViews=
     {
         new GroupView{name="화면",docs=new[]{typeof(CameraSettingsSO),typeof(HitBoxColorConfigSO)},
-            note="카메라·벡터·분위기 수치는 바로 반영됩니다. 시험(F6)에서 월드 연출을 보며 다듬습니다. 렌즈·PPU는 Unity Sunyunie 화면 탭에서 고칩니다."},
+            note="카메라·벡터·분위기 수치는 바로 반영됩니다. 시험(F6) 중 F7 › 최근에서 고친 칸을 바로 다듬고, F7 › 조명에서 F8 조명을 장면 기본값으로 저장합니다. 렌즈·PPU는 Unity Sunyunie 화면 탭에서 고칩니다."},
         new GroupView{name="연출",docs=new[]{typeof(FeedbackCatalog)},include=f=>!FeedbackSound(f),
-            note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 해 보며 확인합니다. 효과음 칸은 [모든 필드]에서 고칩니다."},
+            note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 하거나 F7 › 미리보기로 이 효과를 재생해 확인합니다. 효과음 칸은 [모든 필드]에서 고칩니다."},
         new GroupView{name="분위기",docs=new[]{typeof(AtmosphereLibrary),typeof(TerrainReliefProfile)},
-            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 방부터 반영됩니다. 시험 중 F8 조명 패널로 장면 조명을 함께 봅니다."},
+            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 방부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
         new GroupView{name="입자",docs=new[]{typeof(ParticleLibrary)},
             note="입자 프리셋·밀도·예산은 바로 반영됩니다. 시험(F6)에서 전투 입자의 양을 보며 다듬습니다."},
         new GroupView{name="글자",docs=new[]{typeof(TextMotionLibrary),typeof(CombatTextLibrary),typeof(StatusEffectPalette)},
-            note="글자는 다음 표시부터 반영됩니다. 글자 모션 프리셋 묶음을 고르면 ▶로 견본 글에 재생합니다. 피해 숫자·상태이상 글자는 시험(F6)에서 적을 때려 봅니다."},
+            note="글자는 다음 표시부터 반영됩니다. 글자 모션 프리셋 묶음을 고르면 ▶로 견본 글에 재생합니다. 피해 숫자·상태이상 글자는 시험(F6)에서 적을 때리거나 F7 › 미리보기로 봅니다."},
         new GroupView{name="UI 스타일",docs=new[]{typeof(UISkinSettings),typeof(UIChrome)},
             note="모양은 켜진 UI가 바로 다시 칠합니다. 창 열림·체력바·스킬 연출은 시험(F6)에서 V·C 창과 피격으로 확인합니다."},
     };
@@ -83,6 +83,10 @@ public sealed partial class RoomWorkshopWindow
     private void PresentationAside(RectTransform aside,Group g)
     {
         WorkshopUI.Label(aside,"미리보기",4,2,150,16,10);
+        // 시험 중 F7 › 미리보기의 기본 연출·피해 숫자 스타일 = 이 화면에서 마지막으로 고른 효과·스타일.
+        if(g.entry.source is FeedbackCatalog && presentation.draft.byPath.TryGetValue(g.key+"/cue",out var cue) && Enum.TryParse(presentation.draft.Value(cue),out FeedbackCue picked))
+            WorkshopTuning.PreviewCue=picked;
+        if(g.entry.source is CombatTextLibrary && g.key.StartsWith("styles/@",StringComparison.Ordinal)) WorkshopTuning.PreviewStyle=Uri.UnescapeDataString(g.key.Substring("styles/@".Length));
         string body=presentation.views[presentation.view].note;
         int top=22;
         if(g.entry.source is UISkinSettings && SkinRole(g.key) is UISkinRole role)

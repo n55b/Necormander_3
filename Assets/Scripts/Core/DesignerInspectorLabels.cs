@@ -436,6 +436,16 @@ BoneMasterAIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 
 BoneMasterPhase2AIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터 확률. 0.3 = 30%. 남은 비율은 일반 패턴입니다.
 BoneMasterAIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
 BoneMasterPhase2AIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 피격 시 보스가 회복합니다.
+CameraSettingsSO.sunIntensity|빛 강도|F8 태양 › 빛 강도. 방 기본광·하이라이트·구름 그늘에 곱합니다.
+CameraSettingsSO.sunHighlight|하이라이트|F8 태양 › 하이라이트. 해를 향한 가장자리의 밝기입니다.
+CameraSettingsSO.sunColor|햇빛 색|F8 태양 › 빨강·초록·파랑. 방 기본광 색에 곱합니다.
+CameraSettingsSO.bloomThreshold|블룸 밝기 기준|이보다 밝은 픽셀이 번집니다. 낮을수록 많이 번집니다.
+CameraSettingsSO.bloomRadius|블룸 반경|빛이 번지는 거리입니다.
+CameraSettingsSO.shaftScale|빛줄기 배율|방 프로필의 빛줄기 세기에 곱합니다.
+CameraSettingsSO.mistWindScale|안개 바람 배율|안개·구름이 흐르는 속도에 곱합니다. 0이면 멈춥니다.
+CameraSettingsSO.depthSuppression|공간 깊이 줄임|1이면 원경·지면 음영·공간 시차를 끕니다. F8 공간 깊이 = 1 − 이 값.
+CameraSettingsSO.cloudSuppression|구름 그림자 줄임|1이면 바닥의 구름 그늘을 끕니다. F8 구름 그림자 = 1 − 이 값.
+CameraSettingsSO.airSuppression|환경 입자 줄임|1이면 원경·근경 환경 입자를 끕니다. F8 환경 입자량 = 1 − 이 값.
 ";
 
     private const string WordData = @"

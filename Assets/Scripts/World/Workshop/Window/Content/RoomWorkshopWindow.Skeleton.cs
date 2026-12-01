@@ -427,10 +427,10 @@ public sealed partial class RoomWorkshopWindow
     private static string Shown(ProjectParameters.Field f,float v)=>(v*f.scale).ToString("0.##",CultureInfo.InvariantCulture);
     // DATA에 소문자 true로 적힌 값도 켜짐이다(모든 수치 화면 DisplayValue와 같은 판정).
     private static bool On(string text)=>bool.TryParse(text,out bool on) && on;
-    private static double Number(string text)=>double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double v) ? v : 0;
-    private static string Format(ProjectParameters.Field f,double v)=>f.type==typeof(int) ? ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) :
+    internal static double Number(string text)=>double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double v) ? v : 0;
+    internal static string Format(ProjectParameters.Field f,double v)=>f.type==typeof(int) ? ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) :
         ((float)v).ToString(CultureInfo.InvariantCulture);
     // 스테퍼 한 칸(표시 단위): int·피해·체력·스택·%·%p는 1, 그 밖(초·유닛·실수)은 0.1. unit은 FieldRow가 그린 단위(unitOf 포함)다.
-    private static double Step(ProjectParameters.Field f,string unit)=>f.type==typeof(int) || unit is "피해" or "체력" or "스택" or "%" or "%p" ? 1 : 0.1;
+    internal static double Step(ProjectParameters.Field f,string unit)=>f.type==typeof(int) || unit is "피해" or "체력" or "스택" or "%" or "%p" ? 1 : 0.1;
 }
 #endif

@@ -49,6 +49,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).Distinct().ToArray();
     internal static void Rebuild()=>ProjectStructure.Rebuild(Registries());
     internal static ScriptableObject Source(string id)=>id!=null && byId.TryGetValue(id,out var e) ? e.source : null;
+    // 묶인 엔트리(제작실 EnsureCatalog가 묶은 색인은 시험 씬에도 남는다). 시험 중 F7이 DATA 문서가 없는 설정의 초안을 연다.
+    internal static Entry EntryOf(ScriptableObject s)=>s!=null && bySource.TryGetValue(s,out var id) && byId.TryGetValue(id,out var e) ? e : null;
     // 실행 중 저장 검증의 시작 아이템·장비(삭제할 수 없음): 살아 있는 Growth 값(DATA 적용 뒤).
     internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().SelectMany(g=>new ScriptableObject[]{g.startingItem,g.startingEquipment})
         .Where(s=>s!=null).Select(Reference),StringComparer.Ordinal);

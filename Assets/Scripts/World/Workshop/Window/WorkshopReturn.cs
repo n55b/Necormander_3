@@ -20,10 +20,12 @@ public sealed class WorkshopReturn : MonoBehaviour
     private readonly List<GameObject> spawned=new();                   // 적 패널·F6이 소환한 적. [모두 제거]는 이것만 지운다(허수아비는 남는다)
     private RectTransform summonPanel; private TMP_Text summonResult; private float summonRefresh; private TMP_Text[] summonLines;   // 소환수 패널(실황 세 줄은 0.25초마다 글자만)
     private RectTransform equipPanel;                                  // 장비 패널(강화 −/+)
+    private WorkshopTuning tuning;                                     // 튜닝 F7(패널과 자리가 겹쳐 '패널은 하나만'에 든다)
 
     internal static void Block(RectTransform rect){ if(rect!=null && !blockers.Contains(rect)) blockers.Add(rect); }
     // 도구막대·열린 패널 사각형 안이거나, 그 안에서 시작한 드래그 중이면 전투 클릭을 막는다(LightingDebugPanel 방식).
-    internal static bool CapturesPointer=>WorkshopTrial.Active && (dragging || Inside());
+    // F7 고르기 창(WorkshopUI.Picker의 전체 화면 차단막)이 열려 있는 동안도 막는다.
+    internal static bool CapturesPointer=>WorkshopTrial.Active && (dragging || WorkshopUI.OverlayOpen || Inside());
     private static bool Inside()
     {
         var mouse=Mouse.current; if(mouse==null) return false;
@@ -68,6 +70,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         }
         else if (DraftStore.Previewing) WorkshopUI.Label(canvas.transform,"미저장 초안으로 시험 중",493,6,140,15,8).color=WorkshopUI.Mint;
         giveResult=WorkshopUI.Label(canvas.transform,"",493,22,140,12,8);   // 패널과 겹치므로 패널이 열려 있는 동안 숨긴다
+        tuning=gameObject.AddComponent<WorkshopTuning>(); tuning.Initialize(canvas,this);
         StartCoroutine(Give());
     }
     // 콘텐츠 시험의 지급·소환. 아이템은 새 게임 초기화(시작 아이템·장비 등)가 끝난 주머니에 넣고, 적(몬스터 화면 F6)은 count번 소환하고, 장비(장비 화면 F6)는 시작 장비 대신 장착한다.
@@ -115,8 +118,9 @@ public sealed class WorkshopReturn : MonoBehaviour
         }
         giveResult.text=string.Join(" · ",lines);
     }
-    // 패널(상태이상·아이템·적·소환수·장비)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
-    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null && summonPanel==null && equipPanel==null);
+    // 패널(상태이상·아이템·적·소환수·장비·튜닝 F7)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
+    internal void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null && summonPanel==null && equipPanel==null && !tuning.IsOpen);
+    internal void ClosePanels(){ CloseStatus(); CloseItems(); CloseFoes(); CloseSummons(); CloseEquipment(); }
     private void CloseItems(){ if(itemPanel!=null) Destroy(itemPanel.gameObject); itemPanel=null; ShowResult(); }
     private void CloseStatus(){ if(statusPanel!=null) Destroy(statusPanel.gameObject); statusPanel=null; ShowResult(); }
     private void CloseFoes(){ if(foePanel!=null) Destroy(foePanel.gameObject); foePanel=null; ShowResult(); }
@@ -126,7 +130,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleItems(Canvas canvas)
     {
         if(itemPanel!=null){ CloseItems(); return; }
-        CloseStatus(); CloseFoes(); CloseSummons(); CloseEquipment();
+        CloseStatus(); CloseFoes(); CloseSummons(); CloseEquipment(); tuning.Hide();
         itemPanel=WorkshopUI.Frame(canvas.transform,"Trial items",437,25,196,150).rectTransform; Block(itemPanel);
         giveResult.gameObject.SetActive(false);
         DrawItems("");
@@ -184,7 +188,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleFoes(Canvas canvas)
     {
         if(foePanel!=null){ CloseFoes(); return; }
-        CloseStatus(); CloseItems(); CloseSummons(); CloseEquipment();
+        CloseStatus(); CloseItems(); CloseSummons(); CloseEquipment(); tuning.Hide();
         foePanel=WorkshopUI.Frame(canvas.transform,"Trial foes",229,25,196,150).rectTransform; Block(foePanel);
         giveResult.gameObject.SetActive(false);
         DrawFoes("");
@@ -245,7 +249,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleSummons(Canvas canvas)
     {
         if(summonPanel!=null){ CloseSummons(); return; }
-        CloseStatus(); CloseItems(); CloseFoes(); CloseEquipment();
+        CloseStatus(); CloseItems(); CloseFoes(); CloseEquipment(); tuning.Hide();
         summonPanel=WorkshopUI.Frame(canvas.transform,"Trial summons",175,25,196,64).rectTransform; Block(summonPanel);
         giveResult.gameObject.SetActive(false);
         // 이름에 '/'가 있어 Transform.Find로 찾지 않고 배열로 든다(검사는 이름으로 읽는다).
@@ -290,7 +294,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleEquipment(Canvas canvas)
     {
         if(equipPanel!=null){ CloseEquipment(); return; }
-        CloseStatus(); CloseItems(); CloseFoes(); CloseSummons();
+        CloseStatus(); CloseItems(); CloseFoes(); CloseSummons(); tuning.Hide();
         equipPanel=WorkshopUI.Frame(canvas.transform,"Trial equipment",121,25,196,64).rectTransform; Block(equipPanel);
         giveResult.gameObject.SetActive(false);
         DrawEquipment("");
@@ -335,7 +339,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleStatus(Canvas canvas)
     {
         if(statusPanel!=null){ CloseStatus(); return; }
-        CloseItems(); CloseFoes(); CloseSummons(); CloseEquipment(); giveResult.gameObject.SetActive(false);
+        CloseItems(); CloseFoes(); CloseSummons(); CloseEquipment(); tuning.Hide(); giveResult.gameObject.SetActive(false);
         statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,82).rectTransform; Block(statusPanel);
         WorkshopUI.Choice(statusPanel,"대상",4,4,188,18,new[]{"가까운 적","모든 적","플레이어"},()=>target,i=>target=i);   // 버튼 이름 "대상/<라벨>"
         var kinds=new[]{(StatusType.Stun,"기절"),(StatusType.Freeze,"빙결"),(StatusType.Bleed,"출혈"),(StatusType.Poison,"중독"),(StatusType.BloodPop,"비폭"),(StatusType.Vulnerable,"취약")};

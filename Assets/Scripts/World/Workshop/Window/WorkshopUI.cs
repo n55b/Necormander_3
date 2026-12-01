@@ -537,6 +537,7 @@ internal static class WorkshopUI
         search.Select(); search.ActivateInputField();
     }
     private static GameObject overlay;
+    internal static bool OverlayOpen=>overlay!=null;
     // 차단막(바깥 클릭 = 닫기)이 깔린 전체 화면 오버레이. 하나만 둔다. Esc는 창 Update가 CloseOverlay()로 닫는다.
     internal static RectTransform Overlay(RectTransform parent,string name,float shade=.5f)
     {

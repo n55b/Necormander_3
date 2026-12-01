@@ -37,7 +37,7 @@ public sealed partial class RoomWorkshopWindow
     }
     // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적·소환수는 게임에 보이는 이름(MonsterName),
     // 원본 소환수 스킬은 skillName(비면 에셋 이름), 새 콘텐츠 스킬은 title. 장비는 equipmentName(새 장비는 변형 이름이 그 칸에 들어간다). 설정 SO는 SettingTitles.
-    private static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source!=null && SettingTitles.TryGetValue(e.source.GetType(),out var setting) ? setting :
+    internal static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source!=null && SettingTitles.TryGetValue(e.source.GetType(),out var setting) ? setting :
         e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? MonsterName(e) :
         e.source is MinionSkillSO skill && !IsItemVariant(e) && !string.IsNullOrWhiteSpace(skill.skillName) ? skill.skillName :
         e.source is EquipmentSO eq && !string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.equipmentName : e.Title;

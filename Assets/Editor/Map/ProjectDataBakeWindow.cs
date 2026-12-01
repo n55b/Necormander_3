@@ -191,7 +191,7 @@ public static class ProjectDataBakeCheck
         var sounds = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.Where(r => r.asset is AudioClip).ToArray();
         var preset = motion.presets.FirstOrDefault(p => p.swatches is { Length: > 0 });
         Require(charger != null && charger.AttackSound == null && feedback != null && feedback.effects.Length > 0 && preset != null && particles != null &&
-            particles.decorativePixelBudget.z != 9000 && camera != null && sounds.Length >= 2,
+            particles.decorativePixelBudget.z != 9000 && camera != null && camera.sunIntensity != 1.2f && camera.groundShadowLength != 2 && sounds.Length >= 2,
             "the charger has no attack sound, a preset has swatches and the catalog lists sounds (re-bake it after adding sounds)");
         fixture.Keep(charger, feedback, motion, particles, camera);
         var (a, b) = (sounds[0], sounds[1]);
@@ -202,7 +202,8 @@ public static class ProjectDataBakeCheck
         string feedbackDoc = fixture.Parameters(feedback, new JObject { ["chestOpenOffset/y"] = "0.7", [clipsKey] = a.key + "," + b.key });
         string motionDoc = fixture.Parameters(motion, new JObject { ["presets/@" + Uri.EscapeDataString(preset.id) + "/swatches/0/x"] = swatchX.ToString() });
         string particlesDoc = fixture.Parameters(particles, new JObject { ["decorativePixelBudget/z"] = "9000" });
-        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF" });
+        // P6-3: 장면 조명 기본값(F7 [던전 조명 저장]이 쓰는 칸)과 넓힌 그림자 길이 범위(0~2.75).
+        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF", ["sunIntensity"] = "1.2", ["groundShadowLength"] = "2" });
         string[] documents = { chargerDoc, feedbackDoc, motionDoc, particlesDoc, cameraDoc };
 
         var plan = ProjectDataBake.Plan();
@@ -225,6 +226,8 @@ public static class ProjectDataBakeCheck
             "(a) the feedback .asset has the chest offset and the two-clip list");
         Require(motion.Find(preset.id).swatches[0].x == swatchX && particles.decorativePixelBudget.z == 9000 && stroke.r == 0x11 && stroke.g == 0x22 && stroke.b == 0x33 && stroke.a == 255,
             "(a) the int vector element, the int vector field and the camera color are baked");
+        Require(Mathf.Approximately(camera.sunIntensity, 1.2f) && Mathf.Approximately(camera.groundShadowLength, 2f),
+            "(a) the camera .asset has the scene light intensity and the widened shadow length (" + camera.sunIntensity + ", " + camera.groundShadowLength + ")");
         foreach (string document in documents)
             Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
         // 인스펙터 소유(P6 명세 9장 12 → 11장 (a) 검토, P6-2): 화면·연출 설정 SO 11개와 맵 생성 SO는 제작실이 맡는다.

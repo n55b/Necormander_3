@@ -106,46 +106,13 @@ public sealed class SunyuniePanel : EditorWindow
 
         EditorGUILayout.Space();
         Label("플레이어 이동과 근접 공격", EditorStyles.boldLabel);
-        var player = EditorApplication.isPlaying && GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (player != null)
-            editPlayerDefaults = GUILayout.Toolbar(editPlayerDefaults ? 1 : 0, PlayerTargets, Style(GUI.skin.button)) == 1;
-        if (player != null && !editPlayerDefaults)
-        {
-            DrawPlayerControls(player, ref playerSettings);
-            DrawPlayerControls(player.GetComponent<MeleeCombatController>(), ref meleeSettings);
-        }
-        else DrawPlayerDefaults();
+        DrawPlayerDefaults();
     }
 
-    private SerializedObject playerSettings, meleeSettings;
-    private bool editPlayerDefaults;
-    private static readonly string[] PlayerTargets = { "현재 플레이어 · 시험값", "기본값 · DATA" };
-    // '현재 플레이어 · 시험값'이 고치는 다섯 값(DATA BALANCE/PLAYER의 옛 두 파일). 기본값 · DATA는 DATA 파일의 모든 키를 돈다.
-    private static readonly (string file, string field, string caption)[] PlayerFields =
-    {
-        ("movement.json", "clearedRoomSprint", "완료한 방 질주 배율"),
-        ("movement.json", "hurtPushDistance", "피격 밀림 거리"),
-        ("melee.json", "aimAssistDegrees", "조준 보정 최대 각도"),
-        ("melee.json", "reachAssistDistance", "공격 거리 보정 한도"),
-        ("melee.json", "attackWalkSpeedMultiplier", "공격 중 걷기 배율")
-    };
-
-    private void DrawPlayerControls(Component component, ref SerializedObject data)
-    {
-        if (component == null) return;
-        if (data == null || data.targetObject != component) data = new SerializedObject(component);
-        data.Update();
-        foreach (var (_, field, caption) in PlayerFields)
-        {
-            var property = data.FindProperty(field);
-            if (property != null) EditorGUILayout.PropertyField(property, new GUIContent(caption));
-        }
-        if (data.ApplyModifiedProperties()) EditorUtility.SetDirty(component);
-    }
-
+    // 옛 '현재 플레이어 · 시험값'(플레이어 인스턴스 직접 편집)은 제작실 시험(F6)의 튜닝 F7 › 플레이어가 대신한다(이관 계획 P6 명세 5.4).
     private void DrawPlayerDefaults()
     {
-        Help("플레이어가 생성될 때 DATA BALANCE/PLAYER 값이 프리팹 기본값을 덮어씁니다. 제작실 > 게임 콘텐츠 > 플레이어에서 편집하세요.", MessageType.Info);
+        Help("플레이어가 생성될 때 DATA BALANCE/PLAYER 값이 프리팹 기본값을 덮어씁니다. 제작실 > 게임 콘텐츠 > 플레이어에서 편집하세요. 시험 중 값은 제작실 시험(F6)의 F7 › 플레이어에서 바로 바꿉니다.", MessageType.Info);
         using (new EditorGUI.DisabledScope(!WorkshopBuild.CanOpenInPlayMode()))
         {
             if (Button("제작실에서 플레이어 수치 편집")) WorkshopBuild.OpenInPlayMode();

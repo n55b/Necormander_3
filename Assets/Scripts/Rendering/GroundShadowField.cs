@@ -138,7 +138,7 @@ public sealed class GroundShadowField : MonoBehaviour
         var preview = LightingPreview.Active;
         float angle = (preview != null ? preview.azimuth + 180 : settings.groundShadowAngle) * Mathf.Deg2Rad;
         float length = preview != null ? 1f / Mathf.Tan(preview.elevation * Mathf.Deg2Rad) : settings.groundShadowLength;
-        Shader.SetGlobalFloat("_GroundSunWeight",preview?.intensity ?? 1);
+        Shader.SetGlobalFloat("_GroundSunWeight",preview?.intensity ?? settings.sunIntensity);
         Shader.SetGlobalVector("_GroundKey", new Vector4(Mathf.Cos(angle) * length, Mathf.Sin(angle) * length,
             preview?.shadows ?? settings.groundShadowStrength, ambient));
         Shader.SetGlobalInt("_GroundLightCount", count);

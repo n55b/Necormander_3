@@ -67,10 +67,25 @@ public class CameraSettingsSO : ScriptableObject
     [Range(.65f, 1.6f)] public float occlusionMistSize = 1;
     [Range(0, 1)] public float groundShadowStrength = .60f;
     [Range(-180, 180)] public float groundShadowAngle = -32f;
-    [Range(.1f, 1.2f)] public float groundShadowLength = .56f;
-    [Range(0, 3)] public int canopyWindPixels = 2;
+    // F8 고도 20°~90°(길이 = 1/tan(고도)). F7 [던전 조명 저장]이 그 범위를 그대로 쓴다.
+    [Range(0f, 2.75f)] public float groundShadowLength = .56f;
+    [Range(0, 4)] public int canopyWindPixels = 2;
     public PixelMotionStep enemyMotion = PixelMotionStep.Continuous;
     public PixelMotionStep summonMotion = PixelMotionStep.Continuous;
+
+    // LightingPreview(F8)가 없을 때 렌더러가 쓰는 값. 기본값은 옛 상수라 칸이 없는 에셋은 전과 같다.
+    // 마을 조명(WORLD/VILLAGES)을 저장하지 않은 씬은 모두 이 값을 쓴다. 범위는 F8 슬라이더와 같다.
+    [Header("조명 기본값 (장면 · F8 장면 기본값)")]
+    [Range(0, 2)] public float sunIntensity = 1;
+    [Range(0, 1.5f)] public float sunHighlight = LightingPreview.DefaultHighlight;
+    public Color sunColor = Color.white;
+    [Range(.05f, .95f)] public float bloomThreshold = LightingPreview.DefaultThreshold;
+    [Range(.5f, 3)] public float bloomRadius = LightingPreview.DefaultRadius;
+    [Range(0, 3)] public float shaftScale = 1;
+    [Range(0, 3)] public float mistWindScale = 1;
+    [Range(0, 1)] public float depthSuppression;
+    [Range(0, 1)] public float cloudSuppression;
+    [Range(0, 1)] public float airSuppression;
 
     [Header("제외")]
     [Tooltip("여기 적은 씬 이름에는 적용하지 않는다.")]
