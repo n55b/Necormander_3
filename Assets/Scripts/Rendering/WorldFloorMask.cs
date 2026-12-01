@@ -4,6 +4,10 @@ using UnityEngine;
 using UnityEngine.Tilemaps;
 
 // An R8 cell stores open floor (255) or solid/void (0). Rebuilt once per floor and patched on tile changes.
+// Two open-floor masks exist. The movement mask (Texture, IsOpen, particle collision) also closes unsteppable
+// cells and cells under closed door barriers. The visual mask bound to materials as _FloorMask follows what is
+// drawn: a barrier collider is far larger than the door art, and an unsteppable strip repainted with the floor
+// tile looks like floor, so carving either out of mist would leave a cell-shaped hole.
 // A second R8 mask marks raised walls (255) that cast ground contact shadows. Flat rims, filler,
 // shores, unsteppable cells and void stay 0 even though they block movement.
 // A third R8 mask stores the relief footInset on cliff-foot cells over ground. The foot art covers
@@ -13,8 +17,8 @@ public sealed class WorldFloorMask : MonoBehaviour
 {
     private Tilemap ground, wall, blocked;
     private BoundsInt bounds;
-    private Texture2D cells, wallCells, footCells;
-    private byte[] bytes, wallBytes, footBytes;
+    private Texture2D cells, visualCells, wallCells, footCells;
+    private byte[] bytes, visualBytes, wallBytes, footBytes;
     private static TerrainReliefProfile relief;
     private static bool reliefLoaded;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -41,7 +45,7 @@ public sealed class WorldFloorMask : MonoBehaviour
     private static byte FootInset(TileBase tile)
     {
         var profile = Relief;
-        if (tile == null || profile == null || tile != profile.cliffFoot) return 0;
+        if (profile == null || !profile.IsFoot(tile)) return 0;
         return (byte)Mathf.Clamp(Mathf.RoundToInt(profile.footInset * 255), 0, 255);
     }
     private bool fullUpload, resize;
@@ -152,12 +156,20 @@ public sealed class WorldFloorMask : MonoBehaviour
         int index = (cell.y - bounds.yMin) * bounds.size.x + cell.x - bounds.xMin;
         bool barrier = barriers.ContainsKey(cell);
         var wallTile = wall != null ? wall.GetTile(cell) : null;
-        byte next = !barrier && ground.HasTile(cell) && wallTile == null && !(blocked != null && blocked.HasTile(cell)) ? (byte)255 : (byte)0;
-        // Closed doors stand up like the walls they close.
-        byte casts = barrier || CastsContact(wallTile) ? (byte)255 : (byte)0;
-        byte foot = !barrier && ground.HasTile(cell) ? FootInset(wallTile) : (byte)0;
-        if (bytes[index] == next && wallBytes[index] == casts && footBytes[index] == foot) return false;
+        var groundTile = ground.GetTile(cell);
+        bool hasGround = groundTile != null;
+        var blockedTile = blocked != null ? blocked.GetTile(cell) : null;
+        bool unsteppable = blockedTile != null;
+        // An unsteppable cell repainted with its own floor tile is invisible collision: it still looks like floor.
+        byte visual = hasGround && wallTile == null && (blockedTile == null || blockedTile == groundTile) ? (byte)255 : (byte)0;
+        byte open = hasGround && wallTile == null && !unsteppable ? (byte)255 : (byte)0;
+        // Door barriers block movement only. Visual masks ignore them (see the header).
+        byte next = barrier ? (byte)0 : open;
+        byte casts = CastsContact(wallTile) ? (byte)255 : (byte)0;
+        byte foot = hasGround ? FootInset(wallTile) : (byte)0;
+        if (bytes[index] == next && visualBytes[index] == visual && wallBytes[index] == casts && footBytes[index] == foot) return false;
         bytes[index] = next;
+        visualBytes[index] = visual;
         wallBytes[index] = casts;
         footBytes[index] = foot;
         return true;
@@ -193,15 +205,22 @@ public sealed class WorldFloorMask : MonoBehaviour
         if (w == 0 || h == 0 || w > SystemInfo.maxTextureSize || h > SystemInfo.maxTextureSize)
         {
             if (cells != null) Destroy(cells);
+            if (visualCells != null) Destroy(visualCells);
             if (wallCells != null) Destroy(wallCells);
             if (footCells != null) Destroy(footCells);
-            cells = null; wallCells = null; footCells = null; bytes = null; wallBytes = null; footBytes = null; fullUpload = false;
+            cells = null; visualCells = null; wallCells = null; footCells = null;
+            bytes = null; visualBytes = null; wallBytes = null; footBytes = null; fullUpload = false;
             yield break;
         }
         if (cells == null || cells.width != w || cells.height != h)
         {
             if (cells != null) Destroy(cells);
             cells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room floor mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        }
+        if (visualCells == null || visualCells.width != w || visualCells.height != h)
+        {
+            if (visualCells != null) Destroy(visualCells);
+            visualCells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room visual floor mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         }
         if (wallCells == null || wallCells.width != w || wallCells.height != h)
         {
@@ -214,6 +233,7 @@ public sealed class WorldFloorMask : MonoBehaviour
             footCells = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Room cliff foot mask", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         }
         bytes = new byte[w * h];
+        visualBytes = new byte[w * h];
         wallBytes = new byte[w * h];
         footBytes = new byte[w * h];
         doorFootprints.Clear(); barriers.Clear();
@@ -236,6 +256,7 @@ public sealed class WorldFloorMask : MonoBehaviour
                 if (layer == null) continue;
                 byte value = layer == ground ? (byte)255 : (byte)0;
                 bool raised = layer == wall;
+                bool collision = layer == blocked;
                 for (int z = bounds.zMin; z < bounds.zMax; z++)
                 for (int row = 0; row < h; row += rows)
                 {
@@ -246,6 +267,13 @@ public sealed class WorldFloorMask : MonoBehaviour
                     for (int i = 0; i < w * height; i++)
                     {
                         if (tiles[i] == null) continue;
+                        if (collision)
+                        {
+                            // Keep the visual mask open when the unsteppable tile only repeats the floor art.
+                            var cell = new Vector3Int(bounds.xMin + i % w, bounds.yMin + row + i / w, z);
+                            if (tiles[i] != ground.GetTile(cell)) visualBytes[offset + i] = 0;
+                        }
+                        else visualBytes[offset + i] = value;
                         if (raised)
                         {
                             if (CastsContact(tiles[i])) wallBytes[offset + i] = 255;
@@ -263,6 +291,7 @@ public sealed class WorldFloorMask : MonoBehaviour
             }
         }
         finally { System.Buffers.ArrayPool<TileBase>.Shared.Return(tiles, clearArray: true); }
+        // Closed doors close the movement mask only.
         foreach(var door in DoorUpController.Closed) if(door!=null) DoorChanged(door,true);
         fullUpload = true;
     }
@@ -274,6 +303,8 @@ public sealed class WorldFloorMask : MonoBehaviour
         {
             cells.LoadRawTextureData(bytes);
             cells.Apply(false, false);
+            visualCells.LoadRawTextureData(visualBytes);
+            visualCells.Apply(false, false);
             wallCells.LoadRawTextureData(wallBytes);
             wallCells.Apply(false, false);
             footCells.LoadRawTextureData(footBytes);
@@ -286,6 +317,7 @@ public sealed class WorldFloorMask : MonoBehaviour
             foreach (int page in changedPages)
             {
                 CopyPage(page, bytes, cells);
+                CopyPage(page, visualBytes, visualCells);
                 CopyPage(page, wallBytes, wallCells);
                 CopyPage(page, footBytes, footCells);
             }
@@ -312,7 +344,7 @@ public sealed class WorldFloorMask : MonoBehaviour
             return;
         }
         target.SetFloat("_HasFloorMask", 1);
-        target.SetTexture("_FloorMask", cells);
+        target.SetTexture("_FloorMask", visualCells);
         target.SetTexture("_WallMask", wallCells);
         target.SetTexture("_FootMask", footCells);
         target.SetVector("_FloorMaskSize", new Vector4(cells.width, cells.height, 1f / cells.width, 1f / cells.height));
@@ -321,6 +353,7 @@ public sealed class WorldFloorMask : MonoBehaviour
     private void OnDestroy()
     {
         if (cells != null) Destroy(cells);
+        if (visualCells != null) Destroy(visualCells);
         if (wallCells != null) Destroy(wallCells);
         if (footCells != null) Destroy(footCells);
         if (patch != null) Destroy(patch);

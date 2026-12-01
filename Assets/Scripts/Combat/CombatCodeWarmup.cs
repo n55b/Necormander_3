@@ -15,7 +15,7 @@ internal static class CombatCodeWarmup
         typeof(CameraManager), typeof(CombatHudMotion), typeof(PixelActorMotion), typeof(WorldAtmosphere),
         typeof(FloatingTextSpawner), typeof(FloatingTextManager), typeof(TextFloating),
         typeof(TMPTextEffectPlayer), typeof(PooledHitEffect), typeof(PlayerCombatSoundController),
-        typeof(MonsterDeathHandler), typeof(FinisherFlight), typeof(RewardProcessor),
+        typeof(MonsterDeathHandler), typeof(RewardProcessor),
         typeof(GroundItem), typeof(GroundRewardLabel), typeof(FeedbackSurface), typeof(PopupSystem),
         typeof(ImpactCameraOffset), typeof(FeedbackCatalog), typeof(FeedbackBurst), typeof(PlayerFeedback),
         typeof(WorldDepthOrder), typeof(SoundManager), typeof(PlayerAttackSoundData),

@@ -579,7 +579,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             int contacts = 0, immediate = 0, numbers = 0, emitted = 0, drops = 0;
             int labelsBefore = 0, sparksBefore = 0, visibleBefore = 0, lastContact = -1;
             int targetsWithSparks = 0;
-            int flashes = 0, flightsBefore = 0, flights = 0;
+            int flashes = 0;
             double pulseMs = 0, dropMs = 0;
             var box = Instantiate(prefab, center, Quaternion.identity);
             box.destroyOnFinish = false;
@@ -592,7 +592,6 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     contacts++;
                     lastContact = Time.frameCount;
                     if (target.Stat.Visual.LastHitFlashFrame == lastContact) flashes++;
-                    flights = FinisherFlight.FlightsStarted - flightsBefore;
                     immediate = manager.DamageLabelsShown - labelsBefore;
                     emitted = sparks.Emitted - sparksBefore;
                     targetsWithSparks = sparks.VisibleEnemyHits - visibleBefore;
@@ -615,7 +614,6 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     numbers = manager.DamageLabelsShown - labelsBefore;
                 if (frame != 0) return;
                 labelsBefore = manager.DamageLabelsShown;
-                flightsBefore = FinisherFlight.FlightsStarted;
                 sparksBefore = sparks.Emitted;
                 visibleBefore = sparks.VisibleEnemyHits;
                 if (trigger) { box.SetManualHitOnly(false); return; }
@@ -632,7 +630,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     affected++;
             report.sceneResources.Add($"{prefix}{section} targets={targets.Length} contacts={contacts} affected={affected} immediate={immediate} numbers={numbers} sparks={emitted} drops={drops}");
             report.sceneResources.Add($"{prefix}{section} sparkTargets={targetsWithSparks} pulseMs={pulseMs:F2} dropMs={dropMs:F2}");
-            report.sceneResources.Add($"{prefix}{section} hitFlashes={flashes} finishingFlights={flights}");
+            report.sceneResources.Add($"{prefix}{section} hitFlashes={flashes}");
             Destroy(box.gameObject);
         }
         float deadline = Time.realtimeSinceStartup + 10;
