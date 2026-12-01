@@ -16,7 +16,7 @@ using Object = UnityEngine.Object;
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
 // 1~8은 목록·상세, 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
-// 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 넷이면 64px라 긴 이름에서 숨고, 넘침은 화면 묶음의 VerifyText가 본다.
+// 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 다섯이면 57px라 긴 이름에서 숨고, 넘침은 화면 묶음의 VerifyText가 본다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
 {
@@ -280,9 +280,9 @@ public static class WorkshopItemCheck
         Require(WorkshopStatusCheck.Find("뒤로")?.interactable==true,"the back history survives the trial round trip");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS trial loadout, toolbar give and return");
-        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(몬스터·상태이상·아이템)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
+        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(몬스터·상태이상·소환수·아이템)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
         var tabs=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("탭/",StringComparison.Ordinal)).Select(b=>b.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(tabs.SequenceEqual(new[]{"탭/몬스터","탭/상태이상","탭/아이템"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(new[]{"탭/몬스터","탭/상태이상","탭/소환수","탭/아이템"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
         Click("탭/상태이상"); yield return Frames();
@@ -298,7 +298,8 @@ public static class WorkshopItemCheck
         DraftStore.Revert(status);
         Require(!DraftStore.Unsaved.Any() && cloth.MaxStack==stack,"tab check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS content header tabs keep drafts across domains");
-        // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다
+        // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다.
+        // 영역 타일은 전용 화면이 없는 '화면·연출'(P6까지 모든 수치의 영역 목록)이다.
         GameObject.Find("Item detail").GetComponent<ScrollRect>().verticalNormalizedPosition=.5f; yield return Frames();
         scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0 && Location().Contains("아이템"),"item screen shows where it is ("+Location()+")");
@@ -312,17 +313,17 @@ public static class WorkshopItemCheck
         Require(Texts().Any(t=>t.text.StartsWith("2 / ",StringComparison.Ordinal)) && Search()=="" && AssetRows().Length>0,"back returns to the same asset list page");
         yield return Press(Key.Escape);
         Require(WorkshopStatusCheck.Find("콘텐츠 수치")?.gameObject.activeInHierarchy==true,"Esc goes back to the content hub");
-        Click("소환수"); yield return Frames();
-        Require(Search()=="BALANCE/MINION" && Location().Contains("소환수"),"domain tile opens its filtered list ("+Location()+")");
-        var minion=AssetRows()[0].name;
-        Click(minion); yield return Frames();
-        string title=minion.Substring(minion.IndexOf("   ",StringComparison.Ordinal)+3);
-        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › minion › "+title+" ("+Location()+")");
+        Click("화면·연출"); yield return Frames();
+        Require(Search()=="PRESENTATION/" && Location().Contains("화면·연출"),"domain tile opens its filtered list ("+Location()+")");
+        var asset=AssetRows()[0].name;
+        Click(asset); yield return Frames();
+        string title=asset.Substring(asset.IndexOf("   ",StringComparison.Ordinal)+3);
+        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › presentation › "+title+" ("+Location()+")");
         capture?.Invoke("17");
         yield return MouseBack();
-        Require(Search()=="BALANCE/MINION" && AssetRows().Any(r=>r.name==minion),"mouse back restores the filtered list");
+        Require(Search()=="PRESENTATION/" && AssetRows().Any(r=>r.name==asset),"mouse back restores the filtered list");
         yield return MouseBack();
-        Require(WorkshopStatusCheck.Find("소환수")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
+        Require(WorkshopStatusCheck.Find("화면·연출")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
         Click("뒤로"); yield return Frames();
         Require(GameObject.Find("Card")!=null,"back reaches the home screen");
         Click("뒤로"); yield return Frames();

@@ -11,11 +11,11 @@ public sealed partial class RoomWorkshopWindow
     private struct Spot
     {
         public Page page;
-        public string item;     // 상태이상 행 key, 아이템·몬스터 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
-        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 방 목록 listPage
+        public string item;     // 상태이상 행 key, 아이템·몬스터·소환수 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
+        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 소환수 minionPage, 방 목록 listPage
         public float scroll;    // 상세 content y(논리 px, 정수)
-        public string search;   // 모든 수치 dataSearch, 몬스터는 보기 이름(MonsterViews)
-        public int tab;         // 몬스터 적 보기의 하위 탭(monsterTab). 같은 화면 판정에는 쓰지 않는다(탭 전환은 기록하지 않는다)
+        public string search;   // 모든 수치 dataSearch, 몬스터·소환수는 보기 이름(MonsterViews·MinionViews)
+        public int tab;         // 몬스터 적 보기·소환수 보기의 하위 탭(monsterTab·minionTab). 같은 화면 판정에는 쓰지 않는다(탭 전환은 기록하지 않는다)
     }
     private string trialWarned;            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
     // 시험·게임 오버로 LevelWorkshop 씬이 다시 열려도 남는 화면 상태. remembered*(지도)와 같은 방식이다.
@@ -102,22 +102,23 @@ public sealed partial class RoomWorkshopWindow
         page=page,
         item=page switch
         {
-            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Parameters=>dataEntry?.id,
+            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Minions=>MinionDocument, Page.Parameters=>dataEntry?.id,
             Page.Dialogue=>conversation?.id, Page.Art=>art?.source,
             Page.Translations=>translationTable!=null ? translationTable.TableCollectionName+" · "+translationTable.LocaleIdentifier.Code : null,
             Page.Map or Page.Compare or Page.Passage=>Doc?.id,
             _=>null,
         },
-        listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Parameters=>dataPage, _=>listPage },
-        scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : dataSearch, tab=page==Page.Monsters ? monsterTab : 0,
+        listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Minions=>minionPage, Page.Parameters=>dataPage, _=>listPage },
+        scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : page==Page.Minions ? MinionViews[minionView] : dataSearch,
+        tab=page==Page.Monsters ? monsterTab : page==Page.Minions ? minionTab : 0,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
-    // 목록-상세가 한 화면인 상태이상·아이템·몬스터는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터의 보기 전환은 다른 화면이다.
+    // 목록-상세가 한 화면인 상태이상·아이템·몬스터·소환수는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터·소환수의 보기 전환은 다른 화면이다.
     // 방 비교·연결 미리보기는 방 편집의 한 상태다: [편집으로]로 돌아와도 기록이 쌓이지 않고, 뒤로가기는 Back이 닫기로 처리한다.
     private static Page Screen(Page p)=>p is Page.Compare or Page.Passage ? Page.Map : p;
     private static bool SameScreen(Spot a,Spot b)=>Screen(a.page)==Screen(b.page) &&
         (a.page is not (Page.Parameters or Page.Dialogue or Page.Art or Page.Translations) || a.item==b.item) &&
-        (a.page!=Page.Monsters || a.search==b.search);
+        (a.page is not (Page.Monsters or Page.Minions) || a.search==b.search);
 
     // 화면 이동 기록: 한 번의 클릭이 Draw를 여러 번 불러도(Navigate 뒤 SelectContent 등) 프레임 끝의 화면만 비교한다.
     private void LateUpdate()
@@ -187,6 +188,10 @@ public sealed partial class RoomWorkshopWindow
                     if(s.item==null) SetMonsterView(Math.Max(0,Array.IndexOf(MonsterViews,s.search)));   // 고른 항목이 없던 보기: 보기부터 되살린다(항목이 있으면 문서 종류가 정한다)
                     monsterTab=s.tab;   // 시험 복귀는 창이 새로 만들어지므로 하위 탭도 기록에서 되살린다
                     OpenMonsters(s.item,s.listPage); break;
+                case Page.Minions:   // 몬스터와 같다: 항목이 없던 보기는 보기부터, 하위 탭은 기록에서
+                    if(s.item==null) SetMinionView(Math.Max(0,Array.IndexOf(MinionViews,s.search)));
+                    minionTab=s.tab;
+                    OpenMinions(s.item,s.listPage); break;
                 case Page.Parameters:
                     showPresets=false;
                     OpenParameters(s.search ?? "");   // 카탈로그를 다시 만든 뒤 그 안의 항목을 고른다(없어졌으면 목록)
@@ -253,7 +258,12 @@ public sealed partial class RoomWorkshopWindow
                 yield return monsterView==0 ? "몬스터" : MonsterViews[monsterView];
                 if(MonsterViewDraft!=null) yield return ContentTitle(MonsterViewDraft.entry);
                 break;
+            case Page.Minions:
+                yield return MinionViews[minionView];
+                if(MinionViewDraft!=null) yield return ContentTitle(MinionViewDraft.entry);
+                break;
             case Page.Balance: yield return "플레이어"; break;
+            case Page.Content: break;   // 허브: 탭 캡션 '전체'를 붙이지 않는다(게임 콘텐츠)
             case Page.Map: case Page.Compare: case Page.Passage:
                 if(Doc!=null) yield return Doc.title;
                 if(page!=Page.Map) yield return page==Page.Compare ? "비교" : "연결 미리보기";

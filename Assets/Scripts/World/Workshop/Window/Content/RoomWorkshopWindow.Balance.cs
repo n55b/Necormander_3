@@ -34,8 +34,10 @@ public sealed partial class RoomWorkshopWindow
             "대쉬"=>"\n\n대쉬 거리 = 속도 × 시간 = "+reach+" 유닛. 소환수 대쉬 공격과 스왑 공격의 사거리도 이 거리입니다.",
             "소환수 규칙"=>"\n\n자동 공격 1타 = 공격력 × 소환수 배율 × 강화 × 무기 × 공통 배율",
             _=>"",
-        }),6,22,146,120,8);
+        }),6,22,146,100,8);
         note.textWrappingMode=TextWrappingModes.Normal; note.overflowMode=TextOverflowModes.Truncate; note.alignment=TextAlignmentOptions.TopLeft;
+        // 소환수별 값(자동 공격·대쉬·대기 효과)은 소환수 화면이다. 뒤로가기가 이 화면으로 돌아온다.
+        HintOn(WorkshopUI.Button(aside,"소환수 화면",4,126,150,18,()=>Safe(()=>OpenMinions(null)),false,"소환수 화면 열기"),"소환수 화면  ·  소환수별 자동 공격·대쉬·대기 효과");
         HelpBox();
         ShowHelp("줄에 마우스를 올리면 설명이 보입니다.","");
         HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{balance.Revert();Draw(page);}),RevertHint);

@@ -307,6 +307,43 @@ FloorBossEntry.boss|보스|
 GrowthRegistrySO.startingItem|시작 아이템|새 게임과 옛 세이브에 없을 때 1개 지급합니다.
 ShopRegistrySO.itemPool|상점 아이템 후보|진열할 아이템 후보입니다. 구매하면 바로 주머니에 들어갑니다. 중첩 한도가 찬 아이템은 골드를 쓰기 전에 구매를 막고, 주머니가 없을 때만 바닥에 드롭합니다.
 ShopRegistrySO.enhanceCostPerLevel|강화 단계당 추가 비용 (골드)|기본 강화 비용 + 현재 단계 × 이 값. 상점당 강화 제한은 강화 NPC/디버그 옵션에서 결정합니다.
+MainMinionDataSO.isEvolvedForm|진화로만 얻음|켜면 마을 소환수 선택과 보상 카드에서 빠지고 진화로만 얻습니다.|
+MainMinionDataSO.evolutions|진화 형태|이 소환수가 진화할 수 있는 소환수입니다. 보통 둘입니다.|
+MainMinionDataSO.evolveRequiredLevelOverride|진화 필요 강화 단계|-1이면 공통값(InventoryManager)을 씁니다.|단계
+MainMinionDataSO.minionSkill|우클릭 스킬|활성 소환수의 우클릭 스킬입니다. 여러 소환수가 함께 쓰면 고칠 때 모두 바뀝니다.|
+MinionFinisher.hitCount|타수|0이면 자동 공격을 하지 않습니다.|회
+MinionFinisher.damageMultiplier|피해 배율|1타 피해 = 플레이어 공격력 × 이 값 × 강화 × 무기 × 자동 공격 공통 배율(플레이어 화면).|배
+MinionFinisher.summonAttackDistance|공격 거리|적과 이 거리까지 다가가 공격합니다.|유닛
+MinionFinisher.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionFinisher.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionFinisher.spawnOffset|조준 방향 밀기|소환수를 조준 방향으로 미는 거리입니다. 대각선 조준에서 판정을 적 높이에 맞춥니다.|유닛
+MinionFinisher.causesHitstun|경직|켜면 맞은 적이 잠깐 멈춥니다.|
+MinionFinisher.knockbackForce|넉백 세기|0이면 밀지 않습니다.|
+MinionFinisher.superArmorDamage|슈퍼아머 삭감|맞은 적의 슈퍼아머를 이만큼 깎습니다.|
+MinionDashModifier.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionDashModifier.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionDashModifier.pushesEnemies|밀침|켜면 맞은 적을 대쉬 방향으로 밀칩니다.|
+MinionDashModifier.pushForce|밀침 거리|밀침이 켜졌을 때만 씁니다.|유닛
+MinionActionSkillSO.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionActionSkillSO.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionDashModifier.hitAtOrigin|출발점 판정|켜면 대쉬 경로 대신 출발 지점에 원형 판정 하나를 남깁니다.|
+MinionDashModifier.width|경로 폭|경로 판정의 폭입니다. 0이면 경로 판정이 없습니다.|유닛
+MinionDashModifier.originRadius|출발점 반지름|출발점 판정 원의 반지름입니다.|유닛
+MinionDashModifier.hitCount|타수|0이면 피해 없음(연출만)입니다.|회
+MinionDashModifier.damageMultiplier|피해 배율|타당 피해 = 플레이어 공격력 × 이 값.|배
+MinionStandbyInfusion.status|상태이상|대기 중일 때 플레이어 평타에 거는 상태이상입니다.|
+MinionStandbyInfusion.chance|확률|휘두르기 1회마다 효과마다 따로 추첨합니다. 100%면 항상 붙습니다.|%|100
+MinionStandbyInfusion.swings|적용 타|모든 타 또는 3타만.|
+MinionStandbyInfusion.duration|지속 시간|0이면 상태이상 공통 지속시간입니다.|초
+MinionEnhanceStep.basicAttackMultiplier|자동 공격 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionEnhanceStep.dashDamageMultiplier|대쉬 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionEnhanceStep.skillDamageMultiplier|스킬 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionAnimSet.duration|시전 시간|애니메이션 전체가 이 길이에 맞춰 재생됩니다. 0이면 1초.|초
+MinionDashAnim.clipDuration|대쉬 연출 클립 시간|0이면 클립의 원래 길이입니다.|초
+SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨감 적용 전).|초
+MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
+MinionActionSkillSO.hitCount|타수|구역 충격파(구역 2 이상)면 무시되고 구역마다 1타입니다.|회
+MinionActionSkillSO.zoneCount|구역 수|1이면 끔. 2 이상이면 직선 박스를 나눠 차례로 터집니다.|개
 PlayerController.movementAccelerationTime|출발 가속 시간 (초)|이동 입력 후 목표 속도에 도달하는 부드러움. 작으면 즉각 출발, 크면 천천히 출발합니다.
 PlayerController.movementSmoothTime|정지 감속 시간 (초)|입력을 놓았을 때 멈추는 부드러움. 작으면 단단하게 멈추고, 크면 미끄러지는 느낌입니다.
 PlayerController.movementTurnTime|방향 전환 시간 (초)|반대 방향 입력에 반응하는 시간. 작으면 빠르게 꺾입니다.

@@ -12,8 +12,9 @@ using UnityEngine.UI;
 public sealed partial class RoomWorkshopWindow : MonoBehaviour
 {
     public WorkshopCatalog catalog;
-    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Monsters·Home and the area header come from the in-game tool move.
-    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters }
+    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Monsters·Minions·Home and the area header come from the in-game tool move.
+    // 새 페이지는 끝에 더한다(인덱스 = 등록표·헤더 탭 순서).
+    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters, Minions }
     private enum Tool { Select, Paint, Erase, Sample, Door, Enemy, Prop, Start, Stamp, Auto, Rect, Fill }
     private Page page;
     private Tool tool;

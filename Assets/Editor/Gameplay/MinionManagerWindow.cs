@@ -13,8 +13,8 @@ using UnityEngine;
 ///  · 미리보기: 스킬/자동 공격/대쉬 애니메이션을 게임과 같은 규칙(시퀀스 순서, 시전시간 배속, 위치 이동,
 ///             이펙트 겹침)으로 재생하고, 타격 이벤트 시점을 타임라인에 표시한다.
 ///
-/// 편집은 전부 SerializedObject 를 거치므로 Undo 가 된다. 소환수/스킬 에셋(ScriptableObject) 수정은
-/// Ctrl+S(Save Project) 때 디스크에 저장되고, 대쉬 공격·대기 효과 탭의 플레이어 프리팹 값은 고치는 즉시 저장된다.
+/// 소환수·스킬 수치는 제작실 > 게임 콘텐츠 > 소환수(DATA)가 맡는다. 이 창의 소환수·스킬 칸은 읽기 전용이고(제작실 이관 계획 P4 D14),
+/// 플레이 중 실황·활성 슬롯 전환·애니메이션 미리보기와 플레이어 프리팹의 기본 히트박스 두 칸만 쓴다. 퇴역은 P4-5.
 /// 같은 스킬 에셋을 여러 소환수가 공유하면(예: 기사·용사) 경고를 띄운다 — 하나를 고치면 같이 바뀐다.
 /// </summary>
 public class MinionManagerWindow : EditorWindow
@@ -214,7 +214,7 @@ public class MinionManagerWindow : EditorWindow
 
     private void DrawTable()
     {
-        EditorGUILayout.HelpBox("칸을 고치면 에셋에 바로 반영되고, Ctrl+S(Save Project) 때 디스크에 저장됩니다(Ctrl+Z 가능). 노란 칸 = 여러 소환수가 같이 쓰는 스킬이라 같이 바뀝니다.", MessageType.Info);
+        EditorGUILayout.HelpBox(MinionScreenNote + " 노란 칸 = 여러 소환수가 같이 쓰는 스킬이라 같이 바뀝니다.", MessageType.Info);
         _tableScroll = EditorGUILayout.BeginScrollView(_tableScroll);
 
         float total = Cols.Sum(c => c.width) + Cols.Length * 4f;
@@ -259,6 +259,8 @@ public class MinionManagerWindow : EditorWindow
             if (GUI.Button(skRect, new GUIContent(skName, shared ? "공유: " + string.Join(", ", _skillUsers[m.minionSkill].Select(u => u.minionName)) : "클릭하면 에셋 선택"), EditorStyles.label)
                 && m.minionSkill != null) EditorGUIUtility.PingObject(m.minionSkill);
 
+            using (new EditorGUI.DisabledScope(true))
+            {
             if (sso != null)
             {
                 Field(Next(2), sso, "cooldownTime", shared);
@@ -298,6 +300,7 @@ public class MinionManagerWindow : EditorWindow
                 EditorGUI.PropertyField(new Rect(enh.x + (w + 4f) * 2f, enh.y, w, enh.height), s0.FindPropertyRelative("skillDamageMultiplier"), GUIContent.none);
             }
             else GUI.Label(enh, "-", EditorStyles.centeredGreyMiniLabel);
+            }
 
             if (so.ApplyModifiedProperties()) _preview.MarkDirty();
             sso?.ApplyModifiedProperties();
@@ -321,6 +324,8 @@ public class MinionManagerWindow : EditorWindow
     private const string PlayerPrefabPath = "Assets/Prefabs/Player Melee.prefab";
     // 대쉬 공격 소환수·스왑·자동 공격·대기 효과 사용은 DATA BALANCE/PLAYER/summons.json이 플레이어 생성 때 프리팹 값을 덮어쓴다(ProjectPlayerTuning).
     private const string PlayerRulesNote = "제작실 > 게임 콘텐츠 > 플레이어에서 편집합니다(DATA가 프리팹 값을 덮어씁니다).";
+    // 소환수·스킬 에셋 칸. 제작실 소환수 화면이 DATA로 편집하므로 이 창에서는 보기만 한다.
+    private const string MinionScreenNote = "제작실 > 게임 콘텐츠 > 소환수에서 편집합니다(이 창의 소환수·스킬 칸은 보기만 합니다).";
     private Vector2 _dashScroll;
 
     private static readonly Col[] DashCols =
@@ -499,6 +504,7 @@ public class MinionManagerWindow : EditorWindow
         // 3) 소환수별 대쉬 공격 수치
         EditorGUILayout.Space(6f);
         EditorGUILayout.LabelField("소환수별 대쉬 공격", EditorStyles.boldLabel);
+        EditorGUILayout.HelpBox(MinionScreenNote, MessageType.Info);
         float total = DashCols.Sum(c => c.width) + DashCols.Length * 4f;
         Rect head = GUILayoutUtility.GetRect(total, 20f, GUILayout.Width(total));
         EditorGUI.DrawRect(head, new Color(0f, 0f, 0f, 0.25f));
@@ -530,6 +536,8 @@ public class MinionManagerWindow : EditorWindow
 
             var origin = so.FindProperty("dashModifier.hitAtOrigin");
             var modeRect = Next(1);
+            using (new EditorGUI.DisabledScope(true))
+            {
             if (origin != null)
             {
                 int mode = EditorGUI.Popup(modeRect, origin.boolValue ? 1 : 0, new[] { "경로", "출발점" });
@@ -545,6 +553,7 @@ public class MinionManagerWindow : EditorWindow
             Field(Next(8), so, "dashModifier.pushesEnemies");
             using (new EditorGUI.DisabledScope(!so.FindProperty("dashModifier.pushesEnemies").boolValue)) Field(Next(9), so, "dashModifier.pushForce");
             Field(Next(10), so, "dashModifier.hitBoxPrefab");
+            }
             bool visual = m.dashAnim != null && m.dashAnim.HasVisual;
             GUI.Label(Next(11), visual ? "있음" : "-", EditorStyles.centeredGreyMiniLabel);
 
@@ -654,12 +663,16 @@ public class MinionManagerWindow : EditorWindow
         {
             EditorGUILayout.LabelField("소환수별 대기 효과", EditorStyles.boldLabel, GUILayout.Width(140f));
             GUILayout.FlexibleSpace();
-            EditorGUILayout.LabelField("모든 효과 확률", GUILayout.Width(90f));
-            _bulkChance = EditorGUILayout.Slider(_bulkChance, 0f, 1f, GUILayout.Width(160f));
-            if (GUILayout.Button("일괄 적용", GUILayout.Width(70f))
-                && EditorUtility.DisplayDialog("확률 일괄 적용", $"모든 소환수의 모든 대기 효과 확률을 {_bulkChance:P0}(으)로 바꾸고 저장합니다.", "적용", "취소"))
-                SetAllStandbyChance(_bulkChance);
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUILayout.LabelField("모든 효과 확률", GUILayout.Width(90f));
+                _bulkChance = EditorGUILayout.Slider(_bulkChance, 0f, 1f, GUILayout.Width(160f));
+                if (GUILayout.Button("일괄 적용", GUILayout.Width(70f))
+                    && EditorUtility.DisplayDialog("확률 일괄 적용", $"모든 소환수의 모든 대기 효과 확률을 {_bulkChance:P0}(으)로 바꾸고 저장합니다.", "적용", "취소"))
+                    SetAllStandbyChance(_bulkChance);
+            }
         }
+        EditorGUILayout.HelpBox(MinionScreenNote, MessageType.Info);
         float total = StandbyCols.Sum(c => c.width) + StandbyCols.Length * 4f + 320f;
         Rect head = GUILayoutUtility.GetRect(total, 20f, GUILayout.Width(total));
         EditorGUI.DrawRect(head, new Color(0f, 0f, 0f, 0.25f));
@@ -689,6 +702,8 @@ public class MinionManagerWindow : EditorWindow
             GUI.Label(new Rect(line.x + 248f, line.y + 2f, 160f, 18f),
                 new GUIContent("대표 상태: " + MinionStandbyInfusion.StatusLabel(SkillStatus(m)) + (statusSrc != null ? $" ({statusSrc})" : ""),
                     "스킬 → 자동 공격 → 대쉬 순서로 찾은 첫 상태이상과 그 출처. '+ 효과 추가'의 기본값으로 씁니다."), EditorStyles.miniLabel);
+            using (new EditorGUI.DisabledScope(true))
+            {
             if (GUI.Button(new Rect(line.x + 412f, line.y + 2f, 80f, 18f), "+ 효과 추가", EditorStyles.miniButton) && list != null)
             {
                 int i = list.arraySize;
@@ -721,6 +736,7 @@ public class MinionManagerWindow : EditorWindow
                 if (GUI.Button(Next(5), new GUIContent("✕", "이 효과 삭제"), EditorStyles.miniButton)) remove = i;
             }
             if (remove >= 0) list.DeleteArrayElementAtIndex(remove);
+            }
             if (so.ApplyModifiedProperties()) _preview.MarkDirty();
             GUILayout.Space(2f);
         }
@@ -774,6 +790,8 @@ public class MinionManagerWindow : EditorWindow
     private void DrawDetail()
     {
         if (_selected == null) { EditorGUILayout.HelpBox("왼쪽에서 소환수를 고르세요.", MessageType.Info); return; }
+        // 아래 인스펙터는 DesignerInspector라 제작실이 편집하는 칸이 회색이다(OwnedByWorkshop). 프리팹·연출 배선·색·소리는 여기서 고친다.
+        EditorGUILayout.HelpBox(MinionScreenNote + " 회색이 아닌 칸(프리팹·연출 배선·색·소리)은 여기서 고칩니다.", MessageType.Info);
 
         // 헤더
         using (new EditorGUILayout.HorizontalScope("box"))

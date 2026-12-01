@@ -145,9 +145,13 @@ public sealed partial class RoomWorkshopWindow
     internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
     internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
+    // 영역 헤더 줄(y 0~30)의 게임 콘텐츠 탭: 허브 탭(id "게임 콘텐츠")과 전용 화면 탭("탭/…"), 왼쪽부터. 자동 점검 '헤더 · 탭 자리'와 소환수 검사 7이 읽는다.
+    internal Button[] CheckHeaderTabs => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => (b.name == "게임 콘텐츠" || b.name.StartsWith("탭/", StringComparison.Ordinal)) && ((RectTransform)b.transform).anchoredPosition.y > -30)
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).ToArray();
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
-    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 넷이면 64px라 긴 이름에서 숨는다(DrawLocation). 아이템·몬스터 검사가 읽는다.
+    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 다섯이면 57px라 긴 이름에서 숨는다(DrawLocation). 아이템·몬스터·소환수 검사가 읽는다.
     internal string CheckLocation => string.Join(" › ", Location());
     // The help card's page buttons ("도움말 <쪽>", not [닫기]) left to right.
     internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
@@ -1307,6 +1311,10 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }, null),
             ("몬스터 · 패턴", "Monsters", new[] { "몬스터 보기/패턴" }, null),
             ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }, null),
+            // 소환수 화면과 스킬 보기, 그리고 소환수 보기로 되돌린다(몬스터와 같은 이유).
+            ("소환수", "Minions", new[] { "탭/소환수" }, "소환수 검색"),
+            ("소환수 · 스킬", "Minions", new[] { "소환수 보기/스킬" }, "소환수 검색"),
+            ("소환수 · 소환수 보기로", "Minions", new[] { "소환수 보기/소환수" }, null),
             ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
             ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
@@ -1326,9 +1334,32 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             yield return null;
             Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
                 Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
+            if (step.page == "Content") Run("헤더 · 탭 자리", HeaderTabs);
             // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
             if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
         }
+    }
+
+    // 게임 콘텐츠 헤더: 탭 다섯([전체] id 게임 콘텐츠 · 상태이상 · 아이템 · 몬스터 · 소환수)이 서로 겹치지 않고 오른쪽 끝이 [?](id 단축키) x−4 안에 있으며,
+    // 탭 끝~[?] 사이의 위치 표시(이름 "위치")가 숨지 않았다. 탭을 더하다 위치 자리를 밀어내면 여기서 먼저 실패한다(넘침 메뉴는 이관 계획 P4 명세 D3 H2).
+    private static string HeaderTabs()
+    {
+        var window = Window;
+        var help = window != null ? window.CheckButton("단축키") : null;
+        if (help == null) return "머리줄 [?] 버튼을 찾지 못했습니다.";
+        var tabs = window.CheckHeaderTabs;
+        string[] expected = { "게임 콘텐츠", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수" };
+        if (!tabs.Select(t => t.name).SequenceEqual(expected)) return "탭이 " + string.Join(", ", tabs.Select(t => t.name)) + "입니다.";
+        if (tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text != "전체") return "허브 탭 캡션이 '" + tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text + "'입니다.";
+        float limit = ((RectTransform)help.transform).anchoredPosition.x - 4, end = 0;
+        foreach (var tab in tabs)
+        {
+            var r = (RectTransform)tab.transform;
+            if (r.anchoredPosition.x < end) return "[" + tab.name + "]가 앞 탭과 겹칩니다.";
+            end = r.anchoredPosition.x + r.sizeDelta.x;
+            if (end > limit) return "[" + tab.name + "] 오른쪽 끝 x" + end + "이 [?] 앞 x" + limit + "을 넘습니다.";
+        }
+        return window.CheckText("위치") == null ? "위치 표시가 숨었습니다(탭이 자리를 차지함)." : null;
     }
 
     // 공용 검색칸(SearchBox): 맞는 것이 없는 검색어로 칸을 떠나면 칸 안에 '0개'와 ×가 보이고(글리프·넘침도 본다), ×를 누르면 빈 칸으로 돌아간다.

@@ -100,6 +100,8 @@ public sealed partial class RoomWorkshopWindow
         Func<(float scale,string unit)> unitOf=null,bool redraw=false,int lines=1,string[] choices=null,Func<int,string> disabledReason=null,
         Func<ProjectParameterBindings.Entry,bool> refFilter=null)
     {
+        // 참조 목록 칸은 배열 타입이라 아래 number 판정이 참이다. 스테퍼보다 먼저 가로챈다.
+        if(d.byPath.TryGetValue(path,out var list) && list.IsReferenceList) return RefListRow(parent,y,d,path,refFilter);
         if(!d.byPath.TryGetValue(path,out var f))
         { WorkshopUI.Label(parent,"필드 없음: "+path,2,y,DetailW-6,22,8); return y+24; }
         var (scale,unit)=unitOf?.Invoke() ?? (f.scale,f.unit);
@@ -183,6 +185,47 @@ public sealed partial class RoomWorkshopWindow
         foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
         y+=height;
         return note==null ? y : Note(parent,y,note);
+    }
+    // 참조 목록 칸(계획 4.1-6, 소환수 evolutions) 한 줄. 높이 20 + 18×원소 수, 이름은 필드 경로.
+    // 라벨(0,0,118) · 원소마다 이름 칸(120,18×i,96×16, Micro 8, 잘리면 이름표)과 [×](218, id "<경로>/×/<i>") ·
+    // 맨 아래 Picker "추가"(120,18×n,116): 같은 타입·refFilter·삭제 표시 아님·아직 들지 않은 것 · 바뀐 칸이면 [원본 n개](238,2,58,18, id "원본").
+    // 쓰기는 id를 ","로 이은 값 하나(DraftStore.Set, 실행 취소 한 번)이고 원소 수가 바뀌므로 다시 그린다. 순서 바꾸기는 없다(×하고 다시 추가).
+    private int RefListRow(RectTransform parent,int y,DraftStore.Draft d,string path,Func<ProjectParameterBindings.Entry,bool> refFilter)
+    {
+        var f=d.byPath[path];
+        var ids=(d.Value(f) ?? "").Split(',').Where(id=>id.Length>0).ToList();
+        int height=20+18*ids.Count;
+        var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
+        void Write(string value)=>Safe(()=>{ DraftStore.Set(d,f,value); Draw(page); });
+        var caption=WorkshopUI.Label(row.transform,f.label,0,0,118,22,10);
+        caption.color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
+        for(int i=0;i<ids.Count;i++)
+        {
+            int index=i;
+            var cell=WorkshopUI.Box(row.transform,"원소/"+i,120,18*i,96,16,Color.clear);
+            WorkshopUI.Label(cell.transform,RefTitle(ids[i]),2,0,92,16,8).overflowMode=TextOverflowModes.Truncate;
+            WorkshopTip.Clipped(cell);
+            if(f.readOnly) continue;
+            var remove=WorkshopUI.Button(row.transform,"×",218,18*i,16,16,()=>Write(string.Join(",",ids.Where((_,k)=>k!=index))),false,path+"/×/"+i);
+            PixelText.Configure(remove.GetComponentInChildren<TMP_Text>(),8);
+        }
+        if(f.readOnly) WorkshopUI.Label(row.transform,"읽기 전용",238,0,58,22,8);
+        else
+        {
+            var options=EnsureCatalog().Where(e=>f.type.GetElementType().IsInstanceOfType(e.source) && !ids.Contains(e.id) && !Removed(e) && (refFilter?.Invoke(e) ?? true)).ToArray();
+            WorkshopUI.Picker(row.transform,content,"추가",120,18*ids.Count,116,MonsterLabels(options),()=>-1,
+                i=>Write(string.Join(",",ids.Append(options[i].id))),caption:options.Length>0 ? "(추가)" : "(후보 없음)");
+            if(d.Changed(f))
+            {
+                int count=ProjectParameters.Original(d.entry.source,f).Split(',').Count(id=>id.Length>0);
+                var reset=WorkshopUI.Button(row.transform,"원본 "+count+"개",238,2,58,18,()=>Write(null),false,"원본");
+                PixelText.Configure(reset.GetComponentInChildren<TMP_Text>(),8);
+            }
+        }
+        string help=HelpText(f);
+        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
+        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+        return y+height;
     }
     private static readonly Color Warn=new Color32(255,176,64,255);
     // 참조 값(id)의 이름. 비었으면 "(없음)", 카탈로그에 없으면 id 그대로(다른 판·기존 연결).

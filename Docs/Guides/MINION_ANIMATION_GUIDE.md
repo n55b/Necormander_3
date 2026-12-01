@@ -104,6 +104,10 @@ AnimationEvent 를 자동으로 심어준다. (`AsepriteImporter.ExtractEventStr
 
 이벤트/태그를 정한 뒤 인스펙터에서 채우는 값. 손으로 YAML 을 만질 필요 없이 인스펙터에서 하면 된다.
 
+> **[2026-12 제작실]** 시간 손잡이(`basicAnim.duration`·`skillAnim.duration`·`dashAnim.clipDuration`)와 게임플레이 수치(`finisher`·`dashModifier`·스킬 에셋 수치)는
+> **제작실 > 게임 콘텐츠 > 소환수**에서 고치고 DATA에 저장한다(인스펙터에서는 회색). 연출 배선(`visual`, `sequence`의 태그·offset·snap·곡선,
+> `damageState`·`hitEvent`·`effectState`·`hitWindowRatio`, 대쉬 클립 이름)과 판정 크기(`hitBoxSize`)·히트박스 프리팹은 이 안내대로 인스펙터에서 고친다.
+
 > **[26/07/23 이사]** 애니메이션 필드(비주얼/시퀀스/타이밍)는 이제 **미니언 에셋
 > (`MainMinionDataSO`) 한 곳**에 모여 있다. finisher/스킬 에셋에는 더 이상 없다(게임플레이 수치만 남음).
 > - 평타 마무리 연출 → 미니언의 **`basicAnim`** (`MinionAnimSet`)
@@ -157,7 +161,7 @@ AnimationEvent 를 자동으로 심어준다. (`AsepriteImporter.ExtractEventStr
 소환수 스프라이트는 좌우로만 뒤집히므로 판정 히트박스도 **수평**이다. 그래서 위쪽 대각선
 (오른쪽/왼쪽 상단 끄트머리)을 조준하면 박스의 세로 위치가 적보다 낮아 빗나가기 쉽다.
 
-두 개의 손잡이로 조절한다 (둘 다 `finisher` 섹션, 인스펙터에서 바로):
+두 개의 손잡이로 조절한다 (둘 다 `finisher` 섹션. `spawnOffset`은 제작실 소환수 화면의 자동 공격 탭, `hitBoxSize`는 인스펙터):
 
 | 손잡이 | 효과 | 지금 값 (Melee / Dash) |
 |---|---|---|

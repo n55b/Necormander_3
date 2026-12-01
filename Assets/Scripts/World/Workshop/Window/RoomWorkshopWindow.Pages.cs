@@ -41,16 +41,20 @@ public sealed partial class RoomWorkshopWindow
             Reset=()=>{translation=null;translationTable=null;creatingTranslation=false;},Area=Area.Text,Tab=("UI·보상 번역",76,null)};
         pages[(int)Page.Art]         =new PageEntry{Draw=DrawArt,Save=SaveArt,Title="아트 원본",Dirty=()=>art!=null&&nextArt!=null,
             Reset=()=>{artEntries=null;art=null;nextArt=null;DisposeArt();},Area=Area.Art,Tab=("아트 원본",62,null)};
-        pages[(int)Page.Content]     =new PageEntry{Draw=DrawContent,Area=Area.Content,Tab=("게임 콘텐츠",72,null)};
+        // 허브 탭 캡션은 '전체'다(영역 버튼이 '게임 콘텐츠 ▼'를 이미 보인다). id는 그대로라 검사·카드가 "게임 콘텐츠"로 누른다.
+        pages[(int)Page.Content]     =new PageEntry{Draw=DrawContent,Area=Area.Content,Tab=("전체",32,"게임 콘텐츠")};
         pages[(int)Page.Status]      =new PageEntry{Draw=DrawStatus,Save=SaveStatus,Draft=()=>statusDraft,Trial=StartContentTrial,Keys=StatusKeys,
             Reset=()=>{statusDraft=null;statusFocus=null;},Area=Area.Content,Tab=("상태이상",52,"탭/상태이상"),Open=()=>OpenStatus(null)};
         pages[(int)Page.Home]        =new PageEntry{Draw=DrawHome,Reset=()=>findQuery=""};
         // 게임 콘텐츠 탭은 전용 화면이 있는 도메인만 둔다(허브 타일과 id가 겹치지 않게 "탭/"). 전용 화면이 생기면 Tab·Open을 더한다.
         pages[(int)Page.Items]       =new PageEntry{Draw=DrawItems,Save=SaveItem,Draft=()=>itemDraft,Trial=StartContentTrial,Keys=ItemKeys,Reset=ResetItems,Area=Area.Content,
             Tab=("아이템",44,"탭/아이템"),Open=()=>OpenItems(null)};
-        // 탭 폭은 위치 표시 자리(탭 끝~? 버튼, 탭 넷이면 64px)와 나눠 쓴다. 넘치는 위치는 숨는다(DrawLocation).
+        // 탭 폭은 위치 표시 자리(탭 끝~? 버튼 x443)와 나눠 쓴다. 탭 다섯이면 끝 x376, 위치 표시 57px이고 넘치는 위치는 숨는다(DrawLocation).
+        // 탭 끝이 x439(? 앞 4px)를 넘으면 넘침 메뉴(이관 계획 P4 명세 D3 H2)를 만든다. 자동 점검 '헤더 · 탭 자리'가 먼저 알린다.
         pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>MonsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
+        pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Keys=MinionKeys,Reset=ResetMinions,
+            Area=Area.Content,Tab=("소환수",44,"탭/소환수"),Open=()=>OpenMinions(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }
