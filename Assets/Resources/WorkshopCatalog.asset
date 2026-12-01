@@ -29,6 +29,22 @@ MonoBehaviour:
   - bitmap: {fileID: 11400000, guid: d444c6b1524a1254d830953411e86ba2, type: 2}
     source: {fileID: 12800000, guid: 2926c8b7970c4f8b87757172d591e058, type: 3}
   assets:
+  - key: 036deaa60be269e45a337080fdc81517
+    asset: {fileID: 8300000, guid: 036deaa60be269e45a337080fdc81517, type: 3}
+    title: SFX/Gameplay/EliteJumpLand
+    preview: {fileID: 0}
+  - key: 0489d18face941d479620277f5dcfc33
+    asset: {fileID: 8300000, guid: 0489d18face941d479620277f5dcfc33, type: 3}
+    title: SFX/Hit/Enemy_Hit_3
+    preview: {fileID: 0}
+  - key: 0875e6e80cb9eaf4e865ee5c38e7e84e
+    asset: {fileID: 8300000, guid: 0875e6e80cb9eaf4e865ee5c38e7e84e, type: 3}
+    title: SFX/Gameplay/ChargeStart
+    preview: {fileID: 0}
+  - key: 08c6c400865589d4c9875ea1a515ffc9
+    asset: {fileID: 8300000, guid: 08c6c400865589d4c9875ea1a515ffc9, type: 3}
+    title: SFX/Gameplay/SplitDeath_B
+    preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_0
     asset: {fileID: -2510812979571763622, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
@@ -164,6 +180,14 @@ MonoBehaviour:
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_9
     asset: {fileID: 3328717024653976405, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
+    preview: {fileID: 0}
+  - key: 1339cd58ce579f944804a24b7e7fd997
+    asset: {fileID: 8300000, guid: 1339cd58ce579f944804a24b7e7fd997, type: 3}
+    title: SFX/Hit/Enemy_Hit_2
+    preview: {fileID: 0}
+  - key: 156c308a1d873d844b3356057ff6ed38
+    asset: {fileID: 8300000, guid: 156c308a1d873d844b3356057ff6ed38, type: 3}
+    title: SFX/Whooshes/Whooshes_3
     preview: {fileID: 0}
   - key: 22786651fd010e044b4b0302d981032c:Frame_0
     asset: {fileID: 8289054913681559343, guid: 22786651fd010e044b4b0302d981032c, type: 3}
@@ -425,6 +449,10 @@ MonoBehaviour:
     asset: {fileID: 22100000, guid: 2962ab17108f9e04c98e021e26a2699d, type: 2}
     title: ViperAS
     preview: {fileID: 21300000, guid: c8de6472088add8429f6ec08a0994ff5, type: 2}
+  - key: 2ab484181f3b7a349b4612f72af1a212
+    asset: {fileID: 8300000, guid: 2ab484181f3b7a349b4612f72af1a212, type: 3}
+    title: SFX/Gameplay/FootGrass_D
+    preview: {fileID: 0}
   - key: 2edd814a0b1724e4eac0829ab6698e64:UI_Panel_1
     asset: {fileID: 6783126540053581183, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     title: 
@@ -589,6 +617,18 @@ MonoBehaviour:
     asset: {fileID: -1445439513, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 3157ccb9872b51b4892d0de61d18c151
+    asset: {fileID: 8300000, guid: 3157ccb9872b51b4892d0de61d18c151, type: 3}
+    title: SFX/Gameplay/ChargeImpact
+    preview: {fileID: 0}
+  - key: 31dcfd613e9a3084498def2eaf767b9b
+    asset: {fileID: 8300000, guid: 31dcfd613e9a3084498def2eaf767b9b, type: 3}
+    title: SFX/Gameplay/BossThrust
+    preview: {fileID: 0}
+  - key: 332035f4c9345d24f86f14529168e16b
+    asset: {fileID: 8300000, guid: 332035f4c9345d24f86f14529168e16b, type: 3}
+    title: SFX/Gameplay/DialogueType
+    preview: {fileID: 0}
   - key: 36208386774834c4ba2d366cd31db059:Dash
     asset: {fileID: -5783352143196586617, guid: 36208386774834c4ba2d366cd31db059, type: 3}
     title: 
@@ -601,14 +641,98 @@ MonoBehaviour:
     asset: {fileID: -4924517486463342570, guid: 36208386774834c4ba2d366cd31db059, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 365e295b59ed1e446baf7a3da356ca33
+    asset: {fileID: 8300000, guid: 365e295b59ed1e446baf7a3da356ca33, type: 3}
+    title: SFX/Gameplay/SplitDeath_C
+    preview: {fileID: 0}
   - key: 37112de69027c244f9cee4dc00a50850:Title_Image
     asset: {fileID: -446136086728315839, guid: 37112de69027c244f9cee4dc00a50850, type: 3}
     title: 
+    preview: {fileID: 0}
+  - key: 3806c46c2cbb5f14da783d4a353bcd7d
+    asset: {fileID: 8300000, guid: 3806c46c2cbb5f14da783d4a353bcd7d, type: 3}
+    title: SFX/8Bit_Hit_Sound
     preview: {fileID: 0}
   - key: 38ccdd6faf1def442befdfe5bc560887
     asset: {fileID: 22100000, guid: 38ccdd6faf1def442befdfe5bc560887, type: 2}
     title: ViperSC
     preview: {fileID: 21300000, guid: 7d879fe91193e6c41ac1c493bd9d0b11, type: 2}
+  - key: 3902b039e6975de4b88e906968f20d1c
+    asset: {fileID: 8300000, guid: 3902b039e6975de4b88e906968f20d1c, type: 3}
+    title: SFX/Gameplay/ItemPickup
+    preview: {fileID: 0}
+  - key: 395c180954a7d6a42989292f6f64473e
+    asset: {fileID: 8300000, guid: 395c180954a7d6a42989292f6f64473e, type: 3}
+    title: SFX/Gameplay/PortalTravel
+    preview: {fileID: 0}
+  - key: 3b5411e0ff2028842ac0f63e6a073f22
+    asset: {fileID: 8300000, guid: 3b5411e0ff2028842ac0f63e6a073f22, type: 3}
+    title: SFX/Whooshes/WhooshesCombo_3
+    preview: {fileID: 0}
+  - key: 3d31fbf6f8b6d7743b4c03bc06d613da
+    asset: {fileID: 8300000, guid: 3d31fbf6f8b6d7743b4c03bc06d613da, type: 3}
+    title: SFX/Gameplay/EnemyMelee_B
+    preview: {fileID: 0}
+  - key: 3ecb12f6f88ebb341a57d73534490a31
+    asset: {fileID: 8300000, guid: 3ecb12f6f88ebb341a57d73534490a31, type: 3}
+    title: SFX/Gameplay/FootGrass_A
+    preview: {fileID: 0}
+  - key: 41bc9935dfb8709449948dceb9eb30dd
+    asset: {fileID: 8300000, guid: 41bc9935dfb8709449948dceb9eb30dd, type: 3}
+    title: SFX/Gameplay/Heal
+    preview: {fileID: 0}
+  - key: 424a738af8346844aa3a02e94e437c5c
+    asset: {fileID: 8300000, guid: 424a738af8346844aa3a02e94e437c5c, type: 3}
+    title: SFX/Minion/Swish_Light_B
+    preview: {fileID: 0}
+  - key: 429578fe8b837454091e22899b44e0a8
+    asset: {fileID: 8300000, guid: 429578fe8b837454091e22899b44e0a8, type: 3}
+    title: SFX/Minion/Swing_Light_B
+    preview: {fileID: 0}
+  - key: 450a681af3614dc4f9951224a45f9f5d
+    asset: {fileID: 8300000, guid: 450a681af3614dc4f9951224a45f9f5d, type: 3}
+    title: SFX/Gameplay/UIHover
+    preview: {fileID: 0}
+  - key: 489c36a1d143dbe4483eba534db1e4f0
+    asset: {fileID: 8300000, guid: 489c36a1d143dbe4483eba534db1e4f0, type: 3}
+    title: SFX/Gameplay/EnemyMelee_A
+    preview: {fileID: 0}
+  - key: 4f8d5c35cd6406e4cad137752532ef5c
+    asset: {fileID: 8300000, guid: 4f8d5c35cd6406e4cad137752532ef5c, type: 3}
+    title: SFX/Gameplay/MagicCast
+    preview: {fileID: 0}
+  - key: 5276bd0ca02a4519aa060f67e7b78c92
+    asset: {fileID: 8300000, guid: 5276bd0ca02a4519aa060f67e7b78c92, type: 3}
+    title: SFX/Guard_Block
+    preview: {fileID: 0}
+  - key: 57629aa98bfa4674aab4bd13d2e5db81
+    asset: {fileID: 8300000, guid: 57629aa98bfa4674aab4bd13d2e5db81, type: 3}
+    title: SFX/Gameplay/DoorOpen
+    preview: {fileID: 0}
+  - key: 581ebe7ba05b48b459da01dcc7989f84
+    asset: {fileID: 8300000, guid: 581ebe7ba05b48b459da01dcc7989f84, type: 3}
+    title: Music/Iron_Labyrinth_Descent
+    preview: {fileID: 0}
+  - key: 58b617c66852007488f5c5fb9e3e0213
+    asset: {fileID: 8300000, guid: 58b617c66852007488f5c5fb9e3e0213, type: 3}
+    title: SFX/Traps/Boom2
+    preview: {fileID: 0}
+  - key: 5935e286fd637514ba3821bf0ae8aae3
+    asset: {fileID: 8300000, guid: 5935e286fd637514ba3821bf0ae8aae3, type: 3}
+    title: SFX/Traps/ArrowSwipe
+    preview: {fileID: 0}
+  - key: 5baa4387321984d4db51aa5f0268e4ec
+    asset: {fileID: 8300000, guid: 5baa4387321984d4db51aa5f0268e4ec, type: 3}
+    title: SFX/Minion/Melee_Sword_Swing
+    preview: {fileID: 0}
+  - key: 5de6f8424f258b94ab53e3dc19c7c68a
+    asset: {fileID: 8300000, guid: 5de6f8424f258b94ab53e3dc19c7c68a, type: 3}
+    title: SFX/Gameplay/PerfectGuard
+    preview: {fileID: 0}
+  - key: 5e352b477954e4e42b647aaac9c7bf11
+    asset: {fileID: 8300000, guid: 5e352b477954e4e42b647aaac9c7bf11, type: 3}
+    title: SFX/Gameplay/BossSweep
+    preview: {fileID: 0}
   - key: 5f43193adfd780a47b3e9b4dac1618cd:Frame_0
     asset: {fileID: -366134876754602193, guid: 5f43193adfd780a47b3e9b4dac1618cd, type: 3}
     title: 
@@ -729,10 +853,58 @@ MonoBehaviour:
     asset: {fileID: -6652524347856031652, guid: 5f43193adfd780a47b3e9b4dac1618cd, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 65e89f505bbd62b4ba9a0b4ef4cc5550
+    asset: {fileID: 8300000, guid: 65e89f505bbd62b4ba9a0b4ef4cc5550, type: 3}
+    title: SFX/Minion/Ice_Basic
+    preview: {fileID: 0}
+  - key: 667772c88a4787b429abc217bcb8c6a4
+    asset: {fileID: 8300000, guid: 667772c88a4787b429abc217bcb8c6a4, type: 3}
+    title: SFX/Gameplay/ProjectileImpact
+    preview: {fileID: 0}
+  - key: 677082b13673e694ca7336ccbb23585c
+    asset: {fileID: 8300000, guid: 677082b13673e694ca7336ccbb23585c, type: 3}
+    title: SFX/Gameplay/SplitDeath_A
+    preview: {fileID: 0}
+  - key: 68656d9f7b8d27d43895efba97945d91
+    asset: {fileID: 8300000, guid: 68656d9f7b8d27d43895efba97945d91, type: 3}
+    title: SFX/Minion/Melee_Swing_B
+    preview: {fileID: 0}
+  - key: 6c3d24e5ffd49ce44941c237f0922b30
+    asset: {fileID: 8300000, guid: 6c3d24e5ffd49ce44941c237f0922b30, type: 3}
+    title: SFX/Gameplay/EliteSweep
+    preview: {fileID: 0}
+  - key: 720e404776f621e4a9d04b198075a700
+    asset: {fileID: 8300000, guid: 720e404776f621e4a9d04b198075a700, type: 3}
+    title: SFX/Gameplay/MagicProjectile
+    preview: {fileID: 0}
+  - key: 76c50e154a0bfa648927b49416b5181a
+    asset: {fileID: 8300000, guid: 76c50e154a0bfa648927b49416b5181a, type: 3}
+    title: Music/Ticking_Beneath_the_Stone
+    preview: {fileID: 0}
+  - key: 7c82d8bddfe795346bfe4cc5cd748612
+    asset: {fileID: 8300000, guid: 7c82d8bddfe795346bfe4cc5cd748612, type: 3}
+    title: SFX/Minion/Body_Impact_Thud
+    preview: {fileID: 0}
+  - key: 7df7f4750b0c3d14085713e886241b93
+    asset: {fileID: 8300000, guid: 7df7f4750b0c3d14085713e886241b93, type: 3}
+    title: SFX/Traps/PlateSound2
+    preview: {fileID: 0}
+  - key: 805099f85421b464ea1ee1f242e80b96
+    asset: {fileID: 8300000, guid: 805099f85421b464ea1ee1f242e80b96, type: 3}
+    title: SFX/Minion/Swing_Light_A
+    preview: {fileID: 0}
+  - key: 815bc42d1bb52844b9ab829a2e673023
+    asset: {fileID: 8300000, guid: 815bc42d1bb52844b9ab829a2e673023, type: 3}
+    title: SFX/Gameplay/Heartbeat
+    preview: {fileID: 0}
   - key: 877bf30da491cef4790d3701cfeb694c
     asset: {fileID: 22100000, guid: 877bf30da491cef4790d3701cfeb694c, type: 2}
     title: Viper
     preview: {fileID: 21300000, guid: 4e585422c78489c46999df21338f5892, type: 2}
+  - key: 87a5353ebbef7ea4b8f808ca8c448f91
+    asset: {fileID: 8300000, guid: 87a5353ebbef7ea4b8f808ca8c448f91, type: 3}
+    title: SFX/Gameplay/FootGround_C
+    preview: {fileID: 0}
   - key: 8b3610c3ee7ba4b4ea4e9f4d592c58ac:Frame_0
     asset: {fileID: -4682373462621812928, guid: 8b3610c3ee7ba4b4ea4e9f4d592c58ac, type: 3}
     title: 
@@ -841,6 +1013,50 @@ MonoBehaviour:
     asset: {fileID: -5936572468024715307, guid: 8b3610c3ee7ba4b4ea4e9f4d592c58ac, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 8e37f0a9d3944134fa63545b9905b2ea
+    asset: {fileID: 8300000, guid: 8e37f0a9d3944134fa63545b9905b2ea, type: 3}
+    title: SFX/Gameplay/BossLand
+    preview: {fileID: 0}
+  - key: 9166fd2c016724648a2084a8eb7deb04
+    asset: {fileID: 8300000, guid: 9166fd2c016724648a2084a8eb7deb04, type: 3}
+    title: SFX/Traps/SpikeDown
+    preview: {fileID: 0}
+  - key: 91a3707a87d25af4f8cde1ee2e70b768
+    asset: {fileID: 8300000, guid: 91a3707a87d25af4f8cde1ee2e70b768, type: 3}
+    title: SFX/Gameplay/DashLand
+    preview: {fileID: 0}
+  - key: 9429bbf84d24a8c4aa53e080d48ff80d
+    asset: {fileID: 8300000, guid: 9429bbf84d24a8c4aa53e080d48ff80d, type: 3}
+    title: SFX/Hit/Enemy_Hit_1
+    preview: {fileID: 0}
+  - key: 96a52cb7dc9dbec47a9827295d8c3531
+    asset: {fileID: 8300000, guid: 96a52cb7dc9dbec47a9827295d8c3531, type: 3}
+    title: SFX/uiclosesfx
+    preview: {fileID: 0}
+  - key: 99213bce387fe994e9f03499300e80b3
+    asset: {fileID: 8300000, guid: 99213bce387fe994e9f03499300e80b3, type: 3}
+    title: SFX/Gameplay/MinionUpgrade
+    preview: {fileID: 0}
+  - key: 9c0c819398bc4994a86a2fc5c8ae2fb6
+    asset: {fileID: 8300000, guid: 9c0c819398bc4994a86a2fc5c8ae2fb6, type: 3}
+    title: SFX/Gameplay/Freeze
+    preview: {fileID: 0}
+  - key: a0545078c73cbf14f8dd840ccdade85e
+    asset: {fileID: 8300000, guid: a0545078c73cbf14f8dd840ccdade85e, type: 3}
+    title: SFX/Minion/Sword_Impact_Heavy_B
+    preview: {fileID: 0}
+  - key: a0c302d1416ac564c81072dd28fee178
+    asset: {fileID: 8300000, guid: a0c302d1416ac564c81072dd28fee178, type: 3}
+    title: SFX/Gameplay/GuardRaise
+    preview: {fileID: 0}
+  - key: a16a5c1c1602e1048a866ec0409e2b5a
+    asset: {fileID: 8300000, guid: a16a5c1c1602e1048a866ec0409e2b5a, type: 3}
+    title: SFX/Gameplay/ArrowShot
+    preview: {fileID: 0}
+  - key: a26f835137e8cb54184a4c3db261ba95
+    asset: {fileID: 8300000, guid: a26f835137e8cb54184a4c3db261ba95, type: 3}
+    title: SFX/Minion/Sword_Impact_Heavy_A
+    preview: {fileID: 0}
   - key: a4c09efa366b19e459a60c6fd884dde8:ClothArmor
     asset: {fileID: 600542586, guid: a4c09efa366b19e459a60c6fd884dde8, type: 3}
     title: 
@@ -881,6 +1097,14 @@ MonoBehaviour:
     asset: {fileID: 1603679571, guid: a4c09efa366b19e459a60c6fd884dde8, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: a8e542565a8f2bc4b95eda66603cef17
+    asset: {fileID: 8300000, guid: a8e542565a8f2bc4b95eda66603cef17, type: 3}
+    title: SFX/Gameplay/SoulDissolve
+    preview: {fileID: 0}
+  - key: aabfbd2445b817142b6be4ae4e897a6c
+    asset: {fileID: 8300000, guid: aabfbd2445b817142b6be4ae4e897a6c, type: 3}
+    title: SFX/uiopensfx
+    preview: {fileID: 0}
   - key: aedce11dcb7506b42b92cec5806be709:Aging_Icon
     asset: {fileID: 1644328816, guid: aedce11dcb7506b42b92cec5806be709, type: 3}
     title: 
@@ -904,6 +1128,46 @@ MonoBehaviour:
   - key: aedce11dcb7506b42b92cec5806be709:Poison_Icon
     asset: {fileID: 6904289081528659875, guid: aedce11dcb7506b42b92cec5806be709, type: 3}
     title: 
+    preview: {fileID: 0}
+  - key: b247cbbb920d35b4398e0037c02e65ff
+    asset: {fileID: 8300000, guid: b247cbbb920d35b4398e0037c02e65ff, type: 3}
+    title: SFX/Gameplay/Coins
+    preview: {fileID: 0}
+  - key: b39a472e6fd7f8343af8aac15ebbf56f
+    asset: {fileID: 8300000, guid: b39a472e6fd7f8343af8aac15ebbf56f, type: 3}
+    title: SFX/Gameplay/UIButton
+    preview: {fileID: 0}
+  - key: b448e3330d85b9344a4e14ddc09f6d0c
+    asset: {fileID: 8300000, guid: b448e3330d85b9344a4e14ddc09f6d0c, type: 3}
+    title: SFX/Gameplay/ChestOpen
+    preview: {fileID: 0}
+  - key: b9c21f55bec0bfa46889833b4f2207ac
+    asset: {fileID: 8300000, guid: b9c21f55bec0bfa46889833b4f2207ac, type: 3}
+    title: SFX/Hit/Enemy_Hit_4
+    preview: {fileID: 0}
+  - key: bae35d54f135c274b99dc91b0032bd25
+    asset: {fileID: 8300000, guid: bae35d54f135c274b99dc91b0032bd25, type: 3}
+    title: SFX/Minion/Sword_Skill
+    preview: {fileID: 0}
+  - key: bc78a8673d20b6741b0706e33e132044
+    asset: {fileID: 8300000, guid: bc78a8673d20b6741b0706e33e132044, type: 3}
+    title: SFX/Gameplay/PurchaseFail
+    preview: {fileID: 0}
+  - key: bd68170cc9be0894eb114227732cb20e
+    asset: {fileID: 8300000, guid: bd68170cc9be0894eb114227732cb20e, type: 3}
+    title: SFX/Minion/Sword_Quick
+    preview: {fileID: 0}
+  - key: bfc8eb06cb2dafd49b0328f7f17a235a
+    asset: {fileID: 8300000, guid: bfc8eb06cb2dafd49b0328f7f17a235a, type: 3}
+    title: SFX/Hit/Player_Hit_1
+    preview: {fileID: 0}
+  - key: c0e20a0e3f1ddc446b43244af1f5da6e
+    asset: {fileID: 8300000, guid: c0e20a0e3f1ddc446b43244af1f5da6e, type: 3}
+    title: SFX/Gameplay/CounterSuccess
+    preview: {fileID: 0}
+  - key: c267767ef44174d47b236ef1109b9959
+    asset: {fileID: 8300000, guid: c267767ef44174d47b236ef1109b9959, type: 3}
+    title: SFX/Minion/Swish_Heavy_A
     preview: {fileID: 0}
   - key: c438df8d1ae5cc048b380933ca61dfca:Champion
     asset: {fileID: -1289681012, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
@@ -940,6 +1204,34 @@ MonoBehaviour:
   - key: c438df8d1ae5cc048b380933ca61dfca:Warrior
     asset: {fileID: -508208825, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
     title: 
+    preview: {fileID: 0}
+  - key: c61cbc7c6d1aff74f841ad40b60bbf33
+    asset: {fileID: 8300000, guid: c61cbc7c6d1aff74f841ad40b60bbf33, type: 3}
+    title: SFX/Minion/Sword_Impact_B
+    preview: {fileID: 0}
+  - key: cac924f26fe763a4482e49321be01424
+    asset: {fileID: 8300000, guid: cac924f26fe763a4482e49321be01424, type: 3}
+    title: SFX/Gameplay/FootGround_B
+    preview: {fileID: 0}
+  - key: d11bd35608f1c6946977323013b72784
+    asset: {fileID: 8300000, guid: d11bd35608f1c6946977323013b72784, type: 3}
+    title: SFX/Minion/Sword_Impact_A
+    preview: {fileID: 0}
+  - key: d13103d046ac7e2438a5afcd69ea66ed
+    asset: {fileID: 8300000, guid: d13103d046ac7e2438a5afcd69ea66ed, type: 3}
+    title: SFX/Gameplay/FootGround_D
+    preview: {fileID: 0}
+  - key: da498f638c5629040a4a28579f8e0b40
+    asset: {fileID: 8300000, guid: da498f638c5629040a4a28579f8e0b40, type: 3}
+    title: SFX/Damaged_2
+    preview: {fileID: 0}
+  - key: db355bc6eca9d204d96fc602c9c21eda
+    asset: {fileID: 8300000, guid: db355bc6eca9d204d96fc602c9c21eda, type: 3}
+    title: SFX/Damaged_3
+    preview: {fileID: 0}
+  - key: dbd9a1a08f1a27a4aa8ca2a9dbcc1160
+    asset: {fileID: 8300000, guid: dbd9a1a08f1a27a4aa8ca2a9dbcc1160, type: 3}
+    title: SFX/Gameplay/FootGround_A
     preview: {fileID: 0}
   - key: e16bed08a742c8d4b805629d8330b53b:Frame_0
     asset: {fileID: -7801949342804431784, guid: e16bed08a742c8d4b805629d8330b53b, type: 3}
@@ -1061,6 +1353,30 @@ MonoBehaviour:
     asset: {fileID: 3193395469030682961, guid: e16bed08a742c8d4b805629d8330b53b, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: e1dfc6d17d119e04796c4480a6c44077
+    asset: {fileID: 8300000, guid: e1dfc6d17d119e04796c4480a6c44077, type: 3}
+    title: SFX/Minion/Sword_Draw
+    preview: {fileID: 0}
+  - key: e24d2773414e5d04da4742e6bc687cab
+    asset: {fileID: 8300000, guid: e24d2773414e5d04da4742e6bc687cab, type: 3}
+    title: SFX/Gameplay/FootGrass_C
+    preview: {fileID: 0}
+  - key: e2bf5722f79b4654abde6d0b1ec31de8
+    asset: {fileID: 8300000, guid: e2bf5722f79b4654abde6d0b1ec31de8, type: 3}
+    title: SFX/Gameplay/MinionSummon
+    preview: {fileID: 0}
+  - key: e357b609a7eb4d44c836754c1394115f
+    asset: {fileID: 8300000, guid: e357b609a7eb4d44c836754c1394115f, type: 3}
+    title: SFX/Gameplay/FootGrass_B
+    preview: {fileID: 0}
+  - key: e8fff4ee753b9da44b3f352f7daa09f3
+    asset: {fileID: 8300000, guid: e8fff4ee753b9da44b3f352f7daa09f3, type: 3}
+    title: SFX/Whooshes/WhooshesCombo_1
+    preview: {fileID: 0}
+  - key: ea4d83dff0880f745bb2d44bdb99cb48
+    asset: {fileID: 8300000, guid: ea4d83dff0880f745bb2d44bdb99cb48, type: 3}
+    title: SFX/Gameplay/DashStart
+    preview: {fileID: 0}
   - key: ee4c174c2b4714a4aa7d5f54a33899f3:Minion_DashDoll
     asset: {fileID: 5774687227516279969, guid: ee4c174c2b4714a4aa7d5f54a33899f3, type: 3}
     title: 
@@ -1128,6 +1444,30 @@ MonoBehaviour:
   - key: ee4c174c2b4714a4aa7d5f54a33899f3:Physics_Skill_8
     asset: {fileID: 4876576738624389340, guid: ee4c174c2b4714a4aa7d5f54a33899f3, type: 3}
     title: 
+    preview: {fileID: 0}
+  - key: f140f8488c6ce2d4a925206623033ff4
+    asset: {fileID: 8300000, guid: f140f8488c6ce2d4a925206623033ff4, type: 3}
+    title: SFX/Minion/Ice_Freeze_Skill
+    preview: {fileID: 0}
+  - key: f2ac33bbc99a45546b70e8bb16096c0d
+    asset: {fileID: 8300000, guid: f2ac33bbc99a45546b70e8bb16096c0d, type: 3}
+    title: SFX/Minion/Swish_Light_A
+    preview: {fileID: 0}
+  - key: f35c8dc3b941eb440a1d3f309f928a69
+    asset: {fileID: 8300000, guid: f35c8dc3b941eb440a1d3f309f928a69, type: 3}
+    title: SFX/Minion/Swish_Heavy_B
+    preview: {fileID: 0}
+  - key: f937f5d282854364c8a0abec721edf00
+    asset: {fileID: 8300000, guid: f937f5d282854364c8a0abec721edf00, type: 3}
+    title: SFX/Whooshes/WhooshesCombo_2
+    preview: {fileID: 0}
+  - key: fa2eb55fee7a59b439041b098c54e58b
+    asset: {fileID: 8300000, guid: fa2eb55fee7a59b439041b098c54e58b, type: 3}
+    title: SFX/Minion/Swing_Heavy
+    preview: {fileID: 0}
+  - key: fe04e2299e0a9d642822922b9d68f5f3
+    asset: {fileID: 8300000, guid: fe04e2299e0a9d642822922b9d68f5f3, type: 3}
+    title: SFX/Minion/Melee_Swing_A
     preview: {fileID: 0}
   pouchPreview: {fileID: 1010000, guid: 5a2f8c3b7d1e94a4b6c8e2f5a9d37b18, type: 3}
   paletteCells:
