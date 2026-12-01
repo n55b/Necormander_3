@@ -12,12 +12,14 @@ using Entry = ProjectParameterBindings.Entry;
 // 몬스터 화면(적 보기). 옛 Unity 몬스터 편집기(EnemyEditorWindow, P3-6에 보관)의 목록·능력치·같은 등급 비교·확인 필요·능력치 표를 목록-상세 골격으로 옮겼다.
 // 고른 적의 초안은 살아 있는 EnemyMinionDataSO에 바로 적용된다(DraftStore.Live). 그래서 비교·경고가 초안 기준이다.
 // 수치는 DATA 덮어쓰기(BALANCE/ENEMY/<guid>/parameters.json)다. 프리팹·소리·색·전용 방은 Unity 인스펙터에 남는다.
+// 하위 탭 AI·미리보기 [도식]·패턴 전용 복제는 RoomWorkshopWindow.Monsters.Patterns.cs.
 public sealed partial class RoomWorkshopWindow
 {
     private DraftStore.Draft monsterDraft;
     private int monsterView;                                       // 보기 0 적. 뒤로가기 기록(Spot.search)이 보기 이름을 담는다
     private static readonly string[] MonsterViews={"적","군집","패턴"};
-    private int monsterPage, monsterGroup;                         // 목록 쪽, 표 묶음(0 능력치, 1 파생)
+    private int monsterPage, monsterGroup, monsterTab, monsterPreview;   // 목록 쪽, 표 묶음(0 능력치, 1 파생), 하위 탭(MonsterTabs), 미리보기(0 비교, 1 도식)
+    private static readonly string[] MonsterTabs={"능력치","AI"};  // 버튼 이름 "몬스터 탭/<라벨>"은 고정이다(AI 미저장 표시는 따로 그린다)
     private string monsterSearch="", monsterFilter="전체";
     private Entry[] monsterRows;                                   // 검색·필터·정렬을 바꿀 때만 다시 계산한다(값을 고쳐도 행이 움직이지 않게)
     private (string path,string text)? monsterFocus;               // 경고가 고른 필드: 다음 Draw에서 그 줄로 스크롤한다
@@ -27,6 +29,10 @@ public sealed partial class RoomWorkshopWindow
     private const int MonsterTabsH=20;                             // 상세 위 하위 탭 줄
     private int MonstersPerPage=>monsterTable ? 9 : ListH/RowH;    // 표 보기는 머리글 줄 아래 9행
     private string MonsterDocument=>monsterDraft?.entry.Document;
+    private bool OnPatternTab=>MonsterTabs[monsterTab]=="AI";
+    // Ctrl+S·Ctrl+Z·[변경 취소]의 대상: AI 탭은 패턴 문서(패턴이 없으면 적), 그 밖은 적 문서.
+    private DraftStore.Draft MonsterDraft=>OnPatternTab && patternDraft!=null ? patternDraft : monsterDraft;
+    private const string MonsterTitleHelp="이름 · 화면에 보이는 이름입니다. 적·군집·패턴은 저장되지 않아 바꿔도 세이브와 무관합니다.";
 
     private IEnumerable<Entry> Enemies()=>EnsureCatalog().Where(e=>e.source is EnemyMinionDataSO);
     // 게임에 보이는 이름(minionName·clusterName). 비었으면 에셋 이름, 새 콘텐츠는 title.
@@ -112,18 +118,27 @@ public sealed partial class RoomWorkshopWindow
         monsterDraft=DraftStore.Open(e); DraftStore.Live(monsterDraft);
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        monsterFocus=null;
+        monsterFocus=null; patternDraft=null;   // 패턴 초안은 그릴 때 그 적의 패턴으로 연다(OpenPattern)
     }
     private void SaveMonster()
     {
         if(monsterDraft==null) return;
         CommitPendingInputs();
+        if(MonsterDraft==patternDraft)
+        {   // 패턴은 적용 시점 표(Reflect)에 없다. 함께 쓰는 적이 모두 바뀐다는 것을 알린다.
+            var pattern=patternDraft;
+            DraftStore.Save(pattern);
+            int users=PatternUsers(pattern.entry.source).Length;
+            monsterRows=null; Draw(page);
+            Say("DATA 저장됨 · "+ContentTitle(pattern.entry)+" · 다음에 나오는 적부터"+(users>1 ? " · 함께 쓰는 "+users+"곳 모두" : ""));
+            return;
+        }
         string when=DraftStore.Save(monsterDraft);
         RememberRecent(Area.Content,monsterDraft.entry.Document,ContentTitle(monsterDraft.entry));   // 최근 칩은 저장한 새 이름으로
         monsterRows=null; Draw(page);
         Say("DATA 저장됨 · "+MonsterName(monsterDraft.entry)+(when!=null ? " · "+when : ""));
     }
-    private void ResetMonsters(){ monsterDraft=null; monsterRows=null; monsterFocus=null; }
+    private void ResetMonsters(){ monsterDraft=null; patternDraft=null; monsterRows=null; monsterFocus=null; }
     // 아이템과 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽). 표 보기는 쪽만 넘긴다.
     private void MonsterKeys()
     {
@@ -188,9 +203,15 @@ public sealed partial class RoomWorkshopWindow
             return;
         }
 
-        WorkshopUI.Choice(content,"몬스터 탭",168,BodyY,98,18,new[]{"능력치"},()=>0,_=>{});
-        var detail=Detail("monster/"+d.entry.Document,"Monster detail",MonsterTabsH);
-        EndDetail(detail,DrawMonsterStats(detail,d));
+        OpenPattern();
+        int tabsW=98*MonsterTabs.Length;
+        WorkshopUI.Choice(content,"몬스터 탭",168,BodyY,tabsW,18,MonsterTabs,()=>monsterTab,i=>{ monsterTab=i; Draw(page); });
+        // 패턴 초안 미저장: 탭 라벨은 그대로 두고 탭 묶음 오른쪽 끝 위에 ●(이름 "AI 미저장")를 켠다. 능력치 탭의 AI 패턴 줄을 바꾸면 그 패턴 기준이다.
+        var patternDot=WorkshopUI.Label(content,"●",168+tabsW-10,BodyY,8,18,8); patternDot.name="AI 미저장";
+        void PatternDot()=>patternDot.gameObject.SetActive(PatternEntry() is Entry p && DraftStore.Find(p.Document)?.Dirty==true);
+        PatternDot(); refreshers.Add(PatternDot);
+        var detail=Detail((OnPatternTab ? "monster ai/" : "monster/")+d.entry.Document,"Monster detail",MonsterTabsH);
+        EndDetail(detail,OnPatternTab ? DrawMonsterPattern(detail) : DrawMonsterStats(detail,d));
         DrawMonsterAside(d);
         HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.","");
         if(monsterFocus.HasValue)
@@ -205,13 +226,14 @@ public sealed partial class RoomWorkshopWindow
         }
         monsterFocus=null;
 
-        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);Draw(page);}),RevertHint);
+        var doc=MonsterDraft;   // AI 탭은 패턴 문서
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(doc);Draw(page);}),RevertHint);
         HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleMonsterTable,false,"표 보기"),"표 보기  ·  몬스터 전체를 한 표에서 비교·편집");
-        HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(d.entry);}),FieldsHint);
-        if(d.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
+        HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(doc.entry);}),FieldsHint);
+        if(doc.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(doc);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
         HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),TrialHint);
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveMonster,true);
-        save.interactable=d.Blocked==null; HintOn(save,SaveHint);
+        save.interactable=doc.Blocked==null; HintOn(save,SaveHint);
     }
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 2페(2페이즈 데이터) > 새(새 콘텐츠).
     private static string MonsterSummary(Entry e)
@@ -228,7 +250,7 @@ public sealed partial class RoomWorkshopWindow
         var e=d.entry; var m=(EnemyMinionDataSO)e.source; bool variant=IsItemVariant(e);
         int y=2;
         Section(detail,ref y,"기본");
-        y=variant ? TitleRow(detail,y,d,null,"이름 · 화면에 보이는 이름입니다. 적·군집·패턴은 저장되지 않아 바꿔도 세이브와 무관합니다.") : FieldRow(detail,y,d,"minionName");
+        y=variant ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"minionName");
         y=TierRow(detail,y,d,m);
         y=FieldRow(detail,y,d,"attackType",choices:new[]{"물리","마법"});
         // 같은 종류(클래스)의 패턴만 고른다. 원본 패턴이 비었으면 모든 패턴.
@@ -238,10 +260,11 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"능력치");
         foreach(string path in new[]{"maxHP","attack","attackSpeed","defense","moveSpeed","attackRange","detectRange","baseEvasion","baseAccuracy"})
             y=FieldRow(detail,y,d,path);
-        string basis=!variant ? "에셋 이름 "+m.name :
-            "새 콘텐츠 · 바탕 "+(d.files.TryGetValue("definition.json",out var json) && ProjectParameterBindings.Source((string)JObject.Parse(json)["template"]) is ScriptableObject origin ? origin.name : "?");
-        return Note(detail,y+4,"문서 "+e.Document+" · "+basis+"\n프리팹 "+(m.minionPrefab!=null ? m.minionPrefab.name : "없음")+" · 피격 색·공격음·전용 방은 Unity 인스펙터")+4;
+        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹 "+(m.minionPrefab!=null ? m.minionPrefab.name : "없음")+" · 피격 색·공격음·전용 방은 Unity 인스펙터")+4;
     }
+    // 상세 맨 아래 코드 경로의 바탕: 원본은 에셋 이름, 새 콘텐츠는 복제 원본(definition.json template)의 에셋 이름.
+    private static string Basis(DraftStore.Draft d)=>!IsItemVariant(d.entry) ? "에셋 이름 "+d.entry.source.name :
+        "새 콘텐츠 · 바탕 "+(d.files.TryGetValue("definition.json",out var json) && ProjectParameterBindings.Source((string)JObject.Parse(json)["template"]) is ScriptableObject origin ? origin.name : "?");
     // 등급은 보이기만 한다. 엘리트 후보 가입과 함께 바꿔야 해서 이 줄에서는 열지 않는다. 보스·2페이즈 데이터는 이 화면에서 바꾸지 않는다.
     private int TierRow(RectTransform detail,int y,DraftStore.Draft d,EnemyMinionDataSO m)
     {
@@ -293,15 +316,19 @@ public sealed partial class RoomWorkshopWindow
         }
         return string.Join("\n",lines);
     }
-    // 미리보기 열(158×148): 제목 y2 · 비교 본문 y22(104) · 경고 줄 y130.
+    // 미리보기 열(158×148): [비교|도식] y2 · 본문 y22(104) · 경고 줄 y130.
     private void DrawMonsterAside(DraftStore.Draft d)
     {
         var aside=Aside();
-        WorkshopUI.Label(aside,"같은 등급과 비교",6,2,146,16,8);
-        var body=WorkshopUI.Label(aside,"",4,22,150,104,8);
-        body.name="비교 본문"; body.textWrappingMode=TextWrappingModes.Normal; body.overflowMode=TextOverflowModes.Truncate; body.alignment=TextAlignmentOptions.TopLeft;
-        void Show()=>body.text=MonsterComparison(d.entry);
-        Show(); refreshers.Add(Show);
+        WorkshopUI.Choice(aside,"미리보기",4,2,150,16,new[]{"비교","도식"},()=>monsterPreview,i=>{ monsterPreview=i; Draw(page); });
+        if(monsterPreview==1) DrawMonsterDiagram(aside);
+        else
+        {
+            var body=WorkshopUI.Label(aside,"",4,22,150,104,8);
+            body.name="비교 본문"; body.textWrappingMode=TextWrappingModes.Normal; body.overflowMode=TextOverflowModes.Truncate; body.alignment=TextAlignmentOptions.TopLeft;
+            void Show()=>body.text=MonsterComparison(d.entry);
+            Show(); refreshers.Add(Show);
+        }
         var line=WorkshopUI.Box(aside,"경고 줄",4,130,150,14,Color.clear);
         void Warn()
         {
@@ -310,7 +337,7 @@ public sealed partial class RoomWorkshopWindow
             if(list.Count==0){ WorkshopUI.Label(line.transform,"확인할 것 없음",0,0,150,14,8); return; }
             WorkshopUI.Label(line.transform,"⚠ "+list.Count,0,0,26,14,8);
             var first=list[0];
-            var button=WorkshopUI.Button(line.transform,first.title,28,0,122,14,()=>Safe(()=>{ monsterFocus=(first.field,first.text); Draw(page); }),false,"경고/0");
+            var button=WorkshopUI.Button(line.transform,first.title,28,0,122,14,()=>Safe(()=>{ monsterTab=0; monsterFocus=(first.field,first.text); Draw(page); }),false,"경고/0");   // 경고는 적 칸이라 능력치 탭으로
             var caption=button.GetComponentInChildren<TMP_Text>(); PixelText.Configure(caption,8);
             caption.alignment=TextAlignmentOptions.MidlineLeft; caption.overflowMode=TextOverflowModes.Truncate;
             WorkshopUI.Hover(button,()=>ShowHelp(string.Join("\n",list.Select(w=>"⚠ "+w.title)),"확인할 것"));

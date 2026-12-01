@@ -114,10 +114,11 @@ internal static class ProjectContentVariants
         return null;
     }
     // 폴더를 지우고 체크아웃을 다시 묶는다. 호출한 화면이 DraftStore.Forget과 카탈로그 다시 읽기를 한다(R21).
-    internal static void Purge(Entry entry)
+    // fresh: 같은 동작이 방금 만든 폴더를 되돌린다(몬스터 화면의 전용 복제 실패). Git 검사(PurgeBlocker)를 건너뛴다.
+    internal static void Purge(Entry entry,bool fresh=false)
     {
         if(entry.group!=Folder) throw new InvalidOperationException("새 콘텐츠만 파일까지 지웁니다.");
-        if(PurgeBlocker(entry.id) is string reason) throw new InvalidOperationException(reason);
+        if(!fresh && PurgeBlocker(entry.id) is string reason) throw new InvalidOperationException(reason);
         string document=Folder+"/"+entry.id;
         ProjectContentStore.Save(document,ProjectParameters.Snapshot(document),new(),_=>{});
         string folder=Path.Combine(ProjectContentStore.Root,document);

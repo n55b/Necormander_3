@@ -14,7 +14,8 @@ using Object = UnityEngine.Object;
 
 // 제작실 몬스터 화면 검사. WorkshopItemCheck 다음에 같은 조건으로 부른다: 원본 적 문서를 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
-// P3-1: 1~8(목록·능력치 필드·스테퍼 한 칸과 실행 취소·계산식·글꼴 경고·같은 등급 평균·표 보기·저장과 원본 되돌리기·탭 왕복과 위치). 9~26은 다음 단계가 더한다(P3 명세 9장).
+// P3-1: 1~8(목록·능력치 필드·스테퍼 한 칸과 실행 취소·계산식·글꼴 경고·같은 등급 평균·표 보기·저장과 원본 되돌리기·탭 왕복과 위치).
+// P3-2: 9~13(AI 탭의 공유 표시·패턴 칸, 패턴 초안의 미저장 ●와 Ctrl+Z, 도식, 이 적 전용으로 복제, 같은 종류만 고르는 패턴 선택기). 14~26은 다음 단계가 더한다(P3 명세 9장).
 // 검사가 만든 변형은 폴더를 지우고, 원본 변경은 원본값으로 되돌려 저장한다. 끝나면 미저장이 없다.
 public static class WorkshopMonsterCheck
 {
@@ -141,7 +142,85 @@ public static class WorkshopMonsterCheck
         if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
         Require(!DraftStore.Unsaved.Any() && lion.attack==attack,"monster check leaves nothing unsaved");
         Debug.Log("[Workshop monsters] PASS save, original, tab round trip and location");
+
+        // 9. AI 탭: 공유 Note(이름이 같은 두 적은 에셋 이름으로 구분)·전용 복제 버튼·패턴 칸 = Fields의 편집 칸(실행 상태 칸 없음)
+        var mask=Load("Enemy Small Mask"); var pattern=lion.aiPattern;
+        Require(pattern!=null && mask.aiPattern==pattern,"small lion and small mask share a pattern");
+        Click("몬스터 탭/AI"); yield return Frames();
+        string share=Texts().Select(t=>t.text).FirstOrDefault(t=>t.Contains("함께 씁니다")) ?? "";
+        Require(share.Contains("2곳") && share.Contains(mask.minionName+" ("+mask.name+")"),"AI tab names both users of the shared pattern: "+share);
+        Require(WorkshopStatusCheck.Find("패턴 전용 복제")?.gameObject.activeInHierarchy==true,"a shared pattern offers the per-enemy copy");
+        var patternFields=ProjectParameters.Fields(pattern);
+        var editable=patternFields.Where(f=>!f.readOnly).Select(f=>f.path).ToHashSet();
+        var patternPaths=patternFields.Select(f=>f.path).ToHashSet();
+        var patternRows=Detail().Cast<Transform>().Select(t=>t.name).Where(patternPaths.Contains).ToHashSet();
+        Require(editable.Count>0 && patternRows.SetEquals(editable),"pattern rows are its editable fields; missing: "+string.Join(",",editable.Except(patternRows))+" extra: "+string.Join(",",patternRows.Except(editable)));
+        WorkshopStatusCheck.VerifyText("monster ai");
+        capture?.Invoke("9");
+        // 10. 패턴 칸 + → 패턴 초안만 미저장(live 아님), 탭 라벨은 그대로이고 ● 라벨이 켜진다 → Ctrl+Z로 되돌리면 꺼진다
+        GameObject.Find("spawnSearchRadius/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        var patternDraft=DraftStore.All.Single(d=>d.entry.source==pattern);
+        Require(patternDraft.Dirty && !patternDraft.live && !Draft(lion).Dirty,"pattern edits go to the pattern draft only");
+        Require(GameObject.Find("AI 미저장")!=null && Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Count(b=>b.gameObject.activeInHierarchy && b.name=="몬스터 탭/AI")==1,
+            "the unsaved dot lights and the AI tab keeps its fixed name");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!patternDraft.Dirty && GameObject.Find("AI 미저장")==null,"Ctrl+Z on the AI tab undoes the pattern edit and the dot goes out");
+        Debug.Log("[Workshop monsters] PASS AI tab sharing, pattern rows and pattern undo");
+        // 11. 도식: 감지·사거리 줄, 30 넘는 값(마법사 감지 10000)은 "넓음"
+        Click("미리보기/도식"); yield return Frames();
+        Require(Named("도식/attackRange")!=null && Named("도식/detectRange")!=null,"diagram draws the range and detection lines");
+        capture?.Invoke("11");
+        var magician=Load("Enemy Magician Minion");
+        yield return Select(Id(magician));
+        Require(Named("도식/detectRange")?.GetComponentsInChildren<TMP_Text>().Any(t=>t.text.Contains("넓음"))==true,"a detection range past 30 is drawn as wide");
+        Click("미리보기/비교"); yield return Frames();
+        // 12. 이 적 전용으로 복제: 적 초안이 미저장이면 막고, 아니면 패턴 변형 + 적 문서의 aiPattern. 다른 적은 원래 패턴이다. 정리: 원본으로 저장 → 변형 폴더 삭제·재바인딩
+        yield return Select(lionId);
+        string variants=Path.Combine(ProjectContentStore.Root,ProjectContentVariants.Folder);
+        string[] Folders()=>Directory.Exists(variants) ? Directory.GetDirectories(variants) : new string[0];
+        var folders=Folders();
+        var enemyDraft=Draft(lion);
+        DraftStore.Set(enemyDraft,enemyDraft.byPath["attack"],(lion.attack+1).ToString(CultureInfo.InvariantCulture));
+        Click("패턴 전용 복제"); yield return Frames();
+        Require(Texts().Any(t=>t.text.Contains("적의 변경값을 저장한 뒤")) && Folders().Length==folders.Length,"an unsaved enemy blocks the copy and makes no folder");
+        DraftStore.Revert(enemyDraft); yield return Frames();
+        existed=Directory.Exists(folder);
+        Click("패턴 전용 복제"); yield return Frames();
+        var made=Folders().Except(folders).ToArray();
+        Require(made.Length==1,"the copy makes one new content folder ("+made.Length+")");
+        string copyId=Path.GetFileName(made[0]), copyDocument=ProjectContentVariants.Folder+"/"+copyId;
+        var definition=JObject.Parse(File.ReadAllText(Path.Combine(made[0],"definition.json")));
+        Require((string)definition["template"]==AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(pattern)) && definition["autoJoin"]?.Type==JTokenType.Boolean && !(bool)definition["autoJoin"],
+            "the definition copies the shared pattern without joining: "+definition.ToString(Newtonsoft.Json.Formatting.None));
+        Require(File.Exists(file) && (string)JObject.Parse(File.ReadAllText(file))["aiPattern"]==copyId && lion.aiPattern!=pattern && mask.aiPattern==pattern,
+            "the enemy document points at the copy and the other user keeps the original");
+        Require(Texts().Any(t=>t.text.Contains("이 적만 씁니다")) && Child<TMP_InputField>("title","이름").text==lion.minionName+" 전용 패턴",
+            "the copy is used by this enemy only and shows its name row");
+        capture?.Invoke("12");
+        Click("몬스터 탭/능력치"); yield return Frames();
+        Child<Button>("aiPattern","원본").onClick.Invoke(); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(lion.aiPattern==pattern && (!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("aiPattern")),"the original pattern is saved back");
+        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
+        // 격리 복사본은 Git이 없어 화면의 파일까지 지우기가 막힌다. 화면이 하는 정리(R21)를 같은 순서로 한다
+        Directory.Delete(made[0],true);
+        ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(copyDocument);
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/몬스터"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        Require(!ProjectContentVariants.Entries.Any(e=>e.id==copyId) && lion.aiPattern==pattern,"the copy is gone after the cleanup");
+        Debug.Log("[Workshop monsters] PASS diagram and the per-enemy pattern copy");
+        // 13. 능력치 탭의 AI 패턴 선택기는 같은 종류(DualSplit)만: (없음) + 두 사자탈 패턴 → Esc
+        Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
+        var options=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToHashSet();
+        Require(options.SetEquals(new[]{"값/(없음)","값/Monster LionMask Pattern","값/Monster Small LionMask Pattern"}),"the pattern picker offers only the same kind: "+string.Join(", ",options));
+        capture?.Invoke("13");
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Require(GameObject.Find("값 선택")==null && GameObject.Find("Monster detail")!=null,"Esc closes the pattern picker");
+        Require(!DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
+        Debug.Log("[Workshop monsters] PASS same-kind pattern picker");
     }
+    // 이름에 '/'가 든 칸(도식/<경로>)은 GameObject.Find가 경로로 읽는다. 이름으로 찾는다.
+    private static RectTransform Named(string name)=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(t=>t.gameObject.activeInHierarchy && t.name==name);
 
     // 몬스터 화면의 등급 색(일반 회색·엘리트 보라·보스 빨강).
     private static Color TierColor(EnemyTier tier)=>tier switch

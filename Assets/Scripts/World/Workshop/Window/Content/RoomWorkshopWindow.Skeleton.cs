@@ -110,6 +110,9 @@ public sealed partial class RoomWorkshopWindow
         var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
         void Write(string value)=>Safe(()=>{ DraftStore.Set(d,f,value); if(redraw) Draw(page); else Refresh(); });
         var caption=WorkshopUI.Label(row.transform,label ?? f.label,0,0,118,22,10);
+        // 118px에 안 들어가는 라벨(패턴 칸의 "… (유닛)" 등)은 Micro 8로 줄이고 그래도 길면 두 줄로 접는다. 들어가는 라벨은 그대로다.
+        caption.GetComponent<PixelText>().PrepareForRender();   // 비트맵 글꼴 크기는 그리기 직전에 정해진다. 재기 전에 적용한다(DrawLocation과 같다)
+        if(caption.GetPreferredValues(caption.text).x>118){ PixelText.Configure(caption,8).PrepareForRender(); caption.textWrappingMode=TextWrappingModes.Normal; }
         Button reset=null;
         void Mark(){ bool changed=d.Changed(f); caption.color=changed ? WorkshopUI.Mint : WorkshopUI.Paper; if(reset!=null) reset.gameObject.SetActive(changed); }
         if(number)

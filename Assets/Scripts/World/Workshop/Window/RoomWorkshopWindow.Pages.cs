@@ -49,7 +49,7 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Items]       =new PageEntry{Draw=DrawItems,Save=SaveItem,Draft=()=>itemDraft,Trial=StartContentTrial,Keys=ItemKeys,Reset=ResetItems,Area=Area.Content,
             Tab=("아이템",44,"탭/아이템"),Open=()=>OpenItems(null)};
         // 탭 폭은 위치 표시 자리(탭 끝~? 버튼, 탭 넷이면 64px)와 나눠 쓴다. 넘치는 위치는 숨는다(DrawLocation).
-        pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>monsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
+        pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>MonsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }

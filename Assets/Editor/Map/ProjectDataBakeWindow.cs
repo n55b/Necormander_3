@@ -171,7 +171,37 @@ public static class ProjectDataBakeCheck
             Require(!ProjectDataBake.Plan().Any(i => documents.Contains(i.document)), "nothing left to bake");
         }
         Structure();
+        Monsters();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
+    // (a) 등급·엘리트 가입, (c) 군집, (d) 층 보스, (e) 군집 삭제 표시는 레지스트리 일반화 뒤 단계가 더한다.
+    private static void Monsters()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string enemies = "Assets/SOData/Enemy/Enemy Minion Data/";
+        var lion = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Lion.asset");
+        var mask = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Mask.asset");
+        Require(lion != null && mask != null && lion.aiPattern is DualSplitAIPatternSO && mask.aiPattern == lion.aiPattern, "small lion and small mask share a dual split pattern");
+        var pattern = lion.aiPattern;
+        fixture.Keep(lion, pattern);
+        const string title = "QA 굽기 패턴";
+        string variant = fixture.Variant(pattern, title, new JObject { ["spawnSearchRadius"] = "3" }, autoJoin: false);
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string lionDoc = fixture.Parameters(lion, new JObject { ["aiPattern"] = variant });
+        var plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == lionDoc && i.error == null) && plan.Any(i => i.document == variantDoc && i.error == null), "(b) preview lists the enemy and the pattern variant");
+        Require(Throws(() => ProjectDataBake.Execute(new[] { lionDoc }, requireCleanGit: false), "함께 고르세요") && lion.aiPattern == pattern,
+            "(b) the enemy alone is refused while it points at an unbaked pattern");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { lionDoc, variantDoc }, requireCleanGit: false));
+        string path = Path.GetDirectoryName(AssetDatabase.GetAssetPath(pattern)).Replace('\\', '/') + "/" + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<AIPatternSO>(path);
+        Require(baked is DualSplitAIPatternSO split && split.spawnSearchRadius == 3f, "(b) " + path + " is a dual split pattern with spawnSearchRadius 3");
+        Require(lion.aiPattern == baked && mask.aiPattern == pattern, "(b) the enemy points at the new pattern and the other user keeps the original");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, lionDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(b) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == lionDoc || i.document == variantDoc), "(b) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (b) pattern variant and enemy reference");
     }
 
     // 구조 문서 굽기: (a) 원본의 LISTS 새 원소·원소 삭제·MEMBERS 끔, (b)(c) autoJoin:false 변형의 가입, (d) 삭제 표시 변형은 고를 수 없음,
