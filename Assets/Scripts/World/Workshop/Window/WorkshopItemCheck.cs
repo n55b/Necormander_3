@@ -373,8 +373,8 @@ public static class WorkshopItemCheck
     }
     internal static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
     private static IEnumerator MouseBack()=>Send<Mouse,MouseState>(new MouseState().WithButton(MouseButton.Back),new MouseState());
-    // 가상 장치를 붙여 누름·뗌 상태를 한 번씩 보낸다.
-    private static IEnumerator Send<TDevice,TState>(TState down,TState up) where TDevice:InputDevice where TState:struct,IInputStateTypeInfo
+    // 가상 장치를 붙여 상태를 차례로 보낸다(보통 누름·뗌. 끌기는 누름·누른 채 이동·뗌). 상태마다 두 프레임을 기다린다.
+    internal static IEnumerator Send<TDevice,TState>(params TState[] states) where TDevice:InputDevice where TState:struct,IInputStateTypeInfo
     {
         var previous=InputSystem.settings;
         var settings=Object.Instantiate(previous);
@@ -384,8 +384,7 @@ public static class WorkshopItemCheck
         var device=InputSystem.AddDevice<TDevice>();
         try
         {
-            InputSystem.QueueStateEvent(device,down); yield return Frames();
-            InputSystem.QueueStateEvent(device,up); yield return Frames();
+            foreach(var state in states){ InputSystem.QueueStateEvent(device,state); yield return Frames(); }
         }
         finally { InputSystem.RemoveDevice(device); InputSystem.settings=previous; Object.Destroy(settings); }
     }

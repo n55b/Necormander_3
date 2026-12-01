@@ -125,6 +125,19 @@ public sealed partial class RoomWorkshopWindow
     internal void CheckComparePan(bool left) => ComparePanBy(left ? comparison : preview, new Vector2(.5f, .5f), new Vector2(.3f, .4f));
     internal (Vector2 center, int zoom, Vector2 otherCenter, int otherZoom) CheckCompareViews =>
         (preview.Center, preview.Zoom, comparison.Center, comparison.Zoom);
+    // 연결 미리보기: 출구가 있는 첫 방향으로 연다(지도 [연결 미리보기]는 고른 방향에 출구가 있을 때만 눌린다).
+    internal bool CheckOpenPassage()
+    {
+        int door = Array.FindIndex(directions, d => preview.HasDoor(d));
+        if (door < 0) return false;
+        dir = door; OpenPassage(); return true;
+    }
+    internal void CheckClosePassage() => ClosePassage();
+    internal bool CheckOnPassage => page == Page.Passage && comparison != null;
+    internal bool CheckPassageKeys => pages[(int)Page.Passage].Keys != null;
+    internal (RectTransform before, RectTransform after) CheckPassagePanes => (passageBefore, passageAfter);
+    internal TMPro.TMP_InputField CheckInput(string name) => workspace.GetComponentsInChildren<TMPro.TMP_InputField>(false).FirstOrDefault(f => f.name == name);
+    internal string CheckText(string name) => workspace.GetComponentsInChildren<TMPro.TMP_Text>(false).FirstOrDefault(t => t.name == name)?.text;
     // "Waves" for a normal fight, "Elite"/"Boss" for the test opponent picker, "" when the panel is closed.
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
@@ -262,6 +275,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return EncounterChecks();
         yield return LinkChecks();
         yield return ComparisonChecks();
+        yield return PassageChecks();
         yield return TrialChecks();
         yield return HintChecks();
         yield return HelpChecks();
@@ -902,6 +916,77 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
     }
 
+    // ---------- passage preview ----------
+
+    // [연결 미리보기] uses the comparison's wheel and drag (Comparison.cs PairKeys): a virtual mouse over each picture
+    // zooms and pans both pictures together, and [편집으로] puts back the scale and spot the author was editing at.
+    private IEnumerator PassageChecks()
+    {
+        var window = Window; var map = window.CheckPreview;
+        var editCenter = map.Center; int editZoom = map.Zoom;
+        bool Same() { var v = window.CheckCompareViews; return v.zoom == v.otherZoom && (v.center - v.otherCenter).sqrMagnitude < 1e-6f; }
+        Run("연결 미리보기 · 휠·끌기 입력 연결", () =>
+        {
+            if (!window.CheckOpenPassage()) return "출구가 있는 방향이 없어 연결 미리보기를 열지 못했습니다.";
+            if (!window.CheckOnPassage) return "연결 미리보기가 열리지 않았습니다.";
+            if (!window.CheckPassageKeys) return "연결 미리보기에 휠·끌기 입력이 연결되지 않았습니다 (Pages.cs).";
+            return Same() ? null : "두 화면이 다른 곳을 보고 있습니다.";
+        });
+        if (!window.CheckOnPassage) yield break;
+        yield return null;
+        var (before, after) = window.CheckPassagePanes;
+        int startZoom = window.CheckCompareViews.zoom;
+        yield return Pause(.1f);   // 휠은 한 칸마다 0.08초를 쉰다(zoomReady)
+        yield return Wheel(Pointer(after, .5f, .5f), 1);
+        Run("연결 미리보기 · 휠 확대·축소는 두 화면이 함께", () =>
+        {
+            if (!window.CheckOnPassage) return "연결 미리보기가 아닙니다.";
+            if (window.CheckCompareViews.otherZoom == startZoom) return "연결 후 칸에서 휠을 올렸는데 배율이 그대로입니다 (" + startZoom + "단계).";
+            return Same() ? null : "연결 후 확대를 연결 전이 따라가지 않았습니다.";
+        });
+        int zoomed = window.CheckCompareViews.zoom;
+        yield return Pause(.1f);
+        yield return Wheel(Pointer(before, .5f, .5f), -1);
+        Run("연결 미리보기 · 연결 전 칸의 휠도 두 화면이 함께", () =>
+        {
+            if (window.CheckCompareViews.zoom == zoomed) return "연결 전 칸에서 휠을 내렸는데 배율이 그대로입니다 (" + zoomed + "단계).";
+            return Same() ? null : "연결 전 축소를 연결 후가 따라가지 않았습니다.";
+        });
+        var center = window.CheckCompareViews.otherCenter;
+        var right = UnityEngine.InputSystem.LowLevel.MouseButton.Right;
+        yield return WorkshopItemCheck.Send<UnityEngine.InputSystem.Mouse, UnityEngine.InputSystem.LowLevel.MouseState>(
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .5f, .5f) }.WithButton(right),
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .3f, .4f) }.WithButton(right),
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .3f, .4f) });
+        Run("연결 미리보기 · 끌기 이동도 두 화면이 함께", () =>
+        {
+            if ((window.CheckCompareViews.otherCenter - center).sqrMagnitude < 1e-6f) return "연결 후 칸을 우클릭으로 끌었는데 화면이 움직이지 않았습니다.";
+            return Same() ? null : "연결 후를 끌었는데 연결 전이 따라가지 않았습니다.";
+        });
+        Run("연결 미리보기 · 편집으로 돌아오면 보던 배율과 위치 그대로", () =>
+        {
+            if (window.CheckOnPassage) window.CheckClosePassage();
+            if (window.CheckOnPassage) return "연결 미리보기가 닫히지 않았습니다.";
+            var p = window.CheckPreview;
+            if (p.Zoom != editZoom) return "배율이 " + editZoom + "단계에서 " + p.Zoom + "단계로 바뀌었습니다.";
+            return (p.Center - editCenter).sqrMagnitude < 1e-6f ? null : "보던 위치가 바뀌었습니다.";
+        });
+        yield return null;
+    }
+    private static IEnumerator Wheel(Vector2 at, int notch) =>
+        WorkshopItemCheck.Send<UnityEngine.InputSystem.Mouse, UnityEngine.InputSystem.LowLevel.MouseState>(
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = at, scroll = new Vector2(0, 120 * notch) },
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = at });
+    // The virtual mouse position (display pixels) of (u, v) inside a canvas rect: the inverse of PixelViewport.PointerForCanvas,
+    // which only shifts by the game frame's place on the display.
+    private static Vector2 Pointer(RectTransform rect, float u, float v)
+    {
+        var canvas = rect.GetComponentInParent<Canvas>();
+        var r = rect.rect;
+        var world = rect.TransformPoint(new Vector3(Mathf.Lerp(r.xMin, r.xMax, u), Mathf.Lerp(r.yMin, r.yMax, v)));
+        return RectTransformUtility.WorldToScreenPoint(PixelViewport.CanvasCamera(canvas), world) - PixelViewport.PointerForCanvas(canvas, Vector2.zero);
+    }
+
     // ---------- fight settings ----------
 
     // Normal, elite and boss rooms all show [전투 설정]: waves for a normal room, the test opponent for elite and boss.
@@ -1211,23 +1296,23 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private IEnumerator ScreenChecks()
     {
         foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
-        var steps = new (string name, string page, string[] clicks)[]
+        var steps = new (string name, string page, string[] clicks, string search)[]
         {
-            ("처음 화면", "Home", new[] { "처음 화면" }),
-            ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }),
-            ("상태이상", "Status", new[] { "상태이상" }),
-            ("아이템", "Items", new[] { "탭/아이템" }),
-            ("몬스터", "Monsters", new[] { "탭/몬스터" }),
+            ("처음 화면", "Home", new[] { "처음 화면" }, "콘텐츠 찾기"),
+            ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }, null),
+            ("상태이상", "Status", new[] { "상태이상" }, null),
+            ("아이템", "Items", new[] { "탭/아이템" }, "아이템 검색"),
+            ("몬스터", "Monsters", new[] { "탭/몬스터" }, "몬스터 검색"),
             // 군집·패턴 보기, 그리고 적 보기로 되돌린다(보기는 탭을 다시 열어도 남으므로 다음 화면·몬스터 검사가 적 보기에서 시작하게).
-            ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }),
-            ("몬스터 · 패턴", "Monsters", new[] { "몬스터 보기/패턴" }),
-            ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }),
-            ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }),
-            ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }),
-            ("번역", "Translations", new[] { "UI·보상 번역" }),
-            ("아트", "Art", new[] { "처음 화면", "아트" }),
+            ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }, null),
+            ("몬스터 · 패턴", "Monsters", new[] { "몬스터 보기/패턴" }, null),
+            ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }, null),
+            ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
+            ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
+            ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
+            ("아트", "Art", new[] { "처음 화면", "아트" }, "아트 검색"),
             // 게임 설정은 열면 floorSettings를 임시 개인 폴더(UseTestHome)에서 읽어 점검 뒤에도 들고 있으므로 넣지 않는다.
-            ("플레이어 수치", "Balance", new[] { "처음 화면", "게임 콘텐츠", "플레이어 수치" }),
+            ("플레이어 수치", "Balance", new[] { "처음 화면", "게임 콘텐츠", "플레이어 수치" }, null),
         };
         foreach (var step in steps)
         {
@@ -1241,7 +1326,35 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             yield return null;
             Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
                 Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
+            // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
+            if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
         }
+    }
+
+    // 공용 검색칸(SearchBox): 맞는 것이 없는 검색어로 칸을 떠나면 칸 안에 '0개'와 ×가 보이고(글리프·넘침도 본다), ×를 누르면 빈 칸으로 돌아간다.
+    // 검색어는 화면 상태에만 있고 DATA·초안에 쓰지 않는다.
+    private IEnumerator SearchCheck(string screen, string box, string open)
+    {
+        const string Query = "zq9#";
+        if (open != null) { Window?.CheckButton(open)?.onClick.Invoke(); yield return null; }
+        // 적용하면 화면을 다시 그려 이 칸은 없어진다(Run에서는 새 칸을 찾는다).
+        var field = Window != null ? Window.CheckInput(box) : null;
+        bool found = field != null;
+        if (found) { field.text = Query; field.onEndEdit.Invoke(field.text); }
+        yield return null;
+        Run("검색칸 · " + screen, () =>
+        {
+            if (!found) return "[" + box + "] 검색칸을 찾지 못했습니다" + (open != null ? " ([" + open + "]을 누른 뒤)." : ".");
+            string count = Window.CheckText("검색 건수");
+            string failure = Window.CheckInput(box)?.text != Query ? "검색어가 칸에 남지 않았습니다."
+                : count != "0개" ? "건수가 '" + count + "'입니다 (0개여야 함)." : Drawn("검색칸 · " + screen);
+            var clear = Window.CheckButton("검색어 지우기");
+            if (clear == null) return failure ?? "검색어가 있는데 [×]가 없습니다.";
+            clear.onClick.Invoke();   // 실패해도 지워 둔다(남은 검색어가 다음 화면 버튼을 가리지 않게)
+            if (failure != null) return failure;
+            if (Window.CheckInput(box)?.text != "") return "[×]를 눌렀는데 검색어가 남았습니다.";
+            return Window.CheckButton("검색어 지우기") == null && Window.CheckText("검색 건수") == null ? null : "검색어를 지웠는데 ×·건수가 남았습니다.";
+        });
     }
 
     // ---------- content screens (batch only) ----------

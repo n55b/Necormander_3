@@ -100,12 +100,9 @@ public sealed partial class RoomWorkshopWindow
         // Right: every room, newest work first.
         WorkshopUI.Frame(content, "Rooms", 239, 38, 393, 252);
         WorkshopUI.Label(content, "방 목록", 251, 43, 76, 24, 15);
-        var search = Input("방 이름 검색", roomQuery, 330, 46, 150, 20);
-        search.placeholder = WorkshopUI.Label(search.transform, "이름 또는 태그 검색", 5, 0, 140, 20);
-        search.ForceLabelUpdate();
-        void SearchRooms() { roomQuery = search.text.Trim(); listPage = 0; Draw(page); }
-        search.onSubmit.AddListener(_ => Safe(SearchRooms));
-        Btn("검색", 484, 46, 48, 20, SearchRooms);
+        void SearchRooms(string query) { roomQuery = query; listPage = 0; Draw(page); }
+        var search = SearchBox("방 이름 검색", roomQuery, 330, 46, 150, 20, SearchRooms, "이름 또는 태그 검색", clear: false, submitOnly: true);
+        Btn("검색", 484, 46, 48, 20, () => SearchRooms(search.text.Trim()));
         if (project) Btn("모두 저장", 536, 46, 90, 20, SaveAllDocuments);
 
         string[] chips = { "전체" };

@@ -29,7 +29,7 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Desk]        =new PageEntry{Draw=()=>DrawLibrary(deskControl),Keys=DeskKeys,Area=Area.Level,Tab=("방 목록",56,"내 작업")};
         pages[(int)Page.Map]         =new PageEntry{Keys=UpdateMap,Area=Area.Level};
         pages[(int)Page.Compare]     =new PageEntry{Draw=DrawComparison,Keys=ComparisonKeys,Area=Area.Level};
-        pages[(int)Page.Passage]     =new PageEntry{Draw=DrawPassage,Area=Area.Level};
+        pages[(int)Page.Passage]     =new PageEntry{Draw=DrawPassage,Keys=PassageKeys,Area=Area.Level};
         // 층 설정(floorSettings·openFloors)은 개인 폴더(WorkshopWorkspace.Home)에 맡겨 두므로 Reset이 없다. 연결 때만 Connection.cs가 비운다.
         pages[(int)Page.Game]        =new PageEntry{Draw=DrawFloor,Save=SaveFloorShortcut,Area=Area.Level,Tab=("게임 설정",62,null)};
         pages[(int)Page.Balance]     =new PageEntry{Draw=DrawBalance,Save=SaveBalance,Title="플레이어 수치",Dirty=()=>balance?.Dirty==true,Reset=()=>balance=null,Area=Area.Content};

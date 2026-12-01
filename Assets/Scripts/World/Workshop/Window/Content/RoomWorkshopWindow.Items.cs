@@ -135,14 +135,13 @@ public sealed partial class RoomWorkshopWindow
             return;
         }
         var d=itemDraft; var item=(ItemSO)d.entry.source;
-        var search=Input("아이템 검색",itemSearch,76,33,88,18);
-        search.onEndEdit.AddListener(v=>{ if(v==itemSearch) return; itemSearch=v; itemPage=0; itemRows=null; Draw(page); });
-        WorkshopUI.Choice(content,"아이템 필터",168,33,300,18,ItemFilters,()=>Array.IndexOf(ItemFilters,itemFilter),
+        itemRows ??= ItemRows();
+        SearchBox("아이템 검색",itemSearch,76,33,128,18,v=>{ itemSearch=v; itemPage=0; itemRows=null; Draw(page); },"이름·설명 검색",itemRows.Length);
+        WorkshopUI.Choice(content,"아이템 필터",208,33,300,18,ItemFilters,()=>Array.IndexOf(ItemFilters,itemFilter),
             i=>Safe(()=>{ itemFilter=ItemFilters[i]; itemPage=0; itemRows=null; Draw(page); }));
         string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
         Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"아이템/고정");
 
-        itemRows ??= ItemRows();
         int pages=Math.Max(1,(itemRows.Length+ItemsPerPage-1)/ItemsPerPage);
         itemPage=Mathf.Clamp(itemPage,0,pages-1);
         itemList=null;

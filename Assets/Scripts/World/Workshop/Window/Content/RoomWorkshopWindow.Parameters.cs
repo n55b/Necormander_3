@@ -156,8 +156,6 @@ public sealed partial class RoomWorkshopWindow
             HintOn(Btn("프로젝트에 저장",455,196,165,23,SaveParameters,true),SaveHint);
             return;
         }
-        var search=Input("데이터 검색",dataSearch,12,40,261,23);
-        search.onEndEdit.AddListener(value=>{if(value==dataSearch)return;dataSearch=value;dataPage=0;Draw(page);});
         string blocked=dataEntry==null ? null : paramDraft.Blocked;
         if(blocked!=null)
         {   // 이 판에 없는 키가 든 문서: 저장을 막고 정리 버튼을 같은 자리에 둔다.
@@ -192,6 +190,8 @@ public sealed partial class RoomWorkshopWindow
             HintOn(Btn("프리셋",208,299,74,23,()=>{showPresets=true;presetPage=0;Draw(page);}),"프리셋  ·  이름 붙여 둔 값 묶음을 고르거나 지금 값으로 만듭니다");
             HintOn(Btn("변경 취소",288,299,85,23,()=>{DraftStore.Revert(paramDraft);Draw(page);}),RevertHint);
         }
+        // 검색칸은 건수를 알도록 행을 모은 뒤 그린다(자리는 맨 위 줄 그대로).
+        SearchBox("데이터 검색",dataSearch,12,40,261,23,value=>{dataSearch=value;dataPage=0;Draw(page);},"이름·경로",rows.Count);
         const int size=8;
         int pages=Math.Max(1,(rows.Count+size-1)/size);dataPage=Mathf.Clamp(dataPage,0,pages-1);
         for(int i=dataPage*size;i<Math.Min(rows.Count,(dataPage+1)*size);i++)

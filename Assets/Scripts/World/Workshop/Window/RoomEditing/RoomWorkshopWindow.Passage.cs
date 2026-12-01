@@ -8,6 +8,7 @@ public sealed partial class RoomWorkshopWindow
     private int passagePreviousZoom;
     private bool showPassageOverlay, passageOverview;
     private (Vector3 focus, int removed, int added, int reachable) passageResult;
+    private RectTransform passageBefore, passageAfter;   // 연결 전(preview)·연결 후(comparison) 그림 칸
 
     private void OpenPassage()
     {
@@ -66,13 +67,15 @@ public sealed partial class RoomWorkshopWindow
         }
         Btn(passageOverview ? "출입구 확대" : "방 전체",370,36,90,21,()=>{passageOverview=!passageOverview;FramePassage();});
         Btn(showPassageOverlay ? "표시 숨기기" : "표시 보기",466,36,90,21,()=>{showPassageOverlay=!showPassageOverlay;FramePassage();});
-        void Pane(string label, WorkshopPreview drawing, int x)
+        RectTransform Pane(string label, WorkshopPreview drawing, int x)
         {
             WorkshopUI.Label(content,label,x,60,310,23,12);
             var image=WorkshopUI.Rect(content,label+" render",x,85,310,176).gameObject.AddComponent<RawImage>();
             image.texture=drawing.Frame; image.raycastTarget=false;
+            return image.rectTransform;
         }
-        Pane("연결 전",preview,7); Pane("연결 후",comparison,323);
+        // 비교 화면과 같은 휠 확대·끌기 이동(PassageKeys, Comparison.cs PairKeys). 두 칸이 함께 움직인다.
+        passageBefore=Pane("연결 전",preview,7); passageAfter=Pane("연결 후",comparison,323);
         void Key(string label, Color32 color, int x, int y)
         {
             color.a=255;

@@ -193,15 +193,14 @@ public sealed partial class RoomWorkshopWindow
         // 보기 전환은 다른 화면이다(뒤로가기 기록). 그 보기의 직전 항목을 연다.
         WorkshopUI.Choice(content,"몬스터 보기",70,33,96,18,MonsterViews,()=>monsterView,
             i=>Safe(()=>{ if(i==monsterView) return; SetMonsterView(i); OpenMonsters(null); }));
-        var search=Input("몬스터 검색",monsterSearch,170,33,64,18);
-        search.onEndEdit.AddListener(v=>{ if(v==monsterSearch) return; monsterSearch=v; monsterPage=0; monsterRows=null; Draw(page); });
+        monsterRows ??= MonsterRows();
+        SearchBox("몬스터 검색",monsterSearch,170,33,104,18,v=>{ monsterSearch=v; monsterPage=0; monsterRows=null; Draw(page); },"이름 검색",monsterRows.Length);
         var filters=clusters ? ClusterFilters : patterns ? PatternFilters : MonsterFilters;
-        WorkshopUI.Choice(content,"몬스터 필터",238,33,240,18,filters,()=>Array.IndexOf(filters,monsterFilter),
+        WorkshopUI.Choice(content,"몬스터 필터",278,33,240,18,filters,()=>Array.IndexOf(filters,monsterFilter),
             i=>Safe(()=>{ monsterFilter=filters[i]; monsterPage=0; monsterRows=null; Draw(page); }));
         string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
         Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"몬스터/고정");
 
-        monsterRows ??= MonsterRows();
         int pages=Math.Max(1,(monsterRows.Length+MonstersPerPage-1)/MonstersPerPage);
         monsterPage=Mathf.Clamp(monsterPage,0,pages-1);
         monsterList=null;

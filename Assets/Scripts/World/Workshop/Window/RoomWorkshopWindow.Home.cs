@@ -81,11 +81,11 @@ public sealed partial class RoomWorkshopWindow
         bool authoring=ProjectContentStore.Authoring;
         WorkshopUI.Label(content,"무엇을 만들까요?",12,36,300,22,15);
         WorkshopUI.Label(content,"찾기",360,37,30,20);
-        findInput=Input("콘텐츠 찾기",findQuery,392,37,180,20);
-        findInput.onEndEdit.AddListener(value=>{ value=value.Trim(); if(value==findQuery) return; findQuery=value; Draw(page); });
+        int hits=findQuery.Length>0 ? DrawFindResults() : -1;
+        findInput=SearchBox("콘텐츠 찾기",findQuery,392,37,180,20,value=>{ findQuery=value; Draw(page); },"영역·방·콘텐츠 이름",hits);
         HintOn(findInput,"찾기  Ctrl+F  ·  영역·방·콘텐츠 이름, 상태이상 필드");
         WorkshopUI.Label(content,"Ctrl+F",578,37,50,20,8);
-        if(findQuery.Length>0){ DrawFindResults(); return; }
+        if(findQuery.Length>0) return;
         var recent=RecentLog().ToArray();
         UnityEngine.UI.Button first=null;
         for(int i=0;i<areas.Length;i++)
@@ -188,8 +188,8 @@ public sealed partial class RoomWorkshopWindow
         if(findInput!=null){ findInput.Select(); findInput.ActivateInputField(); }
     }
 
-    // 찾기: 영역·방 이름은 언제나, 게임 콘텐츠(화면·문서·상태이상 필드)는 프로젝트 DATA에 연결했을 때만.
-    private void DrawFindResults()
+    // 찾기: 영역·방 이름은 언제나, 게임 콘텐츠(화면·문서·상태이상 필드)는 프로젝트 DATA에 연결했을 때만. 찾은 개수를 돌려준다(검색칸 건수).
+    private int DrawFindResults()
     {
         string q=findQuery;
         bool Has(string text)=>text!=null && text.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0;
@@ -220,6 +220,7 @@ public sealed partial class RoomWorkshopWindow
             Btn(hit.caption,12,62+i*23,612,21,hit.open,false,"찾기/"+hit.key).GetComponentInChildren<TMP_Text>().alignment=TextAlignmentOptions.MidlineLeft;
         }
         if(hits.Count>10) WorkshopUI.Label(content,"외 "+(hits.Count-10)+"개 · 검색어를 더 입력하세요.",12,295,400,18,8);
+        return hits.Count;
     }
 }
 #endif

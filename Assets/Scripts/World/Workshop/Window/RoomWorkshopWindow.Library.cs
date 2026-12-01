@@ -92,12 +92,10 @@ public sealed partial class RoomWorkshopWindow
             Btn(PaletteKinds[k],x,60,w,22,()=>{paletteKind=kind;palettePage=0;Draw(page);},paletteKind==k).name="재료 종류 "+PaletteKinds[k];
         }
         // Search sits at the right end, after the kind tabs. An empty search (Enter) or × clears it.
-        var search=Input("재료 검색어",paletteQuery,200,60,176,22);
+        void Filter(string query) {paletteQuery=query;palettePage=0;Draw(page);}
+        var search=SearchBox("재료 검색어",paletteQuery,200,60,176,22,Filter,submitOnly:true);   // × at 358,63 (공용 검색칸)
         search.GetComponent<Image>().color=WorkshopUI.ButtonColor;
-        void Filter() {paletteQuery=search.text.Trim();palettePage=0;Draw(page);}
-        search.onSubmit.AddListener(_=>Filter());
-        if(paletteQuery.Length>0) Btn("×",358,63,16,16,()=>{paletteQuery="";palettePage=0;Draw(page);}).name="검색어 지우기";
-        Btn("검색",380,60,46,22,Filter);
+        Btn("검색",380,60,46,22,()=>Filter(search.text.Trim()));
         var current=CurrentMaterial;
         // Enemies get bigger slots: there are few of them and their art is larger.
         var pages=paletteKind==1 ? SheetPages(entries,current) :

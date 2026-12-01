@@ -64,10 +64,14 @@ public sealed partial class RoomWorkshopWindow
     private void ComparePanBy(WorkshopPreview side,Vector2 fromUV,Vector2 toUV) { side.Pan(fromUV,toUV); CompareFollow(side); }
     private void ShowCompareZoom() { if(compareZoom!=null) compareZoom.text=preview.ZoomLabel; }
 
-    // Page keys of the comparison (Pages.cs). Esc and mouse back already return to editing through Back.
-    private void ComparisonKeys()
+    // Page keys of the comparison and the passage preview (Pages.cs). Esc and mouse back already return to editing through Back.
+    private void ComparisonKeys() => PairKeys((compareLeft,comparison),(compareRight,preview));
+    private void PassageKeys() => PairKeys((passageBefore,preview),(passageAfter,comparison));
+    // Wheel zoom and right/middle drag over two pictures of the same room (rect, the preview drawn in it).
+    // Both always show the same spot at the same scale (CompareFollow), so the pair is the map and the comparison preview.
+    private void PairKeys((RectTransform rect,WorkshopPreview map) a,(RectTransform rect,WorkshopPreview map) b)
     {
-        if(comparison==null || preview==null || compareLeft==null || compareRight==null) return;
+        if(a.map==null || b.map==null || a.rect==null || b.rect==null) return;
         var mouse=Mouse.current; if(mouse==null) return;
         var screen=PixelViewport.PointerForCanvas(canvas,mouse.position.ReadValue());
         Vector2 Local(RectTransform rect)
@@ -77,28 +81,29 @@ public sealed partial class RoomWorkshopWindow
         }
         // Not clamped: a drag keeps moving the view after the pointer leaves the picture.
         Vector2 UV(RectTransform rect,Vector2 p) => new((p.x-rect.rect.xMin)/rect.rect.width,(p.y-rect.rect.yMin)/rect.rect.height);
-        Vector2 left=Local(compareLeft), right=Local(compareRight);
-        bool overLeft=compareLeft.rect.Contains(left), overRight=compareRight.rect.Contains(right);
+        Vector2 left=Local(a.rect), right=Local(b.rect);
+        bool overLeft=a.rect.rect.Contains(left), overRight=b.rect.rect.Contains(right);
         bool held=mouse.rightButton.isPressed || mouse.middleButton.isPressed;
         bool pressed=mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
-        if(!held) comparePan=null;
-        else if(comparePan!=null && !pressed)
+        // A drag that started on another page's pair (or a closed preview) is dropped.
+        if(!held || comparePan!=a.map && comparePan!=b.map) comparePan=null;
+        if(comparePan!=null && !pressed)
         {
-            var rect=comparePan==comparison ? compareLeft : compareRight;
-            var point=comparePan==comparison ? left : right;
+            var rect=comparePan==a.map ? a.rect : b.rect;
+            var point=comparePan==a.map ? left : right;
             ComparePanBy(comparePan,UV(rect,comparePointer),UV(rect,point));
             comparePointer=point;
         }
-        else if(pressed && (overLeft || overRight))
+        else if(held && pressed && (overLeft || overRight))
         {
-            comparePan=overLeft ? comparison : preview;
+            comparePan=overLeft ? a.map : b.map;
             comparePointer=overLeft ? left : right;
         }
         float scroll=mouse.scroll.ReadValue().y;
         // One step per notch, as on the map; high-resolution wheels send many small events.
         if(scroll!=0 && (overLeft || overRight) && Time.unscaledTime>=zoomReady)
         {
-            CompareZoom(overLeft ? comparison : preview,overLeft ? UV(compareLeft,left) : UV(compareRight,right),scroll>0 ? 1 : -1);
+            CompareZoom(overLeft ? a.map : b.map,overLeft ? UV(a.rect,left) : UV(b.rect,right),scroll>0 ? 1 : -1);
             zoomReady=Time.unscaledTime+.08f;
         }
     }

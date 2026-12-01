@@ -231,6 +231,25 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     // id는 GameObject 이름이 된다. 검사가 이름으로 누르므로 캡션이 바뀌어도 이름은 고정한다.
     private Button Btn(string title,int x,int y,int w,int h,Action action,bool selectedTab=false,string id=null) =>
         WorkshopUI.Button(content,title,x,y,w,h,()=>Safe(action),selectedTab,id);
+    // 검색칸(방 목록·재료 목록·콘텐츠 목록·처음 화면 찾기 공용). apply는 앞뒤 공백을 뗀 검색어를 받는다(×는 "").
+    // hint: 빈 칸 안내(placeholder, 칸 안 5px·Small). clear: 검색어가 있으면 칸 오른쪽 끝 16px ×(id "검색어 지우기").
+    // count≥0: 검색어가 있으면 × 왼쪽에 맞는 개수 "n개"(Micro, 이름 "검색 건수"). 방 편집 목록은 건수를 목록 아래에 따로 쓴다.
+    // submitOnly: Enter(와 화면의 [검색])로만 적용한다(방 편집 목록). 아니면 칸을 떠날 때도 적용하고, 같은 검색어면 다시 그리지 않는다.
+    private TMP_InputField SearchBox(string name,string query,int x,int y,int w,int h,Action<string> apply,string hint=null,int count=-1,bool clear=true,bool submitOnly=false)
+    {
+        var field=Input(name,query,x,y,w,h);
+        if(hint!=null){ field.placeholder=WorkshopUI.Label(field.transform,hint,5,0,w-10,h); field.ForceLabelUpdate(); }
+        if(submitOnly) field.onSubmit.AddListener(_=>Safe(()=>apply(field.text.Trim())));
+        else field.onEndEdit.AddListener(v=>{ if(v.Trim()!=query) Safe(()=>apply(v.Trim())); });
+        if(query.Length==0) return field;
+        if(clear) Btn("×",x+w-18,y+(h-16)/2,16,16,()=>apply(""),false,"검색어 지우기");
+        if(count>=0)
+        {
+            var shown=WorkshopUI.Label(field.transform,count+"개",(clear ? w-20 : w-4)-30,0,30,h,8);
+            shown.name="검색 건수"; shown.alignment=TextAlignmentOptions.MidlineRight; shown.color=WorkshopUI.Mint;
+        }
+        return field;
+    }
     // A button that steps through values: click goes forward, right-click goes back.
     private Button Stepper(string title,int x,int y,int w,int h,Action<int> step)
     {
