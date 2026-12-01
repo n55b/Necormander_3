@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 
 public sealed class WorkshopReturn : MonoBehaviour
@@ -14,6 +15,9 @@ public sealed class WorkshopReturn : MonoBehaviour
     private RectTransform statusPanel; private TMP_Text statusResult; private int target;   // 0 가까운 적, 1 모든 적, 2 플레이어
     private RectTransform itemPanel; private TMP_Text giveResult; private int itemMode, itemPage;   // 방식 0 넣기, 1 빼기
     private const int ItemsPerPage=15;
+    private RectTransform foePanel; private int foePage;
+    private const int FoesPerPage=12;                                  // 3열×4행: 다섯째 줄 자리(y106)가 [모두 제거]다
+    private readonly List<GameObject> spawned=new();                   // 적 패널·F6이 소환한 적. [모두 제거]는 이것만 지운다(허수아비는 남는다)
 
     internal static void Block(RectTransform rect){ if(rect!=null && !blockers.Contains(rect)) blockers.Add(rect); }
     // 도구막대·열린 패널 사각형 안이거나, 그 안에서 시작한 드래그 중이면 전투 클릭을 막는다(LightingDebugPanel 방식).
@@ -40,6 +44,8 @@ public sealed class WorkshopReturn : MonoBehaviour
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"편집으로 F6",275,4,90,19,()=>WorkshopTrial.Open(),id:"편집으로").transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"상태이상",369,4,64,19,()=>ToggleStatus(canvas),false,"상태이상 부여").transform);
         Block((RectTransform)WorkshopUI.Button(canvas.transform,"아이템",437,4,52,19,()=>ToggleItems(canvas),false,"아이템 지급").transform);
+        // 위 줄 275~549는 버튼 넷, 오른쪽은 미니맵이라 적 소환은 그 왼쪽(x229)에 둔다. 마을 시험에는 없다.
+        if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"적",229,4,42,19,()=>ToggleFoes(canvas),false,"적 소환").transform);
         // 다시 시작은 버튼으로만 한다(R 키는 게임 조작과 겹칠 수 있어 쓰지 않는다). 마을 시험은 다시 시작이 없다.
         bool restart=WorkshopTrial.Village==null;
         if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart(),id:"다시 시작").transform);
@@ -48,8 +54,8 @@ public sealed class WorkshopReturn : MonoBehaviour
         if (restart)
         {
             var notes=new List<string>();
-            // 시험장(콘텐츠 시험)은 원래 적이 없고 허수아비가 있어 걷기 모드 안내가 틀린 말이 된다.
-            if (WorkshopTrial.Walking && WorkshopTrial.Stage?.id!=WorkshopTrial.ArenaId) notes.Add("걷기 모드 · 적 없음");
+            // 시험장·적 시험(콘텐츠 시험)은 걷기 모드를 무시한다(WorkshopTrial.Walking이 뺀다).
+            if (WorkshopTrial.Walking) notes.Add("걷기 모드 · 적 없음");
             if (DraftStore.Previewing) notes.Add("<color=#"+ColorUtility.ToHtmlStringRGB(WorkshopUI.Mint)+">미저장 초안으로 시험 중</color>");
             if (notes.Count>0)
                 WorkshopUI.Label(canvas.transform,string.Join("  ·  ",notes),275,24,274,12,8).alignment=TextAlignmentOptions.Center;
@@ -58,7 +64,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         giveResult=WorkshopUI.Label(canvas.transform,"",493,22,140,12,8);   // 패널과 겹치므로 패널이 열려 있는 동안 숨긴다
         StartCoroutine(Give());
     }
-    // 아이템 화면의 시험 지급. 새 게임 초기화(시작 아이템 등)가 끝난 주머니에 넣는다.
+    // 콘텐츠 시험의 지급·소환. 아이템은 새 게임 초기화(시작 아이템 등)가 끝난 주머니에 넣고, 적(몬스터 화면 F6)은 count번 소환한다.
     private IEnumerator Give()
     {
         if(WorkshopTrial.Loadout.Count==0) yield break;
@@ -66,23 +72,33 @@ public sealed class WorkshopReturn : MonoBehaviour
         var lines=new List<string>();
         foreach(var (id,count) in WorkshopTrial.Loadout)
         {
-            ItemSO item;
-            try { item=(ItemSO)ProjectParameterBindings.Resolve(id,typeof(ItemSO)); }
+            ScriptableObject found;
+            try { found=ProjectParameterBindings.Resolve(id,typeof(ScriptableObject)); }
             catch(InvalidDataException e){ lines.Add(e.Message); continue; }
+            if(found is EnemyMinionDataSO foe)
+            {
+                int made=0;
+                for(int n=0;n<count;n++) if(Spawn(foe)) made++;
+                lines.Add("소환: "+Name(foe)+" ×"+(made==count ? count.ToString() : made+"/"+count));
+                continue;
+            }
+            if(found is not ItemSO item){ lines.Add("지급할 수 없는 콘텐츠: "+found.name); continue; }
             int given=0;
             while(given<count && ItemPouch.Instance.TryAdd(item)) given++;
             lines.Add("지급: "+item.DisplayName+" ×"+(given==count ? count.ToString() : given+"/"+count+" · 최대 보유"));
         }
         giveResult.text=string.Join(" · ",lines);
     }
-    private void CloseItems(){ if(itemPanel!=null) Destroy(itemPanel.gameObject); itemPanel=null; giveResult.gameObject.SetActive(statusPanel==null); }
-    private void CloseStatus(){ if(statusPanel!=null) Destroy(statusPanel.gameObject); statusPanel=null; giveResult.gameObject.SetActive(itemPanel==null); }
+    // 패널(상태이상·아이템·적)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
+    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null);
+    private void CloseItems(){ if(itemPanel!=null) Destroy(itemPanel.gameObject); itemPanel=null; ShowResult(); }
+    private void CloseStatus(){ if(statusPanel!=null) Destroy(statusPanel.gameObject); statusPanel=null; ShowResult(); }
+    private void CloseFoes(){ if(foePanel!=null) Destroy(foePanel.gameObject); foePanel=null; ShowResult(); }
     // 아이템 패널(196×150): 방식 · 쪽 넘김 y4 / 3열×5행 아이템 y26(아이콘+이름, 이름 "지급/<문서 id>") / 결과 줄 y127 / 능력치 줄 y138.
-    // 상태이상 패널과 하나만 열린다.
     private void ToggleItems(Canvas canvas)
     {
         if(itemPanel!=null){ CloseItems(); return; }
-        CloseStatus();
+        CloseStatus(); CloseFoes();
         itemPanel=WorkshopUI.Frame(canvas.transform,"Trial items",437,25,196,150).rectTransform; Block(itemPanel);
         giveResult.gameObject.SetActive(false);
         DrawItems("");
@@ -135,10 +151,71 @@ public sealed class WorkshopReturn : MonoBehaviour
         if(stat==null) return "보유 "+held;
         return "보유 "+held+" · 체력 "+Mathf.RoundToInt(stat.MAXHP)+" · 치명 "+Mathf.RoundToInt(stat.CRIT_CHANCE)+"% · 대시 "+Mathf.RoundToInt(stat.DASH_CDR*100)+"%";
     }
+
+    // 적 패널(196×150): 쪽 넘김 y4 / 3열×4행 적 y26(프리팹 그림+이름, 이름 "소환/<문서 id>") / [모두 제거] y106 / 결과 줄 y127 / 소환 수 y138.
+    private void ToggleFoes(Canvas canvas)
+    {
+        if(foePanel!=null){ CloseFoes(); return; }
+        CloseStatus(); CloseItems();
+        foePanel=WorkshopUI.Frame(canvas.transform,"Trial foes",229,25,196,150).rectTransform; Block(foePanel);
+        giveResult.gameObject.SetActive(false);
+        DrawFoes("");
+    }
+    private void DrawFoes(string result)
+    {
+        foreach(Transform child in foePanel){ child.gameObject.SetActive(false); Destroy(child.gameObject); }
+        var foes=Foes();
+        int pages=Mathf.Max(1,(foes.Length+FoesPerPage-1)/FoesPerPage);
+        foePage=Mathf.Clamp(foePage,0,pages-1);
+        WorkshopUI.Label(foePanel,"일반 적",4,4,140,18,8);
+        WorkshopUI.Button(foePanel,"◀",150,4,20,18,()=>{ foePage--; DrawFoes(""); },false,"소환 이전 쪽").interactable=foePage>0;
+        WorkshopUI.Button(foePanel,"▶",172,4,20,18,()=>{ foePage++; DrawFoes(""); },false,"소환 다음 쪽").interactable=foePage<pages-1;
+        for(int n=0;n<FoesPerPage && foePage*FoesPerPage+n<foes.Length;n++)
+        {
+            var foe=foes[foePage*FoesPerPage+n];
+            var button=WorkshopUI.Button(foePanel,Name(foe),4+n%3*63,26+n/3*20,60,18,()=>DrawFoes(Spawn(foe) ? "소환: "+Name(foe) : "소환할 수 없습니다"),false,
+                "소환/"+ProjectParameterBindings.Reference(foe));
+            var caption=button.GetComponentInChildren<TMP_Text>();
+            PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft;
+            caption.rectTransform.anchoredPosition=new Vector2(20,0); caption.rectTransform.sizeDelta=new Vector2(38,18);
+            var prefab=foe.minionPrefab;
+            WorkshopUI.FitPicture(button.transform,"Icon",prefab!=null ? prefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null,2,1,16);
+        }
+        WorkshopUI.Button(foePanel,"모두 제거",4,106,80,18,()=>{
+            int removed=spawned.Count(x=>x!=null);
+            foreach(var unit in spawned) if(unit!=null) Destroy(unit);
+            spawned.Clear(); DrawFoes("제거: "+removed+"마리");
+        },false,"적 모두 제거");
+        WorkshopUI.Label(foePanel,result,4,127,188,10,8);
+        WorkshopUI.Label(foePanel,"소환한 적 "+spawned.Count(x=>x!=null && x.activeInHierarchy)+" · 허수아비는 남음",4,138,188,10,8);
+    }
+    // 일반 등급·2페이즈 아님·삭제 표시 아님(엘리트·보스는 몬스터 화면 F6의 방 시험). 몬스터 등록부 목록은 바인딩 뒤라 DATA 가입·삭제가 들어 있고,
+    // 어디에도 가입하지 않은 새 콘텐츠는 변형 목록에서 더한다.
+    private static EnemyMinionDataSO[] Foes()
+    {
+        var data=GameManager.Instance!=null ? GameManager.Instance.dataManager : null;
+        var listed=data!=null ? (data.ENEMY_MINION_DATA ?? new List<EnemyMinionDataSO>()).Concat(data.ELITE_MINION_DATA ?? new List<EnemyMinionDataSO>()) : Enumerable.Empty<EnemyMinionDataSO>();
+        return listed.Concat(ProjectContentVariants.Entries.Select(e=>e.source).OfType<EnemyMinionDataSO>())
+            .Where(m=>m!=null && m.tier==EnemyTier.Normal && !m.isPhaseVariant && !ProjectStructure.Removed(m))
+            .Distinct().OrderBy(Name,System.StringComparer.Ordinal).ToArray();
+    }
+    private static string Name(EnemyMinionDataSO m)=>string.IsNullOrWhiteSpace(m.minionName) ? m.name : m.minionName;
+    // 플레이어 오른쪽 3유닛(걸을 수 있는 가장 가까운 칸, 못 찾으면 플레이어 자리). 여럿이면 위아래로 조금씩 벌린다.
+    private bool Spawn(EnemyMinionDataSO data)
+    {
+        var game=GameManager.Instance;
+        var player=game!=null ? game.PLAYERCONTROLLER : null;
+        if(player==null || game.dataManager==null) return false;
+        var at=player.transform.position+Vector3.right*3+Vector3.up*((spawned.Count%3-1)*.75f);
+        var unit=game.dataManager.CreateUnit(data,NavMesh.SamplePosition(at,out var hit,2,NavMesh.AllAreas) ? hit.position : player.transform.position);
+        if(unit==null) return false;
+        spawned.Add(unit);
+        return true;
+    }
     private void ToggleStatus(Canvas canvas)
     {
         if(statusPanel!=null){ CloseStatus(); return; }
-        CloseItems(); giveResult.gameObject.SetActive(false);
+        CloseItems(); CloseFoes(); giveResult.gameObject.SetActive(false);
         statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,82).rectTransform; Block(statusPanel);
         WorkshopUI.Choice(statusPanel,"대상",4,4,188,18,new[]{"가까운 적","모든 적","플레이어"},()=>target,i=>target=i);   // 버튼 이름 "대상/<라벨>"
         var kinds=new[]{(StatusType.Stun,"기절"),(StatusType.Freeze,"빙결"),(StatusType.Bleed,"출혈"),(StatusType.Poison,"중독"),(StatusType.BloodPop,"비폭"),(StatusType.Vulnerable,"취약")};

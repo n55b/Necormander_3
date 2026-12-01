@@ -34,7 +34,8 @@ public static class WorkshopTrial
         get => PlayerPrefs.GetInt(WalkModeKey, 0) == 1;
         set { PlayerPrefs.SetInt(WalkModeKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
-    internal static bool Walking => RoomTest && WalkMode;
+    // 시험장·적 시험(콘텐츠 시험, Stage.id==ArenaId)은 걷기 모드를 무시한다. 방 시험(Stage=편집 중인 방)은 그대로다.
+    internal static bool Walking => RoomTest && WalkMode && Stage?.id != ArenaId;
     // 방 하나 시험에서 보스방·엘리트 방에 나올 상대. 제작실 전투 설정에서 고르며 방에는 저장하지 않는다.
     // 보스방은 이 보스가 나오고, 엘리트 방은 null이면 게임처럼 엘리트 목록에서 무작위로 나온다.
     internal static EnemyMinionDataSO TrialFoe;
@@ -51,7 +52,7 @@ public static class WorkshopTrial
     internal static EnemyMinionDataSO PlannedElite { get; private set; }
     private static bool previousTutorial;
     internal static readonly Stack<string> Undo = new(), Redo = new();
-    // 아이템 화면의 시험 지급(문서 id, 개수). 콘텐츠 시험이 채우고 WorkshopReturn이 플레이어 준비 뒤 주머니에 넣는다. 방·층 시험은 비운다.
+    // 콘텐츠 시험이 넣는 (문서 id, 개수): 아이템은 주머니에 넣고, 적은 시험장에 소환한다. WorkshopReturn이 플레이어 준비 뒤 처리한다. 방·층·적 방 시험은 비운다.
     internal static readonly List<(string id,int count)> Loadout = new();
     public const string SceneName = "LevelWorkshop";
     public const string ScenePath = "Assets/Scenes/LevelWorkshop.unity";
@@ -100,6 +101,18 @@ public static class WorkshopTrial
         arena.pieces.Add(new WorkshopRoom.Piece{id="dummy",catalog=dummy.id,local=spot});
         Stage=arena;
         return Begin(start,null);
+    }
+    // 엘리트·보스 하나와 싸우는 방 시험(몬스터 화면 F6). 전용 방이 있으면 그 원본, 없으면 그 종류의 첫 inPool 원본.
+    // 상대는 방 시험과 같은 TrialFoe·PrepareFoe가 넣는다. 방 편집의 시험은 Play 전에 TrialFoe를 다시 정하므로 덮어써도 된다.
+    internal static bool PlayFoe(EnemyMinionDataSO foe)
+    {
+        var type=foe.tier==EnemyTier.Boss ? RoomType.Boss : RoomType.Elite;
+        var template=(foe.dedicatedRoomPrefab!=null ? Library.rooms.FirstOrDefault(r=>r.room!=null && r.room.gameObject==foe.dedicatedRoomPrefab) : null)
+            ?? Library.rooms.FirstOrDefault(r=>r.type==type && r.inPool)
+            ?? throw new InvalidDataException((type==RoomType.Boss ? "보스" : "엘리트")+" 방 원본이 카탈로그에 없습니다.");
+        Stage=new WorkshopRoom{id=ArenaId,title="시험장",template=template.id,baseRevision=template.revision};
+        TrialFoe=foe; Loadout.Clear();
+        return Begin(null,null);
     }
     internal static bool PlayFloor(WorkshopFloor settings){ Loadout.Clear(); return Begin(null,settings); }
     private static bool Begin(Vector3? cursor, WorkshopFloor floor)

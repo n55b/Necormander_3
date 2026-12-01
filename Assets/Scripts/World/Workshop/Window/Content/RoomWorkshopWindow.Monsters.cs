@@ -133,12 +133,12 @@ public sealed partial class RoomWorkshopWindow
         if(view!=0) monsterTable=false;
     }
     private void SelectMonsterRow(Entry e){ if(monsterView==1) SelectCluster(e); else if(monsterView==2) SelectPattern(e); else SelectMonster(e); }
-    // 항목을 고르면 생성 창·삭제 막힘·파일까지 지우기 대기를 닫는다(세 보기 공통).
+    // 항목을 고르면 생성 창·삭제 막힘·파일까지 지우기 대기·층 보스 바꾸기 대기를 닫는다(세 보기 공통).
     private void OpenedMonsterRow(Entry e)
     {
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        monsterFocus=null; monsterBlockers=null; pendingMonsterPurge=null; creatingMonster=false;
+        monsterFocus=null; monsterBlockers=null; pendingMonsterPurge=null; creatingMonster=false; pendingBossFloor=null;
     }
     private void SelectMonster(Entry e)
     {
@@ -313,7 +313,9 @@ public sealed partial class RoomWorkshopWindow
         if(monsterView==0) HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleMonsterTable,false,"표 보기"),"표 보기  ·  몬스터 전체를 한 표에서 비교·편집");
         HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(doc.entry);}),FieldsHint);
         if(doc.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(doc);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
-        if(monsterView==0) HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),TrialHint);
+        // 적은 시험장 소환(엘리트·보스는 그 방), 군집은 그 구성 전부를 시험장에 소환한다. 패턴 보기에는 시험이 없다(StartContentTrial).
+        if(monsterView!=2) HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),
+            monsterView==1 ? "시험  F6  ·  이 군집의 적 전부를 시험장에 소환" : "시험  F6  ·  일반 적은 시험장에 소환, 엘리트·보스는 그 방에서");
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveMonster,true);
         save.interactable=doc.Blocked==null; HintOn(save,SaveHint);
     }

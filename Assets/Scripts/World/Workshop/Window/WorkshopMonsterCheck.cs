@@ -17,7 +17,8 @@ using Object = UnityEngine.Object;
 // P3-1: 1~8(목록·능력치 필드·스테퍼 한 칸과 실행 취소·계산식·글꼴 경고·같은 등급 평균·표 보기·저장과 원본 되돌리기·탭 왕복과 위치).
 // P3-2: 9~13(AI 탭의 공유 표시·패턴 칸, 패턴 초안의 미저장 ●와 Ctrl+Z, 도식, 이 적 전용으로 복제, 같은 종류만 고르는 패턴 선택기).
 // P3-3a: 14~18(등장 탭과 소속 군집·뒤로, 일반 ↔ 엘리트, 엘리트 후보, 군집 카드, 군집 후보). P3-3b: 19~22(새 군집·삭제, 적 복제·군집에 넣기·참조 막힘·삭제,
-// 층 보스·2페이즈 삭제 막힘, 패턴 보기). 23~26은 다음 단계가 더한다(P3 명세 9장).
+// 층 보스·2페이즈 삭제 막힘, 패턴 보기). P3-4: 23~26(일반 적 시험장 소환과 도구막대 적 패널·걷기 모드 무시, 엘리트·보스 방 시험, 층 보스 배정과 층 요약).
+// 캡처 monsters-<n>은 자동 점검이 Logs/Verification에 남긴다(23은 도구막대 적 패널이 열린 화면).
 // 검사가 만든 변형은 폴더를 지우고, 원본 변경은 원본값으로 되돌려 저장한다. 끝나면 미저장이 없다.
 public static class WorkshopMonsterCheck
 {
@@ -446,7 +447,100 @@ public static class WorkshopMonsterCheck
         Click("탭/몬스터"); yield return Frames();
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==qaPattern.id) && GameObject.Find("Monster detail")!=null && !DraftStore.Unsaved.Any(),"the pattern copy is gone and nothing is unsaved");
         Debug.Log("[Workshop monsters] PASS pattern view, pattern copy, rename, delete block, delete and restore");
+
+        // 23. 일반 적 F6(걷기 모드를 켜도 같다): 시험장에 그 적 → 도구막대 '적'으로 다른 일반 적 하나 → 모두 제거(허수아비는 남음) → 편집으로 같은 적·같은 하위 탭
+        bool walk=WorkshopTrial.WalkMode;
+        WorkshopTrial.WalkMode=true;
+        try
+        {
+            yield return Select(Id(melee));
+            Click("몬스터 탭/등장"); yield return Frames();
+            Click("시험 F6");
+            if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
+            yield return WorkshopStatusCheck.Battle();
+            Require(WorkshopTrial.Active && WorkshopTrial.WalkMode && !WorkshopTrial.Walking,"the arena ignores walk mode");
+            float until=Time.realtimeSinceStartup+10;
+            while(Alive(melee,6)==0 && Time.realtimeSinceStartup<until) yield return null;
+            Require(Alive(melee,6)==1,"F6 spawns the enemy within six units of the player ("+Alive(melee,6)+")");
+            Require(Texts().Any(t=>t.text=="소환: "+Shown(melee)+" ×1"),"the toolbar reports the spawn");
+            Click("적 소환"); yield return Frames();
+            Require(GameObject.Find("Trial foes")!=null && WorkshopStatusCheck.Find("소환/"+Id(charger))==null,"the foe panel opens and lists normal enemies only");
+            string chargerMinionId=Id(chargerMinion);
+            for(int n=0;n<5 && WorkshopStatusCheck.Find("소환/"+chargerMinionId)?.gameObject.activeInHierarchy!=true;n++){ Click("소환 다음 쪽"); yield return Frames(); }
+            Click("소환/"+chargerMinionId); yield return Frames();
+            Require(Alive(chargerMinion,6)==1,"the foe panel spawns one more enemy next to the player");
+            capture?.Invoke("23");
+            Click("적 모두 제거"); yield return Frames();
+            Require(Alive(melee)==0 && Alive(chargerMinion)==0,"remove all clears the spawned enemies");
+            Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.GetComponentsInParent<Transform>().Any(t=>t.name.StartsWith(WorkshopCatalog.DummyName,StringComparison.Ordinal))),
+                "the arena scarecrow stays");
+            Click("편집으로");
+            yield return WorkshopStatusCheck.Workshop();
+            Require(GameObject.Find("Monster detail")!=null && Live()==melee && WorkshopStatusCheck.Find("소속 군집/"+basicDocument)?.gameObject.activeInHierarchy==true,
+                "returning reopens the same enemy on the uses tab");
+        }
+        finally { WorkshopTrial.WalkMode=walk; }
+        Debug.Log("[Workshop monsters] PASS normal enemy trial, toolbar foe panel and return");
+        // 24·25. 엘리트·보스 F6: 그 종류의 방 원본에서 그 적이 상대(TrialFoe·PrepareFoe) → 편집으로
+        yield return Select(Id(charger));
+        Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");
+        yield return WorkshopStatusCheck.Battle();
+        var eliteRoom=Object.FindFirstObjectByType<EliteRoomEvent>();
+        Require(WorkshopTrial.Stage?.id==WorkshopTrial.ArenaId && eliteRoom!=null && eliteRoom.PrewarmEliteData==charger,
+            "the elite trial plays an elite room against the charger elite ("+(eliteRoom!=null && eliteRoom.PrewarmEliteData!=null ? eliteRoom.PrewarmEliteData.name : "none")+")");
+        capture?.Invoke("24");
+        Click("편집으로");
+        yield return WorkshopStatusCheck.Workshop();
+        Require(GameObject.Find("Monster detail")!=null && Live()==charger,"returning reopens the elite");
+        yield return Select(Id(boneMaster));
+        Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");
+        yield return WorkshopStatusCheck.Battle();
+        var bossRoom=Object.FindFirstObjectByType<BossRoomEvent>();
+        Require(WorkshopTrial.Stage?.id==WorkshopTrial.ArenaId && bossRoom!=null && bossRoom.PrewarmBossData==boneMaster,
+            "the boss trial plays a boss room against the bone master ("+(bossRoom!=null && bossRoom.PrewarmBossData!=null ? bossRoom.PrewarmBossData.name : "none")+")");
+        capture?.Invoke("25");
+        Click("편집으로");
+        yield return WorkshopStatusCheck.Workshop();
+        Require(GameObject.Find("Monster detail")!=null && Live()==boneMaster && !DraftStore.Unsaved.Any(),"returning reopens the boss");
+        Debug.Log("[Workshop monsters] PASS elite and boss room trials");
+        // 26. 층 보스 배정: 본 마스터를 5층 보스로 → 맵 생성 설정 문서에 LISTS 원소 하나·값 둘이 바로 저장, 층 요약 '5층 보스' → 해제 → 파일 없음
+        Click("몬스터 탭/등장"); yield return Frames();
+        string mapDocument=ProjectParameterBindings.Group(MapPath)+"/"+AssetDatabase.AssetPathToGUID(MapPath), mapFolder=Path.Combine(ProjectContentStore.Root,mapDocument);
+        bool mapExisted=Directory.Exists(mapFolder);
+        Require(map.GetBossForFloor(5)==null && map.GetBossForFloor(3)==boneMaster,"floor 5 has no boss and floor 3 is the bone master");
+        Child<Button>("층 배정","값").onClick.Invoke(); yield return Frames();
+        var floorInput=Child<TMP_InputField>("층 배정","값 입력");
+        floorInput.text="5"; floorInput.onEndEdit.Invoke(floorInput.text); yield return Frames();
+        Click("층 보스 지정"); yield return Frames();
+        string listFolder=Path.Combine(mapFolder,"LISTS","floorBosses");
+        var bossFiles=Directory.Exists(listFolder) ? Directory.GetFiles(listFolder,"*.json") : new string[0];
+        Require(bossFiles.Length==1,"assigning a floor boss saves one floorBosses element ("+bossFiles.Length+")");
+        string bossRow=Path.GetFileNameWithoutExtension(bossFiles[0]);
+        var bossValues=JObject.Parse(File.ReadAllText(Path.Combine(mapFolder,"parameters.json")));
+        Require((string)bossValues["floorBosses/@"+bossRow+"/floor"]=="5" && (string)bossValues["floorBosses/@"+bossRow+"/boss"]==Id(boneMaster),
+            "the element saves its floor and boss: "+bossValues.ToString(Newtonsoft.Json.Formatting.None));
+        Require(map.GetBossForFloor(5)==boneMaster && map.GetBossForFloor(3)==boneMaster && WorkshopStatusCheck.Find("층 보스 해제/5")?.gameObject.activeInHierarchy==true &&
+            Texts().Any(t=>t.text.Split('\n').Any(l=>l.Contains("5층 보스") && l.Contains("3층 보스"))) && !DraftStore.Unsaved.Any(),
+            "the live map has the floor 5 boss and the floor summary lists both floors");
+        WorkshopStatusCheck.VerifyText("monster boss floors");
+        capture?.Invoke("26");
+        Click("층 보스 해제/5"); yield return Frames();
+        Require(!File.Exists(bossFiles[0]) && map.GetBossForFloor(5)==null && map.GetBossForFloor(3)==boneMaster,"releasing the floor removes only that element");
+        Require(!Directory.Exists(mapFolder) || !Directory.EnumerateFiles(mapFolder,"*",SearchOption.AllDirectories).Any(),"the map document has no files left");
+        if(!mapExisted && Directory.Exists(mapFolder)) Directory.Delete(mapFolder,true);
+        Require(!DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
+        Debug.Log("[Workshop monsters] PASS floor boss assign, floor summary and release");
     }
+    // 살아 있는 그 적의 수(within: 플레이어와의 거리, 유닛).
+    private static int Alive(EnemyMinionDataSO data,float within=float.MaxValue)
+    {
+        var game=GameManager.Instance; var player=game!=null ? game.PLAYERCONTROLLER : null;
+        return Object.FindObjectsByType<BaseEntity>(FindObjectsSortMode.None).Count(b=>b.isActiveAndEnabled && b.MinionData==data &&
+            b.GetComponentInChildren<CharacterHealth>()?.IsDead!=true && (player==null || Vector2.Distance(b.transform.position,player.transform.position)<=within));
+    }
+    private static string Shown(EnemyMinionDataSO m)=>string.IsNullOrWhiteSpace(m.minionName) ? m.name : m.minionName;
     // 파일까지 지우기: Git 체크아웃이면 두 번 눌러 지우고, 격리 복사본(Git 없음)이면 막힘과 이유를 본 뒤 화면이 하는 정리(R21)를 같은 순서로 한다.
     private static IEnumerator Purge(ProjectParameterBindings.Entry entry,string button)
     {

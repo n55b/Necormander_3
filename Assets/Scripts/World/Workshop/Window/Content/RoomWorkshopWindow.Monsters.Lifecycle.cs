@@ -65,7 +65,7 @@ public sealed partial class RoomWorkshopWindow
                 y+=26;
             }
             lines.Add("새 몬스터는 방에 직접 놓을 수 없습니다(방은 프리팹이라 적 프리팹만 놓입니다). 군집·엘리트 후보·층 보스로만 나옵니다.");
-            lines.Add(m.tier==EnemyTier.Boss ? "만든 뒤 층 보스로 지정해야 나옵니다(맵 생성 설정의 층 보스)." :
+            lines.Add(m.tier==EnemyTier.Boss ? "만든 뒤 등장 탭에서 층 보스로 지정하세요." :
                 !newMonsterElite ? "만든 뒤 등장 탭의 [군집에 넣기]로 일반 방 웨이브에 넣으세요." :
                 newMonsterJoin ? "켜짐: 엘리트 후보로 만들어 엘리트 방에 나옵니다." : "꺼짐: 엘리트 방에 나오지 않는 초안으로 만듭니다. 나중에 등장 탭에서 후보로 두세요.");
             lines.Add("몸(프리팹)과 AI 패턴은 바탕을 물려받습니다. 세이브와 무관합니다(적은 저장되지 않습니다).");
@@ -99,7 +99,7 @@ public sealed partial class RoomWorkshopWindow
         {
             if(m.tier!=EnemyTier.Boss && (m.tier==EnemyTier.Elite)!=newMonsterElite) values=new JObject{["tier"]=newMonsterElite ? nameof(EnemyTier.Elite) : nameof(EnemyTier.Normal)};
             if(newMonsterElite && newMonsterJoin) join=new[]{((ScriptableObject)(MonsterRegistry ?? throw new InvalidOperationException("몬스터 등록부를 찾을 수 없습니다.")),"eliteMinionData")};
-            result=m.tier==EnemyTier.Boss ? "층 보스로 지정해야 나옵니다" : !newMonsterElite ? "등장 탭의 [군집에 넣기]로 웨이브에 넣으세요" : newMonsterJoin ? "엘리트 후보입니다" : "엘리트 후보 꺼짐(초안)";
+            result=m.tier==EnemyTier.Boss ? "등장 탭에서 층 보스로 지정하세요" : !newMonsterElite ? "등장 탭의 [군집에 넣기]로 웨이브에 넣으세요" : newMonsterJoin ? "엘리트 후보입니다" : "엘리트 후보 꺼짐(초안)";
         }
         else if(source.source is EnemyClusterSO)
         {

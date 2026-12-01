@@ -178,7 +178,7 @@ public static class ProjectDataBakeCheck
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
     // (a) 원본 등급 + 몬스터 등록부 가입(MEMBERS 두 목록), (c) 군집 변형: 군집 등록부 가입 + 새 원소. 그 원소의 적은 자기 문서가 없는 mask라
     // 새 원소 안 참조가 일반 플레이·빌드 바인딩(Published)에 드는지도 여기서만 본다. (e) 원본 군집 삭제 표시 + 값: 값은 굽고 removed.json은 남아
-    // 군집 등록부에서만 빠진다(아이템 (e)와 같다). (d) 층 보스는 다음 단계가 더한다.
+    // 군집 등록부에서만 빠진다(아이템 (e)와 같다). (d) 보스 변형 + 맵 생성 설정의 새 층 보스 원소: 맵 문서만 굽기는 거부, 함께 구우면 원소가 새 에셋을 가리킨다.
     private static void Monsters()
     {
         using var fixture = new ProjectDataBakeFixture();
@@ -253,6 +253,35 @@ public static class ProjectDataBakeCheck
         Require(!ProjectDataBake.Plan().Any(i => i.document == meleeDoc || i.document == clusterDoc || i.document == slimeDoc), "(a)(c)(e) nothing left to bake");
         ProjectParameterBindings.WithPublished(() => Require(!clusterRegistry.enemyClusters.Contains(slime), "(e) the removed cluster leaves the published cluster registry"));
         Debug.Log("[ProjectDataBakeCheck] PASS monsters (a) tier and elite membership, (c) cluster variant with a new row and published reference, (e) removed cluster");
+
+        // (d) 보스 변형 + 층 보스: 맵 생성 설정 문서의 새 floorBosses 원소(7층)가 굽지 않은 보스 변형을 가리키면 그 문서만 굽기는 거부하고,
+        // 함께 구우면 새 보스 에셋과 그 에셋을 가리키는 원소가 들어간다. 원래 3층 원소는 그대로다.
+        var boss = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Boss/Bone Master Data.asset");
+        var map = AssetDatabase.LoadAssetAtPath<MapGenerationDataSO>("Assets/SOData/Map/MapGenerationData.asset");
+        var third = map != null ? map.floorBosses.SingleOrDefault(b => b != null && b.floor == 3) : null;
+        Require(boss != null && boss.tier == EnemyTier.Boss && third != null && third.boss == boss && map.GetBossForFloor(7) == null, "the bone master is the floor 3 boss and floor 7 has none");
+        string thirdId = third.id;
+        fixture.Keep(map);
+        const string bossTitle = "QA 굽기 보스";
+        string bossVariant = fixture.Variant(boss, bossTitle, autoJoin: false);
+        string bossDoc = ProjectDataBakeFixture.Variants + "/" + bossVariant;
+        string bossRow = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string mapDoc = fixture.Parameters(map, new JObject { ["floorBosses/@" + bossRow + "/floor"] = "7", ["floorBosses/@" + bossRow + "/boss"] = bossVariant });
+        fixture.Write(mapDoc, "LISTS/floorBosses/" + bossRow + ".json", new JObject { ["type"] = typeof(MapGenerationDataSO.FloorBossEntry).FullName, ["order"] = map.floorBosses.Count });
+        plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == mapDoc && i.error == null) && plan.Any(i => i.document == bossDoc && i.error == null),
+            "(d) preview lists the map document and the boss variant " + plan.FirstOrDefault(i => i.document == mapDoc)?.error);
+        Require(Throws(() => ProjectDataBake.Execute(new[] { mapDoc }, requireCleanGit: false), "함께 고르세요") && map.GetBossForFloor(7) == null,
+            "(d) the map document alone is refused while its floor boss is an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { mapDoc, bossDoc }, requireCleanGit: false));
+        string bossPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(boss)).Replace('\\', '/') + "/" + bossTitle + ".asset";
+        var bakedBoss = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(bossPath);
+        Require(bakedBoss != null && bakedBoss.minionName == bossTitle && bakedBoss.tier == EnemyTier.Boss, "(d) " + bossPath + " is the named boss copy");
+        Require(map.floorBosses.Any(b => b.id == bossRow && b.floor == 7 && b.boss == bakedBoss) && map.GetBossForFloor(7) == bakedBoss, "(d) the floor 7 element " + bossRow + " points at the baked boss");
+        Require(map.floorBosses.Any(b => b.id == thirdId && b.floor == 3 && b.boss == boss) && map.GetBossForFloor(3) == boss, "(d) the original floor 3 element is kept");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, mapDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, bossDoc)), "(d) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == mapDoc || i.document == bossDoc), "(d) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (d) boss variant and a new floor boss element");
     }
 
     // 구조 문서 굽기: (a) 원본의 LISTS 새 원소·원소 삭제·MEMBERS 끔, (b)(c) autoJoin:false 변형의 가입, (d) 삭제 표시 변형은 고를 수 없음,

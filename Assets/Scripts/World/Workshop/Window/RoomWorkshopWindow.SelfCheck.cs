@@ -1167,7 +1167,23 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
         yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
         yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
-        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(), 600);
+        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(CaptureMonsters), 600);
+    }
+    // 몬스터 검사의 캡처 Logs/Verification/monsters-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
+    // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.
+    private static void CaptureMonsters(string step)
+    {
+        var frame = PixelArtUpscaleRig.Output?.Frame;
+        if (frame == null) return;
+        var previous = RenderTexture.active;
+        RenderTexture.active = frame;
+        var image = new Texture2D(frame.width, frame.height, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+        image.Apply();
+        RenderTexture.active = previous;
+        Directory.CreateDirectory("Logs/Verification");
+        File.WriteAllBytes("Logs/Verification/monsters-" + step + ".png", image.EncodeToPNG());
+        Destroy(image);
     }
 
     // The content checks throw at the first broken step. Their nested waits run here, not as Unity sub-coroutines,

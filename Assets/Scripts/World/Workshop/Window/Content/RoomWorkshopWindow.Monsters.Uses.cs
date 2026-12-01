@@ -109,7 +109,8 @@ public sealed partial class RoomWorkshopWindow
             y=Note(detail,y,uses.elite ? "후보 "+elites.Length+"종 중 하나가 층마다 뽑혀 엘리트 방에 나옵니다"+(others.Length>0 ? " (그 외: "+string.Join(", ",others)+")" : "") :
                 "엘리트 후보가 아니라 엘리트 방에 나오지 않습니다");
         }
-        if(m.tier!=EnemyTier.Boss)
+        if(m.tier==EnemyTier.Boss) y=DrawBossFloors(detail,y,e,m);
+        else
         {
             Section(detail,ref y,"군집");
             foreach(var c in uses.clusters)
@@ -133,7 +134,7 @@ public sealed partial class RoomWorkshopWindow
             }
         }
         var other=new List<string>();
-        if(uses.bossFloors.Length>0) other.Add("층 보스: "+string.Join(", ",uses.bossFloors.Select(n=>n+"층"))+" (맵 생성 설정)");
+        if(uses.bossFloors.Length>0 && m.tier!=EnemyTier.Boss) other.Add("층 보스: "+string.Join(", ",uses.bossFloors.Select(n=>n+"층"))+" (맵 생성 설정)");   // 보스 등급은 위 층 보스 칸
         if(uses.spawnedBy.Length>0) other.Add("분열로 소환: "+string.Join(", ",uses.spawnedBy)+" (AI 패턴의 프리팹)");
         if(uses.phaseOf.Length>0) other.Add("2페이즈로 씀: "+string.Join(", ",uses.phaseOf));
         if(uses.rooms.Length>0) other.Add("방 프리팹 "+uses.rooms.Length+"곳에 직접 배치: "+string.Join(", ",uses.rooms.Take(3))+(uses.rooms.Length>3 ? " 외" : ""));
@@ -141,7 +142,110 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"그 밖에 나오는 곳");
         y=Note(detail,y,(other.Count>0 ? string.Join("\n",other) : "없음")+
             "\n새 몬스터는 방에 직접 놓을 수 없습니다(방은 Unity 프리팹이라 원본 적 프리팹만 놓입니다). 군집·엘리트 후보·층 보스로만 나옵니다.");
-        return Note(detail,y+4,"문서 "+e.Document+" · 등급과 엘리트 후보는 이 문서(tier·MEMBERS), 군집 구성은 군집 문서")+4;
+        y=DrawMonsterFloors(detail,y,uses,m);
+        return Note(detail,y+4,"문서 "+e.Document+" · 등급과 엘리트 후보는 이 문서(tier·MEMBERS), 군집 구성은 군집 문서, 층 보스는 맵 생성 설정 문서")+4;
+    }
+
+    // ── 층 보스 배정(보스 등급, D10): 맵 생성 설정(MapGenerationData) 문서의 floorBosses를 바로 저장한다. ──
+    private int bossFloorPick=1;                                    // [층 배정] 스테퍼 값
+    private int? pendingBossFloor;                                  // 다른 보스가 있는 층: 첫 클릭에 기억하고 두 번째에 바꾼다
+    private int DrawBossFloors(RectTransform detail,int y,Entry e,EnemyMinionDataSO m)
+    {
+        Section(detail,ref y,"층 보스");
+        var map=catalog.generation;
+        if(map==null) return Note(detail,y,"맵 생성 설정(MapGenerationData)을 찾지 못했습니다");
+        var bosses=(map.floorBosses ?? new List<MapGenerationDataSO.FloorBossEntry>()).Where(b=>b!=null).OrderBy(b=>b.floor).ToArray();
+        foreach(var b in bosses.Where(b=>b.boss==m))
+        {
+            int floor=b.floor;
+            var row=WorkshopUI.Box(detail,"층 보스/"+floor,0,y,DetailW-6,20,Color.clear);
+            WorkshopUI.Label(row.transform,floor+"층 보스",0,0,118,20,10);
+            WorkshopUI.Button(row.transform,"해제",120,1,44,18,()=>Safe(()=>AssignBoss(e,floor,false)),false,"층 보스 해제/"+floor);
+            y+=22;
+        }
+        if(!bosses.Any(b=>b.boss==m)) y=Note(detail,y,"어느 층의 보스도 아니라 보스 방에 나오지 않습니다");
+        var assign=WorkshopUI.Box(detail,"층 보스 배정",0,y,DetailW-6,24,Color.clear);
+        WorkshopUI.Label(assign.transform,"층 배정",0,0,118,22,10);
+        WorkshopUI.Stepper(assign.transform,"층 배정",120,1,76,()=>bossFloorPick,v=>{ bossFloorPick=(int)Math.Round(v); pendingBossFloor=null; },1,1,99);
+        var pick=WorkshopUI.Button(assign.transform,"이 층 보스로 지정",200,1,96,20,()=>Safe(()=>AssignBoss(e,bossFloorPick,true)),false,"층 보스 지정");
+        PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
+        const string help="층 보스 · 그 층에는 보스 방이 생기고 이 보스가 나옵니다(엘리트 방 한 자리를 보스 방으로). 맵 생성 설정 문서에 바로 저장합니다.";
+        WorkshopUI.Hover(assign,()=>ShowHelp(help,"WORLD/GENERATION · floorBosses"));
+        y+=24;
+        var others=bosses.Where(b=>b.boss!=m).ToArray();
+        if(others.Length>0) y=Note(detail,y,"다른 층: "+string.Join(", ",others.Select(b=>b.floor+"층 "+EnemyName(b.boss))));
+        return y;
+    }
+    // 그 층의 원소가 있으면 보스 값만 바꾸고(원래 값과 같으면 키를 지운다), 없으면 새 원소(LISTS)를 더한다. 해제는 원소 삭제다.
+    // 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막고, 저장이 실패하면 초안을 되돌린다([군집에 넣기]와 같다).
+    private void AssignBoss(Entry enemy,int floor,bool on)
+    {
+        var map=catalog.generation ?? throw new InvalidOperationException("맵 생성 설정(MapGenerationData)을 찾을 수 없습니다.");
+        var gen=EnsureCatalog().FirstOrDefault(x=>x.source==map) ?? throw new InvalidOperationException("맵 생성 설정 문서를 찾을 수 없습니다.");
+        var g=DraftStore.Open(gen);
+        if(g.Dirty) throw new InvalidOperationException("층 설정(MapGenerationData)에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
+        var boss=(EnemyMinionDataSO)enemy.source;
+        var at=map.floorBosses?.FirstOrDefault(b=>b!=null && b.floor==floor);
+        if(on && at?.boss==boss){ Say(floor+"층은 이미 이 보스입니다."); return; }
+        if(!on && at?.boss!=boss) return;
+        if(on && at?.boss!=null && pendingBossFloor!=floor){ pendingBossFloor=floor; Say(floor+"층에는 이미 "+EnemyName(at.boss)+" · 한 번 더 누르면 바꿉니다"); return; }
+        pendingBossFloor=null;
+        int undo=g.undo.Count;
+        DraftStore.Edit(g,(files,values)=>{
+            if(!on){ ProjectStructure.RemoveElement(files,values,map,"floorBosses",at.id); return; }
+            string id=at?.id ?? ProjectStructure.AddElement(files,map,"floorBosses",typeof(MapGenerationDataSO.FloorBossEntry));
+            string key="floorBosses/@"+Uri.EscapeDataString(id);
+            if(at==null) values[key+"/floor"]=floor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if(g.byPath.TryGetValue(key+"/boss",out var f) && ProjectParameters.Original(map,f)==enemy.id) values.Remove(key+"/boss");
+            else values[key+"/boss"]=enemy.id;
+        });
+        try{ DraftStore.Save(g); }
+        catch{ DraftStore.Revert(g); while(g.undo.Count>undo) g.undo.Pop(); throw; }
+        Draw(page);
+        Say((on ? floor+"층 보스로 지정했습니다" : floor+"층 보스를 해제했습니다")+" · "+ProjectParameters.When(map));
+    }
+
+    // ── '이 적을 쓰는 층'(읽기 전용, D14): 층 범위 1 ~ max(3, 층 조절표·층 보스의 층). 고치는 곳(게임 설정·층 조절표)으로 잇는다. ──
+    // 일반 방 웨이브는 층 조절표에 지정 목록(clusterPool)이 있는 층은 그 목록만, 없는 층은 군집 후보(등록부)에서 뽑는다(NormalRoomEvent).
+    // 웨이브 수는 게임 설정(WORLD/FLOORS)이 덮은 값이다. 보스 층은 엘리트 방 한 자리가 보스 방이다(DungeonLayoutPlanner).
+    private int DrawMonsterFloors(RectTransform detail,int y,MonsterUse uses,EnemyMinionDataSO m)
+    {
+        var map=catalog.generation;
+        if(map==null) return y;
+        Section(detail,ref y,"이 적을 쓰는 층");
+        int last=new[]{3}.Concat(map.floorTuning?.Where(t=>t!=null).Select(t=>t.floor) ?? Enumerable.Empty<int>())
+            .Concat(map.floorBosses?.Where(b=>b!=null).Select(b=>b.floor) ?? Enumerable.Empty<int>()).Max();
+        var floors=Enumerable.Range(1,Math.Max(1,last)).ToArray();
+        string Floors(IEnumerable<int> list)=>string.Join("·",list)+"층";
+        var lines=new List<string>();
+        foreach(var c in uses.clusters)
+        {
+            var cluster=(EnemyClusterSO)c.source;
+            int count=cluster.enemies.Where(r=>r.enemyData==m).Sum(r=>r.count);
+            var pooled=ClusterFloors(cluster);
+            var free=ClusterCandidate(cluster) ? floors.Where(f=>map.GetTuningForFloor(f)?.clusterPool?.Exists(x=>x!=null)!=true).ToArray() : Array.Empty<int>();
+            var where=new List<string>();
+            if(free.Length>0) where.Add("층 풀이 없는 층("+Floors(free)+")의 일반 방");
+            if(pooled.Length>0) where.Add(Floors(pooled)+" 지정 목록");
+            lines.Add(MonsterName(c)+" ×"+count+" — "+(where.Count>0 ? string.Join(", ",where) : "뽑히는 층 없음(군집 후보 아님)"));
+        }
+        if(uses.clusters.Length>0)
+            lines.Add("웨이브: "+string.Join(" · ",floors.Select(f=>f+"층 "+(ProjectFloorData.ForGame(f,false)?.waves is int w and >0 ? w : map.GetWavesForFloor(f)))));
+        if(uses.elite)
+        {
+            var none=floors.Where(f=>map.GetTuningForFloor(f)?.skipEliteEncounter==true || map.GetRoomCountsForFloor(f).elite-(map.GetBossForFloor(f)!=null ? 1 : 0)<=0).ToArray();
+            lines.Add("엘리트 방: 엘리트 전투가 있는 층"+(none.Length>0 ? "("+Floors(none)+"은 없음)" : "")+"에서 후보 "+catalog.Elites.Length+"종 중 하나");
+        }
+        if(uses.bossFloors.Length>0) lines.Add(string.Join(", ",uses.bossFloors.OrderBy(f=>f).Select(f=>f+"층 보스")));
+        if(lines.Count==0) lines.Add("어느 층에도 나오지 않습니다");
+        y=Note(detail,y,string.Join("\n",lines));
+        WorkshopUI.Button(detail,"게임 설정 열기",2,y,120,18,()=>Safe(()=>Navigate(Page.Game)),false,"층 설정 열기");
+        WorkshopUI.Button(detail,"층 조절표 열기",126,y,120,18,()=>Safe(()=>{
+            OpenContent(EnsureCatalog().First(x=>x.source==map).Document);
+            dataSearch="floorTuning"; dataPage=0; Draw(page);
+        }),false,"층 조절표 열기");
+        y+=22;
+        return Note(detail,y,"층 수·웨이브 수는 게임 설정, 엘리트 생략·방 수는 층 조절표(모든 수치), 층별 군집 풀은 Unity의 MapGenerationData 층 조절표에서 고칩니다.");
     }
     // 등급 일반 ↔ 엘리트: tier 값과 몬스터 등록부 가입(엘리트 목록·일반 목록)을 한 번의 Edit로 바꾼다(실행 취소 한 번, 저장 한 번).
     // 원래 상태와 같으면 그 키·파일을 두지 않는다(SetMember). 군집 소속은 군집 문서라 건드리지 않고 등장 탭·경고로 알린다.

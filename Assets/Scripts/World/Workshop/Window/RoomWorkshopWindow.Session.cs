@@ -15,6 +15,7 @@ public sealed partial class RoomWorkshopWindow
         public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 방 목록 listPage
         public float scroll;    // 상세 content y(논리 px, 정수)
         public string search;   // 모든 수치 dataSearch, 몬스터는 보기 이름(MonsterViews)
+        public int tab;         // 몬스터 적 보기의 하위 탭(monsterTab). 같은 화면 판정에는 쓰지 않는다(탭 전환은 기록하지 않는다)
     }
     private string trialWarned;            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
     // 시험·게임 오버로 LevelWorkshop 씬이 다시 열려도 남는 화면 상태. remembered*(지도)와 같은 방식이다.
@@ -60,8 +61,26 @@ public sealed partial class RoomWorkshopWindow
             trialWarned=null;
         }
         // 아이템 화면은 고른 항목을 미리보기 주머니 탭의 보유 개수만큼 지급한다. 상태이상·모든 수치는 지급하지 않는다.
+        // 몬스터 화면(D15): 일반 적은 시험장에 1마리, 군집 보기는 그 군집의 행 전부(웨이브 하나)를 소환한다. 엘리트·보스는 그 방의 시험(PlayFoe)이고
+        // 2페이즈 데이터는 안내만 한다. 패턴 보기에는 F6이 없다(그 패턴을 쓰는 적으로 시험한다).
         WorkshopTrial.Loadout.Clear();
         if(page==Page.Items && itemDraft?.entry.source is ItemSO given) WorkshopTrial.Loadout.Add((itemDraft.entry.id,Mathf.Clamp(itemCount,1,given.MaxStack)));
+        if(page==Page.Monsters)
+        {
+            if(monsterView==2){ Say("패턴은 적 보기에서 그 패턴을 쓰는 적으로 시험합니다."); return; }
+            if(monsterView==1 && clusterDraft?.entry.source is EnemyClusterSO cluster)
+            {
+                foreach(var row in cluster.enemies ?? new List<EnemyCount>())
+                    if(row.enemyData!=null && row.count>0) WorkshopTrial.Loadout.Add((ProjectParameterBindings.Reference(row.enemyData),row.count));
+                if(WorkshopTrial.Loadout.Count==0){ Say("이 군집에는 소환할 적이 없습니다."); return; }
+            }
+            else if(monsterView==0 && monsterDraft?.entry.source is EnemyMinionDataSO foe)
+            {
+                if(foe.isPhaseVariant){ Say("2페이즈 데이터는 그 보스·엘리트의 시험에서 체력을 깎아 확인합니다."); return; }
+                if(foe.tier!=EnemyTier.Normal){ if(WorkshopTrial.PlayFoe(foe)) RememberContent(); else Say("시험을 시작할 수 없습니다."); return; }
+                WorkshopTrial.Loadout.Add((monsterDraft.entry.id,1));
+            }
+        }
         if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); }
     }
     // PlayArena는 씬 로드를 요청만 하므로 같은 프레임의 창·선택·스크롤을 그 뒤에 기록해도 된다.
@@ -90,7 +109,7 @@ public sealed partial class RoomWorkshopWindow
             _=>null,
         },
         listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Parameters=>dataPage, _=>listPage },
-        scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : dataSearch,
+        scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : dataSearch, tab=page==Page.Monsters ? monsterTab : 0,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
     // 목록-상세가 한 화면인 상태이상·아이템·몬스터는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터의 보기 전환은 다른 화면이다.
@@ -166,6 +185,7 @@ public sealed partial class RoomWorkshopWindow
                 case Page.Items: OpenItems(s.item,s.listPage); break;
                 case Page.Monsters:
                     if(s.item==null) SetMonsterView(Math.Max(0,Array.IndexOf(MonsterViews,s.search)));   // 고른 항목이 없던 보기: 보기부터 되살린다(항목이 있으면 문서 종류가 정한다)
+                    monsterTab=s.tab;   // 시험 복귀는 창이 새로 만들어지므로 하위 탭도 기록에서 되살린다
                     OpenMonsters(s.item,s.listPage); break;
                 case Page.Parameters:
                     showPresets=false;
