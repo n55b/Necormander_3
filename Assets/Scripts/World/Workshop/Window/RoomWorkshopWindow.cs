@@ -12,8 +12,8 @@ using UnityEngine.UI;
 public sealed partial class RoomWorkshopWindow : MonoBehaviour
 {
     public WorkshopCatalog catalog;
-    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Home and the area header come from the in-game tool move.
-    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items }
+    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Monsters·Home and the area header come from the in-game tool move.
+    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters }
     private enum Tool { Select, Paint, Erase, Sample, Door, Enemy, Prop, Start, Stamp, Auto, Rect, Fill }
     private Page page;
     private Tool tool;

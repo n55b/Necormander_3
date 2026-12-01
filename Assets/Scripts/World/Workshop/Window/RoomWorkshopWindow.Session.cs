@@ -11,11 +11,12 @@ public sealed partial class RoomWorkshopWindow
     private struct Spot
     {
         public Page page;
-        public string item;     // 상태이상 행 key, 아이템 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
-        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 방 목록 listPage
+        public string item;     // 상태이상 행 key, 아이템·몬스터 문서 경로, 모든 수치 entry.id(null은 에셋 목록), 대화 id, 아트 원본 경로, 번역 표, 방 id
+        public int listPage;    // 모든 수치 dataPage, 아이템 itemPage, 몬스터 monsterPage, 방 목록 listPage
         public float scroll;    // 상세 content y(논리 px, 정수)
-        public string search;   // 모든 수치 dataSearch
+        public string search;   // 모든 수치 dataSearch, 몬스터는 보기 이름(MonsterViews)
     }
+    private string trialWarned;            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
     // 시험·게임 오버로 LevelWorkshop 씬이 다시 열려도 남는 화면 상태. remembered*(지도)와 같은 방식이다.
     private static class WorkshopSession
     {
@@ -44,18 +45,19 @@ public sealed partial class RoomWorkshopWindow
     {
         CommitPendingInputs();
         if(page==Page.Parameters && dataField!=null) AcceptParameter();
-        // 경고(⚠)가 있는 아이템은 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
-        if(page==Page.Items && itemDraft!=null)
+        // 경고(⚠)가 있는 아이템·몬스터는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
+        var (warnedEntry,warnings)=page==Page.Items && itemDraft!=null ? (itemDraft.entry,ItemWarnings(itemDraft.entry).Select(w=>w.title).ToList()) :
+            page==Page.Monsters && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) : (null,null);
+        if(warnedEntry!=null)
         {
-            var warnings=ItemWarnings(itemDraft.entry);
-            string warned=warnings.Count>0 ? itemDraft.entry.Document+"\n"+string.Join("\n",warnings.Select(w=>w.title)) : null;
-            if(warned!=null && warned!=itemTrialWarned)
+            string warned=warnings.Count>0 ? warnedEntry.Document+"\n"+string.Join("\n",warnings) : null;
+            if(warned!=null && warned!=trialWarned)
             {
-                itemTrialWarned=warned;
-                Say("확인 · "+warnings[0].title+(warnings.Count>1 ? " 외 "+(warnings.Count-1)+"개" : "")+" · 한 번 더 누르면 그대로 시험합니다.");
+                trialWarned=warned;
+                Say("확인 · "+warnings[0]+(warnings.Count>1 ? " 외 "+(warnings.Count-1)+"개" : "")+" · 한 번 더 누르면 그대로 시험합니다.");
                 return;
             }
-            itemTrialWarned=null;
+            trialWarned=null;
         }
         // 아이템 화면은 고른 항목을 미리보기 주머니 탭의 보유 개수만큼 지급한다. 상태이상·모든 수치는 지급하지 않는다.
         WorkshopTrial.Loadout.Clear();
@@ -81,21 +83,22 @@ public sealed partial class RoomWorkshopWindow
         page=page,
         item=page switch
         {
-            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Parameters=>dataEntry?.id,
+            Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Parameters=>dataEntry?.id,
             Page.Dialogue=>conversation?.id, Page.Art=>art?.source,
             Page.Translations=>translationTable!=null ? translationTable.TableCollectionName+" · "+translationTable.LocaleIdentifier.Code : null,
             Page.Map or Page.Compare or Page.Passage=>Doc?.id,
             _=>null,
         },
-        listPage=page switch { Page.Items=>itemPage, Page.Parameters=>dataPage, _=>listPage },
-        scroll=detailScrollY, search=dataSearch,
+        listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Parameters=>dataPage, _=>listPage },
+        scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : dataSearch,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
-    // 목록-상세가 한 화면인 상태이상·아이템은 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다).
+    // 목록-상세가 한 화면인 상태이상·아이템·몬스터는 행을 바꿔도 기록하지 않는다(돌아가면 떠날 때의 행이 열린다). 몬스터의 보기 전환은 다른 화면이다.
     // 방 비교·연결 미리보기는 방 편집의 한 상태다: [편집으로]로 돌아와도 기록이 쌓이지 않고, 뒤로가기는 Back이 닫기로 처리한다.
     private static Page Screen(Page p)=>p is Page.Compare or Page.Passage ? Page.Map : p;
     private static bool SameScreen(Spot a,Spot b)=>Screen(a.page)==Screen(b.page) &&
-        (a.page is not (Page.Parameters or Page.Dialogue or Page.Art or Page.Translations) || a.item==b.item);
+        (a.page is not (Page.Parameters or Page.Dialogue or Page.Art or Page.Translations) || a.item==b.item) &&
+        (a.page!=Page.Monsters || a.search==b.search);
 
     // 화면 이동 기록: 한 번의 클릭이 Draw를 여러 번 불러도(Navigate 뒤 SelectContent 등) 프레임 끝의 화면만 비교한다.
     private void LateUpdate()
@@ -160,6 +163,9 @@ public sealed partial class RoomWorkshopWindow
             {
                 case Page.Status: OpenStatus(s.item); break;
                 case Page.Items: OpenItems(s.item,s.listPage); break;
+                case Page.Monsters:
+                    if(s.item==null) monsterView=Math.Max(0,Array.IndexOf(MonsterViews,s.search));   // 고른 항목이 없던 보기: 보기부터 되살린다
+                    OpenMonsters(s.item,s.listPage); break;
                 case Page.Parameters:
                     showPresets=false;
                     OpenParameters(s.search ?? "");   // 카탈로그를 다시 만든 뒤 그 안의 항목을 고른다(없어졌으면 목록)
@@ -222,6 +228,10 @@ public sealed partial class RoomWorkshopWindow
                 break;
             case Page.Status: yield return "상태이상"; yield return StatusRows.FirstOrDefault(r=>r.key==statusRow).title; break;
             case Page.Items: yield return "아이템"; if(itemDraft!=null) yield return ContentTitle(itemDraft.entry); break;
+            case Page.Monsters:
+                yield return monsterView==0 ? "몬스터" : MonsterViews[monsterView];
+                if(monsterDraft!=null) yield return ContentTitle(monsterDraft.entry);
+                break;
             case Page.Balance: yield return "플레이어"; break;
             case Page.Map: case Page.Compare: case Page.Passage:
                 if(Doc!=null) yield return Doc.title;
@@ -235,7 +245,7 @@ public sealed partial class RoomWorkshopWindow
         }
     }
     // 탭 끝(left)부터 오른쪽 첫 헤더 버튼(미저장·뒤로·화면의 헤더 버튼)까지. 숨긴 미저장 버튼도 자리를 차지한다(제자리 편집으로 켜진다).
-    // 넘치면 앞 단계부터 "…"로 줄이고, 자리가 좁으면(방 편집 등) 그리지 않는다.
+    // 넘치면 앞 단계부터 "…"로 줄이고, 자리가 좁으면(방 편집 등) 그리지 않는다. 가장 짧은 꼴(… › 이름)도 넘치면 숨긴다(켜진 탭이 화면 이름을 보인다).
     private void DrawLocation(int left)
     {
         var path=Location().Where(s=>!string.IsNullOrEmpty(s)).ToList();
@@ -252,8 +262,9 @@ public sealed partial class RoomWorkshopWindow
         {
             label.text=(skip>0 ? "… › " : "")+string.Join(" › ",path.Skip(skip));
             pixel.PrepareForRender();   // 비트맵 글꼴 크기는 보통 그리기 직전에 정해진다. 재기 전에 적용한다
-            if(label.GetPreferredValues(label.text).x<=right-left) break;
+            if(label.GetPreferredValues(label.text).x<=right-left) return;
         }
+        label.gameObject.SetActive(false);
     }
 
     private void RememberMap()

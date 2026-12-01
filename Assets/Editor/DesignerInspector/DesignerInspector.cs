@@ -48,8 +48,10 @@ public sealed class DesignerInspectorView
     // 이 화면이 그리는 SO의 DATA 덮어쓰기 키. 파일 수정 시각이 같으면 다시 읽지 않는다.
     private string overridePath; private DateTime overrideStamp; private HashSet<string> overrides = new HashSet<string>();
     private bool owned;
-    // 제작실이 편집을 맡은 타입. 도메인이 제작실로 옮겨 갈 때마다 한 줄씩 더한다. Sunyunie 상태이상 탭도 이 인스펙터라 함께 읽기 전용이 된다.
-    internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO) };
+    // 제작실이 편집을 맡은 타입. 도메인이 제작실로 옮겨 갈 때마다 한 줄씩 더한다. Sunyunie 상태이상 탭도 이 인스펙터라 함께 막힌다.
+    // 막는 칸은 제작실이 편집하는 칸(ProjectParameters.EditablePaths)뿐이다. 프리팹·소리·색·곡선처럼 제작실에 없는 칸은 여기서 고친다.
+    internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO), typeof(EnemyMinionDataSO) };
+    private UnityEngine.Object editableTarget; private HashSet<string> editable = new HashSet<string>();
 
     private static string DataFile(UnityEngine.Object target, string root)
     {
@@ -97,6 +99,14 @@ public sealed class DesignerInspectorView
         }
         return string.Join("/", parts);
     }
+    // 제작실이 편집하는 칸인가: 그 키이거나 그 아래에 편집 칸이 있는 묶음. 편집 칸 표는 대상이 바뀔 때만 다시 계산한다.
+    private bool WorkshopEdits(SerializedProperty p)
+    {
+        var target = p.serializedObject.targetObject;
+        if (target != editableTarget) { editableTarget = target; editable = target is ScriptableObject so ? ProjectParameters.EditablePaths(so) : new HashSet<string>(); }
+        string key = DataKey(p);
+        return editable.Contains(key) || editable.Any(k => k.StartsWith(key + "/", StringComparison.Ordinal));
+    }
     // 자식이 덮인 묶음도 통째로 회색이다. PropertyField(includeChildren)는 자식을 따로 막을 수 없다.
     private bool Overridden(SerializedProperty p)
     {
@@ -134,7 +144,7 @@ public sealed class DesignerInspectorView
         var target = serialized.targetObject;
         owned = Array.Exists(OwnedByWorkshop, t => t.IsInstanceOfType(target));
         overrides = target is ScriptableObject ? CachedOverrides(target) : new HashSet<string>();
-        if (owned) KoreanEditorText.Help("제작실 > 게임 콘텐츠에서 편집합니다. 여기서는 읽기만 합니다.", MessageType.Info);
+        if (owned) KoreanEditorText.Help("회색 칸은 제작실 > 게임 콘텐츠에서 편집합니다. 프리팹·소리·색·곡선처럼 제작실에 없는 칸은 여기서 고칩니다.", MessageType.Info);
         else if (overrides.Count > 0) KoreanEditorText.Help("DATA가 덮어씀: " + overrides.Count + "개 항목은 제작실 값이 게임에 적용됩니다. 회색 항목은 여기서 바꿔도 반영되지 않습니다.", MessageType.Warning);
         var iterator = serialized.GetIterator();
         bool enter = true;
@@ -264,7 +274,7 @@ public sealed class DesignerInspectorView
     private void DrawValue(Rect rect, SerializedProperty p)
     {
         var label = Content(p);
-        using (new EditorGUI.DisabledScope(owned || Overridden(p)))
+        using (new EditorGUI.DisabledScope(owned && WorkshopEdits(p) || Overridden(p)))
         {
             if (p.isArray && p.propertyType != SerializedPropertyType.String)
             {

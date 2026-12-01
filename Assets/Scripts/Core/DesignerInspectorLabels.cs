@@ -285,6 +285,25 @@ ItemRoomClearHealEffect.value|회복량|
 ItemRoomClearHealEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
 ItemRoomEntryShieldEffect.amount|보호막(1개당)|
 ItemDashChargeEffect.copiesPerCharge|몇 개마다 +1|대시 횟수가 1 늘어나는 개수입니다.|개
+MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
+EnemyMinionDataSO.maxHP|최대 체력||체력
+EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해
+EnemyMinionDataSO.attackSpeed|공격 속도|1초에 공격하는 횟수입니다. 1 = 1초에 1번.|회/초
+EnemyMinionDataSO.defense|방어력|그 자체가 피해 감소율입니다. 75%에서 잘립니다.|%
+EnemyMinionDataSO.moveSpeed|이동 속도|1초에 움직이는 거리(유닛)입니다.
+EnemyMinionDataSO.attackRange|공격 사거리|이 거리 안이면 공격합니다.|유닛
+EnemyMinionDataSO.detectRange|감지 범위|이 거리 안의 플레이어를 발견하고 쫓아옵니다.|유닛
+EnemyMinionDataSO.baseEvasion|회피율|0이면 회피하지 않습니다.|%|100
+EnemyMinionDataSO.baseAccuracy|명중률|100%면 무조건 맞힙니다.|%|100
+EnemyMinionDataSO.attackType|공격 속성|물리·마법 태그입니다. 피해는 공격력으로 계산합니다.
+EnemyMinionDataSO.tier|등급|피해 갈래·엘리트 방 추첨·미니맵 표시가 이 값으로 정해집니다.
+EnemyMinionDataSO.isPhaseVariant|2페이즈 데이터|켜져 있으면 스폰 추첨에서 빠집니다. 2페이즈 연결은 Unity에서 합니다.
+EnemyMinionDataSO.aiPattern|AI 패턴|대기·추격·공격을 정하는 행동 패턴입니다. 같은 종류의 패턴만 고를 수 있습니다.
+EnemyClusterSO.clusterName|군집 이름|제작실과 전투 설정에 보이는 이름입니다.
+EnemyCount.enemyData|적|
+EnemyCount.count|마릿수|웨이브 하나에 나오는 수입니다. 층 마릿수 배율이 곱해집니다.|마리
+FloorBossEntry.floor|층|
+FloorBossEntry.boss|보스|
 GrowthRegistrySO.startingItem|시작 아이템|새 게임과 옛 세이브에 없을 때 1개 지급합니다.
 ShopRegistrySO.itemPool|상점 아이템 후보|진열할 아이템 후보입니다. 구매하면 바로 주머니에 들어갑니다. 중첩 한도가 찬 아이템은 골드를 쓰기 전에 구매를 막고, 주머니가 없을 때만 바닥에 드롭합니다.
 ShopRegistrySO.enhanceCostPerLevel|강화 단계당 추가 비용 (골드)|기본 강화 비용 + 현재 단계 × 이 값. 상점당 강화 제한은 강화 NPC/디버그 옵션에서 결정합니다.

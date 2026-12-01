@@ -14,7 +14,7 @@ public sealed partial class RoomWorkshopWindow
     private static readonly (string caption,string id,string group,Page open)[] contentTiles=
     {
         ("플레이어","플레이어 수치",null,Page.Balance),("소환수","소환수","BALANCE/MINION",Page.Parameters),
-        ("몬스터","몬스터","BALANCE/ENEMY",Page.Parameters),("아이템","아이템","BALANCE/ITEMS",Page.Items),
+        ("몬스터","몬스터","BALANCE/ENEMY",Page.Monsters),("아이템","아이템","BALANCE/ITEMS",Page.Items),
         ("장비","장비","BALANCE/EQUIPMENT",Page.Parameters),("상태이상","상태이상","BALANCE/STATUS",Page.Status),
         ("화면·연출","화면·연출","PRESENTATION/",Page.Parameters),("사운드","사운드","AUDIO/",Page.Parameters),
         ("대사","대사 편집",null,Page.Dialogue),("번역","UI·보상 번역",null,Page.Translations),("아트","아트 원본",null,Page.Art),
@@ -34,20 +34,23 @@ public sealed partial class RoomWorkshopWindow
         ProjectParameterBindings.Bind(sources);
         return dataCatalog=sources.Concat(ProjectContentVariants.Entries).ToArray();
     }
-    // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다.
-    private static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.Title;
-    private static string TileOf(Entry e)=>e.source is ItemSO ? "아이템" : contentTiles.FirstOrDefault(t=>t.group!=null && e.group.StartsWith(t.group,StringComparison.Ordinal)).id ?? "콘텐츠 수치";
+    // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적은 게임에 보이는 이름(MonsterName).
+    private static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source is EnemyMinionDataSO or EnemyClusterSO ? MonsterName(e) : e.Title;
+    // 몬스터 타일은 적·군집·AI 패턴(Minion 폴더 패턴과 새 콘텐츠 포함)을 센다.
+    private static string TileOf(Entry e)=>e.source is ItemSO ? "아이템" : e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO ? "몬스터" :
+        contentTiles.FirstOrDefault(t=>t.group!=null && e.group.StartsWith(t.group,StringComparison.Ordinal)).id ?? "콘텐츠 수치";
     private void OpenTile((string caption,string id,string group,Page open) tile)
     {
-        if(pages[(int)tile.open].Open is Action open){ open(); return; }   // 전용 화면(상태이상·아이템)
+        if(pages[(int)tile.open].Open is Action open){ open(); return; }   // 전용 화면(상태이상·아이템·몬스터)
         if(tile.open!=Page.Parameters){ Navigate(tile.open); return; }
         OpenParameters(tile.group ?? "");   // 수치 타일은 늘 그 영역(모든 수치는 전체)의 에셋 목록을 연다. 하던 항목은 최근 칩·뒤로가기로 연다
     }
-    // 소유 화면으로 연다: 상태이상 원본은 상태이상 화면, 아이템(변형 포함)은 아이템 화면, 그 밖은 모든 수치.
+    // 소유 화면으로 연다: 상태이상 원본은 상태이상 화면, 아이템·적(변형 포함)은 그 화면, 그 밖은 모든 수치.
     private void OpenContent(string document)
     {
         if(EnsureCatalog().Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is ItemSO)){ OpenItems(document); return; }
+        if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO)){ OpenMonsters(document); return; }
         OpenParameters();
         var entry=Array.Find(dataCatalog,e=>e.Document==document);
         if(entry!=null) SelectContent(entry);

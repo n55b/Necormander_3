@@ -268,13 +268,14 @@ internal static class WorkshopUI
     // 값을 누르면 같은 자리에 "값 입력"을 띄운다. Enter·다른 곳 클릭 = 확정, Esc = 취소. 입력과 step은 표시 단위(read×scale)다.
     // 입력은 WorkshopMath 계산식이다("2*3" → 6). 확정 즉시 값이 보이므로 모든 수치의 큰 입력칸과 달리 Enter 한 번으로 계산과 적용을 함께 한다.
     // Shift ×10, Ctrl ×0.1. 저장값은 [min,max]로 자르고 소수 4자리로 반올림한다.
+    // buttons:false는 [−][+] 없이 값 버튼이 칸 전체다(표 보기의 좁은 칸). 누르면 같은 자리에 같은 입력칸이 뜬다.
     internal static Action Stepper(Transform parent,string id,int x,int y,int w,Func<double> read,Action<double> write,
-        double step,double min,double max,double scale=1,string format="0.##")
+        double step,double min,double max,double scale=1,string format="0.##",bool buttons=true)
     {
         Transform box=parent;
         if(id!=null){ box=Rect(parent,id,x,y,w,20); x=y=0; }
         TMP_Text shown=null;
-        void Refresh()=>shown.text=(read()*scale).ToString(format,CultureInfo.InvariantCulture);
+        void Refresh()=>shown.text=Shown(read()*scale,format);
         void Commit(double display){ write(Math.Round(Math.Clamp(display/scale,min,max),4)); Refresh(); }
         void Nudge(int sign)
         {
@@ -282,13 +283,14 @@ internal static class WorkshopUI
             double amount=step*(keys!=null && keys.shiftKey.isPressed ? 10 : keys!=null && keys.ctrlKey.isPressed ? .1 : 1);
             Commit(read()*scale+sign*amount);
         }
-        Button(box,"−",x,y,18,20,()=>Nudge(-1));
-        var value=Button(box,"",x+20,y,w-40,20,()=>{},false,"값");
-        Button(box,"+",x+w-18,y,18,20,()=>Nudge(1));
+        int vx=buttons ? x+20 : x, vw=buttons ? w-40 : w;
+        if(buttons) Button(box,"−",x,y,18,20,()=>Nudge(-1));
+        var value=Button(box,"",vx,y,vw,20,()=>{},false,"값");
+        if(buttons) Button(box,"+",x+w-18,y,18,20,()=>Nudge(1));
         shown=value.GetComponentInChildren<TMP_Text>(); PixelText.Configure(shown,12);
         value.onClick.AddListener(()=>
         {
-            var field=Input(box,"값 입력",x+20,y,w-40,20);   // Standard: 계산식(+−×÷·괄호)을 칠 수 있다
+            var field=Input(box,"값 입력",vx,y,vw,20);   // Standard: 계산식(+−×÷·괄호)을 칠 수 있다
             field.SetTextWithoutNotify(shown.text);
             field.onEndEdit.AddListener(text=>
             {
@@ -300,6 +302,9 @@ internal static class WorkshopUI
         Refresh();
         return Refresh;
     }
+    // 스테퍼·원본 칸의 숫자 표시. int 범위 밖(1e10 이상, 허수아비 체력 1e+20)은 지수 꼴 "1E+20"으로 줄여 좁은 칸에 들어가게 한다.
+    // int 범위는 그대로 보인다(게임 설정의 배치 시드는 10자리까지 정확해야 한다). 계산식 입력은 지수를 받지 않아 그 칸은 Enter로 바뀌지 않는다.
+    internal static string Shown(double v,string format="0.##")=>Math.Abs(v)>=1e10 ? v.ToString("0.##E+0",CultureInfo.InvariantCulture) : v.ToString(format,CultureInfo.InvariantCulture);
 
     // LightingDebugPanel.Add와 같은 구조(Track/Travel/Handle). 끄는 동안 write만 부르고, refresher는 손잡이만 옮긴다.
     internal static Action Slider(Transform parent,string id,int x,int y,int w,float min,float max,Func<float> read,Action<float> write,bool whole=false)
@@ -357,11 +362,12 @@ internal static class WorkshopUI
     // 8개 초과: 현재 라벨 버튼 하나. 누르면 overlayParent에 차단막 + 검색칸 + 3열 격자(열 폭 100, 행 20, 쪽당 24개).
     // 오버레이는 하나만 둔다. 바깥 클릭·선택 시 닫히고 Esc는 창 Update가 CloseOverlay()로 닫는다.
     // disabledReason(i)가 null이 아니면 흐리게 보이고, 가리키면 그 이유를 아래 한 줄에 쓴다.
+    // caption: 고른 칸이 없을 때(read()<0) 보일 글(▼는 Refresh가 붙인다). 선택지 밖의 지금 값 이름이나 동작 버튼 이름에 쓴다.
     internal static Action Picker(Transform parent,RectTransform overlayParent,string id,int x,int y,int w,string[] labels,
-        Func<int> read,Action<int> write,Func<int,string> disabledReason=null)
+        Func<int> read,Action<int> write,Func<int,string> disabledReason=null,string caption=null)
     {
         TMP_Text label=null;
-        void Refresh(){ int i=read(); label.text=(i>=0 && i<labels.Length ? labels[i] : "")+" ▼"; }
+        void Refresh(){ int i=read(); label.text=(i>=0 && i<labels.Length ? labels[i] : caption ?? "")+" ▼"; }
         void Open()
         {
             const int Columns=3, PerPage=24, BoxX=160, BoxY=51, BoxW=320, BoxH=258;

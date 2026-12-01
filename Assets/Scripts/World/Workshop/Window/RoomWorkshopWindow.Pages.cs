@@ -43,11 +43,14 @@ public sealed partial class RoomWorkshopWindow
             Reset=()=>{artEntries=null;art=null;nextArt=null;DisposeArt();},Area=Area.Art,Tab=("아트 원본",62,null)};
         pages[(int)Page.Content]     =new PageEntry{Draw=DrawContent,Area=Area.Content,Tab=("게임 콘텐츠",72,null)};
         pages[(int)Page.Status]      =new PageEntry{Draw=DrawStatus,Save=SaveStatus,Draft=()=>statusDraft,Trial=StartContentTrial,Keys=StatusKeys,
-            Reset=()=>{statusDraft=null;statusFocus=null;},Area=Area.Content,Tab=("상태이상",58,"탭/상태이상"),Open=()=>OpenStatus(null)};
+            Reset=()=>{statusDraft=null;statusFocus=null;},Area=Area.Content,Tab=("상태이상",52,"탭/상태이상"),Open=()=>OpenStatus(null)};
         pages[(int)Page.Home]        =new PageEntry{Draw=DrawHome,Reset=()=>findQuery=""};
         // 게임 콘텐츠 탭은 전용 화면이 있는 도메인만 둔다(허브 타일과 id가 겹치지 않게 "탭/"). 전용 화면이 생기면 Tab·Open을 더한다.
         pages[(int)Page.Items]       =new PageEntry{Draw=DrawItems,Save=SaveItem,Draft=()=>itemDraft,Trial=StartContentTrial,Keys=ItemKeys,Reset=ResetItems,Area=Area.Content,
-            Tab=("아이템",50,"탭/아이템"),Open=()=>OpenItems(null)};
+            Tab=("아이템",44,"탭/아이템"),Open=()=>OpenItems(null)};
+        // 탭 폭은 위치 표시 자리(탭 끝~? 버튼, 탭 넷이면 64px)와 나눠 쓴다. 넘치는 위치는 숨는다(DrawLocation).
+        pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>monsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
+            Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }

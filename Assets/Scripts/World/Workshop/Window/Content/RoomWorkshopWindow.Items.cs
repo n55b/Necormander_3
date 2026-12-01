@@ -26,7 +26,6 @@ public sealed partial class RoomWorkshopWindow
     private bool itemTable, itemSortDesc; private string itemSort;   // 표 보기와 머리글 정렬(null = 등급·이름 순, 같은 머리글을 다시 누르면 내림차순)
     private bool creatingItem, newItemBlank, newItemReward; private string newItemTitle=""; private Entry newItemSource;   // 생성 창
     private string pendingPurge;                               // 파일까지 지우기: 첫 클릭에 문서를 기억하고 두 번째에 지운다
-    private string itemTrialWarned;                            // F6 경고를 알린 문서+경고 목록. 같으면 두 번째 F6에서 시험한다(StartContentTrial)
     private int itemBig;                                       // 크게 보기 탭(0 주머니, 1 상점)
     private static readonly string[] ItemFilters={"전체","1","2","3","4","⚠","삭제됨"};
     private int ItemsPerPage=>itemTable ? 9 : ListH/RowH;      // 표 보기는 머리글 줄 아래 9행
@@ -267,7 +266,8 @@ public sealed partial class RoomWorkshopWindow
         bool variant=IsItemVariant(e), removed=ProjectStructure.IsRemoved(d.files);
         int y=2;
         Section(detail,ref y,"기본");
-        y=variant ? ItemTitleRow(detail,y,d) : FieldRow(detail,y,d,"itemName");
+        y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,
+            "이름 · 화면에 보이는 이름입니다. 세이브는 content_"+e.id+"로 저장하므로 바꿔도 세이브가 깨지지 않습니다.") : FieldRow(detail,y,d,"itemName");
         y=FieldRow(detail,y,d,"icon");
         y=FieldRow(detail,y,d,"tier",choices:new[]{"1","2","3","4"},redraw:true);
         if(ChildNamed(detail,"tier") is RectTransform tierRow)
@@ -330,27 +330,6 @@ public sealed partial class RoomWorkshopWindow
         string code="문서 "+e.Document+" · "+(variant ? "세이브 키 content_"+e.id : "에셋 이름 "+item.name);
         if(item.formerAssetNames?.Length>0) code+="\n옛 세이브 이름: "+string.Join(", ",item.formerAssetNames);
         return Note(detail,y,code)+4;
-    }
-    // 새 콘텐츠의 이름(definition.json title). 입력하는 동안 초안에 넣고, 연속 입력은 실행 취소 한 번이다.
-    private int ItemTitleRow(RectTransform detail,int y,DraftStore.Draft d)
-    {
-        var row=WorkshopUI.Box(detail,"title",0,y,DetailW-6,36,Color.clear);
-        WorkshopUI.Label(row.transform,"이름",0,0,118,22,10);
-        var input=Input(row.transform,"이름",d.Title ?? d.entry.Title,120,1,176,20);
-        input.onValueChanged.AddListener(v=>Safe(()=>{ DraftStore.SetTitle(d,v); Refresh(); }));
-        var glyphs=WorkshopUI.Label(row.transform,"",120,22,176,12,8);
-        glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
-        glyphs.GetComponent<PixelText>().UseFaceResolver(catalog.FontForInput);
-        void Show()
-        {
-            string title=d.Title ?? d.entry.Title;
-            if(!input.isFocused && input.text!=title) input.SetTextWithoutNotify(title);
-            string missing=PixelText.MissingGlyphs(input.text);
-            glyphs.gameObject.SetActive(missing.Length>0); glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
-        }
-        Show(); refreshers.Add(Show);
-        WorkshopUI.Hover(row,()=>ShowHelp("이름 · 화면에 보이는 이름입니다. 세이브는 content_"+d.entry.id+"로 저장하므로 바꿔도 세이브가 깨지지 않습니다.","definition.json/title"));
-        return Note(detail,y+36,"새 콘텐츠 · 세이브 키 content_"+d.entry.id);
     }
     // 효과 카드: 배경 틀을 먼저 두고 행은 상세 열에 그린 뒤 틀 높이를 맞춘다(행 폭이 상세 열 폭이라 틀 안에 넣으면 넘친다).
     private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ItemSO item,int n)

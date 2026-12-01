@@ -131,6 +131,8 @@ public sealed partial class RoomWorkshopWindow
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
+    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 넷이면 64px라 긴 이름에서 숨는다(DrawLocation). 아이템·몬스터 검사가 읽는다.
+    internal string CheckLocation => string.Join(" › ", Location());
     // The help card's page buttons ("도움말 <쪽>", not [닫기]) left to right.
     internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
         .Where(b => b.name.StartsWith("도움말 ", StringComparison.Ordinal) && b.name != "도움말 닫기")
@@ -1116,6 +1118,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }),
             ("상태이상", "Status", new[] { "상태이상" }),
             ("아이템", "Items", new[] { "탭/아이템" }),
+            ("몬스터", "Monsters", new[] { "탭/몬스터" }),
             ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }),
             ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }),
             ("번역", "Translations", new[] { "UI·보상 번역" }),
@@ -1140,7 +1143,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // ---------- content screens (batch only) ----------
 
-    // WorkshopStatusCheck and WorkshopItemCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // WorkshopStatusCheck, WorkshopItemCheck and WorkshopMonsterCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
     // Both start from [처음 화면], which the room list header has.
     private IEnumerator ContentChecks()
     {
@@ -1150,6 +1153,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
         yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
         yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
+        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(), 600);
     }
 
     // The content checks throw at the first broken step. Their nested waits run here, not as Unity sub-coroutines,

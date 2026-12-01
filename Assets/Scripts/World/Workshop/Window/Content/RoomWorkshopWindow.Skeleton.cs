@@ -16,6 +16,7 @@ public sealed partial class RoomWorkshopWindow
     private TMP_Text help, helpPath;                  // 설명 칸
     private string detailKey;                         // 직전 Detail의 항목. 같으면 스크롤을 되살린다
     private float detailRestore;                      // EndDetail이 적용할 content y
+    private int detailTop;                            // 직전 Detail의 위쪽 여백(하위 탭 줄). 보이는 높이는 DetailH-detailTop
 
     private void Refresh(){ foreach(var r in refreshers) r(); RefreshUnsaved(); }
 
@@ -50,17 +51,18 @@ public sealed partial class RoomWorkshopWindow
     }
 
     // 상세 ScrollRect를 만들고 content를 돌려준다. key가 직전과 같으면 그 스크롤을, 시험 복귀·뒤로가기 중이면 그 자리의 스크롤(restoreScroll)을 되살린다.
-    private RectTransform Detail(string key,string id)
+    // top: 상세 위에 하위 탭 줄을 둘 때의 여백(몬스터 20). 스크롤은 그 아래 남은 높이다.
+    private RectTransform Detail(string key,string id,int top=0)
     {
-        var body=WorkshopUI.Scroll(content,id,DetailX,BodyY,DetailW,DetailH,y=>detailScrollY=y,out _);
+        var body=WorkshopUI.Scroll(content,id,DetailX,BodyY+top,DetailW,DetailH-top,y=>detailScrollY=y,out _);
         detailRestore=restoringScroll ? restoreScroll : key==detailKey ? detailScrollY : 0;
-        detailKey=key;
+        detailKey=key; detailTop=top;
         return body;
     }
     private void EndDetail(RectTransform detail,int height)
     {
         WorkshopUI.SetContentHeight(detail,height);
-        detailScrollY=Mathf.Clamp(detailRestore,0,Mathf.Max(0,height-DetailH));
+        detailScrollY=Mathf.Clamp(detailRestore,0,Mathf.Max(0,height-(DetailH-detailTop)));
         detail.anchoredPosition=new Vector2(0,detailScrollY);   // 막대 위치는 다음 onValueChanged가 맞춘다
     }
     private RectTransform Aside()=>WorkshopUI.Frame(content,"Aside",AsideX,BodyY,AsideW,148).rectTransform;
@@ -93,8 +95,10 @@ public sealed partial class RoomWorkshopWindow
     // choices: 열거형을 가로 묶음(Choice, 이름 "<경로>/<라벨>")으로 그린다. disabledReason: 열거형 Picker의 막힌 칸과 이유.
     // 문자열 행(높이 20×lines+16): 입력칸 "값"(120,1,176) · 그 아래 "글꼴 경고"(아틀라스에 없는 글자) · 바뀐 칸이면 라벨 아래 [원본으로].
     // 그림 행(높이 36): 32px 그림 버튼 "아이콘" · 이름 · [기본](비우기). 누르면 같은 시트의 조각 격자가 뜬다.
+    // SO 참조 행: Picker "값"(120,1,116). 선택지는 "(없음)" + 같은 타입의 바인딩된 항목(refFilter로 좁힘, 삭제 표시는 빼되 지금 값은 남김).
     private int FieldRow(RectTransform parent,int y,DraftStore.Draft d,string path,string note=null,string label=null,
-        Func<(float scale,string unit)> unitOf=null,bool redraw=false,int lines=1,string[] choices=null,Func<int,string> disabledReason=null)
+        Func<(float scale,string unit)> unitOf=null,bool redraw=false,int lines=1,string[] choices=null,Func<int,string> disabledReason=null,
+        Func<ProjectParameterBindings.Entry,bool> refFilter=null)
     {
         if(!d.byPath.TryGetValue(path,out var f))
         { WorkshopUI.Label(parent,"필드 없음: "+path,2,y,DetailW-6,22,8); return y+24; }
@@ -139,6 +143,13 @@ public sealed partial class RoomWorkshopWindow
                 glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
             });
         }
+        else if(f.IsReference && !f.readOnly)
+        {
+            var options=EnsureCatalog().Where(e=>f.type.IsInstanceOfType(e.source) && (refFilter?.Invoke(e) ?? true) && (!Removed(e) || e.id==d.Value(f))).ToArray();
+            refreshers.Add(WorkshopUI.Picker(row.transform,content,"값",120,1,116,new[]{"(없음)"}.Concat(MonsterLabels(options)).ToArray(),
+                ()=>{ string v=d.Value(f); if(string.IsNullOrEmpty(v)) return 0; int i=Array.FindIndex(options,o=>o.id==v); return i>=0 ? i+1 : -1; },
+                i=>Write(i==0 ? "" : options[i-1].id),caption:RefTitle(d.Value(f))));   // 선택지 밖의 값(다른 판·기존 연결)은 그 이름을 보인다
+        }
         else if(f.IsAsset) IconRow(row,d,f,Write);
         else WorkshopUI.Label(row.transform,d.Value(f),120,0,90,22,8);
         if(unit!=null && !text && !f.IsAsset) WorkshopUI.Label(row.transform,unit,212,0,24,22,8);
@@ -156,10 +167,12 @@ public sealed partial class RoomWorkshopWindow
         else
         {
             string original=ProjectParameters.Original(d.entry.source,f);
-            string shown=number ? (Number(original)*scale).ToString("0.##",CultureInfo.InvariantCulture) :
-                f.type==typeof(bool) ? (On(original) ? "켜짐" : "꺼짐") : f.type.IsEnum ? DesignerInspectorLabels.EnumLabel(f.type,original) : original;
+            string shown=number ? WorkshopUI.Shown(Number(original)*scale) :
+                f.type==typeof(bool) ? (On(original) ? "켜짐" : "꺼짐") : f.type.IsEnum ? DesignerInspectorLabels.EnumLabel(f.type,original) :
+                f.IsReference ? RefTitle(original) : original;
             reset=WorkshopUI.Button(row.transform,"원본 "+shown+(unit ?? ""),238,2,58,18,()=>Write(null),false,"원본");
             PixelText.Configure(reset.GetComponentInChildren<TMP_Text>(),8);
+            if(f.IsReference) WorkshopTip.Clipped(reset);   // 참조 이름은 58px에 잘린다. 가리키면 전체 이름
         }
         Mark(); refreshers.Add(Mark);
         string help=HelpText(f);
@@ -169,6 +182,31 @@ public sealed partial class RoomWorkshopWindow
         return note==null ? y : Note(parent,y,note);
     }
     private static readonly Color Warn=new Color32(255,176,64,255);
+    // 참조 값(id)의 이름. 비었으면 "(없음)", 카탈로그에 없으면 id 그대로(다른 판·기존 연결).
+    private string RefTitle(string id)=>string.IsNullOrEmpty(id) ? "(없음)" :
+        Array.Find(EnsureCatalog(),e=>e.id==id) is ProjectParameterBindings.Entry e ? ContentTitle(e) : id;
+    // 새 콘텐츠의 이름(definition.json title). 입력하는 동안 초안에 넣고, 연속 입력은 실행 취소 한 번이다.
+    // note는 줄 아래 Micro 8 한 줄(없으면 생략), help는 호버 설명이다(세이브 여부가 도메인마다 달라 화면이 넘긴다).
+    private int TitleRow(RectTransform detail,int y,DraftStore.Draft d,string note,string help)
+    {
+        var row=WorkshopUI.Box(detail,"title",0,y,DetailW-6,36,Color.clear);
+        WorkshopUI.Label(row.transform,"이름",0,0,118,22,10);
+        var input=Input(row.transform,"이름",d.Title ?? d.entry.Title,120,1,176,20);
+        input.onValueChanged.AddListener(v=>Safe(()=>{ DraftStore.SetTitle(d,v); Refresh(); }));
+        var glyphs=WorkshopUI.Label(row.transform,"",120,22,176,12,8);
+        glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
+        glyphs.GetComponent<PixelText>().UseFaceResolver(catalog.FontForInput);
+        void Show()
+        {
+            string title=d.Title ?? d.entry.Title;
+            if(!input.isFocused && input.text!=title) input.SetTextWithoutNotify(title);
+            string missing=PixelText.MissingGlyphs(input.text);
+            glyphs.gameObject.SetActive(missing.Length>0); glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
+        }
+        Show(); refreshers.Add(Show);
+        WorkshopUI.Hover(row,()=>ShowHelp(help,"definition.json/title"));
+        return note==null ? y+36 : Note(detail,y+36,note);
+    }
     // 그림 행의 위젯. 후보 = 구운 카탈로그(WorkshopCatalog.assets)에서 지금 그림과 같은 시트의 조각. 비었으면 원본 아이템 아이콘들의 시트.
     private void IconRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
     {
@@ -212,7 +250,7 @@ public sealed partial class RoomWorkshopWindow
     private static double Number(string text)=>double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double v) ? v : 0;
     private static string Format(ProjectParameters.Field f,double v)=>f.type==typeof(int) ? ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) :
         ((float)v).ToString(CultureInfo.InvariantCulture);
-    // 스테퍼 한 칸(표시 단위): int·피해·스택·%·%p는 1, 그 밖(초·유닛·실수)은 0.1. unit은 FieldRow가 그린 단위(unitOf 포함)다.
-    private static double Step(ProjectParameters.Field f,string unit)=>f.type==typeof(int) || unit is "피해" or "스택" or "%" or "%p" ? 1 : 0.1;
+    // 스테퍼 한 칸(표시 단위): int·피해·체력·스택·%·%p는 1, 그 밖(초·유닛·실수)은 0.1. unit은 FieldRow가 그린 단위(unitOf 포함)다.
+    private static double Step(ProjectParameters.Field f,string unit)=>f.type==typeof(int) || unit is "피해" or "체력" or "스택" or "%" or "%p" ? 1 : 0.1;
 }
 #endif

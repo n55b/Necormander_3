@@ -167,7 +167,14 @@ public class EnemyEditorPanel
     private static bool Has(string t, string q) => !string.IsNullOrEmpty(t) && t.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
 
     // ── 그리기 ────────────────────────────────────────────────────────
+    // 몬스터 수치는 제작실(DATA 덮어쓰기)이 맡는다. 이 창은 읽기만 하고 P3 끝에 루트 Legacy로 보관한다(새 적·복제·삭제 포함 모두 막힘).
     public void OnGUI()
+    {
+        KoreanEditorText.Help("제작실 > 게임 콘텐츠 > 몬스터에서 편집합니다. 이 창은 P3 끝에 보관됩니다.", MessageType.Info);
+        using (new EditorGUI.DisabledScope(true)) DrawPanel();
+    }
+
+    private void DrawPanel()
     {
         if (all.Any(e => e == null) || clusters.Any(c => c == null)) Reload();
 

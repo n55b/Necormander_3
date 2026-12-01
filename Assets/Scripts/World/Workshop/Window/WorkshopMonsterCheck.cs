@@ -1,0 +1,200 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+// 제작실 몬스터 화면 검사. WorkshopItemCheck 다음에 같은 조건으로 부른다: 원본 적 문서를 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
+// DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
+// P3-1: 1~8(목록·능력치 필드·스테퍼 한 칸과 실행 취소·계산식·글꼴 경고·같은 등급 평균·표 보기·저장과 원본 되돌리기·탭 왕복과 위치). 9~26은 다음 단계가 더한다(P3 명세 9장).
+// 검사가 만든 변형은 폴더를 지우고, 원본 변경은 원본값으로 되돌려 저장한다. 끝나면 미저장이 없다.
+public static class WorkshopMonsterCheck
+{
+    private const string Enemies="Assets/SOData/Enemy/Enemy Minion Data/";
+
+    public static IEnumerator Run(Action<string> capture=null)
+    {
+        var charger=Load("Elites/Charger/Charger Elite Data"); var lion=Load("Enemy Small Lion"); var melee=Load("Monster Doll Melee");
+        var all=AssetDatabase.FindAssets("t:EnemyMinionDataSO",new[]{"Assets/SOData/Enemy"}).Select(g=>Load(AssetDatabase.GUIDToAssetPath(g),true)).ToArray();
+        // 1. 처음 화면 → 게임 콘텐츠 → 몬스터: 첫 쪽 10행, 등급 색 막대, 프리팹 그림. 정렬상 첫 항목은 허수아비이고 체력이 지수 꼴로 보인다
+        Click("처음 화면"); yield return Frames();
+        Click("게임 콘텐츠"); yield return Frames();
+        Click("몬스터"); yield return Frames();
+        var rows=Rows();
+        Require(all.Length>=14 && rows.Length==10,"first page lists ten monster rows of "+all.Length+" ("+rows.Length+")");
+        foreach(var row in rows)
+        {
+            var data=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("몬스터/".Length)),true);
+            Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,TierColor(data.tier)),"row "+data.name+" stripe is the tier color");
+            var sprite=data.minionPrefab!=null ? data.minionPrefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null;
+            if(sprite!=null) Require(row.transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==sprite,"row "+data.name+" shows the first prefab sprite");
+        }
+        Require(WorkshopStatusCheck.Find("탭/몬스터")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"header lights the monster tab");
+        var opened=(EnemyMinionDataSO)DraftStore.All.Single(d=>d.live).entry.source;
+        Require(opened.name==WorkshopCatalog.DummyName && Value("maxHP")=="1E+20","first row is the scarecrow and its health fits as 1E+20 ("+opened.name+" "+Value("maxHP")+")");
+        WorkshopStatusCheck.VerifyText("monsters");
+        capture?.Invoke("1");
+        // 2. 능력치 탭의 행 = SO 필드(적에게 숨긴 공용 칸과 지운 필드는 없다), 참조는 선택기
+        yield return Select(Id(charger));
+        var expected=ProjectParameters.Fields(charger).Select(f=>f.path).ToHashSet();
+        var shown=Detail().Cast<Transform>().Select(t=>t.name).Where(expected.Contains).ToHashSet();
+        Require(shown.SetEquals(expected),"monster stats cover every field; hidden: "+string.Join(",",expected.Except(shown)));
+        Require(!expected.Any(p=>p is "minionType" or "minionIcon" or "baseEffectValue" || p.StartsWith("rewardItemData",StringComparison.Ordinal)),
+            "fields an enemy does not use stay out: "+string.Join(",",expected));
+        Require(!Texts().Any(t=>t.text.StartsWith("필드 없음",StringComparison.Ordinal)),"no missing field rows");
+        Child<Button>("aiPattern","값");
+        capture?.Invoke("2");
+        // 3. 체력 + 한 칸 = 1(단위 체력), 비교 본문이 초안을 따른다, Ctrl+Z 두 번
+        float hp=charger.maxHP;
+        GameObject.Find("maxHP/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Require(charger.maxHP==hp+1,"maxHP + steps by one ("+hp+"→"+charger.maxHP+")");
+        Require(Body().Contains("실질 체력 "+Ehp(charger.maxHP,charger.defense)+" "),"comparison follows the draft: "+Body());
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(charger.maxHP==hp,"Ctrl+Z restores the health");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"a second Ctrl+Z says nothing is left");
+        // 4. 값 칸은 계산식이다
+        GameObject.Find("maxHP/값").GetComponent<Button>().onClick.Invoke();
+        var typed=GameObject.Find("maxHP/값 입력").GetComponent<TMP_InputField>();
+        typed.text="100*2"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
+        Require(charger.maxHP==200,"typing 100*2 writes 200 ("+charger.maxHP+")");
+        Click("변경 취소"); yield return Frames();
+        Require(charger.maxHP==hp,"discarding restores the health");
+        Debug.Log("[Workshop monsters] PASS rows, field coverage, one-step health, undo and formula input");
+        // 5. 글꼴에 없는 글자: 이름 칸 경고와 경고 줄
+        int before=Warnings();
+        string missing="QA"+(char)0xBDC1;
+        Child<TMP_InputField>("minionName","값").text=missing; yield return Frames();
+        var glyphs=Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).SingleOrDefault(t=>t.name=="글꼴 경고" && t.transform.parent.name=="minionName");
+        Require(glyphs!=null && glyphs.gameObject.activeInHierarchy && glyphs.text.Contains((char)0xBDC1),"name input warns about a glyph missing from the atlas");
+        Require(charger.minionName==missing && Warnings()==before+1,"the warning line counts it ("+before+"→"+Warnings()+")");
+        capture?.Invoke("5");
+        Click("변경 취소"); yield return Frames();
+        // 6. 같은 등급 평균: 일반·2페이즈 아님·자기 제외·허수아비 제외
+        yield return Select(Id(melee));
+        var peers=all.Concat(ProjectContentVariants.Entries.Select(e=>e.source).OfType<EnemyMinionDataSO>())
+            .Where(m=>m!=melee && m.tier==EnemyTier.Normal && !m.isPhaseVariant && m.name!=WorkshopCatalog.DummyName).ToArray();
+        string mean=peers.Average(p=>(double)p.maxHP).ToString("0.#",CultureInfo.InvariantCulture);
+        Require(Body().Contains("일반 평균 ("+peers.Length+"종)") && Body().Contains("\n체력 "+mean+" ") && !Body().Contains("1E"),
+            "normal average leaves out the scarecrow ("+peers.Length+" kinds, health "+mean+"): "+Body());
+        capture?.Invoke("6");
+        Debug.Log("[Workshop monsters] PASS glyph warning and same-tier average");
+        // 7. 표 보기: 9행, 체력 정렬(다시 누르면 내림차순), 파생 묶음, 칸 입력은 그 행 초안이고 파생 열도 그 값을 쓴다
+        Click("표 보기"); yield return Frames();
+        Require(TableRows().Length==9,"table shows nine rows ("+TableRows().Length+")");
+        Click("정렬/maxHP"); yield return Frames();
+        Require(Row(0).maxHP==all.Min(m=>m.maxHP),"health sort starts at the lowest ("+Row(0).name+")");
+        Click("정렬/maxHP"); yield return Frames();
+        Require(Row(0).maxHP==all.Max(m=>m.maxHP),"the same header again starts at the highest ("+Row(0).name+")");
+        WorkshopStatusCheck.VerifyText("monster table");
+        Click("표 묶음/파생"); yield return Frames();
+        Require(WorkshopStatusCheck.Find("정렬/dps")?.GetComponentInChildren<TMP_Text>().text.StartsWith("초당 피해",StringComparison.Ordinal)==true,"derived group has a damage per second column");
+        WorkshopStatusCheck.VerifyText("monster derived table");
+        Click("표 묶음/능력치"); yield return Frames();
+        Click("정렬/maxHP"); yield return Frames();   // 오름차순: 작은 사자가 첫 쪽에 온다
+        string lionId=Id(lion);
+        Child<Button>("표/"+lionId+"/maxHP","값").onClick.Invoke(); yield return Frames();
+        var cell=Child<TMP_InputField>("표/"+lionId+"/maxHP","값 입력");
+        cell.text="50"; cell.onEndEdit.Invoke(cell.text); yield return Frames();
+        var lionDraft=Draft(lion);
+        Require(lionDraft.Dirty && (string)lionDraft.values["maxHP"]=="50" && !lionDraft.live,"a table cell writes that row's draft");
+        Require(TableRows().Single(b=>b.name=="표/"+lionId).transform.Find("●").gameObject.activeSelf,"the edited row is marked unsaved");
+        Click("표 묶음/파생"); yield return Frames();
+        string ehp=Ehp(50,lion.defense);
+        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.name=="표/"+lionId+"/ehp").text==ehp,"derived columns use the row draft ("+ehp+")");
+        capture?.Invoke("7");
+        Click("표 묶음/능력치"); yield return Frames();
+        Click("상세 보기"); yield return Frames();
+        DraftStore.Revert(lionDraft);
+        Require(!DraftStore.Unsaved.Any(),"table check leaves nothing unsaved");
+        Debug.Log("[Workshop monsters] PASS table rows, sort, derived group and cell input");
+        // 8. 저장 → DATA에 값 → 원본으로 → 저장 → 값 없음. 탭 왕복에도 초안이 남고 위치는 그 적 이름으로 끝난다
+        yield return Select(lionId);
+        string folder=Path.Combine(ProjectContentStore.Root,Draft(lion).entry.Document), file=Path.Combine(folder,"parameters.json");
+        bool existed=Directory.Exists(folder);
+        float attack=lion.attack;
+        GameObject.Find("attack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(File.Exists(file) && JObject.Parse(File.ReadAllText(file)).ContainsKey("attack") && lion.attack==attack+1,"attack saved to DATA");
+        Require(Texts().Any(t=>t.text.Contains("다음에 나오는 적부터")),"status line says when it applies");
+        Child<Button>("attack","원본").onClick.Invoke(); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require((!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("attack")) && lion.attack==attack,"the original button and save drop the key");
+        GameObject.Find("attack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/몬스터"); yield return Frames();
+        var lionRow=Rows().SingleOrDefault(r=>r.name=="몬스터/"+lionId);
+        Require(lionRow!=null && lionRow.GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="●") && Draft(lion).Dirty && Draft(lion).live,"tabs keep the unsaved monster draft");   // 목록 행의 미저장 ●(꺼진 칸은 비활성)
+        string location=Object.FindFirstObjectByType<RoomWorkshopWindow>().CheckLocation;
+        Require(location.EndsWith(" › "+lion.minionName,StringComparison.Ordinal),"header location ends with the monster name ("+location+")");
+        WorkshopStatusCheck.VerifyText("monster location");
+        capture?.Invoke("8");
+        Click("변경 취소"); yield return Frames();
+        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
+        Require(!DraftStore.Unsaved.Any() && lion.attack==attack,"monster check leaves nothing unsaved");
+        Debug.Log("[Workshop monsters] PASS save, original, tab round trip and location");
+    }
+
+    // 몬스터 화면의 등급 색(일반 회색·엘리트 보라·보스 빨강).
+    private static Color TierColor(EnemyTier tier)=>tier switch
+        { EnemyTier.Boss=>new Color32(255,90,77,255), EnemyTier.Elite=>new Color32(190,115,255,255), _=>new Color32(180,180,180,255) };
+    // 실질 체력 = 체력 / (1 - 방어%), 방어는 75%에서 잘린다. 화면과 같은 꼴(소수 한 자리)로.
+    private static string Ehp(double hp,double defense)=>(hp/(1-Math.Clamp(defense,0,75)/100)).ToString("0.#",CultureInfo.InvariantCulture);
+    private static string Body()=>GameObject.Find("비교 본문").GetComponent<TMP_Text>().text;
+    private static string Value(string path)=>GameObject.Find(path+"/값").GetComponentInChildren<TMP_Text>().text;
+    // 경고 줄의 "⚠ n"(없으면 0).
+    private static int Warnings()
+    {
+        var count=GameObject.Find("경고 줄").GetComponentsInChildren<TMP_Text>().FirstOrDefault(t=>t.text.StartsWith("⚠ ",StringComparison.Ordinal));
+        return count!=null ? int.Parse(count.text.Substring(2),CultureInfo.InvariantCulture) : 0;
+    }
+    private static EnemyMinionDataSO Load(string name,bool path=false)
+    {
+        var data=AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(path ? name : Enemies+name+".asset");
+        Require(data!=null,"enemy asset "+name);
+        return data;
+    }
+    private static Transform Detail()=>GameObject.Find("Monster detail").transform.Find("Content");
+    private static string Id(EnemyMinionDataSO data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
+    private static DraftStore.Draft Draft(EnemyMinionDataSO data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+        .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="몬스터 목록").ToArray();
+    // 표 보기의 이름 칸 버튼("표/<GUID>"), 위에서 아래 순.
+    private static Button[] TableRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+        .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
+        .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
+    private static EnemyMinionDataSO Row(int n)=>Load(AssetDatabase.GUIDToAssetPath(TableRows()[n].name.Substring(2)),true);
+    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
+    private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
+    // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다.
+    private static IEnumerator Select(string id)
+    {
+        bool Shown()=>Rows().Any(r=>r.name=="몬스터/"+id);
+        for(int n=0;n<5 && !Shown();n++){ Click("몬스터 이전 쪽"); yield return Frames(); }
+        for(int n=0;n<5 && !Shown();n++){ Click("몬스터 다음 쪽"); yield return Frames(); }
+        Click("몬스터/"+id); yield return Frames();
+    }
+    // 이름에 '/'가 든 칸(표/<id>/<경로>)의 자식은 GameObject.Find로 찾지 못하고, "값"은 칸마다 겹친다.
+    private static T Child<T>(string parent,string child) where T:Component
+    {
+        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==parent)
+            .SelectMany(t=>t.Cast<Transform>()).Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
+        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
+        return found[0];
+    }
+    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
+    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
+    private static void Require(bool condition,string message)
+    {
+        if(!condition) throw new InvalidOperationException("[Workshop monsters] "+message);
+    }
+}
+#endif

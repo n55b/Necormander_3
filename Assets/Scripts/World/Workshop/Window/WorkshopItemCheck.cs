@@ -16,6 +16,7 @@ using Object = UnityEngine.Object;
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
 // 1~8은 목록·상세, 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 넷이면 64px라 긴 이름에서 숨고, 넘침은 화면 묶음의 VerifyText가 본다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
 {
@@ -279,9 +280,9 @@ public static class WorkshopItemCheck
         Require(WorkshopStatusCheck.Find("뒤로")?.interactable==true,"the back history survives the trial round trip");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS trial loadout, toolbar give and return");
-        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(상태이상·아이템)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
+        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(몬스터·상태이상·아이템)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
         var tabs=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("탭/",StringComparison.Ordinal)).Select(b=>b.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(tabs.SequenceEqual(new[]{"탭/상태이상","탭/아이템"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(new[]{"탭/몬스터","탭/상태이상","탭/아이템"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
         Click("탭/상태이상"); yield return Frames();
@@ -330,7 +331,7 @@ public static class WorkshopItemCheck
         Require(!DraftStore.Unsaved.Any(),"back check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS back button, Esc, mouse back and location");
     }
-    private static string Location()=>GameObject.Find("위치")?.GetComponent<TMP_Text>().text ?? "";
+    private static string Location()=>Object.FindFirstObjectByType<RoomWorkshopWindow>()?.CheckLocation ?? "";
     private static string Search()=>GameObject.Find("데이터 검색").GetComponent<TMP_InputField>().text;
     // 모든 수치 에셋 목록의 행: 이름이 "<영역>   <제목>"이고 위에서부터 정렬한다.
     private static Button[] AssetRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
