@@ -1335,8 +1335,10 @@ public System.Action OnMapGenerated;
 
         var originDoor = origin.GetComponent<DoorController>() ?? origin.gameObject.AddComponent<DoorController>();
         var destinationDoor = destination.GetComponent<DoorController>() ?? destination.gameObject.AddComponent<DoorController>();
-        originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap));
-        destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap));
+        originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap),
+            origin.OpeningCenter(globalWallTilemap), origin.OpeningWidth(globalWallTilemap));
+        destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap),
+            destination.OpeningCenter(globalWallTilemap), destination.OpeningWidth(globalWallTilemap));
         originDoor.SetTriggerEnabled(true);
         destinationDoor.SetTriggerEnabled(true);
 
