@@ -46,10 +46,11 @@ public sealed partial class RoomWorkshopWindow
     {
         CommitPendingInputs();
         if(page==Page.Parameters && dataField!=null) AcceptParameter();
-        // 경고(⚠)가 있는 아이템·몬스터·소환수는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
+        // 경고(⚠)가 있는 아이템·몬스터·소환수·장비는 첫 F6에 경고만 알린다. 같은 항목·같은 경고로 한 번 더 누르면 그대로 시험한다(방 시험의 playWarned와 같다).
         var (warnedEntry,warnings)=page==Page.Items && itemDraft!=null ? (itemDraft.entry,ItemWarnings(itemDraft.entry).Select(w=>w.title).ToList()) :
             page==Page.Monsters && monsterView==0 && monsterDraft!=null ? (monsterDraft.entry,MonsterWarnings(monsterDraft.entry).Select(w=>w.title).ToList()) :
-            page==Page.Minions && minionView==0 && minionDraft!=null ? (minionDraft.entry,MinionWarnings(minionDraft.entry).Select(w=>w.title).ToList()) : (null,null);
+            page==Page.Minions && minionView==0 && minionDraft!=null ? (minionDraft.entry,MinionWarnings(minionDraft.entry).Select(w=>w.title).ToList()) :
+            page==Page.Equipment && equipDraft!=null ? (equipDraft.entry,EquipmentWarnings(equipDraft.entry).Select(w=>w.title).ToList()) : (null,null);
         if(warnedEntry!=null)
         {
             string warned=warnings.Count>0 ? warnedEntry.Document+"\n"+string.Join("\n",warnings) : null;
@@ -90,6 +91,8 @@ public sealed partial class RoomWorkshopWindow
             WorkshopTrial.Loadout.Add((minionDraft.entry.id,1));
             if(MinionPartner(minionDraft.entry) is ProjectParameterBindings.Entry partner) WorkshopTrial.Loadout.Add((partner.id,2));
         }
+        // 장비 화면: 고른 장비를 그 단계로 장착한다(강화 ±는 도구막대 장비 패널).
+        if(page==Page.Equipment && equipDraft!=null) WorkshopTrial.Loadout.Add((equipDraft.entry.id,1));
         if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); }
     }
     // PlayArena는 씬 로드를 요청만 하므로 같은 프레임의 창·선택·스크롤을 그 뒤에 기록해도 된다.

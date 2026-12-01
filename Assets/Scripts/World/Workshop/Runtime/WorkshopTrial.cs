@@ -53,6 +53,7 @@ public static class WorkshopTrial
     private static bool previousTutorial;
     internal static readonly Stack<string> Undo = new(), Redo = new();
     // 콘텐츠 시험이 넣는 (문서 id, 개수): 아이템은 주머니에 넣고, 적은 시험장에 소환한다. 소환수는 개수 자리에 칸 번호(1 활성·2 대기)다.
+    // 장비는 개수 1(단계는 장비의 upgradeStage, EquipmentInstance.Roll)이다.
     // WorkshopReturn이 플레이어 준비 뒤 처리한다. 방·층·적 방 시험은 비운다.
     internal static readonly List<(string id,int count)> Loadout = new();
     public const string SceneName = "LevelWorkshop";

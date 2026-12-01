@@ -168,6 +168,7 @@ if ((Want @('Baseline', 'Save'))) {
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyBakedVariantKeys'
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyItemLifecycle'
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyMinionLifecycle'
+    Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyEquipmentLifecycle'
     Invoke-EditorCheck 'SaveCompatibilityCheck.WriteAndReload' -PlayMode
     Invoke-EditorCheck 'SaveCompatibilityCheck.ReadAfterRestart' -PlayMode
 }

@@ -180,6 +180,7 @@ public static class ProjectDataBakeCheck
     // 장비 굽기(P5 명세 9장). (a) 강화 선택지 참조 목록 + 장비 변형 이름: 건틀렛의 upgradeOptions(참조 목록 칸)가 굽지 않은 장비 변형을
     // 가리키면 건틀렛만 굽기는 거부하고, 함께 구우면 새 에셋이 선택지 끝에 들어간다. 같은 id를 두 번 쓴 목록은 빌드 검증이 거부한다.
     // (b) 패시브 LISTS(새 발동형 + 원래 행 삭제) + 손 AOC(카탈로그 키 "<GUID>") + 평타 배율 Vector 칸(comboMultipliers/z).
+    // (c) 원본 장비 삭제 표시 + 값(값만 굽고 removed.json은 DATA에 남는다).
     private static void Equipment()
     {
         using var fixture = new ProjectDataBakeFixture();
@@ -245,6 +246,22 @@ public static class ProjectDataBakeCheck
         string marionetteFolder = Path.Combine(ProjectContentStore.Root, marionetteDoc);
         Require(!Directory.Exists(marionetteFolder) || !Directory.EnumerateFiles(marionetteFolder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed");
         Debug.Log("[ProjectDataBakeCheck] PASS equipment (b) passive LISTS, hand override and combo multiplier");
+
+        // (c) 원본 장비 삭제 표시 + 값(장비 화면의 삭제가 남기는 DATA): 값은 굽고 removed.json은 DATA에 남는다. retired 해석과 시작 장비 거부는
+        // SaveCompatibilityCheck.VerifyEquipmentLifecycle이 본다. removed.json만 있는 문서는 미리보기 목록에 없으므로 값을 함께 쓴다(소환수 (d)와 같다).
+        var viperAS = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "ViperAS.asset");
+        Require(viperAS != null && !Mathf.Approximately(viperAS.basicDamagePerHit, 0.9f), "the viper-AS per-hit multiplier is not 0.9");
+        fixture.Keep(viperAS);
+        string asDoc = fixture.Write(ProjectDataBakeFixture.Document(viperAS), "removed.json", new JObject { ["removed"] = true });
+        fixture.Parameters(viperAS, new JObject { ["basicDamagePerHit"] = "0.9" });
+        var asItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == asDoc);
+        Require(asItem != null && asItem.error == null && asItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
+            "(c) preview says the equipment's delete mark stays: " + (asItem?.error ?? string.Join(" | ", asItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { asDoc }, requireCleanGit: false));
+        string asFolder = Path.Combine(ProjectContentStore.Root, asDoc);
+        Require(Mathf.Approximately(viperAS.basicDamagePerHit, 0.9f) && Directory.EnumerateFiles(asFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).SequenceEqual(new[] { "removed.json" }),
+            "(c) the removed equipment bakes its per-hit multiplier 0.9 and keeps only removed.json");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (c) removed original equipment");
     }
 
     // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을

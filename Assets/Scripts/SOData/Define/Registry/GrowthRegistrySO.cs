@@ -42,7 +42,8 @@ public class GrowthRegistrySO : ScriptableObject
 
     public EquipmentSO ResolveSavedEquipment(string key)
         => string.IsNullOrEmpty(key) ? null : equipments?.Find(e => e != null && e.name == key)
-            ?? equipments?.Find(e => e != null && Former(e.formerAssetNames, key));
+            ?? equipments?.Find(e => e != null && Former(e.formerAssetNames, key))
+            ?? retired.Find(r => r is EquipmentSO e && e != null && (e.name == key || Former(e.formerAssetNames, key))) as EquipmentSO;   // 삭제 표시한 장비도 세이브는 불러온다
 
     // 삭제 표시된 콘텐츠: 목록과 보상에서는 빠지고 세이브 해석만 남는다. DATA가 실행 중에만 채운다(ProjectStructure.Rebuild).
     [System.NonSerialized] internal readonly List<ScriptableObject> retired = new List<ScriptableObject>();

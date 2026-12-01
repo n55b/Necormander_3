@@ -56,7 +56,7 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Trial=StartContentTrial,Keys=MinionKeys,Reset=ResetMinions,
             Area=Area.Content,Tab=("소환수",44,"탭/소환수"),Open=()=>OpenMinions(null)};
         // F6(Trial)은 장비 지급이 생기는 P5-4에서 더한다(그 전에 시작 장비로 시험장을 열지 않게).
-        pages[(int)Page.Equipment]   =new PageEntry{Draw=DrawEquipment,Save=SaveEquipment,Draft=()=>equipDraft,Keys=EquipmentKeys,Reset=ResetEquipment,
+        pages[(int)Page.Equipment]   =new PageEntry{Draw=DrawEquipment,Save=SaveEquipment,Draft=()=>equipDraft,Trial=StartContentTrial,Keys=EquipmentKeys,Reset=ResetEquipment,
             Area=Area.Content,Tab=("장비",32,"탭/장비"),Open=()=>OpenEquipment(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }

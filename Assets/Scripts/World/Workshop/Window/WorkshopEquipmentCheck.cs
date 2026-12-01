@@ -18,6 +18,8 @@ using Object = UnityEngine.Object;
 // 손 AOC 카탈로그·선택기·미리보기, 패시브 카드 문구, 패시브 추가·순서·삭제(LISTS)·상태이상형 안내, 저장·원본·이름·탭 왕복과 뒤로가기).
 // P5-3: 9~13(강화 선택지 후보·얻을 수 없음 행, 얻는 길 [열기]·시작 장비 줄, 선택지를 비운 가지, 단계 줄로 본 요약·다음 강화 비용·단계 경고, [시작 장비로] 왕복).
 // 13은 성장 레지스트리 문서(BALANCE/REGISTRY)에 쓰고 원본값으로 되돌려 저장한다.
+// P5-4: 14~20(빈 장비·복사 장비 생성, 연결로 얻을 수 없음 해제, 참조·시작 장비 삭제 막힘, 삭제 → retired 해석 → 복원, F6 시험 장착·손·장비 패널 강화 ±, 편집으로 복귀).
+// 만든 새 장비(CATALOG/VARIANTS)는 Purge(fresh)로 지운다(격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다).
 // 원본 변경은 원본값으로 되돌려 저장한다. 캡처 equipment-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 미저장이 없다.
 public static class WorkshopEquipmentCheck
 {
@@ -285,14 +287,169 @@ public static class WorkshopEquipmentCheck
         if(!growthExisted && Directory.Exists(growthFolder) && !Directory.EnumerateFiles(growthFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(growthFolder,true);
         Require(!DraftStore.Unsaved.Any(),"equipment tree check leaves nothing unsaved");
         Debug.Log("[Workshop equipment] PASS starting equipment round trip");
+
+        // 14. 마리오네트 [새 장비] → 'QA 빈 장비'(빈 장비·첫 패시브 스탯형이 기본) → 만들기: 폴더 하나(바탕 마리오네트, autoJoin false), parameters에 JSON null 없음·단계 "0"·
+        //     선택지·손·아이콘 "", LISTS = 바탕 두 패시브 삭제 표시 + 새 스탯형, 저장됨, 살아 있는 사본 패시브 1개·이름, 목록 끝 행 ⚠·주황 막대·첫 경고 '얻을 수 없음'
+        //     → 경고/0이 '강화 전' 줄을 상세 맨 위로, 바인딩된 성장 목록에 있음, 세이브 키 Note, 빈 아이콘 후보 = 장비 아이콘 시트(D15)
+        var known=ProjectContentVariants.Entries.Select(e=>e.id).ToHashSet();
+        ProjectParameterBindings.Entry Made()=>ProjectContentVariants.Entries.Single(e=>!known.Contains(e.id));
+        bool Listed(string id)=>growth.equipments.Any(e=>e!=null && e.name=="content_"+id);
+        yield return Select(Id(marionette));
+        Click("새 장비"); yield return Frames();
+        Require(GameObject.Find("Equipment create")!=null && Texts().Any(t=>t.text.StartsWith("빈 장비: 기본값과 첫 패시브",StringComparison.Ordinal)) &&
+            WorkshopStatusCheck.Find("첫 패시브")?.GetComponentInChildren<TMP_Text>().text=="스탯형 ▼","the create window starts as a blank equipment with a stat passive");
+        GameObject.Find("새 장비 이름").GetComponent<TMP_InputField>().text="QA 빈 장비";
+        WorkshopStatusCheck.VerifyText("equipment create");
+        capture?.Invoke("14");
+        Click("장비 만들기"); yield return Frames();
+        var blank=Made(); known.Add(blank.id);
+        var copy=(EquipmentSO)blank.source;
+        string blankFolder=Path.Combine(ProjectContentStore.Root,blank.Document);
+        var definition=JObject.Parse(File.ReadAllText(Path.Combine(blankFolder,"definition.json")));
+        var values=JObject.Parse(File.ReadAllText(Path.Combine(blankFolder,"parameters.json")));
+        Require((string)definition["template"]==Id(marionette) && definition["autoJoin"]?.Type==JTokenType.Boolean && !(bool)definition["autoJoin"] && (string)definition["title"]=="QA 빈 장비",
+            "the definition is based on the marionette without joining: "+definition.ToString(Newtonsoft.Json.Formatting.None));
+        Require(!values.Descendants().Any(t=>t.Type==JTokenType.Null) && (string)values["upgradeStage"]=="0" && (string)values["upgradeOptions"]=="" &&
+            (string)values["handAnimationOverride"]=="" && (string)values["icon"]=="" && !values.ContainsKey("equipmentName"),
+            "the blank values start from the defaults without null: "+values.ToString(Newtonsoft.Json.Formatting.None));
+        var rowFiles=Directory.GetFiles(Path.Combine(blankFolder,"LISTS","passives")).Select(f=>JObject.Parse(File.ReadAllText(f))).ToArray();
+        Require(rowFiles.Length==3 && rowFiles.Count(j=>j["removed"]?.Type==JTokenType.Boolean && (bool)j["removed"])==2 && rowFiles.Count(j=>(string)j["type"]==nameof(EquipmentStatPassive))==1,
+            "LISTS marks the marionette's two passives removed and adds one stat passive");
+        Require(!DraftStore.Unsaved.Any() && Live()==copy && copy.passives.Count==1 && copy.passives[0] is EquipmentStatPassive && copy.equipmentName=="QA 빈 장비" && Listed(blank.id),
+            "the blank is saved, live with one stat passive, named by its title and in the bound growth list");
+        var last=ListRows().Last();
+        Require(last.name=="장비/"+blank.id && RowOf(blank.id).brief.StartsWith("⚠",StringComparison.Ordinal) && RowOf(blank.id).stripe==Warn && FirstWarning()=="얻을 수 없음",
+            "the new row ends the list unobtainable ("+RowOf(blank.id).brief+" · "+FirstWarning()+")");
+        Require(Texts().Any(t=>t.text.Contains("세이브 키 content_"+blank.id)),"the detail shows the save key");
+        Click("경고/0"); yield return Frames();
+        Require(Mathf.Approximately(((RectTransform)Detail()).anchoredPosition.y,-Named("강화 전").anchoredPosition.y) && ((RectTransform)Detail()).anchoredPosition.y>0,
+            "the warning scrolls the obtain row to the top");
+        Child<Button>("icon","아이콘").onClick.Invoke(); yield return Frames();
+        var sheet=WorkshopCatalog.Shared.assets.Select(a=>a?.asset as Sprite).Where(s=>s!=null && s.texture==gauntlet.icon.texture).Select(s=>"아이콘/"+s.name).ToHashSet();
+        var offeredIcons=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
+        Require(offeredIcons.Length>0 && offeredIcons.All(sheet.Contains),"the empty icon offers the equipment icon sheet: "+string.Join(", ",offeredIcons.Take(4)));
+        WorkshopUI.CloseOverlay(); yield return Frames();
+        Debug.Log("[Workshop equipment] PASS new blank equipment: definition, values, first passive, unobtainable warning and icon sheet");
+
+        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': parameters에 이름 키 없음·LISTS 없음, 사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
+        yield return Select(Id(viper));
+        Click("새 장비"); yield return Frames();
+        Click("시작/복사"); yield return Frames();
+        Require(Texts().Any(t=>t.text.StartsWith("복사: "+viper.equipmentName+"의 값",StringComparison.Ordinal)) && !Texts().Any(t=>t.text=="첫 패시브"),"copy says what it inherits and hides the first passive");
+        GameObject.Find("새 장비 이름").GetComponent<TMP_InputField>().text="QA 복사 장비";
+        Click("장비 만들기"); yield return Frames();
+        var copied=Made(); known.Add(copied.id);
+        var twin=(EquipmentSO)copied.source;
+        string copiedFolder=Path.Combine(ProjectContentStore.Root,copied.Document), copiedFile=Path.Combine(copiedFolder,"parameters.json");
+        var copiedValues=File.Exists(copiedFile) ? JObject.Parse(File.ReadAllText(copiedFile)) : new JObject();
+        Require(!copiedValues.ContainsKey("equipmentName") && !Directory.Exists(Path.Combine(copiedFolder,"LISTS")),"the copy writes no name key and no LISTS: "+copiedValues.ToString(Newtonsoft.Json.Formatting.None));
+        Require(twin.equipmentName=="QA 복사 장비" && twin.upgradeOptions.SequenceEqual(viper.upgradeOptions) && twin.handAnimationOverride==viper.handAnimationOverride &&
+            twin.passives.Select(p=>p.id).SequenceEqual(viper.passives.Select(p=>p.id)),"the copy inherits the viper's upgrade options, hand and passives");
+        capture?.Invoke("15");
+        Debug.Log("[Workshop equipment] PASS copied equipment inherits the upgrade options");
+
+        // 16. 마리오네트 선택지에 'QA 빈 장비'를 넣으면 '얻을 수 없음'이 풀리고(막대 민트) Ctrl+Z로 다시 생긴다
+        yield return Select(Id(marionette));
+        string blankBrief=RowOf(blank.id).brief;
+        Child<Button>("upgradeOptions","추가").onClick.Invoke(); yield return Frames();
+        Click("추가/QA 빈 장비"); yield return Frames();
+        Require(marionette.upgradeOptions.Contains(copy) && RowOf(blank.id).stripe==WorkshopUI.Mint && RowOf(blank.id).brief!=blankBrief,
+            "linking the blank under the marionette makes it obtainable ("+RowOf(blank.id).brief+")");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!marionette.upgradeOptions.Contains(copy) && !Draft(marionette).Dirty && RowOf(blank.id).stripe==Warn && RowOf(blank.id).brief==blankBrief,
+            "Ctrl+Z unlinks it and the warning returns");
+        Debug.Log("[Workshop equipment] PASS linking a new equipment clears the unobtainable warning");
+
+        // 17. 바이퍼 삭제는 건틀렛의 강화 선택지가 막고 참조 버튼은 건틀렛의 강화 선택지 줄로 간다. 건틀렛 삭제는 성장 레지스트리의 시작 장비가 막는다
+        yield return Select(Id(viper));
+        Click("장비 삭제"); yield return Frames();
+        string reference="참조/"+gauntletDoc+"/upgradeOptions";
+        Require(WorkshopStatusCheck.Find(reference)?.gameObject.activeInHierarchy==true && !ProjectStructure.IsRemoved(Draft(viper).files),"the gauntlet's upgrade options block deleting the viper");
+        capture?.Invoke("17");
+        Click(reference); yield return Frames();
+        Require(Live()==gauntlet && ((RectTransform)Detail()).anchoredPosition.y>0 &&
+            Mathf.Approximately(((RectTransform)Detail()).anchoredPosition.y,-Named("upgradeOptions").anchoredPosition.y),"the reference button opens the gauntlet on its upgrade options row");
+        Click("장비 삭제"); yield return Frames();
+        string growthDoc=ProjectParameterBindings.EntryFor(Id(growth)).Document;
+        Require(WorkshopStatusCheck.Find("참조/"+growthDoc+"/startingEquipment")?.gameObject.activeInHierarchy==true && !ProjectStructure.IsRemoved(Draft(gauntlet).files),
+            "the growth registry's starting equipment blocks deleting the gauntlet");
+        Debug.Log("[Workshop equipment] PASS delete blocks and the reference button");
+
+        // 18. 'QA 빈 장비' 삭제 → 저장: removed.json, 목록·바인딩된 성장 목록에서 빠지고 세이브 키는 사본으로 풀린다(retired), 삭제 안내·영구 삭제 줄
+        //     → 복원 → 저장 → 다시 목록. 정리: 두 새 장비 Forget + Purge(fresh, 격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다) → 탭 왕복 → 없음
+        yield return Select(blank.id);
+        Click("장비 삭제"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        string removedFile=Path.Combine(blankFolder,ProjectStructure.RemovedFile);
+        Require(File.Exists(removedFile) && !ListRows().Any(r=>r.name=="장비/"+blank.id) && !Listed(blank.id) && growth.ResolveSavedEquipment("content_"+blank.id)?.name=="content_"+blank.id,
+            "the deleted equipment leaves the list and the growth list and its save key still resolves");
+        Require(Texts().Any(t=>t.text.StartsWith("삭제됨 · 강화 트리·장비 목록에서 빠졌습니다",StringComparison.Ordinal)) &&
+            WorkshopStatusCheck.Find("장비 영구 삭제")?.gameObject.activeInHierarchy==true,"the detail says it was removed and offers the purge row");
+        WorkshopStatusCheck.VerifyText("equipment removed");
+        capture?.Invoke("18");
+        Click("장비 복원"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(!File.Exists(removedFile) && Listed(blank.id) && ListRows().Any(r=>r.name=="장비/"+blank.id) && !DraftStore.Unsaved.Any(),"restoring saves without the mark and lists it again");
+        yield return Select(Id(viper));
+        // Purge가 체크아웃을 다시 묶으면 화면이 카탈로그를 다시 읽기 전까지 변형 목록이 비므로 둘을 먼저 찾는다
+        var both=ProjectContentVariants.Entries.Where(e=>e.id==blank.id || e.id==copied.id).ToArray();
+        Require(both.Length==2,"both new equipments are bound before the cleanup ("+both.Length+")");
+        foreach(var entry in both){ DraftStore.Forget(entry.Document); ProjectContentVariants.Purge(entry,fresh:true); }
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/장비"); yield return Frames();
+        Require(!ProjectContentVariants.Entries.Any(e=>e.id==blank.id || e.id==copied.id) && !Directory.Exists(blankFolder) && !Directory.Exists(copiedFolder) &&
+            !Listed(blank.id) && !Listed(copied.id) && Live()==viper && ListRows().Length==6,"the new equipments are gone after the cleanup");
+        Debug.Log("[Workshop equipment] PASS delete, save key, restore and cleanup");
+
+        // 19. 바이퍼 시험 F6(경고가 있으면 두 번): 시험장, Loadout = (바이퍼, 1) → 착용 바이퍼·강화 레벨 1·몸 컨트롤러 = 바이퍼 손, 결과 줄 → 장비 실황 패널:
+        //     지금 줄·선택지 버튼 SC·AS·[강화 −] → SC(강화 상점과 같은 UpgradeTo) → SC·단계 2·SC 손 → [강화 −] → 바이퍼·단계 1
+        Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
+        yield return WorkshopStatusCheck.Battle();
+        Require(WorkshopTrial.Loadout.SequenceEqual(new[]{(Id(viper),1)}),"the trial equips the viper");
+        var manager=EquipmentInventoryManager.Instance;
+        float until=Time.realtimeSinceStartup+10;
+        while((manager==null || manager.Weapon!=viper) && Time.realtimeSinceStartup<until){ yield return null; manager=EquipmentInventoryManager.Instance; }
+        yield return Frames();
+        Animator Body()=>GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerEquipmentVisualController>(true).GetComponent<Animator>();
+        Require(manager!=null && manager.Weapon==viper && manager.EquippedEquipment.enhanceLevel==1 && Body().runtimeAnimatorController==viper.handAnimationOverride,
+            "the viper is equipped at stage 1 and the body wears its hand");
+        Require(Texts().Any(t=>t.text=="장비: "+viper.equipmentName+" · 단계 1") && !Texts().Any(t=>t.text.Contains("미저장 초안으로 시험 중")),
+            "the toolbar result line names the viper and there is no unsaved draft");
+        Click("장비 실황"); yield return Frames();
+        var now=Label("장비/지금"); now.ForceMeshUpdate();
+        Require(GameObject.Find("Trial equipment")!=null && now.text==viper.equipmentName+" · 단계 1 · 손 Viper" && !now.isTextOverflowing,"the panel shows the viper: "+now.text);
+        Require(Label("장비/패시브").text==string.Join(" · ",viper.passives.Select(p=>p.Describe(1))),"the panel lists the viper's passives: "+Label("장비/패시브").text);
+        Require(WorkshopStatusCheck.Find("강화 +/"+Id(sc))?.gameObject.activeInHierarchy==true && WorkshopStatusCheck.Find("강화 +/"+Id(viperAS))?.gameObject.activeInHierarchy==true &&
+            WorkshopStatusCheck.Find("강화 −")?.interactable==true,"the panel offers SC, AS and a step down");
+        Click("강화 +/"+Id(sc)); yield return Frames();
+        Require(manager.Weapon==sc && manager.EquippedEquipment.enhanceLevel==2 && Body().runtimeAnimatorController==sc.handAnimationOverride &&
+            Label("장비/결과").text=="강화: "+sc.equipmentName+" · 단계 2","upgrading to SC equips it at stage 2 with its hand: "+Label("장비/결과").text);
+        capture?.Invoke("19");
+        Click("강화 −"); yield return Frames();
+        Require(manager.Weapon==viper && manager.EquippedEquipment.enhanceLevel==1 && Label("장비/결과").text=="강화 −: "+viper.equipmentName,
+            "a step down equips the viper again: "+Label("장비/결과").text);
+        Debug.Log("[Workshop equipment] PASS equipment trial: loadout, hand and the upgrade panel");
+
+        // 20. 편집으로: 장비 화면·바이퍼, 미저장 없음
+        Click("편집으로");
+        yield return WorkshopStatusCheck.Workshop();
+        window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        Require(window.CheckPage=="Equipment" && GameObject.Find("Equipment detail")!=null && Live()==viper,"returning reopens the viper on the equipment screen ("+window.CheckPage+")");
+        Require(!DraftStore.Unsaved.Any(),"equipment check leaves nothing unsaved");
+        Debug.Log("[Workshop equipment] PASS return to the equipment screen");
     }
     private static readonly Color Warn=new Color32(255,176,64,255);
     // 목록 행의 요약 칸 글(오른쪽 정렬 라벨)과 막대 색.
-    private static (string brief,Color stripe) Row(EquipmentSO data)
+    private static (string brief,Color stripe) Row(EquipmentSO data)=>RowOf(Id(data));
+    private static (string brief,Color stripe) RowOf(string id)
     {
-        var row=ListRows().Single(r=>r.name=="장비/"+Id(data));
+        var row=ListRows().Single(r=>r.name=="장비/"+id);
         return (row.GetComponentsInChildren<TMP_Text>().Single(t=>t.alignment==TextAlignmentOptions.MidlineRight).text,row.transform.Find("Stripe").GetComponent<Image>().color);
     }
+    // 경고 줄의 첫 경고 제목(없으면 "").
+    private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
+    private static TMP_Text Label(string name)=>Texts().Single(t=>t.name==name);
 
     private static EquipmentSO Load(string name)
     {

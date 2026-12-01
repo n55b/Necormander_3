@@ -49,9 +49,9 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).Distinct().ToArray();
     internal static void Rebuild()=>ProjectStructure.Rebuild(Registries());
     internal static ScriptableObject Source(string id)=>id!=null && byId.TryGetValue(id,out var e) ? e.source : null;
-    // 실행 중 저장 검증의 시작 아이템: 살아 있는 Growth 값(DATA 적용 뒤).
-    internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().Where(g=>g.startingItem!=null)
-        .Select(g=>Reference(g.startingItem)),StringComparer.Ordinal);
+    // 실행 중 저장 검증의 시작 아이템·장비(삭제할 수 없음): 살아 있는 Growth 값(DATA 적용 뒤).
+    internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().SelectMany(g=>new ScriptableObject[]{g.startingItem,g.startingEquipment})
+        .Where(s=>s!=null).Select(Reference),StringComparer.Ordinal);
 
     private void Awake()
     {
@@ -232,10 +232,12 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     {
         var published=Published(strict:true);
         ScriptableObject Registry(string id)=>Array.Find(published,e=>e.id==id)?.source;
-        // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템은 Growth 문서 값, 없으면 에셋 값이다.
-        var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).Select(e=>
-            (string)ProjectParameters.Values(ProjectParameters.Snapshot(e.Document))["startingItem"] ??
-            (((GrowthRegistrySO)e.source).startingItem is ItemSO item ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item)) : null)),StringComparer.Ordinal);
+        // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템·장비는 Growth 문서 값, 없으면 에셋 값이다.
+        static string AssetId(UnityEngine.Object asset)=>asset!=null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(asset)) : null;
+        var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).SelectMany(e=>{
+            var values=ProjectParameters.Values(ProjectParameters.Snapshot(e.Document)); var growth=(GrowthRegistrySO)e.source;
+            return new[]{(string)values["startingItem"] ?? AssetId(growth.startingItem),(string)values["startingEquipment"] ?? AssetId(growth.startingEquipment)};
+        }).Where(id=>id!=null),StringComparer.Ordinal);
         void Check(Entry entry,Newtonsoft.Json.Linq.JObject values,Dictionary<string,string> files)
         {
             ProjectStructure.Validate(entry,files,Registry,starting);

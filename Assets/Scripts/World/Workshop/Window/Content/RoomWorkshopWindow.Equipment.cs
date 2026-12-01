@@ -10,7 +10,7 @@ using Entry = ProjectParameterBindings.Entry;
 // 장비 화면. 옛 Unity 장비 편집기(Tools/기획/장비 편집기, 대조는 이관 계획 부록 E)의 목록·상세·패시브·미리보기를 목록-상세 골격으로 옮겼다.
 // 한 페이지에 하위 탭이 없다. 상세는 한 스크롤의 묶음 기본·강화·패시브·기본 공격·세렌디피티이고, 줄을 합치면 장비 문서의 편집 칸 전부다(WorkshopEquipmentCheck 2).
 // 이 파일은 머리 줄·목록(강화 트리, 막대 = 시작 장비에서 닿음)·상세(강화 묶음의 얻는 길·[시작 장비로])·요약(다음 강화)·경고(얻을 수 없음·선택지)·행동 줄·키다.
-// 패시브 카드·추가 창·종류 표는 .Passives.cs다.
+// 패시브 카드·추가 창·종류 표는 .Passives.cs, 새 장비·삭제·복원·파일까지 지우기는 .Lifecycle.cs다.
 // 고른 장비의 초안은 살아 있는 EquipmentSO에 바로 적용된다(DraftStore.Live). 그래서 요약·경고·카드 문구가 모두 초안 기준이다.
 // 장비는 강화로만 얻는다(시작 장비 → upgradeOptions). 강화 레벨은 장비의 upgradeStage다(EquipmentInstance.Roll).
 public sealed partial class RoomWorkshopWindow
@@ -23,7 +23,6 @@ public sealed partial class RoomWorkshopWindow
     private readonly Dictionary<Entry,int> equipDepth=new();      // 강화 트리 깊이(EquipmentRows가 채운다). 없으면 0
     private (string path,string text)? equipFocus;                // 경고가 고른 필드: 다음 Draw에서 그 줄로 스크롤한다
     private RectTransform equipList;
-    private bool creatingEquipment; private string pendingEquipPurge;   // 생성 창·파일까지 지우기(P5-4). 지금은 늘 꺼짐
     private int EquipPerPage=>ListH/RowH;
 
     private IEnumerable<Entry> Equipment()=>EnsureCatalog().Where(e=>e.source is EquipmentSO);
@@ -83,7 +82,7 @@ public sealed partial class RoomWorkshopWindow
         equipDraft=DraftStore.Open(e); DraftStore.Live(equipDraft);
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        equipFocus=null; creatingEquipment=false; pendingEquipPurge=null;
+        equipFocus=null; creatingEquipment=false; pendingEquipPurge=null; equipBlockers=null;
     }
     private void SaveEquipment()
     {
@@ -94,7 +93,7 @@ public sealed partial class RoomWorkshopWindow
         equipRows=null; Draw(page);
         Say("DATA 저장됨 · "+ContentTitle(equipDraft.entry)+(when!=null ? " · "+when : ""));
     }
-    private void ResetEquipment(){ equipDraft=null; equipRows=null; equipFocus=null; creatingEquipment=false; pendingEquipPurge=null; }
+    private void ResetEquipment(){ equipDraft=null; equipRows=null; equipFocus=null; creatingEquipment=false; pendingEquipPurge=null; equipBlockers=null; }
     // 아이템과 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽).
     private void EquipmentKeys()
     {
@@ -140,16 +139,24 @@ public sealed partial class RoomWorkshopWindow
             },Equip(e).icon);
         }
         if(equipRows.Length==0) WorkshopUI.Label(content,"맞는 장비가 없습니다",ListX+4,BodyY+4,ListW-8,16,8);
+        HintOn(Btn("새 장비",8,280,60,16,BeginNewEquipment,false,"새 장비"),"새 장비  ·  고른 장비를 바탕으로 새로 만듭니다");
         var previous=Btn("◀",112,280,16,16,()=>{equipPage--;Draw(page);},false,"장비 이전 쪽");
         previous.interactable=equipPage>0; HintOn(previous,"이전 쪽  PgUp  ·  ↑↓ 한 줄씩");
         WorkshopUI.Label(content,(equipPage+1)+"/"+pages,128,280,20,16,8).alignment=TextAlignmentOptions.Center;
         var next=Btn("▶",148,280,16,16,()=>{equipPage++;Draw(page);},false,"장비 다음 쪽");
         next.interactable=equipPage<pages-1; HintOn(next,"다음 쪽  PgDn  ·  ↑↓ 한 줄씩");
+        if(creatingEquipment)
+        {   // 생성 창이 상세 열 자리를 쓴다(아이템 생성 창과 같다). 미리보기는 바탕 장비다.
+            DrawEquipmentCreate(); DrawEquipmentAside(d);
+            HelpBox(); ShowHelp("이름·시작 방식을 고르고 [만들기]를 누르면 DATA에 새 장비 폴더가 생깁니다.","CATALOG/VARIANTS");
+            return;
+        }
 
         var detail=Detail("equipment/"+d.entry.Document,"Equipment detail");
         EndDetail(detail,DrawEquipmentDetail(detail,d,eq));
         DrawEquipmentAside(d);
-        HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.","");
+        if(equipBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
+        else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
         if(equipFocus.HasValue)
         {
             var (path,text)=equipFocus.Value;
@@ -158,13 +165,16 @@ public sealed partial class RoomWorkshopWindow
                 detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-DetailH));
                 detail.anchoredPosition=new Vector2(0,detailScrollY);
             }
-            ShowHelp(text ?? (d.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
+            if(equipBlockers==null) ShowHelp(text ?? (d.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
         }
         equipFocus=null;
 
-        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);Draw(page);}),RevertHint);
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);equipBlockers=null;Draw(page);}),RevertHint);
+        if(ProjectStructure.IsRemoved(d.files)) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"장비 복원"),"복원  ·  삭제 표시를 걷습니다");
+        else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteEquipment(d),false,"장비 삭제"),"삭제  ·  삭제 표시 · 저장하면 강화 트리·장비 목록에서 빠집니다(세이브는 그대로)");
         HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(d.entry);}),FieldsHint);
         if(d.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
+        HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),"시험  F6  ·  시험장에서 이 장비를 그 단계로 장착(도구막대 장비 패널에서 강화 ±)");
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveEquipment,true);
         save.interactable=d.Blocked==null; HintOn(save,SaveHint);
     }
@@ -173,7 +183,7 @@ public sealed partial class RoomWorkshopWindow
     private int DrawEquipmentDetail(RectTransform detail,DraftStore.Draft d,EquipmentSO eq)
     {
         var e=d.entry; bool variant=IsItemVariant(e);
-        int y=2;
+        int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
         y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,
             "이름 · 세이브는 에셋 이름(새 장비는 content_<id>)으로 저장하므로 바꿔도 세이브가 깨지지 않습니다.") : FieldRow(detail,y,d,"equipmentName");

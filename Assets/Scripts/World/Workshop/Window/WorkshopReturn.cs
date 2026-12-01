@@ -19,6 +19,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private const int FoesPerPage=12;                                  // 3열×4행: 다섯째 줄 자리(y106)가 [모두 제거]다
     private readonly List<GameObject> spawned=new();                   // 적 패널·F6이 소환한 적. [모두 제거]는 이것만 지운다(허수아비는 남는다)
     private RectTransform summonPanel; private TMP_Text summonResult; private float summonRefresh; private TMP_Text[] summonLines;   // 소환수 패널(실황 세 줄은 0.25초마다 글자만)
+    private RectTransform equipPanel;                                  // 장비 패널(강화 −/+)
 
     internal static void Block(RectTransform rect){ if(rect!=null && !blockers.Contains(rect)) blockers.Add(rect); }
     // 도구막대·열린 패널 사각형 안이거나, 그 안에서 시작한 드래그 중이면 전투 클릭을 막는다(LightingDebugPanel 방식).
@@ -49,6 +50,8 @@ public sealed class WorkshopReturn : MonoBehaviour
         if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"적",229,4,42,19,()=>ToggleFoes(canvas),false,"적 소환").transform);
         // 소환수 실황은 적 왼쪽(x175~225, 왼쪽 위에는 HUD가 없다). 마을 시험에는 없다.
         if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"소환수",175,4,50,19,()=>ToggleSummons(canvas),false,"소환수 실황").transform);
+        // 장비 실황은 소환수 왼쪽(x121~171, 왼쪽 위에는 HUD가 없다). 마을 시험에는 없다.
+        if(WorkshopTrial.Village==null) Block((RectTransform)WorkshopUI.Button(canvas.transform,"장비",121,4,50,19,()=>ToggleEquipment(canvas),false,"장비 실황").transform);
         // 다시 시작은 버튼으로만 한다(R 키는 게임 조작과 겹칠 수 있어 쓰지 않는다). 마을 시험은 다시 시작이 없다.
         bool restart=WorkshopTrial.Village==null;
         if(restart) Block((RectTransform)WorkshopUI.Button(canvas.transform,"다시 시작",493,4,56,19,()=>WorkshopTrial.Restart(),id:"다시 시작").transform);
@@ -67,7 +70,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         giveResult=WorkshopUI.Label(canvas.transform,"",493,22,140,12,8);   // 패널과 겹치므로 패널이 열려 있는 동안 숨긴다
         StartCoroutine(Give());
     }
-    // 콘텐츠 시험의 지급·소환. 아이템은 새 게임 초기화(시작 아이템 등)가 끝난 주머니에 넣고, 적(몬스터 화면 F6)은 count번 소환한다.
+    // 콘텐츠 시험의 지급·소환. 아이템은 새 게임 초기화(시작 아이템·장비 등)가 끝난 주머니에 넣고, 적(몬스터 화면 F6)은 count번 소환하고, 장비(장비 화면 F6)는 시작 장비 대신 장착한다.
     // 소환수(소환수 화면 F6)는 count가 칸 번호다: 칸 1이면 칸 2를 먼저 비우고(같은 계열 충돌 없이) 칸 1에 넣어 활성으로, 칸 2는 그 짝이다.
     private IEnumerator Give()
     {
@@ -96,6 +99,15 @@ public sealed class WorkshopReturn : MonoBehaviour
                 lines.Add("칸"+count+" "+(equipped ? "" : "장착 못 함(같은 계열): ")+minion.minionName);
                 continue;
             }
+            // 장비(장비 화면 F6): 그 장비를 그 단계로 장착한다(강화 상점·불러오기와 같은 Roll).
+            if(found is EquipmentSO equipment)
+            {
+                var manager=EquipmentInventoryManager.Instance;
+                if(manager==null){ lines.Add("장비 관리자가 없습니다"); continue; }
+                manager.EquipEquipment(EquipmentInstance.Roll(equipment));
+                lines.Add("장비: "+Title(equipment)+" · 단계 "+equipment.upgradeStage);
+                continue;
+            }
             if(found is not ItemSO item){ lines.Add("지급할 수 없는 콘텐츠: "+found.name); continue; }
             int given=0;
             while(given<count && ItemPouch.Instance.TryAdd(item)) given++;
@@ -103,17 +115,18 @@ public sealed class WorkshopReturn : MonoBehaviour
         }
         giveResult.text=string.Join(" · ",lines);
     }
-    // 패널(상태이상·아이템·적·소환수)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
-    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null && summonPanel==null);
+    // 패널(상태이상·아이템·적·소환수·장비)은 하나만 열린다. 결과 줄은 패널과 겹치므로 열린 패널이 없을 때만 보인다.
+    private void ShowResult()=>giveResult.gameObject.SetActive(statusPanel==null && itemPanel==null && foePanel==null && summonPanel==null && equipPanel==null);
     private void CloseItems(){ if(itemPanel!=null) Destroy(itemPanel.gameObject); itemPanel=null; ShowResult(); }
     private void CloseStatus(){ if(statusPanel!=null) Destroy(statusPanel.gameObject); statusPanel=null; ShowResult(); }
     private void CloseFoes(){ if(foePanel!=null) Destroy(foePanel.gameObject); foePanel=null; ShowResult(); }
     private void CloseSummons(){ if(summonPanel!=null) Destroy(summonPanel.gameObject); summonPanel=null; ShowResult(); }
+    private void CloseEquipment(){ if(equipPanel!=null) Destroy(equipPanel.gameObject); equipPanel=null; ShowResult(); }
     // 아이템 패널(196×150): 방식 · 쪽 넘김 y4 / 3열×5행 아이템 y26(아이콘+이름, 이름 "지급/<문서 id>") / 결과 줄 y127 / 능력치 줄 y138.
     private void ToggleItems(Canvas canvas)
     {
         if(itemPanel!=null){ CloseItems(); return; }
-        CloseStatus(); CloseFoes(); CloseSummons();
+        CloseStatus(); CloseFoes(); CloseSummons(); CloseEquipment();
         itemPanel=WorkshopUI.Frame(canvas.transform,"Trial items",437,25,196,150).rectTransform; Block(itemPanel);
         giveResult.gameObject.SetActive(false);
         DrawItems("");
@@ -171,7 +184,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleFoes(Canvas canvas)
     {
         if(foePanel!=null){ CloseFoes(); return; }
-        CloseStatus(); CloseItems(); CloseSummons();
+        CloseStatus(); CloseItems(); CloseSummons(); CloseEquipment();
         foePanel=WorkshopUI.Frame(canvas.transform,"Trial foes",229,25,196,150).rectTransform; Block(foePanel);
         giveResult.gameObject.SetActive(false);
         DrawFoes("");
@@ -232,7 +245,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private void ToggleSummons(Canvas canvas)
     {
         if(summonPanel!=null){ CloseSummons(); return; }
-        CloseStatus(); CloseItems(); CloseFoes();
+        CloseStatus(); CloseItems(); CloseFoes(); CloseEquipment();
         summonPanel=WorkshopUI.Frame(canvas.transform,"Trial summons",175,25,196,64).rectTransform; Block(summonPanel);
         giveResult.gameObject.SetActive(false);
         // 이름에 '/'가 있어 Transform.Find로 찾지 않고 배열로 든다(검사는 이름으로 읽는다).
@@ -272,10 +285,57 @@ public sealed class WorkshopReturn : MonoBehaviour
         summonResult.text=two ? "활성 칸 "+(inventory.ActiveSummonSlot+1) : "2마리일 때만";
         RefreshSummons();
     }
+    // 장비 패널(196×64): 지금 장비 y4 · 패시브 문구 y16 / [강화 −] · [→ 선택지](최대 3, 강화 카드 수) y32 / 결과 줄 y48. 장착은 F6이 한다(다른 장비는 그 장비를 골라 F6).
+    // 강화 +는 강화 상점과 같은 UpgradeTo(연출 포함, 골드·상점당 1회 제한 없음), 강화 −는 이 장비를 선택지로 가진 첫 장비(성장 목록 순)를 Roll로 다시 장착한다.
+    private void ToggleEquipment(Canvas canvas)
+    {
+        if(equipPanel!=null){ CloseEquipment(); return; }
+        CloseStatus(); CloseItems(); CloseFoes(); CloseSummons();
+        equipPanel=WorkshopUI.Frame(canvas.transform,"Trial equipment",121,25,196,64).rectTransform; Block(equipPanel);
+        giveResult.gameObject.SetActive(false);
+        DrawEquipment("");
+    }
+    private void DrawEquipment(string result)
+    {
+        foreach(Transform child in equipPanel){ child.gameObject.SetActive(false); Destroy(child.gameObject); }
+        var manager=EquipmentInventoryManager.Instance;
+        var weapon=manager!=null ? manager.Weapon : null;
+        int level=manager!=null && manager.EquippedEquipment!=null ? manager.EquippedEquipment.enhanceLevel : 0;
+        void Text(string id,int y,string text){ var line=WorkshopUI.Label(equipPanel,text,4,y,188,12,8); line.name=id; line.overflowMode=TextOverflowModes.Truncate; }
+        Text("장비/지금",4,weapon==null ? "장비 없음" : Title(weapon)+" · 단계 "+level+" · 손 "+Hand(weapon));
+        Text("장비/패시브",16,weapon==null ? "" : string.Join(" · ",(weapon.passives ?? new List<EquipmentPassive>()).Where(p=>p!=null).Select(p=>p.Describe(level))));
+        var parent=Parent(weapon);
+        WorkshopUI.Button(equipPanel,"강화 −",4,32,40,16,()=>{ manager.EquipEquipment(EquipmentInstance.Roll(parent)); DrawEquipment("강화 −: "+Title(parent)); },false,"강화 −").interactable=parent!=null;
+        var options=weapon!=null ? (weapon.upgradeOptions ?? new EquipmentSO[0]).Where(o=>o!=null).Take(3).ToArray() : new EquipmentSO[0];
+        for(int i=0;i<options.Length;i++)
+        {
+            var next=options[i];
+            var button=WorkshopUI.Button(equipPanel,"→ "+Title(next),48+i*48,32,46,16,
+                ()=>DrawEquipment(manager.UpgradeTo(next) ? "강화: "+Title(next)+" · 단계 "+next.upgradeStage : "강화할 수 없습니다"),false,"강화 +/"+ProjectParameterBindings.Reference(next));
+            PixelText.Configure(button.GetComponentInChildren<TMP_Text>(),8);
+            WorkshopTip.Clipped(button);   // 선택지 이름은 46px에 잘리므로 가리키면 전체 이름
+        }
+        Text("장비/결과",48,result);
+    }
+    // 바인딩 뒤의 성장 목록(DATA 변형 포함, 삭제 표시 제외)에서 이 장비를 강화 선택지로 가진 첫 장비.
+    private static EquipmentSO Parent(EquipmentSO equipment)
+    {
+        var registry=equipment!=null && GameManager.Instance!=null && GameManager.Instance.dataManager!=null ? GameManager.Instance.dataManager.GET_GROWTH_REGISTRY() : null;
+        return registry?.equipments.FirstOrDefault(p=>p!=null && p.upgradeOptions!=null && System.Array.IndexOf(p.upgradeOptions,equipment)>=0);
+    }
+    // 손 이름 = 구운 카탈로그의 손 AOC 제목(폴더 이름, 셋 모두 파일 이름이 ViperHand라). 없으면 기본(원래 손 모양).
+    private static string Hand(EquipmentSO equipment)
+    {
+        var hand=equipment.handAnimationOverride;
+        if(hand==null) return "기본";
+        var row=System.Array.Find(WorkshopCatalog.Shared!=null ? WorkshopCatalog.Shared.assets : new WorkshopCatalog.AssetRef[0],a=>a!=null && a.asset==hand);
+        return row!=null && !string.IsNullOrEmpty(row.title) ? row.title : hand.name;
+    }
+    private static string Title(EquipmentSO equipment)=>string.IsNullOrWhiteSpace(equipment.equipmentName) ? equipment.name : equipment.equipmentName;
     private void ToggleStatus(Canvas canvas)
     {
         if(statusPanel!=null){ CloseStatus(); return; }
-        CloseItems(); CloseFoes(); CloseSummons(); giveResult.gameObject.SetActive(false);
+        CloseItems(); CloseFoes(); CloseSummons(); CloseEquipment(); giveResult.gameObject.SetActive(false);
         statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,82).rectTransform; Block(statusPanel);
         WorkshopUI.Choice(statusPanel,"대상",4,4,188,18,new[]{"가까운 적","모든 적","플레이어"},()=>target,i=>target=i);   // 버튼 이름 "대상/<라벨>"
         var kinds=new[]{(StatusType.Stun,"기절"),(StatusType.Freeze,"빙결"),(StatusType.Bleed,"출혈"),(StatusType.Poison,"중독"),(StatusType.BloodPop,"비폭"),(StatusType.Vulnerable,"취약")};
