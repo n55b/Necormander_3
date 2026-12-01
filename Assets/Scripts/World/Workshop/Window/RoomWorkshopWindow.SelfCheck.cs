@@ -1359,7 +1359,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // ---------- content screens (batch only) ----------
 
-    // WorkshopStatusCheck, WorkshopItemCheck and WorkshopMonsterCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck and WorkshopMinionCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
     // Both start from [처음 화면], which the room list header has.
     private IEnumerator ContentChecks()
     {
@@ -1369,11 +1369,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
         yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
         yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
-        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(CaptureMonsters), 600);
+        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(Capture("monsters")), 600);
+        yield return Stage("콘텐츠 · 플레이어·소환수 화면", WorkshopMinionCheck.Run(Capture("minions")), 600);
     }
-    // 몬스터 검사의 캡처 Logs/Verification/monsters-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
+    // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
     // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.
-    private static void CaptureMonsters(string step)
+    private static Action<string> Capture(string prefix) => step => Capture(prefix, step);
+    private static void Capture(string prefix, string step)
     {
         var frame = PixelArtUpscaleRig.Output?.Frame;
         if (frame == null) return;
@@ -1384,7 +1386,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         image.Apply();
         RenderTexture.active = previous;
         Directory.CreateDirectory("Logs/Verification");
-        File.WriteAllBytes("Logs/Verification/monsters-" + step + ".png", image.EncodeToPNG());
+        File.WriteAllBytes("Logs/Verification/" + prefix + "-" + step + ".png", image.EncodeToPNG());
         Destroy(image);
     }
 

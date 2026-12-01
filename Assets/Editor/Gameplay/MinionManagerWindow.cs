@@ -319,6 +319,8 @@ public class MinionManagerWindow : EditorWindow
 
     // ── 대쉬 공격 ──────────────────────────────────────────────────
     private const string PlayerPrefabPath = "Assets/Prefabs/Player Melee.prefab";
+    // 대쉬 공격 소환수·스왑·자동 공격·대기 효과 사용은 DATA BALANCE/PLAYER/summons.json이 플레이어 생성 때 프리팹 값을 덮어쓴다(ProjectPlayerTuning).
+    private const string PlayerRulesNote = "제작실 > 게임 콘텐츠 > 플레이어에서 편집합니다(DATA가 프리팹 값을 덮어씁니다).";
     private Vector2 _dashScroll;
 
     private static readonly Col[] DashCols =
@@ -349,8 +351,9 @@ public class MinionManagerWindow : EditorWindow
     {
         _dashScroll = EditorGUILayout.BeginScrollView(_dashScroll);
 
-        // 1) 발동 규칙 — 플레이어 프리팹의 MeleeDodgeController 값을 바로 고친다.
+        // 1) 발동 규칙 — 기본 히트박스 두 칸만 플레이어 프리팹의 MeleeDodgeController 값을 바로 고친다. 규칙 값은 제작실(DATA)이 덮어쓴다.
         EditorGUILayout.LabelField("LShift 대쉬 공격 발동 규칙", EditorStyles.boldLabel);
+        EditorGUILayout.HelpBox(PlayerRulesNote, MessageType.Info);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
         var dodgeAsset = prefab != null ? prefab.GetComponent<MeleeDodgeController>() : null;
         Object defaultPath = null, defaultOrigin = null;
@@ -364,8 +367,9 @@ public class MinionManagerWindow : EditorWindow
             so.Update();
             using (new EditorGUILayout.VerticalScope("box"))
             {
-                EditorGUILayout.PropertyField(so.FindProperty("playerDashAttackSource"), new GUIContent("대쉬 공격을 내는 소환수",
-                    "기본값: 대기 소환수(필드에 없는 쪽). 플레이어 프리팹(Player Melee)에 저장됩니다."));
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUILayout.PropertyField(so.FindProperty("playerDashAttackSource"), new GUIContent("대쉬 공격을 내는 소환수",
+                        "기본값: 대기 소환수(필드에 없는 쪽). 제작실 > 게임 콘텐츠 > 플레이어(소환수 규칙)에서 편집합니다."));
                 EditorGUILayout.PropertyField(so.FindProperty("dashHitBoxPrefab"), new GUIContent("기본 경로 히트박스", "소환수에 전용 히트박스가 없을 때 쓰는 경로형 히트박스"));
                 EditorGUILayout.PropertyField(so.FindProperty("originHitBoxPrefab"), new GUIContent("기본 출발점 히트박스", "소환수에 전용 히트박스가 없을 때 쓰는 출발점(원형) 히트박스"));
                 if (so.ApplyModifiedProperties())
@@ -408,9 +412,12 @@ public class MinionManagerWindow : EditorWindow
             sso.Update();
             using (new EditorGUILayout.VerticalScope("box"))
             {
-                EditorGUILayout.PropertyField(sso.FindProperty("swapTriggersSkill"), new GUIContent("스왑 때 대쉬 공격", "끄면 스왑은 항상 공격 없이 제자리 교대로 동작합니다."));
-                EditorGUILayout.PropertyField(sso.FindProperty("swapAttackRange"), new GUIContent("적 탐지 범위", "플레이어 기준(유닛). 이 안에 적이 없으면 공격하지 않고, 스왑 전 소환수가 있던 자리에서 새 소환수가 나타납니다."));
-                EditorGUILayout.PropertyField(sso.FindProperty("swapCooldown"), new GUIContent("스왑 쿨타임(초)"));
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.PropertyField(sso.FindProperty("swapTriggersSkill"), new GUIContent("스왑 때 대쉬 공격", "끄면 스왑은 항상 공격 없이 제자리 교대로 동작합니다."));
+                    EditorGUILayout.PropertyField(sso.FindProperty("swapAttackRange"), new GUIContent("적 탐지 범위", "플레이어 기준(유닛). 이 안에 적이 없으면 공격하지 않고, 스왑 전 소환수가 있던 자리에서 새 소환수가 나타납니다."));
+                    EditorGUILayout.PropertyField(sso.FindProperty("swapCooldown"), new GUIContent("스왑 쿨타임(초)"));
+                }
                 if (sso.ApplyModifiedProperties())
                 {
                     AssetDatabase.SaveAssetIfDirty(prefab);
@@ -433,8 +440,9 @@ public class MinionManagerWindow : EditorWindow
             EditorGUILayout.Space(6f);
             EditorGUILayout.LabelField("자동 공격 (모든 소환수 공통)", EditorStyles.boldLabel);
             using (new EditorGUILayout.VerticalScope("box"))
+            using (new EditorGUI.DisabledScope(true))
             {
-                EditorGUILayout.PropertyField(sso.FindProperty("autoAttackInterval"), new GUIContent("공격 주기(초)", "필드 소환수가 자동 공격을 내는 간격. 플레이어 프리팹(Player Melee)에 저장됩니다."));
+                EditorGUILayout.PropertyField(sso.FindProperty("autoAttackInterval"), new GUIContent("공격 주기(초)", "필드 소환수가 자동 공격을 내는 간격. 제작실 > 게임 콘텐츠 > 플레이어(소환수 규칙)에서 편집합니다."));
                 EditorGUILayout.PropertyField(sso.FindProperty("autoAttackRange"), new GUIContent("적 발견 범위", "소환수 위치 기준(유닛). 이 안의 적에게 다가가 공격합니다."));
                 EditorGUILayout.PropertyField(sso.FindProperty("autoAttackDamageMultiplier"), new GUIContent("공통 피해 배율", "자동 공격 1타 피해 = 플레이어 ATK x 소환수별 '자동 공격 배율' x 강화 x 무기 basicDamagePerHit x 이 값."));
                 if (sso.ApplyModifiedProperties())
@@ -614,9 +622,11 @@ public class MinionManagerWindow : EditorWindow
         {
             var so = new SerializedObject(meleeAsset);
             so.Update();
+            EditorGUILayout.HelpBox(PlayerRulesNote, MessageType.Info);
             using (new EditorGUILayout.VerticalScope("box"))
+            using (new EditorGUI.DisabledScope(true))
             {
-                EditorGUILayout.PropertyField(so.FindProperty("standbyInfusionEnabled"), new GUIContent("대기 효과 사용", "끄면 대기 소환수 효과가 평타에 묻지 않습니다. 플레이어 프리팹에 저장됩니다."));
+                EditorGUILayout.PropertyField(so.FindProperty("standbyInfusionEnabled"), new GUIContent("대기 효과 사용", "끄면 대기 소환수 효과가 평타에 묻지 않습니다. 제작실 > 게임 콘텐츠 > 플레이어(소환수 규칙)에서 편집합니다."));
                 if (so.ApplyModifiedProperties())
                 {
                     AssetDatabase.SaveAssetIfDirty(prefab);

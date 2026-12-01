@@ -7,7 +7,7 @@ public static class ProjectWorldValidation
     public static void ValidatePublished(WorkshopCatalog catalog)
     {
         string root=ProjectContentStore.Root;
-        _=new ProjectPlayerTuning();
+        _=new ProjectPlayerTuning(strict:true);
         var floors=Path.Combine(root,"WORLD","FLOORS");
         if(Directory.Exists(floors))
         foreach(string region in Directory.GetDirectories(floors))

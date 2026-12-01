@@ -467,8 +467,10 @@ public static class WorkshopMonsterCheck
             Require(GameObject.Find("Trial foes")!=null && WorkshopStatusCheck.Find("소환/"+Id(charger))==null,"the foe panel opens and lists normal enemies only");
             string chargerMinionId=Id(chargerMinion);
             for(int n=0;n<5 && WorkshopStatusCheck.Find("소환/"+chargerMinionId)?.gameObject.activeInHierarchy!=true;n++){ Click("소환 다음 쪽"); yield return Frames(); }
-            Click("소환/"+chargerMinionId); yield return Frames();
-            Require(Alive(chargerMinion,6)==1,"the foe panel spawns one more enemy next to the player");
+            Click("소환/"+chargerMinionId);
+            until=Time.realtimeSinceStartup+10;   // F6 소환과 같이 나타날 때까지 기다린다(2프레임만 기다리면 배치 실행에서 가끔 세지 못했다, P4-1)
+            while(Alive(chargerMinion,6)==0 && Time.realtimeSinceStartup<until) yield return null;
+            Require(Alive(chargerMinion,6)==1,"the foe panel spawns one more enemy next to the player ("+Alive(chargerMinion,6)+")");
             capture?.Invoke("23");
             Click("적 모두 제거"); yield return Frames();
             Require(Alive(melee)==0 && Alive(chargerMinion)==0,"remove all clears the spawned enemies");

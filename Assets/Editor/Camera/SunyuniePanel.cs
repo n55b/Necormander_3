@@ -210,7 +210,7 @@ public sealed class SunyuniePanel : EditorWindow
     private SerializedObject playerSettings, meleeSettings;
     private bool editPlayerDefaults;
     private static readonly string[] PlayerTargets = { "현재 플레이어 · 시험값", "기본값 · DATA" };
-    // DATA BALANCE/PLAYER의 파일과 키. 플레이어가 생성될 때 ProjectPlayerTuning이 프리팹 값을 이 값으로 덮어쓴다.
+    // '현재 플레이어 · 시험값'이 고치는 다섯 값(DATA BALANCE/PLAYER의 옛 두 파일). 기본값 · DATA는 DATA 파일의 모든 키를 돈다.
     private static readonly (string file, string field, string caption)[] PlayerFields =
     {
         ("movement.json", "clearedRoomSprint", "완료한 방 질주 배율"),
@@ -242,14 +242,37 @@ public sealed class SunyuniePanel : EditorWindow
         }
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab");
         if (prefab == null) return;
-        var authored = new[] { new SerializedObject(prefab.GetComponent<PlayerController>()), new SerializedObject(prefab.GetComponent<MeleeCombatController>()) };
-        var files = new Dictionary<string, JObject>();
-        foreach (var (file, field, caption) in PlayerFields)
+        // DATA 파일의 모든 키를 돈다(키 = 컴포넌트 필드 이름, 목록은 런타임 ProjectPlayerTuning.Knobs). 키가 없는 값은 프리팹 값을 쓴다.
+        var authored = new Component[] { prefab.GetComponent<PlayerController>(), prefab.GetComponent<MeleeCombatController>(),
+            prefab.GetComponent<MeleeDodgeController>(), prefab.GetComponent<PlayerSkillController>() };
+        var folder = Path.Combine(ProjectContentStore.Root, "BALANCE", "PLAYER");
+        var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : Array.Empty<string>();
+        if (files.Length == 0) Label("DATA", "없음 · 모두 프리팹 값");
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (var path in files)
         {
-            if (!files.TryGetValue(file, out var json)) files[file] = json = ReadPlayerData(file);
-            var property = authored[0].FindProperty(field) ?? authored[1].FindProperty(field);
-            string data = json?[field] is JValue { Type: JTokenType.Float or JTokenType.Integer } value ? ((float)value).ToString("0.###") : "없음";
-            Label(caption, $"DATA {data} · 프리팹 {property?.floatValue.ToString("0.###")}");
+            var json = ReadPlayerData(Path.GetFileName(path));
+            if (json == null) { Label(Path.GetFileName(path), "읽을 수 없음"); continue; }
+            foreach (var pair in json)
+            {
+                SerializedProperty property = null;
+                foreach (var owner in authored)
+                    if (owner != null && (property = new SerializedObject(owner).FindProperty(pair.Key)) != null) break;
+                var field = property?.serializedObject.targetObject.GetType().GetField(pair.Key,
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                string caption = field != null ? DesignerInspectorLabels.Describe(field).label : pair.Key;
+                string data = pair.Value is JValue { Type: JTokenType.Float or JTokenType.Integer } number ? ((float)number).ToString("0.###")
+                    : pair.Value.Type == JTokenType.String ? (string)pair.Value : pair.Value.ToString(Formatting.None);
+                string authoredValue = property == null ? "필드 없음" : property.propertyType switch
+                {
+                    SerializedPropertyType.Float => property.floatValue.ToString("0.###"),
+                    SerializedPropertyType.Integer => property.intValue.ToString(),
+                    SerializedPropertyType.Boolean => property.boolValue ? "true" : "false",
+                    SerializedPropertyType.Enum => property.enumNames[property.enumValueIndex],
+                    _ => property.propertyType.ToString(),
+                };
+                Label(caption, $"DATA {data} · 프리팹 {authoredValue}");
+            }
         }
     }
 

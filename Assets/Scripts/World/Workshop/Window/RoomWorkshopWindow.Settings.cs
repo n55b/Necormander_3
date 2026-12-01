@@ -138,7 +138,7 @@ public sealed partial class RoomWorkshopWindow
             },room.Cell==Vector2Int.zero).name="방 "+room.Cell.x+","+room.Cell.y;
         }
     }
-    // 이름 칸 + WorkshopUI.Stepper 한 줄(게임 설정·플레이어 수치). 행 이름과 그 아래 "−"·"값"·"+"가 고정 id다.
+    // 이름 칸 + WorkshopUI.Stepper 한 줄(게임 설정. 플레이어 화면은 같은 계약의 BalanceRow). 행 이름과 그 아래 "−"·"값"·"+"가 고정 id다.
     // 값을 누르면 계산식으로 직접 입력하고 Shift ×10·Ctrl ×0.1이다. 바꾸면 다시 그린다(층 요약·지도·미저장 표시가 따라온다).
     private void Stepper(string name,double value,ref int y,Action<double> change,double step,double min,double max)
     {
