@@ -55,7 +55,7 @@ public sealed partial class RoomWorkshopWindow
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
         pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Trial=StartContentTrial,Keys=MinionKeys,Reset=ResetMinions,
             Area=Area.Content,Tab=("소환수",44,"탭/소환수"),Open=()=>OpenMinions(null)};
-        // F6(Trial)은 장비 지급이 생기는 P5-4에서 더한다(그 전에 시작 장비로 시험장을 열지 않게).
+        // F6(Trial): 고른 장비를 그 단계로 장착해 시험한다(WorkshopReturn.Give, 강화 ±는 도구막대 장비 패널).
         pages[(int)Page.Equipment]   =new PageEntry{Draw=DrawEquipment,Save=SaveEquipment,Draft=()=>equipDraft,Trial=StartContentTrial,Keys=EquipmentKeys,Reset=ResetEquipment,
             Area=Area.Content,Tab=("장비",32,"탭/장비"),Open=()=>OpenEquipment(null)};
     }
