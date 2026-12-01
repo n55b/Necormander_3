@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Entry = ProjectParameterBindings.Entry;
 
-// 몬스터 화면. 옛 Unity 몬스터 편집기(EnemyEditorWindow, P3-6에 보관)의 목록·능력치·같은 등급 비교·확인 필요·능력치 표·등장 위치를 목록-상세 골격으로 옮겼다.
+// 몬스터 화면. 옛 Unity 몬스터 편집기(Tools/기획/몬스터 편집기, 루트 Legacy/Editor/Enemy에 보관, 대조는 이관 계획 부록 C)의 목록·능력치·같은 등급 비교·확인 필요·능력치 표·등장 위치를 목록-상세 골격으로 옮겼다.
 // 보기 [적 | 군집 | 패턴]은 한 페이지다. 이 파일은 적 보기(하위 탭 능력치·표 보기)와 세 보기가 함께 쓰는 머리 줄·목록·행동 줄이다.
 // 고른 항목의 초안은 살아 있는 SO에 바로 적용된다(DraftStore.Live, live는 하나라 보기를 바꾸면 그 보기의 초안을 live로). 그래서 비교·경고가 초안 기준이다.
 // 수치는 DATA 덮어쓰기(BALANCE/ENEMY/<guid>/parameters.json)다. 등급의 엘리트 후보 가입은 같은 문서의 MEMBERS(몬스터 등록부)다. 프리팹·소리·색·전용 방은 Unity 인스펙터에 남는다.

@@ -8,7 +8,8 @@ using System.Text;
 /// 레지스트리 정리 도구. Unity에서 새 원본 에셋을 만든 뒤 목록에 붙일 때 쓴다.
 ///  · MinionRegistrySO: 아군(메인 소환수) / 일반 적 / 보스 목록을 데이터 타입과 등급(tier)으로 다시 분류한다.
 ///    엘리트 목록은 손으로 고른 목록이라(910edc3a 'Elite 차저만 설정') 다시 만들지 않는다 —
-///    목록에 없는 스폰 가능 엘리트는 경고만 띄우고, 넣을지는 기획자가 정한다.
+///    목록에 없는 스폰 가능 엘리트는 경고만 띄우고, 넣을지는 기획자가 제작실 > 게임 콘텐츠 > 몬스터 등장 탭의
+///    '엘리트 후보'(MEMBERS)로 정한다. 등급을 일반 ↔ 엘리트로 바꾸는 것도 그 탭이다(일반·엘리트 목록 가입이 함께 바뀐다).
 ///  · GrowthRegistrySO.minionDatas·items·equipments: 아직 없는 에셋만 맨 뒤에 붙인다(기존 순서 유지, 지우지 않음).
 ///    마을 소환수 카드 순서와 보상 대체 경로가 소환수 순서를 쓰므로 목록을 비우고 다시 만들지 않는다.
 ///    아이템·장비는 Assets/SOData 안의 에셋만 본다.
@@ -93,7 +94,7 @@ public class RegistryMenuTools
                 Debug.Log($"<color=green>[MinionRegistry]</color> 자동 분류 갱신 완료! 아군: {minionReg.allyMinionData.Count}, 적군: {minionReg.enemyMinionData.Count}, 엘리트(유지): {minionReg.eliteMinionData.Count}, 보스: {minionReg.bossMinionData.Count}");
                 if (missingElites.Count > 0)
                     Debug.LogWarning($"[MinionRegistry] 엘리트 목록에 없는 스폰 가능 엘리트 {missingElites.Count}개: {string.Join(", ", missingElites)}\n" +
-                                     $"층 엘리트로 나오게 하려면 {minionReg.name} 의 엘리트 목록에 직접 추가하세요. 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
+                                     $"층 엘리트로 나오게 하려면 제작실 > 게임 콘텐츠 > 몬스터의 등장 탭에서 '엘리트 후보'를 켜세요. 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
 
                 report.AppendLine($"[{minionReg.name}]");
                 report.AppendLine($"· 다시 분류: 아군 {minionReg.allyMinionData.Count} / 일반 적 {minionReg.enemyMinionData.Count} / 보스 {minionReg.bossMinionData.Count}");

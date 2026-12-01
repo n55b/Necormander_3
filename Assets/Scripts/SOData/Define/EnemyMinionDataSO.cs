@@ -47,7 +47,8 @@ public class EnemyMinionDataSO : MinionDataSO
              "유닛 단위라 한 유닛이 물리/마법을 섞을 수는 없다 — 필요해지면 AI 패턴별 오버라이드를 열면 된다.")]
     public AttackType attackType = AttackType.Physical;
     [Tooltip("유닛 등급. 피해 갈래(EnemyMinion/EnemyElite/EnemyBoss)·엘리트 방 풀·미니맵 마커가 "
-             + "이 값 하나만 본다. 프리팹 태그나 이름은 등급 판정에 쓰이지 않는다.")]
+             + "이 값 하나만 본다. 프리팹 태그나 이름은 등급 판정에 쓰이지 않는다.\n"
+             + "일반 ↔ 엘리트는 제작실 > 게임 콘텐츠 > 몬스터 등장 탭에서 바꾼다(엘리트 후보 목록이 함께 바뀐다).")]
     public EnemyTier tier = EnemyTier.Normal;
 
     [Tooltip("페이즈 전환 전용 데이터인가. 켜면 등급은 그대로 유지되지만 스폰 풀에서만 빠진다. "
