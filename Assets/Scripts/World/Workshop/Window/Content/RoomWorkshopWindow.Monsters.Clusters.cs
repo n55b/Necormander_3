@@ -7,14 +7,14 @@ using TMPro;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 몬스터 화면의 군집 보기(보기 [적 | 군집]). 고른 군집 문서(BALANCE/ENEMY/<GUID>, 새 콘텐츠는 CATALOG/VARIANTS/<id>)를 live로 편집한다.
-// 구성(EnemyCount 원소) 추가·삭제는 LISTS, 군집 후보(일반 방 웨이브가 무작위로 고르는 목록)는 군집 등록부 MEMBERS다.
+// 몬스터 화면의 군집 보기(보기 [적 | 군집 | 패턴]). 고른 군집 문서(BALANCE/ENEMY/<GUID>, 새 콘텐츠는 CATALOG/VARIANTS/<id>)를 live로 편집한다.
+// 구성(EnemyCount 원소) 추가·삭제는 LISTS, 군집 후보(일반 방 웨이브가 무작위로 고르는 목록)는 군집 등록부 MEMBERS, 삭제는 removed.json(군집 후보에서만 빠짐)이다.
 // 층 조절표의 층별 지정 목록(clusterPool)과 방 프리팹의 고정 웨이브는 에셋을 직접 가리키므로 Unity(MapGenerationData·방 편집 전투 설정)가 정한다.
-// 적 보기 등장 탭의 [군집에 넣기]도 이 파일이다(그 군집 문서를 바로 저장). 새 군집·복제·삭제는 다음 단계(P3-3b)가 더한다.
+// 적 보기 등장 탭의 [군집에 넣기]도 이 파일이다(그 군집 문서를 바로 저장). 새 군집·복제·삭제는 세 보기 공통(RoomWorkshopWindow.Monsters.cs)이다.
 public sealed partial class RoomWorkshopWindow
 {
     private DraftStore.Draft clusterDraft;
-    private static readonly string[] ClusterFilters={"전체","후보","꺼짐","⚠"};   // 버튼 이름 "몬스터 필터/<라벨>"(적 보기와 같은 묶음)
+    private static readonly string[] ClusterFilters={"전체","후보","꺼짐","⚠","삭제됨"};   // 버튼 이름 "몬스터 필터/<라벨>"(적 보기와 같은 묶음). 삭제됨 밖은 삭제 표시를 뺀다
     private IEnumerable<Entry> Clusters()=>EnsureCatalog().Where(e=>e.source is EnemyClusterSO);
     // 바인딩된 등록부(아이템의 ItemShop과 같다). 적 보기의 등급·엘리트 후보와 군집 후보가 쓴다.
     private static MinionRegistrySO MonsterRegistry=>ProjectParameterBindings.Registries().OfType<MinionRegistrySO>().FirstOrDefault();
@@ -63,23 +63,22 @@ public sealed partial class RoomWorkshopWindow
         bool Pass(Entry e)
         {
             var c=(EnemyClusterSO)e.source;
-            return monsterFilter switch{ "후보"=>ClusterCandidate(c), "꺼짐"=>ClusterOff(c), "⚠"=>ClusterWarnings(e).Count>0, _=>true };
+            return monsterFilter=="삭제됨" ? Removed(e) : !Removed(e) &&
+                monsterFilter switch{ "후보"=>ClusterCandidate(c), "꺼짐"=>ClusterOff(c), "⚠"=>ClusterWarnings(e).Count>0, _=>true };
         }
         return Clusters().Where(e=>Match(e) && Pass(e)).OrderBy(MonsterName,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal).ToArray();
     }
     private void SelectCluster(Entry e)
     {
         clusterDraft=DraftStore.Open(e); DraftStore.Live(clusterDraft);
-        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        monsterFocus=null;
+        OpenedMonsterRow(e);
     }
 
     // 상세(하위 탭 없음): 기본(이름·군집 후보·층 지정 목록·방 고정 웨이브) · 구성(원소 카드, [+ 적 추가]) · 합계 · 코드 경로. 다음 y를 돌려준다.
     private int DrawClusterDetail(RectTransform detail,DraftStore.Draft d)
     {
         var e=d.entry; var c=(EnemyClusterSO)e.source; var registry=ClusterRegistry;
-        int y=2;
+        int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
         y=IsItemVariant(e) ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"clusterName");
         if(registry!=null)

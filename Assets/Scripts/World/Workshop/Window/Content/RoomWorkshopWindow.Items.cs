@@ -243,20 +243,26 @@ public sealed partial class RoomWorkshopWindow
     }
     // 참조 검사는 DATA로 묶인 SO만 본다. 프리팹·씬의 직접 연결(ItemPouch 디버그 지급 등)은 플레이어에서 찾을 수 없다.
     private const string UnlinkedNote="Unity 프리팹의 직접 연결은 검사하지 않습니다(그 연결은 계속 지급됨).";
-    private void DrawItemBlockers()
+    private void DrawItemBlockers()=>DrawBlockers("삭제할 수 없습니다 · 이 아이템을 쓰는 곳",itemBlockers.Select(b=>(b.owner+" · "+b.label,b.document,b.path)).ToArray());
+    // 삭제를 막은 곳을 설명 칸 자리에 보인다(아이템·몬스터). document가 있으면 버튼 "참조/<문서>/<경로>": 그 문서의 화면으로 가고
+    // 모든 수치면 그 경로로 찾고, 몬스터 적 보기면 능력치 탭이다. document가 없으면 글(방 프리팹·층 조절표처럼 Unity가 정하는 곳).
+    private void DrawBlockers(string head,(string caption,string document,string path)[] rows)
     {
         var box=WorkshopUI.Frame(content,"Help",AsideX,HelpY,AsideW,88).rectTransform;
-        var head=WorkshopUI.Label(box,"삭제할 수 없습니다 · 이 아이템을 쓰는 곳",4,3,AsideW-8,22,8);
-        head.textWrappingMode=TextWrappingModes.Normal; head.alignment=TextAlignmentOptions.TopLeft;
-        for(int k=0;k<Math.Min(3,itemBlockers.Length);k++)
+        var title=WorkshopUI.Label(box,head,4,3,AsideW-8,22,8);
+        title.textWrappingMode=TextWrappingModes.Normal; title.alignment=TextAlignmentOptions.TopLeft;
+        for(int k=0;k<Math.Min(3,rows.Length);k++)
         {
-            var (owner,label,document,path)=itemBlockers[k];
-            var button=WorkshopUI.Button(box,owner+" · "+label,4,28+k*16,AsideW-8,14,()=>Safe(()=>{
-                OpenContent(document); dataSearch=path; dataPage=0; Draw(page);
-            }),false,"참조/"+document+"/"+path);
-            var caption=button.GetComponentInChildren<TMP_Text>(); PixelText.Configure(caption,8); caption.overflowMode=TextOverflowModes.Truncate;
+            var (caption,document,path)=rows[k];
+            var text=document==null ? WorkshopUI.Label(box,caption,4,28+k*16,AsideW-8,14,8) :
+                WorkshopUI.Button(box,caption,4,28+k*16,AsideW-8,14,()=>Safe(()=>{
+                    OpenContent(document);
+                    if(page==Page.Parameters){ dataSearch=path; dataPage=0; } else if(page==Page.Monsters && monsterView==0) monsterTab=0;
+                    Draw(page);
+                }),false,"참조/"+document+"/"+path).GetComponentInChildren<TMP_Text>();
+            PixelText.Configure(text,8); text.overflowMode=TextOverflowModes.Truncate;
         }
-        if(itemBlockers.Length>3) WorkshopUI.Label(box,"외 "+(itemBlockers.Length-3)+"곳",4,76,AsideW-8,12,8);
+        if(rows.Length>3) WorkshopUI.Label(box,"외 "+(rows.Length-3)+"곳",4,76,AsideW-8,12,8);
     }
 
     // 상세 열: 기본 · 등장 · 효과 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
@@ -283,14 +289,7 @@ public sealed partial class RoomWorkshopWindow
         if(removed)
         {   // 복원은 행동 줄의 [복원] 하나다. 새 콘텐츠는 Git에 올린 적이 없을 때만 폴더까지 지운다.
             y=Note(detail,y,"삭제됨 · 목록·보상·상점에서 빠졌습니다. 기존 세이브는 이 아이템을 계속 불러옵니다. 되돌리려면 아래 [복원]을 누르세요. "+UnlinkedNote);
-            if(variant)
-            {
-                string reason=!ProjectStructure.IsRemoved(d.basis) ? "삭제를 저장한 뒤 파일까지 지울 수 있습니다." : ProjectContentVariants.PurgeBlocker(e.id);
-                bool armed=pendingPurge==e.Document;
-                WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(()=>PurgeItem(d)),armed,"아이템 영구 삭제")
-                    .interactable=reason==null;
-                y=Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. 지우면 되돌릴 수 없고 이 아이템의 세이브도 풀리지 않습니다.");
-            }
+            if(variant) y=PurgeRow(detail,y,d,pendingPurge==e.Document,"아이템 영구 삭제",()=>PurgeItem(d),"지우면 되돌릴 수 없고 이 아이템의 세이브도 풀리지 않습니다.");
         }
         else
         {
@@ -493,6 +492,13 @@ public sealed partial class RoomWorkshopWindow
         itemFilter="전체"; itemSearch="";
         OpenItems(ProjectContentVariants.Folder+"/"+id);
         Say("DATA에 만들었습니다 · "+newItemTitle.Trim()+(newItemReward ? " · 방 보상과 상점에 나옵니다" : " · 등장 꺼짐(초안)"));
+    }
+    // 삭제 표시한 새 콘텐츠의 [파일까지 지우기](아이템·몬스터, 두 번 누르기). 삭제를 저장하지 않았거나 Git에 올린 적 있으면 막고 이유를 보인다. 다음 y.
+    private int PurgeRow(RectTransform detail,int y,DraftStore.Draft d,bool armed,string id,Action purge,string warning)
+    {
+        string reason=!ProjectStructure.IsRemoved(d.basis) ? "삭제를 저장한 뒤 파일까지 지울 수 있습니다." : ProjectContentVariants.PurgeBlocker(d.entry.id);
+        WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(purge),armed,id).interactable=reason==null;
+        return Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. "+warning);
     }
     // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
     private void PurgeItem(DraftStore.Draft d)

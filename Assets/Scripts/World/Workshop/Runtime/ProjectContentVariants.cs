@@ -56,7 +56,8 @@ internal static class ProjectContentVariants
     internal static bool CanDuplicate(Entry source)=>CanCreate(source) || source.group==Folder && live.ContainsKey(source.id);
     // 새 정의는 autoJoin:false라 세이브 해석 목록(Growth)에만 자동 가입한다. 상점 진열은 join(MEMBERS), 보상 등장은 reward(ItemSO)로 정한다.
     // blank: 이 타입의 기본값을 모든 편집 가능 필드에 명시 키로 쓰고, 원본의 모든 목록 원소에 삭제 표시를 쓴다(빈 아이템에서 시작).
-    internal static string Create(Entry source,string title,bool blank=false,bool? reward=null,(ScriptableObject registry,string field)[] join=null)
+    // values: 만들 때의 값(몬스터 등급). 복사한 값 위에 쓰고, 이름 키는 여전히 뺀다(변형의 이름은 title).
+    internal static string Create(Entry source,string title,bool blank=false,bool? reward=null,(ScriptableObject registry,string field)[] join=null,JObject values=null)
     {
         title=title?.Trim() ?? "";
         if(!CanDuplicate(source)||title.Length is 0 or >64)throw new InvalidDataException("콘텐츠 이름을 1~64자로 입력하세요.");
@@ -65,16 +66,16 @@ internal static class ProjectContentVariants
         var files=snapshot.Where(p=>p.Key!="definition.json" && p.Key!=ProjectStructure.RemovedFile && !p.Key.StartsWith("MEMBERS/",StringComparison.Ordinal))
             .ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal);
         string name=ProjectParameters.DisplayNameField(source.source);
-        var values=ProjectParameters.Values(files);
+        var parameters=ProjectParameters.Values(files);
         if(blank)
         {
-            values=new JObject();
+            parameters=new JObject();
             var probe=ScriptableObject.CreateInstance(source.source.GetType());
             try
             {
                 foreach(var f in ProjectParameters.Fields(probe))
                     if(!f.readOnly && f.path!=name && !f.path.Split('/').Skip(1).Any(p=>p.StartsWith("@",StringComparison.Ordinal) || p.All(char.IsDigit)))
-                        values[f.path]=f.Text();
+                        parameters[f.path]=f.Text();
             }
             finally{ UnityEngine.Object.DestroyImmediate(probe); }
             foreach(string key in files.Keys.Where(k=>k.StartsWith("LISTS/",StringComparison.Ordinal)).ToArray()) files.Remove(key);
@@ -82,9 +83,10 @@ internal static class ProjectContentVariants
             var origin=ProjectParameterBindings.Source(template) ?? source.source;
             foreach(var (field,id) in ProjectStructure.Elements(origin)) files["LISTS/"+field+"/"+id+".json"]=ProjectContentStore.Json(new JObject{["removed"]=true});
         }
-        if(name!=null) values.Remove(name);   // 변형의 이름은 title
-        if(reward!=null && source.source is ItemSO) values[nameof(ItemSO.availableAsReward)]=reward.Value.ToString();
-        if(values.Count>0) files["parameters.json"]=ProjectContentStore.Json(values); else files.Remove("parameters.json");
+        foreach(var p in values?.Properties() ?? Enumerable.Empty<JProperty>()) parameters[p.Name]=p.Value;
+        if(name!=null) parameters.Remove(name);   // 변형의 이름은 title
+        if(reward!=null && source.source is ItemSO) parameters[nameof(ItemSO.availableAsReward)]=reward.Value.ToString();
+        if(parameters.Count>0) files["parameters.json"]=ProjectContentStore.Json(parameters); else files.Remove("parameters.json");
         foreach(var (registry,field) in join ?? Array.Empty<(ScriptableObject,string)>())
             files["MEMBERS/"+ProjectParameterBindings.Reference(registry)+"/"+field+".json"]=ProjectContentStore.Json(new JObject{["included"]=true});
         files["definition.json"]=ProjectContentStore.Json(new JObject{["template"]=template,["title"]=title,["autoJoin"]=false});

@@ -30,6 +30,8 @@ internal static class ProjectStructure
     // 원래 목록: Rebuild가 다시 계산하기 전의 내용. 변형의 가입 판정은 이것으로 한다(원본이 삭제돼도 판정이 같다).
     internal static IList Original(IList list)=>list!=null && pristine.TryGetValue(list,out var kept) ? kept : list;
     internal static void Join(ScriptableObject asset,ScriptableObject registry,string field)=>implicitJoins.Add((asset,registry,field));
+    // 지금 적용한 삭제 표시(바인딩·초안 적용 뒤의 값). 편집 모드(플레이 밖)에서는 비어 있다. 화면 목록·선택기는 창의 Removed(Entry)(초안 → 디스크)를 쓴다.
+    internal static bool Removed(ScriptableObject so)=>so!=null && specs.TryGetValue(so,out var s) && s.removed;
     internal static bool Touched(ScriptableObject so)=>so!=null && (listOriginals.Keys.Any(k=>k.owner==so) ||
         ProjectContentVariants.Lists(so).Any(l=>l.list!=null && pristine.ContainsKey(l.list)));
 
@@ -37,8 +39,9 @@ internal static class ProjectStructure
     {
         var source=entry.source;
         var lists=new Dictionary<string,Dictionary<string,Line>>(StringComparer.Ordinal);
-        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템만 있으므로 다른 타입의 삭제 표시는 무시한다(장비 세이브가 풀리지 않게).
-        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO};
+        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템만 있고 적·군집·패턴은 세이브되지 않아 목록에서만 빠진다.
+        // 그 밖의 타입(장비 등)의 삭제 표시는 무시한다(장비 세이브가 풀리지 않게).
+        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO};
         foreach(var pair in files)
         {
             if(!IsStructure(pair.Key) || pair.Key==RemovedFile) continue;
@@ -84,7 +87,7 @@ internal static class ProjectStructure
     // 레지스트리마다 Lists(registry) 목록을 다시 만든다. DATA가 그 목록에 아무 영향이 없으면 참조·내용을 그대로 둔다.
     internal static void Rebuild(IEnumerable<ScriptableObject> registries)
     {
-        bool Removed(object o)=>o is ScriptableObject so && specs.TryGetValue(so,out var s) && s.removed;
+        bool Removed(object o)=>o is ScriptableObject so && ProjectStructure.Removed(so);
         foreach(var registry in registries)
         {
             var growth=registry as GrowthRegistrySO;   // Growth 목록은 모두 세이브 해석 목록이라 MEMBERS를 따르지 않는다(D2)
@@ -168,7 +171,8 @@ internal static class ProjectStructure
                 var data=JObject.Parse(pair.Value);
                 if(data.Count!=1 || data["removed"]?.Type!=JTokenType.Boolean || !(bool)data["removed"])
                     throw new InvalidDataException(where+" · 삭제 표시는 {\"removed\":true}입니다");
-                if(source is not ItemSO) throw new InvalidDataException(where+" · 이 판은 아이템 삭제만 지원합니다");
+                if(source is not (ItemSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO)) throw new InvalidDataException(where+" · 이 판은 아이템·몬스터·군집·패턴 삭제만 지원합니다");
+                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹·패턴이 직접 씁니다)");
                 if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템은 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템을 먼저 바꾸세요");
                 continue;
             }

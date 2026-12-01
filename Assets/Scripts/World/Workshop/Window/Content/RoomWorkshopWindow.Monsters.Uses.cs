@@ -71,8 +71,8 @@ public sealed partial class RoomWorkshopWindow
     {
         var e=d.entry; var m=(EnemyMinionDataSO)e.source; var uses=MonsterUses(m); var minions=MonsterRegistry;
         bool members=d.files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal));
-        int y=2;
-        if(uses.Off) y=Note(detail,y,"⚠ 지금 게임 어디에도 나오지 않습니다 · 군집에 넣거나 엘리트 후보로 두세요");
+        int y=RemovedBlock(detail,2,d);
+        if(uses.Off && y==2) y=Note(detail,y,"⚠ 지금 게임 어디에도 나오지 않습니다 · 군집에 넣거나 엘리트 후보로 두세요");
         Section(detail,ref y,"등급");
         var f=d.byPath["tier"];
         var row=WorkshopUI.Box(detail,"tier",0,y,DetailW-6,24,Color.clear);
