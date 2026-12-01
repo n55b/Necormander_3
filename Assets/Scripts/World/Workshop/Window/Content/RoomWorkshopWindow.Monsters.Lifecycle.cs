@@ -15,17 +15,20 @@ public sealed partial class RoomWorkshopWindow
     private bool creatingMonster, newMonsterBlank, newMonsterElite, newMonsterJoin; private string newMonsterTitle=""; private Entry newMonsterSource;   // 생성 창
     private string pendingMonsterPurge;                            // 파일까지 지우기: 첫 클릭에 문서를 기억하고 두 번째에 지운다
 
-    // 삭제 표시한 문서의 상세 맨 위: 무엇에서 빠졌는지와 (새 콘텐츠면) 파일까지 지우기. 삭제 표시가 아니면 y 그대로.
+    // 삭제 표시한 문서의 상세 맨 위: 무엇에서 빠졌는지와 (새 콘텐츠면) 파일까지 지우기. 삭제 표시가 아니면 y 그대로. 소환수 화면의 스킬 보기도 쓴다.
     private int RemovedBlock(RectTransform detail,int y,DraftStore.Draft d)
     {
         if(!ProjectStructure.IsRemoved(d.files)) return y;
         var source=d.entry.source; bool variant=IsItemVariant(d.entry);   // 새 콘텐츠는 방 프리팹·분열 프리팹에 놓일 수 없다
         string what=source is EnemyClusterSO ? "군집 후보(일반 방 웨이브의 무작위 목록)에서 빠졌습니다."+(variant ? "" : " 방 편집 전투 설정에서는 계속 고를 수 있습니다.") :
             source is AIPatternSO ? "적의 AI 패턴 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
+            source is MinionSkillSO ? "소환수의 우클릭 스킬 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
             "몬스터 등록부(엘리트 후보 포함)에서 빠졌습니다."+(variant ? "" : " 방 프리팹에 직접 놓은 이 적과 분열로 나오는 이 적은 계속 나옵니다.");
         y=Note(detail,y,"삭제됨 · "+what+" 되돌리려면 아래 [복원]을 누르세요.");
+        if(!variant) return y+4;
+        if(source is MinionSkillSO) return PurgeRow(detail,y,d,pendingMinionPurge==d.entry.Document,"스킬 영구 삭제",()=>PurgeSkill(d),"지우면 되돌릴 수 없습니다.")+4;
         string id=(source is EnemyClusterSO ? "군집" : source is AIPatternSO ? "패턴" : "몬스터")+" 영구 삭제";
-        return (variant ? PurgeRow(detail,y,d,pendingMonsterPurge==d.entry.Document,id,()=>PurgeMonster(d),"지우면 되돌릴 수 없습니다.") : y)+4;
+        return PurgeRow(detail,y,d,pendingMonsterPurge==d.entry.Document,id,()=>PurgeMonster(d),"지우면 되돌릴 수 없습니다.")+4;
     }
     // 바탕 = 고른 항목. 적은 복제로만(새 적도 바탕의 프리팹·패턴), 군집은 [복제|빈 군집], 패턴은 복제만. 바탕의 값을 복사하므로 미저장이면 막는다.
     private void BeginNewMonster(bool duplicate)

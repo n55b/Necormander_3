@@ -87,11 +87,19 @@ public sealed partial class RoomWorkshopWindow
         y=Note(detail,y+4,"판정 크기(hitBoxSize)·전용 히트박스는 Unity 인스펙터\n주기·발견 범위·공통 배율은 플레이어 화면");
         return PlayerRulesButton(detail,y);
     }
-    // 대쉬 탭: 판정 · 연출 · 설명창 · 플레이어 규칙 연결. 폭과 반지름은 판정 방식에 따라 하나만 쓰인다.
+    // 대쉬 탭: 대쉬 상태(배지) · 판정 · 연출 · 설명창 · 플레이어 규칙 연결. 폭과 반지름은 판정 방식에 따라 하나만 쓰인다.
     private int DrawMinionDash(RectTransform detail,DraftStore.Draft d)
     {
         bool origin=On(d.byPath.TryGetValue("dashModifier/hitAtOrigin",out var at) ? d.Value(at) : null);
         int y=2;
+        // 대쉬 상태 줄(22): 라벨(0,0,118) · 배지 글자(120,0,176, 이름 "대쉬 배지"). 타수·폭을 고치면 refresher가 다시 판정한다.
+        var state=WorkshopUI.Box(detail,"대쉬 상태",0,y,DetailW-6,22,Color.clear);
+        WorkshopUI.Label(state.transform,"대쉬 상태",0,0,118,22,10);
+        var badge=WorkshopUI.Label(state.transform,"",120,0,176,22,10); badge.name="대쉬 배지";
+        void Badge(){ badge.text=DashBadge(d.entry); badge.color=DashColor(badge.text); }
+        Badge(); refreshers.Add(Badge);
+        WorkshopUI.Hover(state,()=>ShowHelp(DashHelp,"대쉬 상태"));
+        y+=24;
         Section(detail,ref y,"판정");
         y=MinionRow(detail,y,d,"dashModifier/hitAtOrigin",redraw:true);
         y=MinionRow(detail,y,d,"dashModifier/width",note:origin ? "출발점 판정이라 쓰지 않습니다" : null);
@@ -116,6 +124,21 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,prefix+"uiDescription",lines:2);
         return MinionRow(detail,y,d,prefix+"uiIcon");
     }
+    // 대쉬 배지(D9). 런타임 MeleeDodgeController.CanCastSummonDashAttack과 같은 판정을 그 행의 초안 값으로 한다:
+    // 피해를 내는가(deals = 타수 > 0이고 출발점이거나 폭 > 0) → 전용 히트박스(소환수 SO) 또는 플레이어 프리팹 기본 히트박스(HasHitBox, 런타임과 같은 함수).
+    // 살아 있는 SO를 다시 읽지 않으므로 표의 다른 행(live 아님)도 고친 값대로 보인다. 프리팹 칸(dashModifier.hitBoxPrefab·dashAnim.visual)은 Unity 값이다.
+    internal static string DashState(MainMinionDataSO m,bool deals,bool atOrigin,MeleeDodgeController rules)=>
+        !deals ? (m.dashAnim!=null && m.dashAnim.HasVisual ? "연출만" : "없음") :
+        m.dashModifier?.hitBoxPrefab!=null || rules!=null && rules.HasHitBox(atOrigin) ? "발동 가능" : "히트박스 없음";
+    private string DashBadge(Entry e)
+    {
+        bool origin=On(Raw(e,"dashModifier/hitAtOrigin"));
+        bool deals=Number(Raw(e,"dashModifier/hitCount"))>0 && (origin || Number(Raw(e,"dashModifier/width"))>0);
+        return DashState(Main(e),deals,origin,catalog.playerPrefab!=null ? catalog.playerPrefab.GetComponentInChildren<MeleeDodgeController>(true) : null);
+    }
+    private static Color DashColor(string state)=>state=="발동 가능" ? WorkshopUI.Mint : state=="히트박스 없음" ? Warn : MonsterColor(EnemyTier.Normal);
+    private const string DashHelp="대쉬 상태 · 발동 가능: 대쉬 공격이 판정을 냅니다. 히트박스 없음: 피해 설정은 있지만 전용 히트박스와 플레이어 프리팹 기본 히트박스가 "+
+        "모두 비어 판정이 나지 않습니다(Unity 인스펙터). 연출만: 타수가 0이거나 경로 폭이 0이라 판정 없이 인형만 지나갑니다. 없음: 판정도 연출도 없습니다.";
     private int PlayerRulesButton(RectTransform detail,int y)
     {
         HintOn(WorkshopUI.Button(detail,"플레이어 규칙",2,y,90,18,()=>Safe(()=>{ playerGroup=Array.IndexOf(ProjectPlayerTuning.Groups,"소환수 규칙"); Navigate(Page.Balance); }),
@@ -167,6 +190,12 @@ public sealed partial class RoomWorkshopWindow
         if(m.minionSkill==null) list.Add(("minionSkill","스킬 없음","우클릭 스킬이 없어 활성 소환수가 시전하지 않습니다."));
         else if(m.minionSkill is MinionActionSkillSO skill && !(skill.useHitBox && skill.hitBoxPrefab!=null))
             list.Add(("minionSkill","스킬 판정 없음 · Unity","우클릭 스킬에 판정(useHitBox·hitBoxPrefab)이 없습니다. 판정 프리팹은 Unity 인스펙터에서 연결합니다."));
+        if(m.minionSkill!=null && SkillUsers(m.minionSkill) is {Length:>1} sharing)
+            list.Add(("minionSkill","스킬을 "+sharing.Length+"곳이 함께 씀","우클릭 스킬을 "+string.Join(", ",MonsterLabels(sharing))+"이(가) 함께 씁니다. 고치면 모두 바뀝니다. "+
+                "스킬 탭의 [이 소환수 전용으로 분리]로 나눕니다."));
+        if(DashBadge(e)=="히트박스 없음")
+            list.Add(("dashModifier/hitCount","대쉬 히트박스 없음","대쉬 공격에 피해 설정은 있지만 전용 히트박스(dashModifier.hitBoxPrefab)와 플레이어 프리팹의 기본 히트박스가 "+
+                "모두 비어 판정이 나지 않습니다. Unity 인스펙터에서 연결합니다."));
         var forms=(m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).ToArray();
         if(forms.Contains(m)) list.Add(("evolutions","진화 형태에 자기 자신","진화 형태에 이 소환수 자신이 들어 있습니다."));
         var basic=forms.Where(c=>c!=m && !c.isEvolvedForm).Select(c=>c.minionName).ToArray();
@@ -242,7 +271,7 @@ public sealed partial class RoomWorkshopWindow
                 return (m.finisher?.Describe() ?? "")+"\n1타 = 공격력 × "+N(m.finisher?.damageMultiplier ?? 0)+" × 강화 × 무기 × 공통 "+N(PlayerRule("autoAttackDamageMultiplier"))+
                     "(플레이어 화면)\n주기 "+N(PlayerRule("autoAttackInterval"))+"초 · 발견 범위 "+N(PlayerRule("autoAttackRange"))+" 유닛";
             case "대쉬":
-                return (m.dashModifier?.Describe() ?? "")+"\n스왑 공격 사거리 "+N(PlayerRule("dashSpeed")*PlayerRule("dashDuration"))+" 유닛(플레이어 화면)";
+                return "대쉬 공격: "+DashBadge(e)+"\n"+(m.dashModifier?.Describe() ?? "")+"\n스왑 공격 사거리 "+N(PlayerRule("dashSpeed")*PlayerRule("dashDuration"))+" 유닛(플레이어 화면)";
             case "대기 효과":
                 return MinionStandbyInfusion.DescribeAll(m.standbyInfusions)+"\n대기 효과 사용: "+(PlayerRuleOn("standbyInfusionEnabled") ? "켬" : "끔")+"(플레이어 화면)";
             default:

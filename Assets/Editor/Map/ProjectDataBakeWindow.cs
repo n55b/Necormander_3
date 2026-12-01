@@ -217,6 +217,29 @@ public static class ProjectDataBakeCheck
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, fighterDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
         Require(!ProjectDataBake.Plan().Any(i => i.document == fighterDoc || i.document == variantDoc), "(a) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (a) evolution reference list and minion variant name");
+
+        // (b) 스킬 변형 + 소환수 참조(스킬 탭의 '이 소환수 전용으로 분리'가 남기는 DATA): 기사 문서의 minionSkill이 굽지 않은 스킬 변형을 가리키면
+        // 기사만 굽기는 거부하고, 함께 구우면 스킬 폴더에 새 에셋을 만들고 기사만 그 스킬을 쓴다(용사는 공유하던 원래 스킬).
+        var champion = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Champion Minion.asset");
+        var breaker = knight.minionSkill;
+        Require(champion != null && breaker != null && champion.minionSkill == breaker, "the knight and the champion share a skill");
+        fixture.Keep(knight);
+        const string skillTitle = "QA 굽기 전용 스킬";
+        string skill = fixture.Variant(breaker, skillTitle, autoJoin: false);
+        string skillDoc = ProjectDataBakeFixture.Variants + "/" + skill;
+        string knightDoc = fixture.Parameters(knight, new JObject { ["minionSkill"] = skill });
+        plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == knightDoc && i.error == null) && plan.Any(i => i.document == skillDoc && i.error == null), "(b) preview lists the knight and the skill variant");
+        Require(Throws(() => ProjectDataBake.Execute(new[] { knightDoc }, requireCleanGit: false), "함께 고르세요") && knight.minionSkill == breaker,
+            "(b) the knight alone is refused while it points at an unbaked skill");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { knightDoc, skillDoc }, requireCleanGit: false));
+        string skillPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(breaker)).Replace('\\', '/') + "/" + skillTitle + ".asset";
+        var bakedSkill = AssetDatabase.LoadAssetAtPath<MinionSkillSO>(skillPath);
+        Require(bakedSkill != null && bakedSkill.GetType() == breaker.GetType() && bakedSkill.skillName == breaker.skillName, "(b) " + skillPath + " is a copy of the shared skill");
+        Require(knight.minionSkill == bakedSkill && champion.minionSkill == breaker, "(b) the knight points at the new skill and the champion keeps the shared one");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, knightDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, skillDoc)), "(b) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == knightDoc || i.document == skillDoc), "(b) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (b) skill variant and minion reference");
     }
 
     // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
@@ -446,7 +469,11 @@ public static class ProjectDataBakeCheck
     private static bool Throws(Action action, string message)
     {
         try { action(); return false; }
-        catch (Exception e) { return e.Message.Contains(message); }
+        catch (Exception e)
+        {
+            if (!e.Message.Contains(message)) Debug.LogWarning("[ProjectDataBakeCheck] expected '" + message + "' but got: " + e.Message);
+            return e.Message.Contains(message);
+        }
     }
     private static void Require(bool condition, string what)
     {

@@ -257,8 +257,11 @@ public class MeleeDodgeController : MonoBehaviour
         var mod = main != null ? main.dashModifier : null;
         if (mod == null || !mod.DealsDamage) return false;
         if (mod.hitBoxPrefab != null) return true;
-        return (mod.hitAtOrigin ? originHitBoxPrefab : dashHitBoxPrefab) != null;
+        return HasHitBox(mod.hitAtOrigin);
     }
+
+    /// <summary>전용 히트박스가 없는 소환수가 쓰는 기본 히트박스가 있는가. 제작실 대쉬 배지가 초안 값으로 같은 판정을 한다.</summary>
+    public bool HasHitBox(bool atOrigin) => (atOrigin ? originHitBoxPrefab : dashHitBoxPrefab) != null;
 
     public MinionSkillCaster CastSummonDashAttack(MainMinionDataSO main)
     {

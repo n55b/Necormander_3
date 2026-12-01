@@ -25,6 +25,8 @@ public sealed partial class RoomWorkshopWindow
     private readonly Dictionary<Entry,int> minionDepth=new();      // 진화 트리 깊이(MinionRows가 채운다). 없으면 0
     private (string path,string text)? minionFocus;                // 경고가 고른 필드: 다음 Draw에서 그 탭·줄로 스크롤한다
     private RectTransform minionList;
+    private (string head,(string caption,string document,string path)[] rows)? minionBlockers;   // 삭제를 막은 곳(설명 칸 자리, DrawBlockers)
+    private string pendingMinionPurge;                             // 파일까지 지우기: 첫 클릭에 문서를 기억하고 두 번째에 지운다
     private bool minionTable, minionSortDesc; private string minionSort;   // 표 보기와 머리글 정렬(null = 진화 트리 순)
     private const int MinionTabsH=20;
     private int MinionsPerPage=>minionTable ? 9 : ListH/RowH;
@@ -106,7 +108,7 @@ public sealed partial class RoomWorkshopWindow
     {
         PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Content,e.Document,ContentTitle(e));
-        minionFocus=null;
+        minionFocus=null; minionBlockers=null; pendingMinionPurge=null;
     }
     private void SelectMinion(Entry e)
     {
@@ -128,6 +130,7 @@ public sealed partial class RoomWorkshopWindow
     private void ResetMinions()
     {
         minionDraft=null; skillDraft=null; minionView=0; minionFilter="전체"; minionSearch=""; minionRows=null; minionFocus=null; minionTable=false;
+        minionBlockers=null; pendingMinionPurge=null;
     }
     // 몬스터와 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽). 표 보기는 쪽만 넘긴다.
     private void MinionKeys()
@@ -188,6 +191,8 @@ public sealed partial class RoomWorkshopWindow
             }
         }
         if(minionRows.Length==0) WorkshopUI.Label(content,skills ? "맞는 스킬이 없습니다" : "맞는 소환수가 없습니다",ListX+4,BodyY+(minionTable ? 20 : 4),ListW-8,16,8);
+        // 스킬은 복제만 있다(바탕 = 고른 스킬, 쓰는 소환수 없음). 새 소환수·소환수 복제는 P4-4b.
+        if(skills) HintOn(Btn("복제",8,280,40,16,DuplicateSkill,false,"스킬 복제"),"복제  ·  고른 스킬의 저장된 값으로 새 스킬(쓰는 소환수 없음)");
         string rowKeys=minionTable ? "" : "  ·  ↑↓ 한 줄씩";   // 표 보기는 쪽만 넘긴다(MinionKeys)
         var previous=Btn("◀",112,280,16,16,()=>{minionPage--;Draw(page);},false,"소환수 이전 쪽");
         previous.interactable=minionPage>0; HintOn(previous,"이전 쪽  PgUp"+rowKeys);
@@ -227,7 +232,8 @@ public sealed partial class RoomWorkshopWindow
             });
             DrawMinionAside(d);
         }
-        HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.","");
+        if(minionBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
+        else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
         if(minionFocus.HasValue)
         {
             var (path,text)=minionFocus.Value;
@@ -241,7 +247,11 @@ public sealed partial class RoomWorkshopWindow
         minionFocus=null;
 
         var doc=MinionDraft;   // 스킬 보기·스킬 탭은 스킬 문서
-        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(doc);Draw(page);}),RevertHint);
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(doc);minionBlockers=null;Draw(page);}),RevertHint);
+        // 삭제·복원은 스킬 보기에서 고른 스킬이다(소환수 삭제는 P4-4b). 쓰는 소환수가 있으면 DeleteSkill이 막는 곳을 보인다.
+        if(skills && ProjectStructure.IsRemoved(d.files))
+            HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"스킬 복원"),"복원  ·  삭제 표시를 걷습니다");
+        else if(skills) HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteSkill(d),false,"스킬 삭제"),"삭제  ·  삭제 표시 · 저장하면 스킬 선택기와 스킬 목록에서 빠집니다");
         if(!skills) HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleMinionTable,false,"표 보기"),"표 보기  ·  소환수 전체를 한 표에서 비교·편집");
         HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(doc.entry);}),FieldsHint);
         if(doc.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(doc);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
@@ -258,7 +268,7 @@ public sealed partial class RoomWorkshopWindow
         new[]{("",8,18,(string)null),("이름",26,86,"이름"),("배율",114,48,"finisher/damageMultiplier"),("타수",164,40,"finisher/hitCount"),("1타 피해",206,56,"basic"),
             ("상태이상",264,58,null),("속성",324,40,null),("거리",366,48,"finisher/summonAttackDistance"),("강화",416,48,"enhanceSteps/0/basicAttackMultiplier"),("⚠",604,22,"⚠")},
         new[]{("",8,18,(string)null),("이름",26,86,"이름"),("판정",114,40,null),("배율",156,48,"dashModifier/damageMultiplier"),("타수",206,40,"dashModifier/hitCount"),
-            ("폭·반지름",248,56,null),("상태이상",306,58,null),("밀침",366,34,null),("강화",490,48,"enhanceSteps/0/dashDamageMultiplier"),("⚠",604,22,"⚠")},
+            ("폭·반지름",248,56,null),("상태이상",306,58,null),("밀침",366,34,null),("상태",402,70,null),("강화",490,48,"enhanceSteps/0/dashDamageMultiplier"),("⚠",604,22,"⚠")},
     };
     // 칸의 글: 초안이 있으면 그 값(표에서 고친 값이 파생 열·정렬에 반영된다), 없으면 SO 값(= 저장값).
     private static string Raw(Entry e,string path)=>DraftStore.Find(e.Document) is DraftStore.Draft d && d.byPath.TryGetValue(path,out var f) ? d.Value(f) :
@@ -365,6 +375,8 @@ public sealed partial class RoomWorkshopWindow
                 NumberCell(d,reach,reach,248,56);
                 TextCell("dashModifier/onHitStatus",EnumText(d,"dashModifier/onHitStatus"),306,58);
                 TextCell("dashModifier/pushesEnemies",d.byPath.TryGetValue("dashModifier/pushesEnemies",out var push) && On(d.Value(push)) ? "밀침" : "—",366,34);
+                string state=DashBadge(e);   // 그 행 초안 값(살아 있지 않은 행도)
+                TextCell("상태",state,402,70,DashColor(state));
                 NumberCell(d,"enhanceSteps/0/dashDamageMultiplier","enhanceSteps/0/dashDamageMultiplier",490,48);
             }
             int warnings=MinionWarnings(e).Count;

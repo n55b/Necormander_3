@@ -18,7 +18,9 @@ using Object = UnityEngine.Object;
 // 모르는 키는 실행 중 건너뛰고 저장·빌드 검증은 거부).
 // P4-2b: 7~14(허브 탭 '전체'와 탭/소환수·진화 트리 목록·헤더 탭 자리와 위치 표시, 네 탭의 줄 = 편집 칸 전부, 자동 공격 한 칸·요약·실행 취소,
 // 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기·스킬 탭 그림 칸은 스킬 초안 값).
-// 원본 소환수 변경은 원본값으로 되돌려 저장한다.
+// P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
+// 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
+// 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형은 지운다.
 // 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
 public static class WorkshopMinionCheck
 {
@@ -280,8 +282,9 @@ public static class WorkshopMinionCheck
         yield return Select(knightId);
         renamed=knight.minionName+"Q";
         Child<TMP_InputField>("minionName","값").text=renamed; yield return Frames();
-        Require(Text("요약 본문").StartsWith("카드 제목: "+renamed,StringComparison.Ordinal) && Warnings()==0 && !Texts().Any(t=>t.text.StartsWith("카드 이름은 번역",StringComparison.Ordinal)),
-            "the knight card title follows its name: "+Text("요약 본문"));
+        // 기사는 용사와 스킬을 함께 써서 경고가 하나(P4-3 '스킬을 2곳이 함께 씀')이고, 카드 이름 경고(그보다 앞)는 없다
+        Require(Text("요약 본문").StartsWith("카드 제목: "+renamed,StringComparison.Ordinal) && Warnings()==1 && FirstWarning().StartsWith("스킬을 2곳",StringComparison.Ordinal) &&
+            !Texts().Any(t=>t.text.StartsWith("카드 이름은 번역",StringComparison.Ordinal)),"the knight card title follows its name: "+Text("요약 본문")+" ("+Warnings()+" · "+FirstWarning()+")");
         Click("변경 취소"); yield return Frames();
         Debug.Log("[Workshop minions] PASS save, original, names and card titles");
         // 14. 탭 왕복: 대쉬 탭에서 탭/아이템 → 탭/소환수가 기사·대쉬 탭을 되살린다. 보기 전환(소환수 → 스킬)은 뒤로가기 기록이다
@@ -307,6 +310,183 @@ public static class WorkshopMinionCheck
         Click("소환수 탭/기본"); yield return Frames();
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
         Debug.Log("[Workshop minions] PASS tab round trip and view back history");
+        yield return SkillsAndDash(window,capture,dash,ice,fighter,knight,champion);
+    }
+
+    // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리 버튼·스킬 칸·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기의 필터·복제·삭제·복원·파일까지 지우기,
+    // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)). 만든 스킬 변형은 지우고 원본 변경은 원본으로 저장한다.
+    private static IEnumerator SkillsAndDash(RoomWorkshopWindow window,Action<string> capture,MainMinionDataSO dash,MainMinionDataSO ice,MainMinionDataSO fighter,
+        MainMinionDataSO knight,MainMinionDataSO champion)
+    {
+        string knightId=Id(knight), fighterId=Id(fighter), iceId=Id(ice);
+        var breaker=knight.minionSkill;
+        Require(breaker!=null && champion.minionSkill==breaker,"the knight and the champion share a skill");
+        // 15. 기사 스킬 탭: 공유 Note(기사·용사)·[이 소환수 전용으로 분리]·스킬 칸 = 스킬 문서의 편집 칸, 스킬 칸 + → 스킬 초안만 미저장(● 켜짐) → Ctrl+Z
+        yield return Select(knightId);
+        Click("소환수 탭/스킬"); yield return Frames();
+        string share=Texts().Select(t=>t.text).FirstOrDefault(t=>t.Contains("함께 씁니다")) ?? "";
+        Require(share.Contains("2곳") && share.Contains(knight.minionName) && share.Contains(champion.minionName),"the skill tab names both users of the shared skill: "+share);
+        Require(WorkshopStatusCheck.Find("스킬 전용 복제")?.gameObject.activeInHierarchy==true,"a shared skill offers the per-minion split");
+        var skillFields=ProjectParameters.Fields(breaker);
+        var skillEditable=skillFields.Where(f=>!f.readOnly).Select(f=>f.path).ToHashSet();
+        var skillPaths=skillFields.Select(f=>f.path).ToHashSet();
+        var skillRows=Detail().Cast<Transform>().Select(t=>t.name).Where(skillPaths.Contains).ToHashSet();
+        Require(skillEditable.Count>0 && skillRows.SetEquals(skillEditable),"skill rows are its editable fields; missing: "+string.Join(",",skillEditable.Except(skillRows))+" extra: "+string.Join(",",skillRows.Except(skillEditable)));
+        WorkshopStatusCheck.VerifyText("minion skill tab");
+        Child<Button>("cooldownTime","+").onClick.Invoke(); yield return Frames();
+        var skillDraft=DraftStore.All.Single(d=>d.entry.source==breaker);
+        Require(skillDraft.Dirty && !skillDraft.live && !Draft(knight).Dirty && GameObject.Find("스킬 미저장")!=null,"skill edits go to the skill draft only and light the unsaved dot");
+        capture?.Invoke("15");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!skillDraft.Dirty && GameObject.Find("스킬 미저장")==null,"Ctrl+Z on the skill tab undoes the skill edit and the dot goes out");
+        Debug.Log("[Workshop minions] PASS skill tab sharing, skill rows and skill undo");
+        // 16. 이 소환수 전용으로 분리: 소환수 초안이 미저장이면 막고 폴더를 만들지 않는다 → 스킬 변형(autoJoin false) + 기사 문서 minionSkill, 용사는 원래 스킬,
+        //     공유 경고가 사라진다. 정리: 원래 스킬로 저장 → 변형 Purge(fresh)
+        string variants=Path.Combine(ProjectContentStore.Root,ProjectContentVariants.Folder);
+        string[] Folders()=>Directory.Exists(variants) ? Directory.GetDirectories(variants) : new string[0];
+        var folders=Folders();
+        var knightDraft=Draft(knight);
+        DraftStore.Set(knightDraft,knightDraft.byPath["finisher/hitCount"],(knight.finisher.hitCount+1).ToString());
+        Click("스킬 전용 복제"); yield return Frames();
+        Require(Texts().Any(t=>t.text.Contains("소환수의 변경값을 저장한 뒤")) && Folders().Length==folders.Length,"an unsaved minion blocks the split and makes no folder");
+        DraftStore.Revert(knightDraft); yield return Frames();
+        string knightFolder=Path.Combine(ProjectContentStore.Root,knightDraft.entry.Document), knightFile=Path.Combine(knightFolder,"parameters.json");
+        bool knightExisted=Directory.Exists(knightFolder);
+        Click("스킬 전용 복제"); yield return Frames();
+        var made=Folders().Except(folders).ToArray();
+        Require(made.Length==1,"the split makes one new content folder ("+made.Length+")");
+        string splitId=Path.GetFileName(made[0]), splitTitle=knight.minionName+" 전용 스킬";
+        var definition=JObject.Parse(File.ReadAllText(Path.Combine(made[0],"definition.json")));
+        Require((string)definition["template"]==Id(breaker) && definition["autoJoin"]?.Type==JTokenType.Boolean && !(bool)definition["autoJoin"] && (string)definition["title"]==splitTitle,
+            "the definition copies the shared skill without joining: "+definition.ToString(Newtonsoft.Json.Formatting.None));
+        Require(File.Exists(knightFile) && (string)JObject.Parse(File.ReadAllText(knightFile))["minionSkill"]==splitId && knight.minionSkill!=breaker && champion.minionSkill==breaker,
+            "the knight document points at the split skill and the champion keeps the shared one");
+        Require(Texts().Any(t=>t.text.Contains("이 소환수만 씁니다")) && Child<TMP_InputField>("title","이름").text==splitTitle &&
+            WorkshopStatusCheck.Find("스킬 전용 복제")?.gameObject.activeInHierarchy!=true,"the split skill is used by the knight only and shows its name row");
+        Require(Warnings()==0,"the shared skill warning is gone ("+Warnings()+" · "+FirstWarning()+")");
+        capture?.Invoke("16");
+        Click("소환수 탭/기본"); yield return Frames();
+        Child<Button>("minionSkill","원본").onClick.Invoke(); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(knight.minionSkill==breaker && (!File.Exists(knightFile) || !JObject.Parse(File.ReadAllText(knightFile)).ContainsKey("minionSkill")),"the shared skill is saved back");
+        if(!knightExisted && Directory.Exists(knightFolder) && !Directory.EnumerateFiles(knightFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(knightFolder,true);
+        var split=ProjectContentVariants.Entries.Single(e=>e.id==splitId);
+        DraftStore.Forget(split.Document); ProjectContentVariants.Purge(split,fresh:true);
+        Click("탭/아이템"); yield return Frames();
+        Click("탭/소환수"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        Require(!ProjectContentVariants.Entries.Any(e=>e.id==splitId) && !Directory.Exists(made[0]) && Live()==knight && Warnings()==1,"the split skill is gone after the cleanup");
+        Debug.Log("[Workshop minions] PASS split a shared skill for one minion");
+        // 17. 스킬 보기: 5행, 필터 공유 2행·안 씀 0행 → [복제](안 씀) → 삭제 저장(목록에서 빠짐) → 삭제됨 필터 → 복원 저장 → 다시 삭제 저장 → 파일까지 지우기
+        //     (격리 복사본은 Git이 없어 막힘과 이유를 보고 화면이 하는 정리를 같은 순서로 한다, 최근 작업에서 빠짐)
+        Click("소환수 보기/스킬"); yield return Frames();
+        Require(GameObject.Find("Skill detail")!=null && Live()==breaker,"the skill view opens the knight's skill");
+        Require(SkillRows().Length==5,"the skill view lists five skills ("+SkillRows().Length+")");
+        Click("소환수 필터/공유"); yield return Frames();
+        Require(SkillRows().Length==2,"two skills are shared ("+SkillRows().Length+")");
+        Click("소환수 필터/안 씀"); yield return Frames();
+        Require(SkillRows().Length==0 && Texts().Any(t=>t.text=="맞는 스킬이 없습니다"),"no skill is unused");
+        Click("소환수 필터/전체"); yield return Frames();
+        WorkshopStatusCheck.VerifyText("minion skill view");
+        var known=ProjectContentVariants.Entries.Select(e=>e.id).ToHashSet();
+        Click("스킬 복제"); yield return Frames();
+        var copy=ProjectContentVariants.Entries.Single(e=>!known.Contains(e.id));
+        string copyFolder=Path.Combine(ProjectContentStore.Root,copy.Document), copyRemoved=Path.Combine(copyFolder,ProjectStructure.RemovedFile);
+        Require(copy.title.EndsWith(" 복제",StringComparison.Ordinal) && Live()==copy.source &&
+            SkillRows().SingleOrDefault(r=>r.name=="스킬/"+copy.id)?.GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="안 씀")==true,"the copy ("+copy.title+") is used by no minion");
+        Click("스킬 삭제"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(File.Exists(copyRemoved) && !SkillRows().Any(r=>r.name=="스킬/"+copy.id),"an unused skill is deleted and leaves the list");
+        Click("소환수 필터/삭제됨"); yield return Frames();
+        Require(SkillRows().Any(r=>r.name=="스킬/"+copy.id),"the deleted filter lists it");
+        yield return Select(copy.id,"스킬/");
+        Click("스킬 복원"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require(!File.Exists(copyRemoved) && !ProjectStructure.IsRemoved(DraftStore.Find(copy.Document).files),"restoring the skill saves without the mark");
+        Click("스킬 삭제"); yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        string blocker=ProjectContentVariants.PurgeBlocker(copy.id);
+        if(blocker==null)
+        {   // 편집 중인 Git 체크아웃: 두 번 눌러 지운다
+            Click("스킬 영구 삭제"); yield return Frames();
+            Click("스킬 영구 삭제"); yield return Frames();
+        }
+        else
+        {   // 막힘과 이유를 보고 검사가 폴더를 지운다. 화면이 하는 정리(R21)를 같은 순서로 한다
+            var purge=WorkshopStatusCheck.Find("스킬 영구 삭제");
+            Require(purge!=null && purge.gameObject.activeInHierarchy && !purge.interactable && Texts().Any(t=>t.text==blocker),"purge is blocked with its reason: "+blocker);
+            capture?.Invoke("17");
+            Directory.Delete(copyFolder,true);
+            ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(copy.Document);
+            // 화면 밖에서 지운 콘텐츠의 최근 작업은 누를 때 최근 목록에서 빠지고 알린다(화면의 영구 삭제는 바로 뺀다)
+            Click("처음 화면"); yield return Frames();
+            Click("최근 작업/"+copy.Document); yield return Frames();
+            Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+copy.Document)==null,
+                "a recent chip of a deleted skill is dropped with a notice");
+            Click("게임 콘텐츠"); yield return Frames();
+            Click("탭/소환수"); yield return Frames();
+        }
+        Require(!Directory.Exists(copyFolder) && !ProjectContentVariants.Entries.Any(e=>e.id==copy.id),"the purged folder is gone");
+        Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+copy.Document+"\t"),"the purged skill leaves the recent list");
+        Click("소환수 필터/전체"); yield return Frames();
+        Debug.Log("[Workshop minions] PASS skill view filters, copy, delete, restore and purge ("+(blocker ?? "purged")+")");
+        // 18. 쓰는 스킬(Dash Doll의 스킬) 삭제는 막히고 참조 버튼이 그 소환수를 연다(기본 탭)
+        var dashSkill=dash.minionSkill;
+        yield return Select(Id(dashSkill),"스킬/");
+        Click("스킬 삭제"); yield return Frames();
+        string reference="참조/"+ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(dash))+"/"+Id(dash)+"/minionSkill";
+        Require(WorkshopStatusCheck.Find(reference)?.gameObject.activeInHierarchy==true && !ProjectStructure.IsRemoved(DraftStore.All.Single(d=>d.entry.source==dashSkill).files),
+            "a used skill is not deleted and its blocker lists "+dash.name);
+        capture?.Invoke("18");
+        Click(reference); yield return Frames();
+        Require(window.CheckPage=="Minions" && GameObject.Find("Minion detail")!=null && Live()==dash &&
+            WorkshopStatusCheck.Find("소환수 탭/기본")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"the reference button opens "+dash.name+" on the basics tab");
+        Require(!DraftStore.Unsaved.Any(),"blocked deletes leave nothing unsaved");
+        Debug.Log("[Workshop minions] PASS used skill delete block and reference button");
+        // 19. 대쉬 배지: 전사 발동 가능 → 타수 0이면 연출만(전사는 대쉬 연출 있음) → 얼음 마법사(출발점) 발동 가능 → DashState(기본 히트박스 없는 규칙) 히트박스 없음 →
+        //     표 [대쉬] 상태 열은 live가 아닌 행(얼음 마법사)도 그 초안 값을 따른다(살아 있는 SO는 그대로)
+        yield return Select(fighterId);
+        Click("소환수 탭/대쉬"); yield return Frames();
+        Require(Text("대쉬 배지")=="발동 가능" && Label("대쉬 배지").color==WorkshopUI.Mint && Text("요약 본문").StartsWith("대쉬 공격: 발동 가능",StringComparison.Ordinal),
+            "the fighter's dash attack can hit: "+Text("대쉬 배지")+" · "+Text("요약 본문"));
+        Child<Button>("dashModifier/hitCount","값").onClick.Invoke(); yield return Frames();
+        var hits=Child<TMP_InputField>("dashModifier/hitCount","값 입력");
+        hits.text="0"; hits.onEndEdit.Invoke(hits.text); yield return Frames();
+        Require(fighter.dashModifier.hitCount==0 && Text("대쉬 배지")=="연출만" && Text("요약 본문").StartsWith("대쉬 공격: 연출만",StringComparison.Ordinal),
+            "no hits leaves the dash visual only: "+Text("대쉬 배지"));
+        WorkshopStatusCheck.VerifyText("minion dash badge");
+        capture?.Invoke("19");
+        Click("변경 취소"); yield return Frames();
+        yield return Select(iceId);
+        Require(ice.dashModifier.hitAtOrigin && Text("대쉬 배지")=="발동 가능","the ice mage's origin dash can hit: "+Text("대쉬 배지"));
+        var holder=new GameObject("QA dash rules");
+        holder.SetActive(false);
+        try
+        {
+            var bare=holder.AddComponent<MeleeDodgeController>();   // 비활성이라 Awake 없음, 기본 히트박스 두 칸이 비어 있다
+            var rules=WorkshopCatalog.Shared.playerPrefab.GetComponentInChildren<MeleeDodgeController>(true);
+            Require(RoomWorkshopWindow.DashState(fighter,true,false,bare)=="히트박스 없음" && RoomWorkshopWindow.DashState(ice,true,true,bare)=="히트박스 없음" &&
+                RoomWorkshopWindow.DashState(fighter,true,false,rules)=="발동 가능" && RoomWorkshopWindow.DashState(fighter,false,false,bare)=="연출만",
+                "DashState follows the default hit boxes of the rules it is given");
+        }
+        finally { Object.Destroy(holder); }
+        yield return Select(fighterId);
+        Click("표 보기"); yield return Frames();
+        Click("표 묶음/대쉬"); yield return Frames();
+        Require(Label("표/"+iceId+"/상태").text=="발동 가능" && Label("표/"+fighterId+"/상태").text=="발동 가능","the dash table shows each row's state");
+        var iceDraft=Draft(ice);
+        foreach(var (typed,state) in new[]{("0","연출만"),("1","발동 가능")})
+        {
+            Child<Button>("표/"+iceId+"/dashModifier/hitCount","값").onClick.Invoke(); yield return Frames();
+            var cell=Child<TMP_InputField>("표/"+iceId+"/dashModifier/hitCount","값 입력");
+            cell.text=typed; cell.onEndEdit.Invoke(cell.text); yield return Frames();
+            Require(!iceDraft.live && ice.dashModifier.hitCount==1 && Label("표/"+iceId+"/상태").text==state,
+                "a row that is not live follows its draft ("+typed+" → "+Label("표/"+iceId+"/상태").text+", live hits "+ice.dashModifier.hitCount+")");
+        }
+        DraftStore.Revert(iceDraft);
+        Click("상세 보기"); yield return Frames();
+        Click("소환수 탭/기본"); yield return Frames();
+        Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
+        Debug.Log("[Workshop minions] PASS dash badge on the dash tab, summary, DashState and the table state column");
     }
     private static MainMinionDataSO Minion(string name)
     {
@@ -332,13 +512,17 @@ public static class WorkshopMinionCheck
         var count=GameObject.Find("경고 줄").GetComponentsInChildren<TMP_Text>().FirstOrDefault(t=>t.text.StartsWith("⚠ ",StringComparison.Ordinal));
         return count!=null ? int.Parse(count.text.Substring(2)) : 0;
     }
-    // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다.
-    private static IEnumerator Select(string id)
+    // 스킬 보기의 목록 행("스킬/<id>").
+    private static Button[] SkillRows()=>ListRows().Where(r=>r.name.StartsWith("스킬/",StringComparison.Ordinal)).ToArray();
+    // 경고 줄의 첫 경고 제목(없으면 "").
+    private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
+    // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름 앞부분(소환수 보기 "소환수/", 스킬 보기 "스킬/").
+    private static IEnumerator Select(string id,string prefix="소환수/")
     {
-        bool Shown()=>ListRows().Any(r=>r.name=="소환수/"+id);
+        bool Shown()=>ListRows().Any(r=>r.name==prefix+id);
         for(int n=0;n<5 && !Shown();n++){ Click("소환수 이전 쪽"); yield return Frames(); }
         for(int n=0;n<5 && !Shown();n++){ Click("소환수 다음 쪽"); yield return Frames(); }
-        Click("소환수/"+id); yield return Frames();
+        Click(prefix+id); yield return Frames();
     }
 
     private static int Index(string key)=>Array.FindIndex(ProjectPlayerTuning.Knobs,n=>n.key==key);

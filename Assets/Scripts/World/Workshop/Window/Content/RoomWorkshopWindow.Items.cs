@@ -243,8 +243,8 @@ public sealed partial class RoomWorkshopWindow
     // 참조 검사는 DATA로 묶인 SO만 본다. 프리팹·씬의 직접 연결(ItemPouch 디버그 지급 등)은 플레이어에서 찾을 수 없다.
     private const string UnlinkedNote="Unity 프리팹의 직접 연결은 검사하지 않습니다(그 연결은 계속 지급됨).";
     private void DrawItemBlockers()=>DrawBlockers("삭제할 수 없습니다 · 이 아이템을 쓰는 곳",itemBlockers.Select(b=>(b.owner+" · "+b.label,b.document,b.path)).ToArray());
-    // 삭제를 막은 곳을 설명 칸 자리에 보인다(아이템·몬스터). document가 있으면 버튼 "참조/<문서>/<경로>": 그 문서의 화면으로 가고
-    // 모든 수치면 그 경로로 찾고, 몬스터 적 보기면 능력치 탭이다. document가 없으면 글(방 프리팹·층 조절표처럼 Unity가 정하는 곳).
+    // 삭제를 막은 곳을 설명 칸 자리에 보인다(아이템·몬스터·소환수 스킬). document가 있으면 버튼 "참조/<문서>/<경로>": 그 문서의 화면으로 가고
+    // 모든 수치면 그 경로로 찾고, 몬스터 적 보기면 능력치 탭, 소환수 보기면 그 칸의 탭·줄이다. document가 없으면 글(방 프리팹·층 조절표처럼 Unity가 정하는 곳).
     private void DrawBlockers(string head,(string caption,string document,string path)[] rows)
     {
         var box=WorkshopUI.Frame(content,"Help",AsideX,HelpY,AsideW,88).rectTransform;
@@ -257,6 +257,7 @@ public sealed partial class RoomWorkshopWindow
                 WorkshopUI.Button(box,caption,4,28+k*16,AsideW-8,14,()=>Safe(()=>{
                     OpenContent(document);
                     if(page==Page.Parameters){ dataSearch=path; dataPage=0; } else if(page==Page.Monsters && monsterView==0) monsterTab=0;
+                    else if(page==Page.Minions && minionView==0){ minionTab=MinionTabOf(path); minionFocus=(path,null); }   // 소환수는 그 칸의 탭·줄
                     Draw(page);
                 }),false,"참조/"+document+"/"+path).GetComponentInChildren<TMP_Text>();
             PixelText.Configure(text,8); text.overflowMode=TextOverflowModes.Truncate;
