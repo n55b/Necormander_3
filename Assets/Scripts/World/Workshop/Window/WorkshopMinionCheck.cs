@@ -17,7 +17,7 @@ using Object = UnityEngine.Object;
 // P4-1: 1~6(허브 타일로 여는 플레이어 화면과 위치, 묶음 셋의 줄과 표의 필드·종류, 한 칸·원본·고르기·켜기, 저장한 파일, 새 플레이어에 적용,
 // 모르는 키는 실행 중 건너뛰고 저장·빌드 검증은 거부).
 // P4-2b: 7~14(허브 탭 '전체'와 탭/소환수·진화 트리 목록·헤더 탭 자리와 위치 표시, 네 탭의 줄 = 편집 칸 전부, 자동 공격 한 칸·요약·실행 취소,
-// 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기).
+// 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기·스킬 탭 그림 칸은 스킬 초안 값).
 // 원본 소환수 변경은 원본값으로 되돌려 저장한다.
 // 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
 public static class WorkshopMinionCheck
@@ -297,6 +297,13 @@ public static class WorkshopMinionCheck
         capture?.Invoke("14");
         Click("뒤로"); yield return Frames();
         Require(GameObject.Find("Minion detail")!=null && Live()==knight && DashLit(),"back returns to the minion view on the knight and its dash tab");
+        // 스킬 탭의 그림 칸은 live가 아닌 스킬 초안의 값을 보인다(살아 있는 스킬은 저장값 그대로): [기본] → '비어 있음' → 변경 취소(스킬 초안)
+        Click("소환수 탭/스킬"); yield return Frames();
+        var icon=knight.minionSkill.icon;
+        Child<Button>("icon","기본").onClick.Invoke(); yield return Frames();
+        Require(icon!=null && knight.minionSkill.icon==icon && Named("icon").GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="비어 있음"),
+            "the skill tab icon row shows the skill draft while the skill keeps its saved icon");
+        Click("변경 취소"); yield return Frames();
         Click("소환수 탭/기본"); yield return Frames();
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
         Debug.Log("[Workshop minions] PASS tab round trip and view back history");

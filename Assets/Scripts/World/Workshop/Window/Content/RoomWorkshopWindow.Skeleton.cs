@@ -257,7 +257,12 @@ public sealed partial class RoomWorkshopWindow
     private void IconRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
     {
         var table=WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>();
-        Sprite Current()=>f.read() as Sprite;
+        // live가 아닌 초안(소환수 화면 스킬 탭)은 SO가 저장값이다. 초안에 값이 있으면 그 그림을 보인다(빈 값 = 기본, 못 찾으면 SO 그림).
+        Sprite Current()
+        {
+            if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as Sprite;
+            try{ return f.Parse((string)v) as Sprite; } catch(System.IO.InvalidDataException){ return f.read() as Sprite; }
+        }
         Sprite[] Options()
         {
             var sheets=Current() is Sprite now ? new HashSet<Texture2D>{now.texture} :
