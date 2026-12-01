@@ -404,15 +404,19 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Label(box,t.help,10,27+i*34,300,12,8).overflowMode=TextOverflowModes.Truncate;
         }
     }
-    // 성장 레지스트리의 시작 아이템을 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
-    private void MakeStartingItem(Entry e)
+    // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
+    private void SaveGrowthStart(string path,Entry e)
     {
         var growth=ItemGrowth;
         var entry=EnsureCatalog().FirstOrDefault(x=>x.source==growth) ?? throw new InvalidOperationException("성장 레지스트리를 찾을 수 없습니다.");
         var g=DraftStore.Open(entry);
         if(g.Dirty) throw new InvalidOperationException("성장 레지스트리에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
-        DraftStore.Set(g,g.byPath["startingItem"],e.id);
+        DraftStore.Set(g,g.byPath[path],e.id);
         DraftStore.Save(g);
+    }
+    private void MakeStartingItem(Entry e)
+    {
+        SaveGrowthStart("startingItem",e);
         itemRows=null; Draw(page);
         Say("시작 아이템을 바꿨습니다 · 다음 새 게임부터");
     }

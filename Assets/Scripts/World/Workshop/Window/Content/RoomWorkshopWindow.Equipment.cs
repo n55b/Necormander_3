@@ -9,7 +9,8 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 장비 화면. 옛 Unity 장비 편집기(Tools/기획/장비 편집기, 대조는 이관 계획 부록 E)의 목록·상세·패시브·미리보기를 목록-상세 골격으로 옮겼다.
 // 한 페이지에 하위 탭이 없다. 상세는 한 스크롤의 묶음 기본·강화·패시브·기본 공격·세렌디피티이고, 줄을 합치면 장비 문서의 편집 칸 전부다(WorkshopEquipmentCheck 2).
-// 이 파일은 머리 줄·목록(강화 트리)·상세·요약·경고·행동 줄·키다. 패시브 카드·추가 창·종류 표는 .Passives.cs다.
+// 이 파일은 머리 줄·목록(강화 트리, 막대 = 시작 장비에서 닿음)·상세(강화 묶음의 얻는 길·[시작 장비로])·요약(다음 강화)·경고(얻을 수 없음·선택지)·행동 줄·키다.
+// 패시브 카드·추가 창·종류 표는 .Passives.cs다.
 // 고른 장비의 초안은 살아 있는 EquipmentSO에 바로 적용된다(DraftStore.Live). 그래서 요약·경고·카드 문구가 모두 초안 기준이다.
 // 장비는 강화로만 얻는다(시작 장비 → upgradeOptions). 강화 레벨은 장비의 upgradeStage다(EquipmentInstance.Roll).
 public sealed partial class RoomWorkshopWindow
@@ -128,11 +129,12 @@ public sealed partial class RoomWorkshopWindow
         int pages=Math.Max(1,(equipRows.Length+EquipPerPage-1)/EquipPerPage);
         equipPage=Mathf.Clamp(equipPage,0,pages-1);
         equipList=WorkshopUI.Rect(content,"장비 목록",ListX,BodyY,ListW,ListH);
+        var reach=ReachableEquipment();
         for(int n=equipPage*EquipPerPage;n<Math.Min(equipRows.Length,(equipPage+1)*EquipPerPage);n++)
         {
             var e=equipRows[n];
-            // 막대: 시작 장비에서 닿음 민트 · 얻을 수 없음 주황(P5-3). 지금은 모두 민트.
-            ListRow(equipList,n%EquipPerPage,"장비/"+e.id,EquipRowTitle(e),()=>EquipmentSummary(e),WorkshopUI.Mint,()=>ItemBadge(e),e.Document==d.entry.Document,()=>{
+            // 막대: 시작 장비에서 닿음 민트 · 얻을 수 없음 주황. 강화 선택지·시작 장비를 바꾸는 편집은 다시 그리므로 그때 맞춰진다.
+            ListRow(equipList,n%EquipPerPage,"장비/"+e.id,EquipRowTitle(e),()=>EquipmentSummary(e),reach.Contains(Equip(e)) ? WorkshopUI.Mint : Warn,()=>ItemBadge(e),e.Document==d.entry.Document,()=>{
                 SelectEquipment(e); Draw(page);
                 if(equipDraft.Blocked is string reason) Say(reason+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
             },Equip(e).icon);
@@ -179,8 +181,17 @@ public sealed partial class RoomWorkshopWindow
         y=FieldRow(detail,y,d,"description",lines:3);
         y=FieldRow(detail,y,d,"handAnimationOverride");
         Section(detail,ref y,"강화");
+        y=ObtainRow(detail,y,e);
         y=FieldRow(detail,y,d,"upgradeStage",note:"강화 레벨 = 이 값. 패시브의 단계당 값과 다음 강화 비용이 씁니다");
-        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions"),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 3장, 상점당 1회)");
+        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions",refFilter:x=>UpgradeCandidate(eq,x)),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 3장, 상점당 1회)");
+        if(ItemGrowth is GrowthRegistrySO growth && !Removed(e))
+        {   // '시작 장비' 줄: 시작 장비면 안내, 아니면 [시작 장비로](성장 레지스트리 문서를 바로 저장). 삭제 표시된 장비는 숨긴다.
+            var row=WorkshopUI.Box(detail,"시작 장비",0,y,DetailW-6,24,Color.clear);
+            WorkshopUI.Label(row.transform,"시작 장비",0,0,118,22,10);
+            if(growth.startingEquipment==eq) WorkshopUI.Label(row.transform,"새 게임에 이 장비로 시작",120,0,176,22,8);
+            else WorkshopUI.Button(row.transform,"시작 장비로",120,1,110,20,()=>Safe(()=>MakeStartingEquipment(e)),false,"시작 장비");
+            y+=24;
+        }
         Section(detail,ref y,"패시브");
         var passives=eq.passives ?? new List<EquipmentPassive>();
         if(passives.Count==0) y=Note(detail,y,"패시브가 없습니다. 이 장비는 능력치를 주지 않습니다.");
@@ -202,6 +213,49 @@ public sealed partial class RoomWorkshopWindow
         if(eq.formerAssetNames?.Length>0) code+="\n옛 세이브 이름: "+string.Join(", ",eq.formerAssetNames);
         return Note(detail,y+4,code+"\n새 손 애니메이션·아이콘 그림은 Unity에서 만듭니다(HandPoseImporter·Viper 손 설정)")+4;
     }
+    // '얻는 길' 줄(이름 "강화 전", 강화 묶음 맨 위, 18×줄 수 + 4): 시작 장비 · 강화 전 장비마다 [<이름> 열기](id "강화 전/<문서>") · 둘 다 아니면 얻을 수 없음(주황).
+    private int ObtainRow(RectTransform detail,int y,Entry e)
+    {
+        bool start=ItemGrowth?.startingEquipment==e.source;
+        var parents=UpgradeParents(e);
+        int lines=(start ? 1 : 0)+parents.Length, height=Math.Max(1,lines)*18+4, line=0;
+        var row=WorkshopUI.Box(detail,"강화 전",0,y,DetailW-6,height,Color.clear);
+        WorkshopUI.Label(row.transform,"얻는 길",0,0,118,18,10);
+        if(start) WorkshopUI.Label(row.transform,"시작 장비 · 새 게임에 지급",120,18*line++,176,18,8);
+        foreach(var parent in parents)
+            WorkshopTip.Clipped(WorkshopUI.Button(row.transform,ContentTitle(parent)+" 열기",120,18*line++,176,16,()=>Safe(()=>OpenEquipment(parent.Document)),false,"강화 전/"+parent.Document));
+        if(lines==0) WorkshopUI.Label(row.transform,"얻을 수 없음 · 강화 선택지에 넣으세요",120,0,176,18,8).color=Warn;
+        return y+height;
+    }
+    // 성장 레지스트리의 시작 장비를 바꾸고 바로 저장한다(아이템 [시작 아이템으로]와 같다).
+    private void MakeStartingEquipment(Entry e)
+    {
+        SaveGrowthStart("startingEquipment",e);
+        equipRows=null; Draw(page);
+        Say("시작 장비를 바꿨습니다 · 다음 새 게임부터");
+    }
+    // 시작 장비(바인딩된 성장 레지스트리)에서 강화 선택지를 따라 닿는 장비. 살아 있는 SO(화면이 연 초안 포함)이고 삭제 표시된 장비는 건너뛴다.
+    private HashSet<EquipmentSO> ReachableEquipment()
+    {
+        var removed=Equipment().Where(Removed).Select(Equip).ToHashSet();
+        var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>();
+        void Visit(EquipmentSO x){ if(x!=null && !removed.Contains(x) && found.Add(x)) queue.Enqueue(x); }
+        Visit(ItemGrowth?.startingEquipment);
+        while(queue.Count>0) foreach(var c in queue.Dequeue().upgradeOptions ?? Array.Empty<EquipmentSO>()) Visit(c);
+        return found;
+    }
+    // 이 장비를 강화 선택지로 가진 장비(삭제 표시 제외, 살아 있는 SO). 소환수 Parents와 같다.
+    private Entry[] UpgradeParents(Entry e)=>Equipment().Where(p=>p.source!=e.source && !Removed(p) && Equip(p).upgradeOptions?.Contains(Equip(e))==true).ToArray();
+    private HashSet<EquipmentSO> UpgradeAncestors(EquipmentSO eq)
+    {
+        var all=Equipment().Select(Equip).ToArray();
+        var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>(); queue.Enqueue(eq);
+        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var p in all) if(p.upgradeOptions?.Contains(x)==true && found.Add(p)) queue.Enqueue(p); }
+        return found;
+    }
+    // 강화 선택지 후보: 다른 장비이고 자기 조상(순환)이 아닌 것. 삭제 표시·이미 든 것은 RefListRow가 뺀다. 부모가 둘이어도 게임 동작은 같다(상점은 착용 장비의 선택지만 본다).
+    private bool UpgradeCandidate(EquipmentSO eq,Entry x)=>x.source is EquipmentSO c && c!=eq && !UpgradeAncestors(eq).Contains(c);
+    private static string EquipName(EquipmentSO eq)=>string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.name : eq.equipmentName;
 
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작(시작 장비) > 새(새 콘텐츠).
     private string EquipmentSummary(Entry e)
@@ -235,6 +289,11 @@ public sealed partial class RoomWorkshopWindow
         var hand=eq.handAnimationOverride;
         var row=hand==null ? null : Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a?.asset==hand);
         lines.Add("손 "+(hand==null ? "기본" : row!=null ? AssetTitle(row) : hand.name));
+        // 다음 강화 비용은 EnhanceShopNPC.CurrentCost와 같은 식(착용 강화 레벨 = 단계). 상점 레지스트리가 없으면 뺀다.
+        var next=(eq.upgradeOptions ?? Array.Empty<EquipmentSO>()).Where(o=>o!=null).Select(EquipName).ToArray();
+        var shop=ItemShop;
+        lines.Add(next.Length==0 ? "최종 장비" :
+            "다음 강화: "+string.Join(", ",next)+(shop!=null ? " · "+(shop.enhanceCost+stage*shop.enhanceCostPerLevel)+" G" : "")+" (상점당 1회)");
         return string.Join("\n",lines);
     }
 
@@ -243,6 +302,15 @@ public sealed partial class RoomWorkshopWindow
     {
         var eq=Equip(e); var list=new List<(string field,string title,string text)>();
         bool variant=IsItemVariant(e);
+        // 강화 트리: 얻을 수 없음이 맨 앞(목록 요약 ⚠의 첫 경고)이고 선택지 경고가 잇는다.
+        if(ItemGrowth!=null && !Removed(e) && !ReachableEquipment().Contains(eq))
+            list.Add(("강화 전","얻을 수 없음","시작 장비가 아니고 어느 장비의 강화 선택지에도 닿지 않아 게임에서 얻을 수 없습니다. 다른 장비의 '강화 선택지'에 넣거나 [시작 장비로]를 누르세요."));
+        var options=eq.upgradeOptions ?? Array.Empty<EquipmentSO>();
+        if(options.Contains(eq)) list.Add(("upgradeOptions","강화 선택지에 자기 자신","강화 선택지에 이 장비 자신이 들어 있습니다. 골라도 같은 장비입니다."));
+        if(options.Any(o=>o==null)) list.Add(("upgradeOptions","강화 선택지에 빈 칸","빈 강화 선택지 칸은 강화 카드에 나오지 않습니다."));
+        var low=options.Where(o=>o!=null && o!=eq && o.upgradeStage<=eq.upgradeStage).Select(o=>"'"+EquipName(o)+"' 단계 "+o.upgradeStage).ToArray();
+        if(low.Length>0) list.Add(("upgradeOptions","선택지 단계가 높지 않음",string.Join(", ",low)+"이(가) 이 장비 단계 "+eq.upgradeStage+"보다 높지 않습니다 · 설명창 단계·강화 비용·강화 연출이 거꾸로 갑니다."));
+        if(options.Count(o=>o!=null)>=4) list.Add(("upgradeOptions","선택지 4개 이상","강화 카드는 3장이라 넷째부터 상점에 나오지 않습니다."));
         if(!variant && string.IsNullOrWhiteSpace(eq.equipmentName)) list.Add(("equipmentName","이름이 비어 있음","강화 상점 카드·설명창의 이름이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
         void Glyphs(string field,string text)
         {

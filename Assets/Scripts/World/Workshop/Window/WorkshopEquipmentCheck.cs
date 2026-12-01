@@ -16,6 +16,8 @@ using Object = UnityEngine.Object;
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopMinionCheck와 같다).
 // P5-2: 1~8(탭/장비·강화 트리 목록·헤더 탭 여섯과 켜진 탭 이름표, 상세 줄 = 편집 칸 전부, 평타 한 칸·요약·실행 취소, 콤보 배율 Vector 칸,
 // 손 AOC 카탈로그·선택기·미리보기, 패시브 카드 문구, 패시브 추가·순서·삭제(LISTS)·상태이상형 안내, 저장·원본·이름·탭 왕복과 뒤로가기).
+// P5-3: 9~13(강화 선택지 후보·얻을 수 없음 행, 얻는 길 [열기]·시작 장비 줄, 선택지를 비운 가지, 단계 줄로 본 요약·다음 강화 비용·단계 경고, [시작 장비로] 왕복).
+// 13은 성장 레지스트리 문서(BALANCE/REGISTRY)에 쓰고 원본값으로 되돌려 저장한다.
 // 원본 변경은 원본값으로 되돌려 저장한다. 캡처 equipment-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 미저장이 없다.
 public static class WorkshopEquipmentCheck
 {
@@ -200,6 +202,96 @@ public static class WorkshopEquipmentCheck
         Require(window.CheckPage=="Items","back returns to the item screen ("+window.CheckPage+")");
         Require(!DraftStore.Unsaved.Any(),"equipment check leaves nothing unsaved");
         Debug.Log("[Workshop equipment] PASS save, original, name, tab round trip and back");
+
+        // 9. 바이퍼 강화 선택지(SC, AS) → 둘째 × → 초안·살아 있는 선택지 = SC, 바이퍼-AS·마리오네트 행 ⚠·주황 막대
+        // → 추가 후보 = 바이퍼-AS·세렌디피티·마리오네트(자기·조상 건틀렛·이미 든 SC 없음) → 바이퍼-AS를 다시 넣으면 원본과 같아 키 없음·행이 원래대로
+        Click("탭/장비"); yield return Frames();
+        yield return Select(Id(viper));
+        var viperDraft=Draft(viper); var upgrade=viperDraft.byPath["upgradeOptions"];
+        Require(viperDraft.Value(upgrade)==Id(sc)+","+Id(viperAS),"the viper upgrades into SC and AS ("+viperDraft.Value(upgrade)+")");
+        var branch=new[]{viperAS,marionette}; var branchBrief=branch.ToDictionary(x=>x,x=>Row(x).brief);
+        Click("upgradeOptions/×/1"); yield return Frames();
+        Require(viperDraft.values["upgradeOptions"]?.ToString()==Id(sc) && viper.upgradeOptions.Length==1 && viper.upgradeOptions[0]==sc,"× drops AS from the draft and the live options");
+        foreach(var lost in branch) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
+        Child<Button>("upgradeOptions","추가").onClick.Invoke(); yield return Frames();
+        var offered=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
+        Require(offered.ToHashSet().SetEquals(new[]{viperAS,serendipity,marionette}.Select(x=>"추가/"+x.equipmentName)),"the add picker offers AS, serendipity and marionette: "+string.Join(", ",offered));
+        capture?.Invoke("9");
+        Click("추가/"+viperAS.equipmentName); yield return Frames();
+        Require(!viperDraft.Changed(upgrade) && !viperDraft.Dirty,"adding AS back matches the original and leaves no key");
+        foreach(var back in branch) Require(Row(back).brief==branchBrief[back] && Row(back).stripe==WorkshopUI.Mint,back.name+" is obtainable again ("+Row(back).brief+")");
+        Debug.Log("[Workshop equipment] PASS upgrade option candidates, unobtainable rows and undoing by re-adding");
+
+        // 10. 바이퍼의 얻는 길 [건틀렛 열기] → 건틀렛. 건틀렛의 얻는 길은 시작 장비이고 [시작 장비로] 대신 안내 글
+        string gauntletDoc=draft.entry.Document;
+        Require(Named("강화 전").GetComponentsInChildren<Button>().Select(b=>b.name).SequenceEqual(new[]{"강화 전/"+gauntletDoc}),"the viper is obtained from the gauntlet only");
+        Click("강화 전/"+gauntletDoc); yield return Frames();
+        Require(Live()==gauntlet,"the obtain button opens the gauntlet");
+        Require(Named("강화 전").GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="시작 장비 · 새 게임에 지급"),"the gauntlet is obtained as the start");
+        Require(Named("시작 장비").GetComponentsInChildren<Button>().Length==0 && Named("시작 장비").GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="새 게임에 이 장비로 시작"),
+            "the gauntlet row says it is the start instead of offering the button");
+        WorkshopStatusCheck.VerifyText("equipment upgrade");
+        capture?.Invoke("10");
+
+        // 11. 건틀렛 선택지를 비우면 나머지 다섯 행 ⚠·주황 막대, 건틀렛 행은 '시작' → [변경 취소] → 원래 요약·민트 막대
+        var below=new[]{viper,sc,serendipity,viperAS,marionette}; var belowBrief=below.ToDictionary(x=>x,x=>Row(x).brief);
+        Click("upgradeOptions/×/0"); yield return Frames();
+        Require(gauntlet.upgradeOptions.Length==0,"× empties the gauntlet options");
+        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
+        Require(Row(gauntlet).brief=="시작" && Row(gauntlet).stripe==WorkshopUI.Mint,"the gauntlet stays the start ("+Row(gauntlet).brief+")");
+        capture?.Invoke("11");
+        Click("변경 취소"); yield return Frames();
+        foreach(var back in below) Require(Row(back).brief==belowBrief[back] && Row(back).stripe==WorkshopUI.Mint,back.name+" is obtainable again ("+Row(back).brief+")");
+        Debug.Log("[Workshop equipment] PASS obtain row, starting equipment row and the unobtainable branch");
+
+        // 12. 건틀렛 요약 공격 +5 · 다음 강화 바이퍼 250 G → 단계당 값 1, 단계 + 세 번 → 단계 3 · 공격 +8 · 325 G · 선택지 단계 경고 → Ctrl+Z → 원래.
+        // 바이퍼는 SC·AS 275 G, 세렌디피티는 최종 장비. 단계 미리보기는 upgradeStage 슬라이더 줄이 한다(요약 열 슬라이더 없음)
+        string brief=Text("요약 본문");
+        Require(brief.Contains("공격 +5") && brief.Contains("다음 강화: "+viper.equipmentName+" · 250 G (상점당 1회)"),"the gauntlet summary: "+brief);
+        string perLevel=prefix+"/effect/valuePerLevel";
+        Child<Button>(perLevel,"값").onClick.Invoke(); yield return Frames();
+        var level=Child<TMP_InputField>(perLevel,"값 입력");
+        level.text="1"; level.onEndEdit.Invoke(level.text); yield return Frames();
+        for(int i=0;i<3;i++){ Child<Button>("upgradeStage","+").onClick.Invoke(); yield return Frames(); }
+        brief=Text("요약 본문");
+        Require(gauntlet.upgradeStage==3 && brief.Contains("단계 3") && brief.Contains("공격 +8") && brief.Contains("다음 강화: "+viper.equipmentName+" · 325 G"),"the stage-3 summary: "+brief);
+        Require(window.CheckEquipmentWarnings.Contains("선택지 단계가 높지 않음"),"the stage-1 viper option warns at stage 3: "+string.Join(",",window.CheckEquipmentWarnings));
+        capture?.Invoke("12");
+        for(int i=0;i<4 && draft.Dirty;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        brief=Text("요약 본문");
+        Require(!draft.Dirty && gauntlet.upgradeStage==0 && brief.Contains("공격 +5") && brief.Contains(" · 250 G") && !window.CheckEquipmentWarnings.Contains("선택지 단계가 높지 않음"),
+            "Ctrl+Z restores stage 0: "+brief);
+        yield return Select(Id(viper));
+        Require(Text("요약 본문").Contains("다음 강화: "+sc.equipmentName+", "+viperAS.equipmentName+" · 275 G"),"the viper summary: "+Text("요약 본문"));
+        yield return Select(Id(serendipity));
+        Require(Text("요약 본문").EndsWith("\n최종 장비",StringComparison.Ordinal),"the serendipity summary ends final: "+Text("요약 본문"));
+        Debug.Log("[Workshop equipment] PASS stage slider summary, next upgrade cost and the stage warning");
+
+        // 13. 바이퍼 [시작 장비로] → 성장 레지스트리 문서에 바이퍼 id(바로 저장)·건틀렛 '얻을 수 없음' → 건틀렛 [시작 장비로] → 키 없음(원본과 같음)·경고 없음·미저장 없음
+        var growth=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().First();
+        string growthFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(growth)).Document), growthFile=Path.Combine(growthFolder,"parameters.json");
+        bool growthExisted=Directory.Exists(growthFolder);
+        JObject GrowthSaved()=>File.Exists(growthFile) ? JObject.Parse(File.ReadAllText(growthFile)) : new JObject();
+        yield return Select(Id(viper));
+        Click("시작 장비"); yield return Frames();
+        Require(growth.startingEquipment==viper && (string)GrowthSaved()["startingEquipment"]==Id(viper),"[시작 장비로] saves the viper as the start ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
+        yield return Select(gauntletId);
+        Require(window.CheckEquipmentWarnings.FirstOrDefault()=="얻을 수 없음" && Row(gauntlet).stripe==Warn,"the gauntlet is no longer obtainable: "+string.Join(",",window.CheckEquipmentWarnings));
+        Require(Named("강화 전").GetComponentsInChildren<TMP_Text>().Any(t=>t.text.StartsWith("얻을 수 없음",StringComparison.Ordinal)),"the obtain row says unobtainable");
+        capture?.Invoke("13");
+        Click("시작 장비"); yield return Frames();
+        Require(growth.startingEquipment==gauntlet && !GrowthSaved().ContainsKey("startingEquipment") && !window.CheckEquipmentWarnings.Contains("얻을 수 없음"),
+            "the gauntlet start matches the original and drops the key ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
+        if(!growthExisted && Directory.Exists(growthFolder) && !Directory.EnumerateFiles(growthFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(growthFolder,true);
+        Require(!DraftStore.Unsaved.Any(),"equipment tree check leaves nothing unsaved");
+        Debug.Log("[Workshop equipment] PASS starting equipment round trip");
+    }
+    private static readonly Color Warn=new Color32(255,176,64,255);
+    // 목록 행의 요약 칸 글(오른쪽 정렬 라벨)과 막대 색.
+    private static (string brief,Color stripe) Row(EquipmentSO data)
+    {
+        var row=ListRows().Single(r=>r.name=="장비/"+Id(data));
+        return (row.GetComponentsInChildren<TMP_Text>().Single(t=>t.alignment==TextAlignmentOptions.MidlineRight).text,row.transform.Find("Stripe").GetComponent<Image>().color);
     }
 
     private static EquipmentSO Load(string name)
