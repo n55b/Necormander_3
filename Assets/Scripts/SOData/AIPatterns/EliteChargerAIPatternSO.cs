@@ -266,12 +266,14 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         public readonly bool WallBlocksFirst;
         public readonly bool PlayerHittable;
         public readonly RaycastHit2D PlayerHit;
+        public readonly Collider2D Obstacle;
 
-        public ChargeHitCheck(bool wallBlocksFirst, bool playerHittable, RaycastHit2D playerHit)
+        public ChargeHitCheck(bool wallBlocksFirst, bool playerHittable, RaycastHit2D playerHit, Collider2D obstacle)
         {
             WallBlocksFirst = wallBlocksFirst;
             PlayerHittable = playerHittable;
             PlayerHit = playerHit;
+            Obstacle = obstacle;
         }
     }
 
@@ -306,7 +308,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         // [최적화] LayerMask.NameToLayer는 문자열 조회다. 이미 캐싱된 Layers.PlayerDash(정수 비교)를 쓴다.
         bool playerHittable = playerHit.collider != null && playerHit.collider.gameObject.layer != Layers.PlayerDash;
         bool wallBlocksFirst = obstacleHit.collider != null && (!playerHittable || obstacleHit.distance <= playerHit.distance);
-        return new ChargeHitCheck(wallBlocksFirst, playerHittable, playerHit);
+        return new ChargeHitCheck(wallBlocksFirst, playerHittable, playerHit, obstacleHit.collider);
     }
 
 
@@ -919,6 +921,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
             if (hitCheck.WallBlocksFirst)
             {
+                // 장애물이 폭탄 항아리면 터뜨린다(Object 레이어라 벽처럼 막는다).
+                TrapBombBarrel.TryHit(hitCheck.Obstacle, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject));
                 PolishFeedback.Play(FeedbackCue.ChargeWall, entity.transform.position, -dir);
                 // 벽에 닿으면 그냥 멈춘다. 패턴 1과 달리 기절은 없다(기본 공격이라 리스크가 없어야 함).
                 if (rb != null) rb.linearVelocity = Vector2.zero;
@@ -1171,6 +1175,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
             if (hitCheck.WallBlocksFirst || outOfBounds)
             {
+                if (hitCheck.WallBlocksFirst) TrapBombBarrel.TryHit(hitCheck.Obstacle, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject));
                 PolishFeedback.Play(FeedbackCue.ChargeWall, entity.transform.position, -chargeDir);
                 // 벽에 박았다 = 플레이어가 회피에 성공했다. 아래에서 기절.
                 if (rb != null) rb.linearVelocity = -chargeDir * 3f;
@@ -1331,17 +1336,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
         // 보스 근처 밀착 시 확정 피해 (꼼수 방지) - v1.5: 회피 수단은 대쉬 무적뿐입니다.
         LayerMask playerLayers = LayerMask.GetMask("Player", "Player_Dash");
-        Collider2D[] meleeHits = Physics2D.OverlapCircleAll(center, slamMeleeRadius, playerLayers);
-        foreach (var hit in meleeHits)
-        {
-            CharacterHealth pHealth = hit.GetComponentInChildren<CharacterHealth>();
-            if (pHealth == null) pHealth = hit.GetComponentInParent<CharacterHealth>();
-            bool isDashingLayer = hit.gameObject.layer == LayerMask.NameToLayer("Player_Dash");
-            if (pHealth == null || pHealth.IsDead || pHealth.Invincible || isDashingLayer) continue; // LShift 대쉬(무적/레이어 전환)로 회피 가능
-
-            // 위에서 이미 dash/무적/사망을 걸렀지만, 최종 데미지 전달은 BossCombat 단일 경로로 통일.
-            BossCombat.TryDamage(hit, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, bypassGuard: true));
-        }
+        // TryDamage가 대쉬 레이어·무적·사망을 거르고(LShift 대쉬로 회피 가능) 반경 안의 폭탄 항아리도 터뜨린다.
+        BossCombat.DealCircle(center, slamMeleeRadius, playerLayers, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, bypassGuard: true));
 
         for (int wave = 0; wave < slamWaveCount; wave++)
         {
@@ -1384,14 +1380,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
         // 공용 확장 링으로 통일. add-before-guard 순서(대쉬로 밴드를 흘려도 소비 → 재히트 없음) 보존. 웨이브마다 새 판정셋(호출 단위).
         yield return BossCombat.ExpandingRing(center, maxRadius, slamWaveExpandTime, slamRingThickness, targetLayer,
-            onHit: (hit, dir) =>
-            {
-                CharacterHealth pHealth = hit.GetComponentInChildren<CharacterHealth>() ?? hit.GetComponentInParent<CharacterHealth>();
-                bool isDashingLayer = hit.gameObject.layer == LayerMask.NameToLayer("Player_Dash");
-                if (pHealth == null || pHealth.IsDead || pHealth.Invincible || isDashingLayer) return; // 대쉬 무적으로 완전 회피
-
-                BossCombat.TryDamage(hit, new DamageInfo(slamWaveDamage, DamageType.Physical, entity.gameObject, bypassGuard: true));
-            },
+            // TryDamage가 대쉬 무적(완전 회피)·사망을 거르고, 링이 지나가는 폭탄 항아리도 터뜨린다.
+            onHit: (hit, dir) => BossCombat.TryDamage(hit, new DamageInfo(slamWaveDamage, DamageType.Physical, entity.gameObject, bypassGuard: true)),
             onExpand: (cur) =>
             {
                 if (ring == null) return;

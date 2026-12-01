@@ -51,7 +51,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
     public bool IsDead => _isDead;
 
     // 항아리는 Enemy 레이어라 적을 노리는 공격만 맞혔다. 적 공격(대상 Player·Army)도 터뜨리도록
-    // 피해 판정(BaseHitBox·Projectile)이 대상 레이어와 별도로 이 충돌체들을 받는다. 적 AI의 대상 탐색은 그대로다.
+    // 피해 판정(BaseHitBox·Projectile·BossCombat·돌진)이 대상 레이어와 별도로 이 충돌체들을 받는다. 적 AI의 대상 탐색은 그대로다.
     private static readonly Dictionary<Collider2D, TrapBombBarrel> PotColliders = new Dictionary<Collider2D, TrapBombBarrel>();
     private Collider2D[] _colliders;
 
@@ -60,6 +60,14 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
 
     /// <summary>아직 맞지 않은 항아리인가. 투사체는 이런 항아리에 맞으면 사라지고, 터지는 중인 항아리는 지나간다.</summary>
     public static bool IsLivePot(Collider2D collider) => collider != null && PotColliders.TryGetValue(collider, out var pot) && !pot.IsDead;
+
+    /// <summary>아직 맞지 않은 항아리면 피해를 주고 true. 대상 레이어 밖에서 항아리를 맞히는 판정(보스 범위·돌진)이 쓴다.</summary>
+    public static bool TryHit(Collider2D collider, DamageInfo info)
+    {
+        if (collider == null || !PotColliders.TryGetValue(collider, out var pot) || pot.IsDead) return false;
+        pot.TakeDamage(info);
+        return true;
+    }
 
     private void Awake()
     {

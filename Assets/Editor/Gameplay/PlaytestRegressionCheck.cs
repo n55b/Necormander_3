@@ -539,7 +539,7 @@ public static class PlaytestRegressionCheck
         playerHost.SetActive(false); bank.SetActive(false);
         MapGenerator.Instance = null; Object.Destroy(playerHost); Object.Destroy(bank); Object.Destroy(grid); Object.Destroy(host);
     }
-    /// <summary>폭탄 항아리: 적 근접 판정·적 화살·돌진에도 터지고, 플레이어 대시는 통과하며 걷기는 막는다.</summary>
+    /// <summary>폭탄 항아리: 적 근접 판정·적 화살·돌진·보스 범위 공격에도 터지고, 플레이어 대시는 통과하며 걷기는 막는다.</summary>
     private static IEnumerator CheckBombPots()
     {
         var potPrefab = AssetDatabase.LoadAssetAtPath<TrapBombBarrel>("Assets/Prefabs/Traps/TrapBombBarrel.prefab");
@@ -561,6 +561,11 @@ public static class PlaytestRegressionCheck
             yield return null;
         Require(swingPot.IsDead, "적 근접 판정이 폭탄 항아리를 터뜨림");
         Require(arrowPot.IsDead, "적 화살이 폭탄 항아리를 터뜨림");
+        // 보스 범위 공격(BossCombat)은 대상(Player·Army) 밖의 항아리도 맞힌다. 엘리트 내려찍기·충격파도 같은 경로다.
+        var bossPot = Object.Instantiate(potPrefab, origin + Vector2.up * 8, Quaternion.identity);
+        Physics2D.SyncTransforms();
+        BossCombat.DealCircle(bossPot.transform.position, 1f, Layers.PlayerArmy, new DamageInfo(5, DamageType.Physical, enemy));
+        Require(bossPot.IsDead, "보스 범위 공격이 폭탄 항아리를 터뜨림");
 
         var host = new GameObject("Pot dash body", typeof(Rigidbody2D), typeof(BoxCollider2D)) { layer = Layers.Player };
         var rb = host.GetComponent<Rigidbody2D>(); rb.gravityScale = 0; rb.constraints = RigidbodyConstraints2D.FreezeRotation;

@@ -351,9 +351,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
                     else
                     {
                         // 돌진에 부딪힌 폭탄 항아리는 터진다.
-                        if (TrapBombBarrel.IsPot(hit.collider))
-                            hit.collider.GetComponentInParent<TrapBombBarrel>().TakeDamage(
-                                new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject));
+                        TrapBombBarrel.TryHit(hit.collider, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject));
                         // 벽/정적 장애물에 충돌한 경우: NavMesh에서 못 움직이는 곳(끼임)일 때만 밀어서 뺀다.
                         ResolveChargeStop(entity, chargeDir, rb);
                     }
