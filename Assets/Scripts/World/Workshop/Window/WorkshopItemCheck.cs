@@ -299,7 +299,7 @@ public static class WorkshopItemCheck
         Require(!DraftStore.Unsaved.Any() && cloth.MaxStack==stack,"tab check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS content header tabs keep drafts across domains");
         // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다.
-        // 영역 타일은 전용 화면이 없는 '화면·연출'(P6까지 모든 수치의 영역 목록)이다.
+        // 영역 타일은 전용 화면이 없는 '사운드'(사운드 화면이 생기는 P6-5까지 모든 수치의 영역 목록)다. '화면·연출'은 P6-2에 전용 화면이 생겼다.
         GameObject.Find("Item detail").GetComponent<ScrollRect>().verticalNormalizedPosition=.5f; yield return Frames();
         scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0 && Location().Contains("아이템"),"item screen shows where it is ("+Location()+")");
@@ -313,17 +313,17 @@ public static class WorkshopItemCheck
         Require(Texts().Any(t=>t.text.StartsWith("2 / ",StringComparison.Ordinal)) && Search()=="" && AssetRows().Length>0,"back returns to the same asset list page");
         yield return Press(Key.Escape);
         Require(WorkshopStatusCheck.Find("콘텐츠 수치")?.gameObject.activeInHierarchy==true,"Esc goes back to the content hub");
-        Click("화면·연출"); yield return Frames();
-        Require(Search()=="PRESENTATION/" && Location().Contains("화면·연출"),"domain tile opens its filtered list ("+Location()+")");
+        Click("사운드"); yield return Frames();
+        Require(Search()=="AUDIO/" && Location().Contains("사운드"),"domain tile opens its filtered list ("+Location()+")");
         var asset=AssetRows()[0].name;
         Click(asset); yield return Frames();
         string title=asset.Substring(asset.IndexOf("   ",StringComparison.Ordinal)+3);
-        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › presentation › "+title+" ("+Location()+")");
+        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › sound › "+title+" ("+Location()+")");
         capture?.Invoke("17");
         yield return MouseBack();
-        Require(Search()=="PRESENTATION/" && AssetRows().Any(r=>r.name==asset),"mouse back restores the filtered list");
+        Require(Search()=="AUDIO/" && AssetRows().Any(r=>r.name==asset),"mouse back restores the filtered list");
         yield return MouseBack();
-        Require(WorkshopStatusCheck.Find("화면·연출")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
+        Require(WorkshopStatusCheck.Find("사운드")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
         Click("뒤로"); yield return Frames();
         Require(GameObject.Find("Card")!=null,"back reaches the home screen");
         Click("뒤로"); yield return Frames();

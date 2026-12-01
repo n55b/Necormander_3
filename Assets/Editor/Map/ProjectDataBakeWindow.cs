@@ -227,7 +227,17 @@ public static class ProjectDataBakeCheck
             "(a) the int vector element, the int vector field and the camera color are baked");
         foreach (string document in documents)
             Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
-        Debug.Log("[ProjectDataBakeCheck] PASS presentation (a) color, sound, sound list and vectors");
+        // 인스펙터 소유(P6 명세 9장 12 → 11장 (a) 검토, P6-2): 화면·연출 설정 SO 11개와 맵 생성 SO는 제작실이 맡는다.
+        // Locked는 편집 칸(그 아래 편집 칸이 있는 묶음 포함)만 회색이고 프리팹 칸·읽기 전용 칸(렌즈)은 열어 둔다.
+        Type[] owned = { typeof(CameraSettingsSO), typeof(FeedbackCatalog), typeof(AtmosphereLibrary), typeof(TerrainReliefProfile), typeof(ParticleLibrary), typeof(TextMotionLibrary),
+            typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO) };
+        Require(owned.All(t => DesignerInspectorView.OwnedByWorkshop.Contains(t)), "(a) the inspector hands the presentation settings and map generation to the workshop: missing " +
+            string.Join(", ", owned.Where(t => !DesignerInspectorView.OwnedByWorkshop.Contains(t)).Select(t => t.Name)));
+        var feedbackProperties = new SerializedObject(feedback);
+        Require(DesignerInspectorView.Locked(feedbackProperties.FindProperty("effects.Array.data[0].intensity")) && !DesignerInspectorView.Locked(feedbackProperties.FindProperty("overlayPrefab")) &&
+            !DesignerInspectorView.Locked(new SerializedObject(camera).FindProperty("orthographicSize")),
+            "(a) Locked grays an effect's intensity but not the overlay prefab or the read-only camera lens");
+        Debug.Log("[ProjectDataBakeCheck] PASS presentation (a) color, sound, sound list, vectors and inspector ownership");
     }
 
     // 장비 굽기(P5 명세 9장). (a) 강화 선택지 참조 목록 + 장비 변형 이름: 건틀렛의 upgradeOptions(참조 목록 칸)가 굽지 않은 장비 변형을

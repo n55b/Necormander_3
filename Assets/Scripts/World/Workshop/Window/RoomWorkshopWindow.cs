@@ -14,7 +14,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     public WorkshopCatalog catalog;
     // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Monsters·Minions·Home and the area header come from the in-game tool move.
     // 새 페이지는 끝에 더한다(인덱스 = 등록표·헤더 탭 순서).
-    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters, Minions, Equipment }
+    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters, Minions, Equipment, Presentation }
     private enum Tool { Select, Paint, Erase, Sample, Door, Enemy, Prop, Start, Stamp, Auto, Rect, Fill }
     private Page page;
     private Tool tool;
@@ -156,7 +156,8 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         DrawLocation(tabsEnd);                      // 화면이 헤더 줄에 둔 버튼을 피한다
         if(page!=Page.Desk) Refocus(kept);          // 방 목록은 DrawLibrary가 기존 규칙(검색→'검색' 치환, 기본 포커스)으로 고른다
         if(helpOpen) DrawHelp();                    // 단축키 카드: 페이지를 덮고, 헤더에서 여는 영역·미저장 목록은 그 위에 뜬다
-        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 단축키 카드 → 영역·미저장 목록 → 확인 모달 → 상태 줄
+        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 단축키 카드 → 영역·탭 넘침·미저장 목록 → 확인 모달 → 상태 줄
+        if(tabMenuOpen) DrawTabMenu();
         if(unsavedOpen) DrawUnsavedList();
         if(pendingConfirm!=null) DrawConfirm();     // Draw가 몇 번 다시 돌아도 모달이 남는다
         DrawStatusLine();
@@ -268,7 +269,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private void Say(string message) { notice=message; noticeFrame=Time.frameCount; if(feedback!=null) feedback.text=message; }
     private void Navigate(Page next)
     {
-        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; notice="";
+        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; tabMenuOpen=false; notice="";
         pendingDelete=null; savePanel=false; leavePrompt=false; Draw(next);
     }
     // 방은 저장 전에도 임시 저장 칸에 남는다. 확인하는 것은 콘텐츠(수치·대사·번역·아트) 미저장뿐이다.
@@ -309,6 +310,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         var keys=Keyboard.current;
         if(pendingConfirm!=null){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ pendingConfirm=null; Draw(page); } return; }   // 미저장 확인 모달
         if(areaMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ areaMenuOpen=false; Draw(page); } return; }        // 영역 전환 목록: 지도 입력도 멈춘다
+        if(tabMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ tabMenuOpen=false; Draw(page); } return; }          // 탭 넘침 메뉴도 같다
         var entry=pages[(int)page];
         // Esc·마우스 뒤로(방 편집 밖): 맨 위 팝업 → 미저장 목록 → 인라인 편집이 없을 때 뒤로. 방 편집의 Esc·나가기는 지도 입력(UpdateMap)이 그대로 쓴다.
         bool escape=keys!=null && keys.escapeKey.wasPressedThisFrame;

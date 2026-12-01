@@ -242,10 +242,11 @@ public static class ProjectParameters
     internal static string Original(ScriptableObject source,Field field)=>originals.TryGetValue(source,out var values) &&
         values.TryGetValue(field.path,out var original) ? field.Format(original) : field.Text();
     private static readonly HashSet<string> skipped=new(StringComparer.Ordinal);
-    internal static void Apply(ScriptableObject source,JObject values)
+    // known: 이 소스의 지금 구조로 만든 칸 표(DraftStore의 값 한 칸 쓰기). 없으면 여기서 만든다.
+    internal static void Apply(ScriptableObject source,JObject values,IReadOnlyDictionary<string,Field> known=null)
     {
         if(values.Count==0 && !Applied(source)) return;
-        var fields=Fields(source).ToDictionary(f=>f.path,StringComparer.Ordinal);
+        IReadOnlyDictionary<string,Field> fields=known ?? Fields(source).ToDictionary(f=>f.path,StringComparer.Ordinal);
         var pending=new Dictionary<Field,object>();
         foreach(var pair in values)
         {
@@ -287,6 +288,18 @@ public static class ProjectParameters
         [typeof(MainMinionDataSO)]=("바로(다음 공격·시전부터) · 마을·보상 후보는 다음에 열 때부터",null),   // 시전·자동 공격·대쉬가 쓸 때마다 SO를 읽는다
         [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
         [typeof(EquipmentSO)]=("평타·손 모양·세렌디피티는 바로 · 패시브는 다음 장착·층부터",null),   // 스탯형 패시브는 장착·플레이어 생성 때 계산해 붙인다
+        // 화면·연출 설정 SO(이관 계획 P6 명세 4.3). 렌즈는 읽기 전용이라 CameraSettingsSO.Changed를 부르지 않는다.
+        [typeof(CameraSettingsSO)]=("바로",null),
+        [typeof(HitBoxColorConfigSO)]=("다음 판정부터",null),
+        [typeof(FeedbackCatalog)]=("다음 재생부터",null),
+        [typeof(AtmosphereLibrary)]=("바로",null),
+        [typeof(TerrainReliefProfile)]=("다음 방부터",null),           // WallContactShadows가 방을 그릴 때 절벽 높이를 굽는다
+        [typeof(ParticleLibrary)]=("바로",null),                       // WorldSparkField가 방출할 때마다 예산을 읽는다
+        [typeof(TextMotionLibrary)]=("다음 표시부터",null),
+        [typeof(CombatTextLibrary)]=("다음 표시부터",null),
+        [typeof(StatusEffectPalette)]=("다음 표시부터",null),
+        [typeof(UISkinSettings)]=("바로",_=>UISkinSettings.NotifyChanged()),   // 켜진 스킨 부품(UISkinPart)이 다시 칠한다
+        [typeof(UIChrome)]=("다음에 여는 창부터",null),
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()

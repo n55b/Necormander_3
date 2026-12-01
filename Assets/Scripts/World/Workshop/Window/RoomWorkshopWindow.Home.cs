@@ -13,11 +13,13 @@ public sealed partial class RoomWorkshopWindow
     private static readonly (string caption,string summary)[] areas=
     {
         ("레벨","방 목록 · 방 편집 · 층 · 튜토리얼 · 마을"),
-        ("게임 콘텐츠","플레이어 · 소환수 · 몬스터 · 아이템 · 장비 · 상태이상"),
+        ("게임 콘텐츠","플레이어 · 소환수 · 몬스터 · 아이템 · 장비 · 상태이상 · 화면·연출"),
         ("글","대사 편집 · UI·보상 번역"),
         ("아트","ARTIST 원본 · 기준 팔레트"),
     };
-    private bool areaMenuOpen;
+    private bool areaMenuOpen, tabMenuOpen;
+    private Page[] tabMenu=Array.Empty<Page>();   // 넘침 메뉴의 탭(DrawHeader가 채운다, 등록 순서)
+    private int tabMenuRight;                     // [탭 더 보기] 오른쪽 끝. 메뉴는 그 아래 오른쪽 맞춤이다
     private string findQuery="";
     private TMP_InputField findInput;
 
@@ -45,24 +47,53 @@ public sealed partial class RoomWorkshopWindow
         }
         HintOn(Btn("처음 화면",7,5,58,20,()=>Navigate(Page.Home)),"처음 화면  ·  작업 종류 카드 · 최근 작업 · 찾기 Ctrl+F");
         Btn(areas[(int)area.Value].caption+" ▼",68,5,76,20,()=>{areaMenuOpen=!areaMenuOpen;Draw(page);},areaMenuOpen,"영역");
-        int x=148;
         // 탭이 없는 화면(모든 수치·방 편집·Git 등)은 그 영역의 첫 탭을 켜 둔다. 옛 헤더가 콘텐츠 하위 화면에서 '게임 콘텐츠'를 켠 것과 같다.
         var lit=pages[(int)page].Tab.caption!=null ? page : FirstPage(area.Value);
+        // 탭 줄(이관 계획 P6 명세 D3): 등록 순서로 놓다가 끝이 ? 앞(x439)을 넘는 탭부터 넘침 메뉴로 보낸다. 넘침이 있으면 […](20)+간격 3을 남긴다.
+        // 켜진 탭이 넘침이면 허브 탭을 빼고 뒤에서부터 보이는 탭을 넘침으로 옮겨 자리를 만든 뒤 켜진 탭을 보이는 줄 끝에 둔다. 넘침 목록은 등록 순서다.
+        const int Start=148,Gap=3,More=20; int room=BackX-89-4-Start;
+        int Width(IEnumerable<Page> list)=>list.Sum(p=>pages[(int)p].Tab.width+Gap)-Gap;
+        var shown=new List<Page>(); var hidden=new List<Page>();
         for(int i=0;i<pages.Length;i++)
+            if(pages[i].Area==area && pages[i].Tab.caption!=null) (hidden.Count==0 && Width(shown.Append((Page)i))<=room ? shown : hidden).Add((Page)i);
+        void Spill(int need){ while(shown.Count>1 && Width(shown)+need>room){ hidden.Add(shown[^1]); shown.RemoveAt(shown.Count-1); } }
+        if(hidden.Count>0) Spill(Gap+More);
+        if(hidden.Remove(lit)){ Spill(Gap+pages[(int)lit].Tab.width+Gap+More); shown.Add(lit); }
+        hidden.Sort();
+        int x=Start;
+        foreach(var target in shown)
         {
-            var tab=pages[i].Tab;
-            if(pages[i].Area!=area || tab.caption==null) continue;
-            var target=(Page)i; var open=pages[i].Open;
-            // 전용 화면 탭(Open)은 DraftStore 초안을 다시 잡으므로 도메인 사이를 오가도 미저장 초안이 남는다.
-            // 보고 있는 화면의 탭을 다시 누르면 그 목록으로 간다(대사·아트·번역의 옛 [목록] 버튼 자리). 다른 화면에서 누르면 하던 항목이 그대로 열린다.
-            Action go=open ?? (page==target ? (Action)(()=>Restore(new Spot{page=target})) : ()=>Navigate(target));
-            var button=Btn(tab.caption,x,5,tab.width,20,go,lit==target,tab.id);
+            var tab=pages[(int)target].Tab;
+            var button=Btn(tab.caption,x,5,tab.width,20,TabAction(target),lit==target,tab.id);
             // 켜진 탭 이름표 = 위치 전체(탭 여섯이면 위치 표시가 자리 없어 숨는다. 가리키면 보인다). 검사는 이 이름표를 CheckLocation과 비교한다.
             if(lit==target) WorkshopTip.On(button,()=>string.Join(" › ",Location()));
-            if(open!=null) button.interactable=ProjectContentStore.Authoring;   // 허브 타일과 같다
-            x+=tab.width+3;
+            if(pages[(int)target].Open!=null) button.interactable=ProjectContentStore.Authoring;   // 허브 타일과 같다
+            x+=tab.width+Gap;
+        }
+        tabMenu=hidden.ToArray();
+        if(hidden.Count>0)
+        {
+            string names=string.Join(" · ",hidden.Select(p=>pages[(int)p].Tab.caption));
+            var more=Btn("…",x,5,More,20,()=>{tabMenuOpen=!tabMenuOpen;Draw(page);},tabMenuOpen,"탭 더 보기");
+            WorkshopTip.On(more,()=>names); HintOn(more,"다른 화면  ·  "+names);
+            tabMenuRight=x+More; x+=More+Gap;
         }
         return x+3;
+    }
+    // 탭이 여는 동작(헤더 탭과 넘침 메뉴 행 공용). 전용 화면 탭(Open)은 DraftStore 초안을 다시 잡으므로 도메인 사이를 오가도 미저장 초안이 남는다.
+    // 보고 있는 화면의 탭을 다시 누르면 그 목록으로 간다(대사·아트·번역의 옛 [목록] 버튼 자리). 다른 화면에서 누르면 하던 항목이 그대로 열린다.
+    private Action TabAction(Page target)=>pages[(int)target].Open ?? (page==target ? (Action)(()=>Restore(new Spot{page=target})) : ()=>Navigate(target));
+    // 넘침 메뉴: [탭 더 보기] 아래 오른쪽 맞춤 목록. 행 id = 그 탭 id. Frame 자식이라 헤더 탭 검사(CheckHeaderTabs)에 걸리지 않는다.
+    private void DrawTabMenu()
+    {
+        WorkshopUI.Blocker(content,Color.clear,()=>{tabMenuOpen=false;Draw(page);});
+        var box=WorkshopUI.Frame(content,"Tab menu",tabMenuRight-120,28,120,8+tabMenu.Length*22).rectTransform;
+        for(int i=0;i<tabMenu.Length;i++)
+        {
+            var target=tabMenu[i]; var tab=pages[(int)target].Tab; var go=TabAction(target);
+            var item=WorkshopUI.Button(box,tab.caption,4,4+i*22,112,20,()=>Safe(()=>{tabMenuOpen=false;Draw(page);go();}),false,tab.id ?? tab.caption);
+            if(pages[(int)target].Open!=null) item.interactable=ProjectContentStore.Authoring;
+        }
     }
     // 영역 전환 목록. 그리는 순서는 미저장 목록과 같은 자리(페이지 위)다.
     private void DrawAreaMenu()

@@ -11,12 +11,13 @@ using Entry = ProjectParameterBindings.Entry;
 public sealed partial class RoomWorkshopWindow
 {
     // group은 걸러 낼 DATA 영역 접두. 소유 화면이 생기기 전까지 그 영역만 걸러 낸 모든 수치를 연다.
+    // 전용 화면(소환수·몬스터·아이템·장비·상태이상·화면·연출)은 등록표의 Open으로 연다.
     private static readonly (string caption,string id,string group,Page open)[] contentTiles=
     {
         ("플레이어","플레이어 수치",null,Page.Balance),("소환수","소환수","BALANCE/MINION",Page.Minions),
         ("몬스터","몬스터","BALANCE/ENEMY",Page.Monsters),("아이템","아이템","BALANCE/ITEMS",Page.Items),
         ("장비","장비","BALANCE/EQUIPMENT",Page.Equipment),("상태이상","상태이상","BALANCE/STATUS",Page.Status),
-        ("화면·연출","화면·연출","PRESENTATION/",Page.Parameters),("사운드","사운드","AUDIO/",Page.Parameters),
+        ("화면·연출","화면·연출","PRESENTATION/",Page.Presentation),("사운드","사운드","AUDIO/",Page.Parameters),
         ("대사","대사 편집",null,Page.Dialogue),("번역","UI·보상 번역",null,Page.Translations),("아트","아트 원본",null,Page.Art),
         ("플레이테스트","플레이테스트",null,Page.Content),("모든 수치","콘텐츠 수치",null,Page.Parameters),
     };
@@ -35,13 +36,14 @@ public sealed partial class RoomWorkshopWindow
         return dataCatalog=sources.Concat(ProjectContentVariants.Entries).ToArray();
     }
     // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적·소환수는 게임에 보이는 이름(MonsterName),
-    // 원본 소환수 스킬은 skillName(비면 에셋 이름), 새 콘텐츠 스킬은 title. 장비는 equipmentName(새 장비는 변형 이름이 그 칸에 들어간다).
-    private static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? MonsterName(e) :
+    // 원본 소환수 스킬은 skillName(비면 에셋 이름), 새 콘텐츠 스킬은 title. 장비는 equipmentName(새 장비는 변형 이름이 그 칸에 들어간다). 설정 SO는 SettingTitles.
+    private static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source!=null && SettingTitles.TryGetValue(e.source.GetType(),out var setting) ? setting :
+        e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? MonsterName(e) :
         e.source is MinionSkillSO skill && !IsItemVariant(e) && !string.IsNullOrWhiteSpace(skill.skillName) ? skill.skillName :
         e.source is EquipmentSO eq && !string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.equipmentName : e.Title;
     // 몬스터 타일은 적·군집·AI 패턴(Minion 폴더 패턴과 새 콘텐츠 포함)을, 소환수 타일은 메인 소환수와 소환수 스킬을 센다(Minion 폴더 패턴은 몬스터가 먼저).
     private static string TileOf(Entry e)=>e.source is ItemSO ? "아이템" : e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO ? "몬스터" :
-        e.source is MainMinionDataSO or MinionSkillSO ? "소환수" : e.source is EquipmentSO ? "장비" :
+        e.source is MainMinionDataSO or MinionSkillSO ? "소환수" : e.source is EquipmentSO ? "장비" : IsSetting(e) ? "화면·연출" :
         contentTiles.FirstOrDefault(t=>t.group!=null && e.group.StartsWith(t.group,StringComparison.Ordinal)).id ?? "콘텐츠 수치";
     private void OpenTile((string caption,string id,string group,Page open) tile)
     {
@@ -50,10 +52,11 @@ public sealed partial class RoomWorkshopWindow
         OpenParameters(tile.group ?? "");   // 수치 타일은 늘 그 영역(모든 수치는 전체)의 에셋 목록을 연다. 하던 항목은 최근 칩·뒤로가기로 연다
     }
     // 소유 화면으로 연다: 상태이상 원본은 상태이상 화면, 아이템·적·군집·AI 패턴(변형 포함)은 그 화면(군집·패턴은 몬스터 화면의 그 보기),
-    // 메인 소환수·소환수 스킬은 소환수 화면(스킬은 스킬 보기), 장비(변형 포함)는 장비 화면, 그 밖은 모든 수치.
+    // 메인 소환수·소환수 스킬은 소환수 화면(스킬은 스킬 보기), 장비(변형 포함)는 장비 화면, 설정 SO는 화면·연출(그 문서의 첫 묶음), 그 밖은 모든 수치.
     private void OpenContent(string document)
     {
-        if(EnsureCatalog().Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
+        if(EnsureCatalog().Any(e=>e.Document==document && IsSetting(e))){ OpenPresentation(document); return; }
+        if(dataCatalog.Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is ItemSO)){ OpenItems(document); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO)){ OpenMonsters(document); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is MainMinionDataSO or MinionSkillSO)){ OpenMinions(document); return; }

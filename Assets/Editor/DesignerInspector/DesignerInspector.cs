@@ -48,12 +48,14 @@ public sealed class DesignerInspectorView
 
     // 이 화면이 그리는 SO의 DATA 덮어쓰기 키. 파일 수정 시각이 같으면 다시 읽지 않는다.
     private string overridePath; private DateTime overrideStamp; private HashSet<string> overrides = new HashSet<string>();
-    private bool owned;
-    // 제작실이 편집을 맡은 타입. 도메인이 제작실로 옮겨 갈 때마다 한 줄씩 더한다. Sunyunie 상태이상 탭도 이 인스펙터라 함께 막힌다.
-    // 막는 칸은 제작실이 편집하는 칸(ProjectParameters.EditablePaths)뿐이다. 프리팹·소리·색·곡선처럼 제작실에 없는 칸은 여기서 고친다.
+    // 제작실이 편집을 맡은 타입. 도메인이 제작실로 옮겨 갈 때마다 한 줄씩 더한다. Sunyunie 연출 탭도 이 판정(전용 인스펙터의 Locked)으로 함께 막힌다.
+    // 도메인: 상태이상 · 아이템 · 몬스터(적·AI 패턴·군집) · 소환수(메인·스킬) · 장비 · 화면·연출(설정 SO 11개, P6-2) · 맵 생성(모든 수치 WORLD/GENERATION).
+    // 막는 칸은 제작실이 편집하는 칸(ProjectParameters.EditablePaths)뿐이다. 프리팹·곡선·렌즈처럼 제작실에 없거나 읽기 전용인 칸은 여기서 고친다.
     internal static readonly Type[] OwnedByWorkshop = { typeof(StatusBalanceSO), typeof(ItemSO), typeof(EnemyMinionDataSO), typeof(AIPatternSO), typeof(EnemyClusterSO),
-        typeof(MainMinionDataSO), typeof(MinionSkillSO), typeof(EquipmentSO) };
-    private UnityEngine.Object editableTarget; private HashSet<string> editable = new HashSet<string>();
+        typeof(MainMinionDataSO), typeof(MinionSkillSO), typeof(EquipmentSO),
+        typeof(CameraSettingsSO), typeof(FeedbackCatalog), typeof(AtmosphereLibrary), typeof(TerrainReliefProfile), typeof(ParticleLibrary), typeof(TextMotionLibrary),
+        typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO) };
+    private static UnityEngine.Object lockedTarget; private static HashSet<string> lockedPaths = new HashSet<string>();
 
     private static string DataFile(UnityEngine.Object target, string root)
     {
@@ -101,13 +103,15 @@ public sealed class DesignerInspectorView
         }
         return string.Join("/", parts);
     }
-    // 제작실이 편집하는 칸인가: 그 키이거나 그 아래에 편집 칸이 있는 묶음. 편집 칸 표는 대상이 바뀔 때만 다시 계산한다.
-    private bool WorkshopEdits(SerializedProperty p)
+    // 제작실이 맡은 타입에서 제작실이 편집하는 칸인가: 그 키이거나 그 아래에 편집 칸이 있는 묶음(finisher.hitBoxSize·음원 배열도 회색).
+    // 전용 인스펙터(연출 카탈로그·UI 스킨)도 이 판정으로 회색을 칠한다. 편집 칸 표는 마지막 대상 하나만 캐시한다(대상이 바뀔 때만 다시 계산).
+    internal static bool Locked(SerializedProperty p)
     {
         var target = p.serializedObject.targetObject;
-        if (target != editableTarget) { editableTarget = target; editable = target is ScriptableObject so ? ProjectParameters.EditablePaths(so) : new HashSet<string>(); }
+        if (!Array.Exists(OwnedByWorkshop, t => t.IsInstanceOfType(target))) return false;
+        if (target != lockedTarget) { lockedTarget = target; lockedPaths = target is ScriptableObject so ? ProjectParameters.EditablePaths(so) : new HashSet<string>(); }
         string key = DataKey(p);
-        return editable.Contains(key) || editable.Any(k => k.StartsWith(key + "/", StringComparison.Ordinal));
+        return lockedPaths.Contains(key) || lockedPaths.Any(k => k.StartsWith(key + "/", StringComparison.Ordinal));
     }
     // 자식이 덮인 묶음도 통째로 회색이다. PropertyField(includeChildren)는 자식을 따로 막을 수 없다.
     private bool Overridden(SerializedProperty p)
@@ -147,9 +151,9 @@ public sealed class DesignerInspectorView
             ? "씬 오브젝트의 실행 중 수정은 종료 시 되돌아갑니다. SO 에셋 수정은 남을 수 있으니 원래 값을 기록하세요."
             : "이름 위에 마우스를 올리면 단위와 설명이 나옵니다. 곡선은 클릭해서 편집합니다.", MessageType.None);
         var target = serialized.targetObject;
-        owned = Array.Exists(OwnedByWorkshop, t => t.IsInstanceOfType(target));
+        bool owned = Array.Exists(OwnedByWorkshop, t => t.IsInstanceOfType(target));
         overrides = target is ScriptableObject ? CachedOverrides(target) : new HashSet<string>();
-        if (owned) KoreanEditorText.Help("회색 칸은 제작실 > 게임 콘텐츠에서 편집합니다. 프리팹·소리·색·곡선처럼 제작실에 없는 칸은 여기서 고칩니다.", MessageType.Info);
+        if (owned) KoreanEditorText.Help("회색 칸은 제작실 > 게임 콘텐츠에서 편집합니다. 프리팹·곡선처럼 제작실에 없는 칸과 읽기 전용 칸(렌즈·PPU 등)은 여기서 고칩니다.", MessageType.Info);
         else if (overrides.Count > 0) KoreanEditorText.Help("DATA가 덮어씀: " + overrides.Count + "개 항목은 제작실 값이 게임에 적용됩니다. 회색 항목은 여기서 바꿔도 반영되지 않습니다.", MessageType.Warning);
         var iterator = serialized.GetIterator();
         bool enter = true;
@@ -279,7 +283,7 @@ public sealed class DesignerInspectorView
     private void DrawValue(Rect rect, SerializedProperty p)
     {
         var label = Content(p);
-        using (new EditorGUI.DisabledScope(owned && WorkshopEdits(p) || Overridden(p)))
+        using (new EditorGUI.DisabledScope(Locked(p) || Overridden(p)))
         {
             if (p.isArray && p.propertyType != SerializedPropertyType.String)
             {

@@ -50,7 +50,7 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Items]       =new PageEntry{Draw=DrawItems,Save=SaveItem,Draft=()=>itemDraft,Trial=StartContentTrial,Keys=ItemKeys,Reset=ResetItems,Area=Area.Content,
             Tab=("아이템",44,"탭/아이템"),Open=()=>OpenItems(null)};
         // 탭 폭은 위치 표시 자리(탭 끝~? 버튼 x443)와 나눠 쓴다. 탭 여섯이면 끝 x411이라 위치 표시는 숨고 켜진 탭 이름표가 위치를 보인다(DrawHeader).
-        // 탭 끝이 x439(? 앞 4px)를 넘으면 넘침 메뉴(이관 계획 P4 명세 D3 H2)를 만든다. 자동 점검 '헤더 · 탭 자리'가 먼저 알린다.
+        // 탭 끝이 x439(? 앞 4px)를 넘는 탭은 넘침 메뉴([탭 더 보기])로 가고 켜진 탭은 늘 보인다(Home.cs DrawHeader, 이관 계획 P6 명세 D3).
         pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>MonsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
         pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Trial=StartContentTrial,Keys=MinionKeys,Reset=ResetMinions,
@@ -58,6 +58,9 @@ public sealed partial class RoomWorkshopWindow
         // F6(Trial): 고른 장비를 그 단계로 장착해 시험한다(WorkshopReturn.Give, 강화 ±는 도구막대 장비 패널).
         pages[(int)Page.Equipment]   =new PageEntry{Draw=DrawEquipment,Save=SaveEquipment,Draft=()=>equipDraft,Trial=StartContentTrial,Keys=EquipmentKeys,Reset=ResetEquipment,
             Area=Area.Content,Tab=("장비",32,"탭/장비"),Open=()=>OpenEquipment(null)};
+        // 화면·연출(묶음 화면, Groups.cs·Presentation.cs). 탭은 허브 화면에서 넘침 메뉴에 든다. F6은 빈 시험장이다(월드 연출을 직접 보며 다듬는다).
+        pages[(int)Page.Presentation]=new PageEntry{Draw=DrawPresentation,Save=()=>SaveGroup(presentation),Draft=()=>presentation.draft,Trial=StartContentTrial,
+            Keys=()=>GroupKeys(presentation),Reset=()=>ResetGroups(presentation),Area=Area.Content,Tab=("화면·연출",58,"탭/화면·연출"),Open=()=>OpenPresentation(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }

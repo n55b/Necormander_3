@@ -189,6 +189,12 @@ public static class WorkshopStatusCheck
         Require(found.Length==1,found.Length+" active buttons named '"+name+"'");
         found[0].onClick.Invoke();
     }
+    // 게임 콘텐츠 헤더 탭을 누른다. 헤더에 보이면 그 탭, 넘침 메뉴에 있으면 [탭 더 보기] → 메뉴 행(이관 계획 P6 명세 D3, 행 id = 탭 id).
+    internal static IEnumerator Tab(string id)
+    {
+        if(!(Find(id) is Button shown && shown.gameObject.activeInHierarchy)){ Click("탭 더 보기"); yield return Frames(); }
+        Click(id); yield return Frames();
+    }
     internal static IEnumerator Frames(int count=2)
     {
         int end=Time.frameCount+count;

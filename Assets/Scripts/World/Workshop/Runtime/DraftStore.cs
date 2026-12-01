@@ -102,7 +102,7 @@ internal static class DraftStore
         if(value!=null && value!=ProjectParameters.Original(d.entry.source,f)) f.Parse(value); else value=null;
         if(d.lastPath!=f.path){ Push(d); d.lastPath=f.path; }   // Push가 lastPath를 비우므로 그 뒤에 넣는다
         if(value==null) d.values.Remove(f.path); else d.values[f.path]=value;
-        if(d.live) Apply(d);
+        if(d.live) Apply(d,valuesOnly:true);
     }
     // 구조 편집(ProjectStructure.AddElement 등)과 여러 값을 한 번에 바꾸는 편집. 실행 취소 한 번이다.
     internal static void Edit(Draft d,Action<Dictionary<string,string>,JObject> change)
@@ -181,9 +181,11 @@ internal static class DraftStore
         Preview(false); drafts.Clear();
     }
 
-    private static void Apply(Draft d)=>Apply(d,d.files,d.values);
+    private static void Apply(Draft d,bool valuesOnly=false)=>Apply(d,d.files,d.values,valuesOnly);
     // 구조 → 값 → 변형 이름 → 레지스트리 목록 → 필드 목록. 시험 씬의 바인딩이 되덮지 않게 적용됨으로 표시한다.
-    private static void Apply(Draft d,Dictionary<string,string> files,JObject values)
+    // valuesOnly: 값 한 칸 쓰기(Set). 구조 파일이 그대로라 칸 목록이 같으므로 d.byPath로 적용하고 다시 만들지 않는다(값은 칸 목록을 바꾸지 않는다).
+    // ponytail: 연출 카탈로그(칸 약 2,800)의 live 쓰기 한 번이 칸 목록을 두 번 만들어 85ms였다(P6-2 측정). 그래도 끊기면 Fields를 소스·구조 판별로 캐시한다.
+    private static void Apply(Draft d,Dictionary<string,string> files,JObject values,bool valuesOnly=false)
     {
         var source=d.entry.source;
         if(source==null) return;
@@ -193,12 +195,12 @@ internal static class DraftStore
             Debug.LogWarning("[DATA] "+d.entry.Document+" · "+e.Message+" · 구조를 적용하지 않습니다.");
             ProjectStructure.Apply(d.entry,ProjectStructure.None);
         }
-        ProjectParameters.Apply(source,values);
+        ProjectParameters.Apply(source,values,valuesOnly ? d.byPath : null);
         if(d.entry.group==ProjectContentVariants.Folder && files.TryGetValue("definition.json",out var json) &&
             (string)JObject.Parse(json)["title"] is string title) ProjectContentVariants.Name(source,title);
         ProjectParameterBindings.Rebuild();
         ProjectParameterBindings.MarkLoaded(source);
-        Refields(d);
+        if(!valuesOnly) Refields(d);
     }
     private static string Snapshot(Draft d)=>new JObject{["v"]=d.values.DeepClone(),["f"]=JObject.FromObject(d.files)}.ToString(Newtonsoft.Json.Formatting.None);
     private static void Push(Draft d){ d.undo.Push(Snapshot(d)); d.redo.Clear(); d.lastPath=null; }

@@ -40,7 +40,8 @@ public sealed class ExistingFeedbackCatalogEditor
             if (!string.IsNullOrWhiteSpace(search) && title.IndexOf(search, StringComparison.OrdinalIgnoreCase) < 0) continue;
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.PropertyField(entry.FindPropertyRelative("enabled"), new GUIContent(title));
+                var enabled = entry.FindPropertyRelative("enabled");   // 사용 체크는 제작실 화면·연출 > 연출의 칸이다(회색). 원본 편집기는 그대로 연다
+                using (new EditorGUI.DisabledScope(DesignerInspectorView.Locked(enabled))) EditorGUILayout.PropertyField(enabled, new GUIContent(title));
                 if (GUILayout.Button(entry.isExpanded ? "접기" : "조절", GUILayout.Width(44))) entry.isExpanded = !entry.isExpanded;
             }
             if (!entry.isExpanded) continue;

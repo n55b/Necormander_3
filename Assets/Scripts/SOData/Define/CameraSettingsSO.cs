@@ -19,11 +19,12 @@ public class CameraSettingsSO : ScriptableObject
 
     [Header("Lens (CinemachineCamera)")]
     [Tooltip("화면에 보이는 세로 절반 크기(월드 유닛). 아무 값이나 사용 가능.")]
-    [Min(0.01f)] public float orthographicSize = 5.625f;
+    // 렌즈·PPU·제외 씬은 편집 모드에서 씬에 적용하는 저작 값이라 Unity(Sunyunie 화면 탭)에서 고친다. 제작실은 읽기만 한다(이관 계획 2장 6항).
+    [WorkshopReadOnly, Min(0.01f)] public float orthographicSize = 5.625f;
 
     [Header("Pixel Art")]
     [Tooltip("아트 원본의 PPU. 이 값에 맞는 렌즈 크기는 Sunyunie Panel에서 적용할 수 있습니다.")]
-    [Min(1)] public int assetsPPU = 32;
+    [WorkshopReadOnly, Min(1)] public int assetsPPU = 32;
     [Tooltip("빌드에 포함할 정수 확대 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
     public Shader upscaleShader;
 
@@ -73,7 +74,7 @@ public class CameraSettingsSO : ScriptableObject
 
     [Header("제외")]
     [Tooltip("여기 적은 씬 이름에는 적용하지 않는다.")]
-    public List<string> excludedScenes = new List<string>();
+    [WorkshopReadOnly] public List<string> excludedScenes = new List<string>();
 
     /// <summary>값이 바뀌었을 때 (인스펙터 수정 등) 발생.</summary>
     public static event Action Changed;

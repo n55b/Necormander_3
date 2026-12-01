@@ -46,7 +46,7 @@ public enum FeedbackShape { [InspectorName("방향 파편")] Rays, [InspectorNam
 public class FeedbackRecipe
 {
     [HideInInspector, WorkshopKey] public string id;
-    public FeedbackCue cue;
+    [WorkshopReadOnly] public FeedbackCue cue;   // 효과의 정체: 바꾸면 다른 효과가 된다(제작실은 읽기만)
     public string title;
     [TextArea] public string description;
     public bool enabled = true;
@@ -105,7 +105,7 @@ public enum ExistingFeedbackCue
 public class ExistingFeedbackEntry
 {
     [HideInInspector, WorkshopKey] public string id;
-    public ExistingFeedbackCue cue;
+    [WorkshopReadOnly] public ExistingFeedbackCue cue;
     public bool enabled = true;
     public string title;
     [TextArea] public string description;
@@ -166,6 +166,7 @@ public class FeedbackCatalog : ScriptableObject
     [InspectorName("대시 잔상 미리 준비할 개수")]
     [Tooltip("각 캐릭터가 활성화된 뒤 잔상을 나눠 만든다. 0이면 첫 대시 때 생성한다.")]
     [Range(0, 8)] public int prewarmGhostCount = 2;
+    [Header("저체력·간격·바닥 재질 색")]
     [Range(0,1)] public float lowHealthRatio = .25f;
     [Min(.1f)] public float lowHealthInterval = 1.25f;
     [Min(.05f)] public float ambientInterval = .9f;
@@ -176,6 +177,7 @@ public class FeedbackCatalog : ScriptableObject
     public Color dirtColor = new Color(.75f,.65f,.46f,.8f);
     public Color stoneColor = new Color(.8f,.85f,.9f,.8f);
     public Color waterColor = new Color(.45f,.8f,1f,.7f);
+    [Header("카메라·시간 프리셋")]
     [InspectorName("카메라·시간 프리셋")] public ImpactProfile[] impactProfiles =
     {
         new ImpactProfile(ImpactKind.Normal, 1, 1, 65, 0),
