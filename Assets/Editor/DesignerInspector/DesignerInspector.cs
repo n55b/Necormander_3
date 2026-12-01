@@ -264,7 +264,7 @@ public sealed class DesignerInspectorView
     private void DrawValue(Rect rect, SerializedProperty p)
     {
         var label = Content(p);
-        using (new EditorGUI.DisabledScope(owned || DesignerInspectorLabels.ReadOnly(Field(p)) || Overridden(p)))
+        using (new EditorGUI.DisabledScope(owned || Overridden(p)))
         {
             if (p.isArray && p.propertyType != SerializedPropertyType.String)
             {

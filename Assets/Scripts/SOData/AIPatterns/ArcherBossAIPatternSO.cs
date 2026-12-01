@@ -22,7 +22,6 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
     }
 
     [Header("페이즈 설정")]
-    public float phase2HpThreshold = 350f;
     public EnemyMinionDataSO phase2Data; // 2페이즈 전용 스탯 데이터 (이 값이 있으면 체력 0 도달 시 부활하며 전환)
     [SerializeField, WorkshopReadOnly] private bool isPhase2 = false;
 
@@ -46,7 +45,6 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
 
     [Header("패턴 2: 부채꼴 발사")]
     public float fanWarningTime = 2.0f;
-    public int arrowsPerDirection = 3;
     public float spreadAngle = 15f;
 
     [Header("기절과 드롭")]

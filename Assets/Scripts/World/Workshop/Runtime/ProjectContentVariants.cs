@@ -160,7 +160,7 @@ internal static class ProjectContentVariants
         {
             case ItemSO item:item.itemName=title;break;
             case EquipmentSO equipment:equipment.equipmentName=title;break;
-            case MainMinionDataSO minion:minion.minionName=title;break;
+            case MinionDataSO minion:minion.minionName=title;break;
             case TreasureSO treasure:treasure.itemName=title;treasure.localizedItemName=null;break;
         }
     }

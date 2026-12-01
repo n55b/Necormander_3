@@ -48,12 +48,6 @@ public static class DesignerInspectorLabels
             if (Regex.IsMatch(token.Value, "[a-zA-Z]") && !Words.ContainsKey(token.Value)) yield return token.Value;
     }
     private static string Key(FieldInfo f) => f.DeclaringType.Name + "." + f.Name;
-    private static readonly HashSet<string> Unused = new HashSet<string>
-    {
-        // 궁수 엘리트를 되살릴 때 쓸 수 있어 남긴 필드다.
-        "ArcherBossAIPatternSO.phase2HpThreshold", "ArcherBossAIPatternSO.arrowsPerDirection"
-    };
-    public static bool ReadOnly(FieldInfo f) => f != null && Unused.Contains(Key(f));
 
     public static GUIContent Content(FieldInfo field, string fallback, string existingHelp, bool code = false)
     {
@@ -92,11 +86,6 @@ public static class DesignerInspectorLabels
         if (range != null) help += $"\n조절 범위: {range.min:g} ~ {range.max:g}.";
         var min = field.GetCustomAttribute<MinAttribute>();
         if (min != null) help += $"\n최솟값: {min.min:g}.";
-        if (ReadOnly(field))
-        {
-            if (!label.StartsWith("사용 안 함")) label = "사용 안 함: " + label;
-            help = "현재 코드에서 값을 읽는 곳이 없는 남은 설정입니다. 바꿔도 효과가 없습니다. 데이터 호환을 위해 보존했습니다.";
-        }
         help += "\n코드: " + Key(field);
         if (code) label += " · " + field.Name;
         return new GUIContent(label, help);

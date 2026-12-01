@@ -22,6 +22,10 @@ public static class ProjectParameters
     // 변형의 이름은 definition.json title 하나라 변형에서는 열지 않는다.
     private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName")};
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
+    // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
+    private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
+    // DesignerInspector(Editor 어셈블리)가 소유 타입에서 막을 칸. 읽기 전용(WorkshopReadOnly)은 Unity가 고치는 칸이라 뺀다.
+    public static HashSet<string> EditablePaths(ScriptableObject target)=>new(Fields(target).Where(f=>!f.readOnly).Select(f=>f.path),StringComparer.Ordinal);
     // 애니메이터 상태 이름과 패턴 문구 원본은 보이기만 한다.
     private static readonly string[] ReadOnlyPrefixes={"animState_","label_"};
 
@@ -119,6 +123,7 @@ public static class ProjectParameters
                 if(f.IsInitOnly || f.IsNotSerialized || f.IsDefined(typeof(HideInInspector)) ||
                     (!f.IsPublic && !f.IsDefined(typeof(SerializeField)) && !f.IsDefined(typeof(SerializeReference)))) continue;
                 if(Array.IndexOf(KeyNames,f.Name)>=0 && f.Name!=displayName || f.Name.EndsWith("Id",StringComparison.Ordinal)) continue;
+                if(depth==0 && Array.Exists(HiddenFor,h=>h.owner.IsInstanceOfType(root) && h.field==f.Name)) continue;
                 bool readOnly=locked || f.IsDefined(typeof(WorkshopReadOnlyAttribute)) || ReadOnlyPrefixes.Any(p=>f.Name.StartsWith(p,StringComparison.Ordinal));
                 Func<object> get=()=>f.GetValue(read());
                 void Set(object v) { var owner=read(); f.SetValue(owner,v); if(type.IsValueType) write(owner); }
@@ -225,6 +230,7 @@ public static class ProjectParameters
         [typeof(ItemSO)]=("주머니 효과는 바로, 상점 진열은 다음 상점 생성부터",_=>{ if(ItemPouch.Instance!=null) ItemPouch.Instance.Refresh(); }),
         [typeof(GrowthRegistrySO)]=("다음 보상·새 게임부터",null),
         [typeof(ShopRegistrySO)]=("다음 상점 생성부터",null),
+        [typeof(EnemyMinionDataSO)]=("다음에 나오는 적부터",null),   // BaseEntity.Initialize가 소환할 때 읽는다
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()
