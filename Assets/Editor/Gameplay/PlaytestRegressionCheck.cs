@@ -172,6 +172,8 @@ public static class PlaytestRegressionCheck
         CheckDash();
         CheckAuthoredWaterBanks();
         CheckWaves();
+        var pots = CheckBombPots();
+        while (pots.MoveNext()) yield return pots.Current;
 
         var corpse = new GameObject("Missing death clip", typeof(SpriteRenderer));
         var renderer = corpse.GetComponent<SpriteRenderer>();
@@ -537,6 +539,55 @@ public static class PlaytestRegressionCheck
         playerHost.SetActive(false); bank.SetActive(false);
         MapGenerator.Instance = null; Object.Destroy(playerHost); Object.Destroy(bank); Object.Destroy(grid); Object.Destroy(host);
     }
+    /// <summary>폭탄 항아리: 적 근접 판정·적 화살·돌진에도 터지고, 플레이어 대시는 통과하며 걷기는 막는다.</summary>
+    private static IEnumerator CheckBombPots()
+    {
+        var potPrefab = AssetDatabase.LoadAssetAtPath<TrapBombBarrel>("Assets/Prefabs/Traps/TrapBombBarrel.prefab");
+        var swingPrefab = AssetDatabase.LoadAssetAtPath<BaseHitBox>("Assets/Prefabs/Effect/Combat/Skills/TelegraphHitbox Prefab.prefab");
+        var arrowPrefab = AssetDatabase.LoadAssetAtPath<Projectile>("Assets/Prefabs/Effect/Combat/Skills/Projectiles/Archer Projectile.prefab");
+        Vector2 origin = new Vector2(60, 60);
+        var swingPot = Object.Instantiate(potPrefab, origin, Quaternion.identity);
+        var arrowPot = Object.Instantiate(potPrefab, origin + Vector2.right * 8, Quaternion.identity);
+        var dashPot = Object.Instantiate(potPrefab, origin + Vector2.right * 16, Quaternion.identity);
+        // 적 근접 공격과 같은 구성: 적 강체의 자식 판정, 대상은 플레이어 편(Player·Army).
+        var enemy = new GameObject("Pot test enemy", typeof(Rigidbody2D)) { layer = Layers.Enemy };
+        enemy.GetComponent<Rigidbody2D>().gravityScale = 0;
+        enemy.transform.position = origin + new Vector2(-.5f, .4f);
+        var swing = Object.Instantiate(swingPrefab, enemy.transform.position, Quaternion.identity, enemy.transform);
+        swing.Init(new DamageInfo(5, DamageType.Physical, enemy), Layers.PlayerArmy, .3f);
+        var arrow = Object.Instantiate(arrowPrefab, origin + new Vector2(5, .4f), Quaternion.identity);
+        arrow.Init(origin + new Vector2(8, .4f), 5, Layers.PlayerArmy, enemy, 10, 2);
+        for (float end = Time.realtimeSinceStartup + 1.5f; (!swingPot.IsDead || !arrowPot.IsDead) && Time.realtimeSinceStartup < end;)
+            yield return null;
+        Require(swingPot.IsDead, "적 근접 판정이 폭탄 항아리를 터뜨림");
+        Require(arrowPot.IsDead, "적 화살이 폭탄 항아리를 터뜨림");
+
+        var host = new GameObject("Pot dash body", typeof(Rigidbody2D), typeof(BoxCollider2D)) { layer = Layers.Player };
+        var rb = host.GetComponent<Rigidbody2D>(); rb.gravityScale = 0; rb.constraints = RigidbodyConstraints2D.FreezeRotation;
+        host.GetComponent<BoxCollider2D>().size = new Vector2(1, .2f);
+        var player = host.AddComponent<PlayerController>(); player.enabled = false;
+        foreach (var extra in host.GetComponents<MonoBehaviour>()) extra.enabled = false;
+        Vector2 start = (Vector2)dashPot.transform.position + new Vector2(-2, .3f);
+        Physics2D.simulationMode = SimulationMode2D.Script;
+        try
+        {
+            rb.position = start; Physics2D.SyncTransforms();
+            player.SetDashLayer(true);
+            for (int i = 0; i < 25; i++) { player.AdvanceDash(start + Vector2.right * 3.5f, 15); Physics2D.Simulate(.02f); }
+            player.SetDashLayer(false);
+            Require(rb.position.x > dashPot.transform.position.x + 1.2f, $"대시는 폭탄 항아리를 통과 ({rb.position.x - start.x:0.00})");
+            rb.position = start; rb.linearVelocity = Vector2.zero; Physics2D.SyncTransforms();
+            for (int i = 0; i < 25; i++) { rb.linearVelocity = Vector2.right * 5; Physics2D.Simulate(.02f); }
+            Require(rb.position.x < dashPot.transform.position.x - .9f, $"걷기는 폭탄 항아리에 막힘 ({rb.position.x - start.x:0.00})");
+            Require(!dashPot.IsDead, "통과한 대시는 항아리를 터뜨리지 않음");
+        }
+        finally
+        {
+            Physics2D.simulationMode = SimulationMode2D.FixedUpdate;
+            Object.Destroy(host); Object.Destroy(enemy); Object.Destroy(dashPot.gameObject);
+        }
+    }
+
     private static void CheckAuthoredWaterBanks()
     {
         var host = new GameObject("Authored map check"); host.SetActive(false);

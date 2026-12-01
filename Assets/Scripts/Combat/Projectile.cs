@@ -154,8 +154,8 @@ public class Projectile : MonoBehaviour
             return;
         }
 
-        // 2. 타겟 레이어와 충돌 체크
-        if ((_targetLayer.value & (1 << other.gameObject.layer)) != 0)
+        // 2. 타겟 레이어와 충돌 체크. 폭탄 항아리는 어느 편의 투사체든 맞는다.
+        if ((_targetLayer.value & (1 << other.gameObject.layer)) != 0 || TrapBombBarrel.IsPot(other))
         {
             var damageable = other.GetComponent<IDamageable>();
             if (damageable == null) damageable = other.GetComponentInParent<IDamageable>();
