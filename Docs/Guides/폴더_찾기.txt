@@ -49,10 +49,8 @@ Resources
   Docs/Feedback — 연출 조절 안내와 Catalog 설명 원본
   Docs/Audio — 사운드 적용 안내·편집 수치·출처(옛 1차 음량 조정·전체 음원 목록은 Legacy/History/Docs/Audio)
   Docs/Audio/Originals — 원본 음원·라이선스 증거
-  Docs/UI — UI 문서
   Docs/Maintenance — 프로젝트 재구성 계획, 기능별 작업·검증표
   Tools/Invoke-UnityVerification.ps1 — 별도 복사본에서 Unity 기준선 검사
-  Tools/Localization — 번역 보조 도구와 Data 입력 파일
   Legacy — 실행이 끝난 도구와 코드, 과거 설계·조사 문서(History/Docs), 프롬프트와 점검·플레이 테스트 기록. 목차는 Legacy/README.md
   Logs — 맵 진단 등 로컬 생성 로그(Git 제외)
 

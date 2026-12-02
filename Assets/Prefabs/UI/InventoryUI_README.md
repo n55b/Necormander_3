@@ -29,6 +29,7 @@
 - `PouchItemSlot.prefab`: 공통 아이템 칸·아이콘·수량·선택 테두리.
 - `ItemDetails`: 오른쪽 상세. 아이콘, 이름, 등급, 보유 수량, 개당/총 효과, 다음 중첩 효과, 설명을 표시합니다.
 - 보유 종류/칸 수 제한은 없으며 아이템별 최대 중첩은 유지합니다. 아이템 버리기·분해·시너지 패널은 사용하지 않습니다.
+- 겹침·스크롤·선택·해상도 검사는 `Tools/UI/Inventory/Check stacked pouch and render`로 다시 돌립니다.
 
 ## 스프라이트·색 교체
 
@@ -39,6 +40,26 @@
 - 테두리는 Sliced/9분할, 그림 픽셀 굵기는 스킨의 `테두리 굵기 배율`로 조절합니다.
 - 크기·위치는 위 프리팹의 RectTransform/피벗/앵커/레이아웃 그룹에서 편집합니다.
 - 현재 프리팹의 배선과 640×360 미리보기는 Unity의 `Tools > UI > Checks`에서 확인합니다.
+
+### 주머니(V) 교체 대상
+
+| 프리팹 / 자식 | 교체 대상 |
+| --- | --- |
+| PouchUI / PouchWindow | 전체 주머니 배경·테두리 |
+| PouchWindow / InventoryPanel | 흰 장식 테두리 (C·V 장식 패널 역할) |
+| InventoryPanel / ItemArea | 테두리 안쪽 붉은 목록 바탕 (주머니 목록 바탕 역할) |
+| PouchWindow / ItemDetails | 상세정보 배경 |
+| InventoryPanel / Sort0~2 / Face | 정렬 버튼 |
+| ItemDetails / IconFrame, Backing | 상세 아이콘 테두리·바탕 |
+| PouchItemSlot / 루트 Image, Backing | 개별 칸 테두리·바탕 |
+| PouchItemSlot / Selection | 선택 표시. UISkinSettings의 선택 표시 테두리로 교체합니다. |
+
+- `PouchItemSlot.prefab` 한 곳을 수정하면 목록의 모든 칸에 적용됩니다.
+- 슬롯의 Backing과 Selection은 칸 크기에 맞춰 늘어나고, 수량은 오른쪽 아래에 고정됩니다. 아이콘과 텍스트는 배경 아트와 별도 오브젝트입니다.
+- 테두리를 늘릴 그림은 Sprite Editor에서 Border를 잡고 해당 Image의 Type을 Sliced로 바꿉니다. 원색 그대로 표시하려면 Image Color를 흰색으로 맞춥니다.
+- 슬롯의 frameImage는 등급 색(ItemSO.TierColor, 일반 등급은 PouchSlotUI.commonColor), 정렬 버튼의 Face는 선택 색(PouchUI의 Inspector)을 코드에서 갱신합니다. 원색 아트와 등급 색을 모두 유지하려면 원색 장식 Image와 작은 등급 테두리 Image를 분리하고 frameImage에는 등급 테두리를 연결합니다.
+- 아이템 Icon과 상세 Icon은 ItemSO.icon을 표시하는 자리입니다. 공통 장식 그림을 넣는 곳이 아닙니다.
+- PouchUI/PouchSlotUI의 연결 필드와 ScrollRect·Viewport·Content는 유지합니다. 장식 Image는 Raycast Target을 끄고 버튼의 입력용 Image는 유지합니다.
 
 ## 미니언 선택
 
