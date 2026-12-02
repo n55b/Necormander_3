@@ -8,6 +8,8 @@ public class DoorController : MonoBehaviour
     private BoxCollider2D _teleportTrigger;
     private DoorController _destinationDoor;
     private Vector3? _arrivalPoint;
+    private Vector3? _openingCenter;
+    private float _openingWidth;
     private Vector2Int _roomEntranceDirection; // 순간이동 후 플레이어가 안착할 방 내부 방향
     private static bool _isTeleporting = false;
     private bool _isEnabled = false;
@@ -18,35 +20,16 @@ public class DoorController : MonoBehaviour
         {
             _teleportTrigger = gameObject.AddComponent<BoxCollider2D>();
             _teleportTrigger.isTrigger = true;
-            
-            // 문 방향에 맞추어 트리거 감지 영역 넓히기 (벽 뚫린 3칸 영역 전체를 커버하여 공허 탈출 예방)
-            if (_roomEntranceDirection.y != 0) // Up/Down 이동 -> 가로로 긴 트리거
-            {
-                _teleportTrigger.size = new Vector2(4.5f, 1.5f);
-            }
-            else if (_roomEntranceDirection.x != 0) // Left/Right 이동 -> 세로로 긴 트리거
-            {
-                _teleportTrigger.size = new Vector2(1.5f, 4.5f);
-            }
-            else
-            {
-                _teleportTrigger.size = new Vector2(1.5f, 1.5f); // 기본값
-            }
-            
             _teleportTrigger.enabled = _isEnabled;
         }
-        else
-        {
-            // 이미 생성되어 있는 경우에도 방향에 맞게 크기 동적 갱신
-            if (_roomEntranceDirection.y != 0)
-            {
-                _teleportTrigger.size = new Vector2(4.5f, 1.5f);
-            }
-            else if (_roomEntranceDirection.x != 0)
-            {
-                _teleportTrigger.size = new Vector2(1.5f, 4.5f);
-            }
-        }
+        // 벽에 뚫린 통로 전체를 덮어 공허로 나가지 못하게 하되, 통로 옆 벽까지는 덮지 않는다.
+        // 예전 고정 너비 4.5는 통로(3칸=1.5유닛)보다 양옆으로 1.5유닛씩 넓어서, 문 옆 벽에 붙어 걷거나 대시해도 옆 방으로 넘어갔다.
+        float width = _openingWidth > 0f ? _openingWidth : 4.5f;
+        if (_roomEntranceDirection.y != 0) _teleportTrigger.size = new Vector2(width, 1.5f);      // Up/Down 문: 가로로 긴 트리거
+        else if (_roomEntranceDirection.x != 0) _teleportTrigger.size = new Vector2(1.5f, width); // Left/Right 문: 세로로 긴 트리거
+        else _teleportTrigger.size = new Vector2(1.5f, 1.5f);
+        // 앵커는 칸 중앙에서 조금 어긋날 수 있다. 판정은 뚫린 통로의 중앙에 맞춘다.
+        if (_openingCenter.HasValue) _teleportTrigger.offset = transform.InverseTransformPoint(_openingCenter.Value);
     }
 
     public void SetTriggerEnabled(bool enabled)
@@ -59,11 +42,16 @@ public class DoorController : MonoBehaviour
         }
     }
 
-    public void SetupTeleport(DoorController destination, Vector2Int entranceDir, Vector3? arrivalPoint = null)
+    /// <param name="openingCenter">벽에 뚫린 통로 입구 칸의 중앙(월드)</param>
+    /// <param name="openingWidth">통로 폭(월드). 0이면 예전 고정 너비를 쓴다.</param>
+    public void SetupTeleport(DoorController destination, Vector2Int entranceDir, Vector3? arrivalPoint = null,
+        Vector3? openingCenter = null, float openingWidth = 0f)
     {
         _destinationDoor = destination;
         _arrivalPoint = arrivalPoint;
         _roomEntranceDirection = entranceDir;
+        _openingCenter = openingCenter;
+        _openingWidth = openingWidth;
         EnsureTriggerCollider();
     }
 

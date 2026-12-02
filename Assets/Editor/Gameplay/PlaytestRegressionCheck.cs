@@ -134,6 +134,8 @@ public static class PlaytestRegressionCheck
         CheckDash();
         CheckAuthoredWaterBanks();
         CheckWaves();
+        var pots = CheckBombPots();
+        while (pots.MoveNext()) yield return pots.Current;
 
         var corpse = new GameObject("Missing death clip", typeof(SpriteRenderer));
         var renderer = corpse.GetComponent<SpriteRenderer>();
@@ -462,16 +464,16 @@ public static class PlaytestRegressionCheck
         var landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size);
         Require(landing.x > 4f && SkillCombatUtil.IsSafeBoxLanding(landing, size), "좁은 물 건너편 몸 전체 안전 착지");
         landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 3f, size);
-        Require(landing.x < 1f && landing.x > .8f, "못 건너면 출발한 땅 끝에서 정지");
+        Require(landing.x <= 1f + SkillCombatUtil.ContactTolerance && landing.x > .8f, "못 건너면 출발한 땅 끝에서 정지");
         Require(!SkillCombatUtil.IsSafeBoxLanding(new Vector2(3.6f, .25f), size), "발 중심만 땅이고 몸이 물에 걸친 착지 거부");
         Require(!map.HasGroundSupport(new Vector2(3.95f, .25f), size), "모서리까지 전체 발 검사");
         for (int y = -12; y < 12; y++) wall.SetTile(new Vector3Int(2, y), tile);
         landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 6, size);
-        Require(landing.x < .5f, "물/땅이 뒤에 있어도 Wall 관통 금지");
+        Require(landing.x <= .5f + SkillCombatUtil.ContactTolerance, "물/땅이 뒤에 있어도 Wall 관통 금지");
         for (int i = -8; i <= 8; i++)
         {
             landing = SkillCombatUtil.GetSafeBoxDestination(start, new Vector2(1, i * .1f), 4.5f, size);
-            Require(landing.x < .5f && SkillCombatUtil.IsSafeBoxLanding(landing, size), "대각선 물가/벽 안전 착지 " + i);
+            Require(landing.x <= .5f + SkillCombatUtil.ContactTolerance && SkillCombatUtil.IsSafeBoxLanding(landing, size), "대각선 물가/벽 안전 착지 " + i);
         }
         wall.ClearAllTiles();
         // 물리 Collider도 동일하게 검사한다. 실제 대시 API -> 물리 시뮬레이션 -> 일반 이동.
@@ -499,6 +501,66 @@ public static class PlaytestRegressionCheck
         playerHost.SetActive(false); bank.SetActive(false);
         MapGenerator.Instance = null; Object.Destroy(playerHost); Object.Destroy(bank); Object.Destroy(grid); Object.Destroy(host);
     }
+    /// <summary>폭탄 항아리: 적 근접 판정·적 화살·돌진·보스 범위 공격에도 터지고, 플레이어 대시는 통과하며 걷기는 막는다.</summary>
+    private static IEnumerator CheckBombPots()
+    {
+        var potPrefab = AssetDatabase.LoadAssetAtPath<TrapBombBarrel>("Assets/Prefabs/Traps/TrapBombBarrel.prefab");
+        var swingPrefab = AssetDatabase.LoadAssetAtPath<BaseHitBox>("Assets/Prefabs/Effect/Combat/Skills/TelegraphHitbox Prefab.prefab");
+        var arrowPrefab = AssetDatabase.LoadAssetAtPath<Projectile>("Assets/Prefabs/Effect/Combat/Skills/Projectiles/Archer Projectile.prefab");
+        Vector2 origin = new Vector2(60, 60);
+        var swingPot = Object.Instantiate(potPrefab, origin, Quaternion.identity);
+        var arrowPot = Object.Instantiate(potPrefab, origin + Vector2.right * 8, Quaternion.identity);
+        var dashPot = Object.Instantiate(potPrefab, origin + Vector2.right * 16, Quaternion.identity);
+        // 적 근접 공격과 같은 구성: 적 강체의 자식 판정, 대상은 플레이어 편(Player·Army).
+        var enemy = new GameObject("Pot test enemy", typeof(Rigidbody2D)) { layer = Layers.Enemy };
+        enemy.GetComponent<Rigidbody2D>().gravityScale = 0;
+        enemy.transform.position = origin + new Vector2(-.5f, .4f);
+        var swing = Object.Instantiate(swingPrefab, enemy.transform.position, Quaternion.identity, enemy.transform);
+        swing.Init(new DamageInfo(5, DamageType.Physical, enemy), Layers.PlayerArmy, .3f);
+        var arrow = Object.Instantiate(arrowPrefab, origin + new Vector2(5, .4f), Quaternion.identity);
+        arrow.Init(origin + new Vector2(8, .4f), 5, Layers.PlayerArmy, enemy, 10, 2);
+        for (float end = Time.realtimeSinceStartup + 1.5f; (!swingPot.IsDead || !arrowPot.IsDead) && Time.realtimeSinceStartup < end;)
+            yield return null;
+        Require(swingPot.IsDead, "적 근접 판정이 폭탄 항아리를 터뜨림");
+        Require(arrowPot.IsDead, "적 화살이 폭탄 항아리를 터뜨림");
+        // 보스 범위 공격(BossCombat)은 대상(Player·Army) 밖의 항아리도 맞힌다. 엘리트 내려찍기·충격파도 같은 경로다.
+        var bossPot = Object.Instantiate(potPrefab, origin + Vector2.up * 8, Quaternion.identity);
+        Physics2D.SyncTransforms();
+        BossCombat.DealCircle(bossPot.transform.position, 1f, Layers.PlayerArmy, new DamageInfo(5, DamageType.Physical, enemy));
+        Require(bossPot.IsDead, "보스 범위 공격이 폭탄 항아리를 터뜨림");
+
+        var host = new GameObject("Pot dash body", typeof(Rigidbody2D), typeof(BoxCollider2D)) { layer = Layers.Player };
+        var rb = host.GetComponent<Rigidbody2D>(); rb.gravityScale = 0; rb.constraints = RigidbodyConstraints2D.FreezeRotation;
+        host.GetComponent<BoxCollider2D>().size = new Vector2(1, .2f);
+        var player = host.AddComponent<PlayerController>(); player.enabled = false;
+        foreach (var extra in host.GetComponents<MonoBehaviour>()) extra.enabled = false;
+        Vector2 start = (Vector2)dashPot.transform.position + new Vector2(-2, .3f);
+        Physics2D.simulationMode = SimulationMode2D.Script;
+        try
+        {
+            rb.position = start; Physics2D.SyncTransforms();
+            player.SetDashLayer(true);
+            for (int i = 0; i < 25; i++) { player.AdvanceDash(start + Vector2.right * 3.5f, 15); Physics2D.Simulate(.02f); }
+            player.SetDashLayer(false);
+            Require(rb.position.x > dashPot.transform.position.x + 1.2f, $"대시는 폭탄 항아리를 통과 ({rb.position.x - start.x:0.00})");
+            rb.position = start; rb.linearVelocity = Vector2.zero; Physics2D.SyncTransforms();
+            // 착지 계산: 항아리 안에서 끝날 대시는 앞에서 멈추고(걷기 레이어로 돌아올 때 밀려나지 않게), 너머의 빈 자리면 그대로 간다.
+            float into = player.GetSafeDashPosition(start, Vector2.right, 2f).x;
+            Require(into < dashPot.transform.position.x - .9f, $"항아리 안에서 끝날 대시는 항아리 앞에 착지 ({into - start.x:0.00})");
+            float past = player.GetSafeDashPosition(start, Vector2.right, 3.5f).x;
+            Require(past > dashPot.transform.position.x + 1.2f, $"항아리 너머 빈 자리까지는 그대로 대시 ({past - start.x:0.00})");
+            for (int i = 0; i < 25; i++) { rb.linearVelocity = Vector2.right * 5; Physics2D.Simulate(.02f); }
+            Require(rb.position.x < dashPot.transform.position.x - .9f, $"걷기는 폭탄 항아리에 막힘 ({rb.position.x - start.x:0.00})");
+            // 몸만 지나가는 경우다. 소환수 대시 공격 판정(MeleeDodgeController)은 Enemy 레이어인 항아리를 맞혀 터뜨린다.
+            Require(!dashPot.IsDead, "몸이 지나가는 것만으로는 항아리가 터지지 않음");
+        }
+        finally
+        {
+            Physics2D.simulationMode = SimulationMode2D.FixedUpdate;
+            Object.Destroy(host); Object.Destroy(enemy); Object.Destroy(dashPot.gameObject);
+        }
+    }
+
     private static void CheckAuthoredWaterBanks()
     {
         var host = new GameObject("Authored map check"); host.SetActive(false);
@@ -534,7 +596,7 @@ public static class PlaytestRegressionCheck
                     float angle = i * Mathf.PI / 8;
                     Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                     Vector2 end = SkillCombatUtil.GetSafeBoxDestination(from, dir, 4.5f, new Vector2(1, .2f));
-                    if (!map.HasGroundSupport(end, new Vector2(1.04f, .24f)))
+                    if (!SkillCombatUtil.IsSafeBoxLanding(end, new Vector2(1, .2f)))
                         throw new Exception($"Unsafe authored bank: {prefab.name}, {from}->{end}");
                     Vector2 swept = SkillCombatUtil.ClampBoxToWall(from, end - from, new Vector2(1, .2f));
                     if (Vector2.Distance(end, swept) > .001f) throw new Exception("Authored wall crossed: " + prefab.name);

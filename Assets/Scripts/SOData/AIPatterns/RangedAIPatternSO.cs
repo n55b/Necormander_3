@@ -103,11 +103,14 @@ protected override void OnWindupUpdate(BaseEntity entity)
                 _shotTelegraph = BossTelegraph.SpawnRect(shotTelegraphColor);
 
             // 플레이어는 투사체를 막지 않으므로 레인도 플레이어에서 끊지 않는다.
-            // 투사체는 Layers.WallMask 에 닿으면 소멸하므로(Projectile.OnTriggerEnter2D) 거기까지만 그린다.
+            // 투사체는 Layers.WallMask 나 아직 맞지 않은 폭탄 항아리에 닿으면 소멸하므로(Projectile.OnTriggerEnter2D) 거기까지만 그린다.
             float laneLength = projectileSpeed * lifeTime;
-            RaycastHit2D laneBlock = Physics2D.Raycast(spawnPos, _aimDir, laneLength, Layers.WallMask);
-            if (laneBlock.collider != null)
+            foreach (var laneBlock in Physics2D.RaycastAll(spawnPos, _aimDir, laneLength, Layers.WallMask | Layers.ObjectMask))
+            {
+                if (laneBlock.collider.gameObject.layer != Layers.Wall && !TrapBombBarrel.IsLivePot(laneBlock.collider)) continue;
                 laneLength = laneBlock.distance;
+                break;
+            }
 
             float progress = _windupDuration > 0f
                 ? Mathf.Clamp01((Time.time - _windupStartTime) / _windupDuration)

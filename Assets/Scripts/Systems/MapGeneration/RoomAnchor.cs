@@ -25,6 +25,17 @@ public class RoomAnchor : MonoBehaviour
         return Mathf.CeilToInt(ArrivalDistance / step - .0001f);
     }
 
+    /// <summary>OpenPassage가 뚫는 입구 칸의 중앙(월드).</summary>
+    internal Vector3 OpeningCenter(Tilemap map) => map.GetCellCenterWorld(map.WorldToCell(transform.position));
+
+    /// <summary>OpenPassage가 뚫는 통로 폭(월드): 입구 칸과 양옆 한 칸씩, 3칸.</summary>
+    internal float OpeningWidth(Tilemap map)
+    {
+        var at = map.WorldToCell(transform.position);
+        var side = new Vector3Int(-direction.y, direction.x);
+        return 3f * Vector3.Distance(map.GetCellCenterWorld(at), map.GetCellCenterWorld(at + side));
+    }
+
     internal Vector3 ArrivalPoint(Tilemap map) =>
         map.GetCellCenterWorld(map.WorldToCell(transform.position) - (Vector3Int)direction * InwardSteps(map));
 

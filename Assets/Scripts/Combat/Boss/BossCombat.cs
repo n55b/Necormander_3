@@ -13,6 +13,12 @@ public static class BossCombat
 {
     private static readonly int DashLayer = LayerMask.NameToLayer("Player_Dash");
 
+    // 폭탄 항아리의 충돌체는 대상 레이어 밖(Object)에 있다. 범위 조회에 Object를 더하고,
+    // 대상 레이어가 아닌 충돌체는 항아리만 남긴다. 항아리 피해는 TryDamage가 보낸다.
+    private static int WithPots(LayerMask targetMask) => targetMask | Layers.ObjectMask;
+    private static bool IsTarget(Collider2D col, LayerMask targetMask)
+        => col != null && (((1 << col.gameObject.layer) & targetMask) != 0 || TrapBombBarrel.IsPot(col));
+
     public static bool TryDamage(Collider2D col, DamageInfo info)
     {
         if (col == null) return false;
@@ -26,6 +32,8 @@ public static class BossCombat
             if (atkHealth != null && atkHealth.IsDead) return false;
         }
 
+        if (TrapBombBarrel.TryHit(col, info)) return true;
+
         CharacterHealth health = col.GetComponentInChildren<CharacterHealth>();
         if (health == null) health = col.GetComponentInParent<CharacterHealth>();
         if (health == null || health.IsDead || health.Invincible) return false;
@@ -36,9 +44,10 @@ public static class BossCombat
     /// <summary>center 반경 radius 안의 모든 대상(targetMask)에게 1회 피해. excludeRadius(안전지대) 이내는 제외.</summary>
     public static void DealCircle(Vector2 center, float radius, LayerMask targetMask, DamageInfo info, float excludeRadius = 0f)
     {
-        Collider2D[] hits = Physics2D.OverlapCircleAll(center, radius, targetMask);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, radius, WithPots(targetMask));
         foreach (var hit in hits)
         {
+            if (!IsTarget(hit, targetMask)) continue;
             if (excludeRadius > 0f && Vector2.Distance(center, hit.transform.position) <= excludeRadius) continue;
             TryDamage(hit, info);
         }
@@ -50,10 +59,10 @@ public static class BossCombat
         Vector2 d = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
         float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
         Vector2 center = origin + d * (length * 0.5f);
-        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(length, width), angle, targetMask);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(length, width), angle, WithPots(targetMask));
         foreach (var hit in hits)
         {
-            TryDamage(hit, info);
+            if (IsTarget(hit, targetMask)) TryDamage(hit, info);
         }
     }
 
@@ -77,10 +86,10 @@ public static class BossCombat
         Vector2 center = origin + d * (length * 0.5f);
 
         int hitCount = 0;
-        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(length, width), angle, targetMask);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(length, width), angle, WithPots(targetMask));
         foreach (var hit in hits)
         {
-            if (hit == null) continue;
+            if (!IsTarget(hit, targetMask)) continue;
 
             // 중복 판정은 콜라이더가 아니라 실제 캐릭터 기준이다. 플레이어는 본체/대쉬용 등
             // 콜라이더가 여러 개라, 콜라이더로 기억하면 같은 대상을 두 번 때릴 수 있다.
@@ -102,9 +111,10 @@ public static class BossCombat
     public static void DealEllipse(Vector2 center, float radiusX, float radiusY, LayerMask targetMask, DamageInfo info)
     {
         float maxRadius = Mathf.Max(radiusX, radiusY);
-        Collider2D[] hits = Physics2D.OverlapCircleAll(center, maxRadius, targetMask);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, maxRadius, WithPots(targetMask));
         foreach (var hit in hits)
         {
+            if (!IsTarget(hit, targetMask)) continue;
             Vector2 local = (Vector2)hit.transform.position - center;
             float nx = radiusX > 0.001f ? local.x / radiusX : 0f;
             float ny = radiusY > 0.001f ? local.y / radiusY : 0f;
@@ -121,9 +131,10 @@ public static class BossCombat
     public static void DealCone(Vector2 center, Vector2 facingDir, float radius, float halfAngleDegrees, LayerMask targetMask, DamageInfo info)
     {
         Vector2 dir = facingDir.sqrMagnitude > 0.0001f ? facingDir.normalized : Vector2.right;
-        Collider2D[] hits = Physics2D.OverlapCircleAll(center, radius, targetMask);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, radius, WithPots(targetMask));
         foreach (var hit in hits)
         {
+            if (!IsTarget(hit, targetMask)) continue;
             Vector2 toHit = (Vector2)hit.transform.position - center;
             if (toHit.sqrMagnitude < 0.0001f) { TryDamage(hit, info); continue; } // 정중앙(거의 겹침)은 항상 포함
             float angle = Vector2.Angle(dir, toHit);
@@ -144,7 +155,7 @@ public static class BossCombat
         // 코루틴마다 독립 버퍼를 쓰므로 동시에 여러 충격파가 돌아도 서로 결과를 덮지 않는다.
         var hits = new List<Collider2D>(16);
         var filter = new ContactFilter2D { useTriggers = Physics2D.queriesHitTriggers };
-        filter.SetLayerMask(targetMask);
+        filter.SetLayerMask(WithPots(targetMask));
         float t = 0f;
         while (t < duration)
         {
@@ -155,7 +166,7 @@ public static class BossCombat
             Physics2D.OverlapCircle(center, cur + thickness, filter, hits);
             foreach (var hit in hits)
             {
-                if (already.Contains(hit.gameObject)) continue;
+                if (!IsTarget(hit, targetMask) || already.Contains(hit.gameObject)) continue;
                 float d = Vector2.Distance(center, hit.transform.position);
                 if (d < cur - thickness || d > cur + thickness) continue;
                 already.Add(hit.gameObject);

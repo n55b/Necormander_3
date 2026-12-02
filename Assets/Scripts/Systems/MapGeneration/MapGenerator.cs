@@ -199,7 +199,7 @@ public class MapGenerator : MonoBehaviour
     {
         if (HasWallInBounds(center, size)) return false;
         if (globalGroundTilemap == null) return true;
-        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * .0001f);
+        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * SkillCombatUtil.ContactTolerance);
         var min = globalGroundTilemap.WorldToCell(center - half);
         var max = globalGroundTilemap.WorldToCell(center + half);
         for (int x = min.x; x <= max.x; x++)
@@ -211,12 +211,42 @@ public class MapGenerator : MonoBehaviour
     public bool HasWallInBounds(Vector2 center, Vector2 size)
     {
         if (globalWallTilemap == null) return false;
-        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * .0001f);
+        // 벽에 기대 선 몸이 물리 접촉 허용치만큼 파고든 것은 벽 칸 안으로 보지 않는다(벽 두께 0.5에 비해 무시할 만큼 작다).
+        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * SkillCombatUtil.ContactTolerance);
         var min = globalWallTilemap.WorldToCell(center - half);
         var max = globalWallTilemap.WorldToCell(center + half);
         for (int x = min.x; x <= max.x; x++)
             for (int y = min.y; y <= max.y; y++)
-                if (globalWallTilemap.HasTile(new Vector3Int(x, y, min.z))) return true;
+                if (IsWallIn(new Vector3Int(x, y, min.z), center - half, center + half)) return true;
+        return false;
+    }
+
+    private static readonly Collider2D[] wallProbe = new Collider2D[16];
+    private Collider2D wallShape; // SetupFinalColliders가 만든 벽 합성 충돌체
+
+    /// <summary>
+    /// 벽 칸 cell이 월드 사각형 [min, max]를 막는가. 벽 충돌체는 타일 그림을 따라 만들어져 절벽 밑단처럼 칸 일부만 덮을 수 있고,
+    /// 걷는 몸은 그 빈 부분에 들어선다. 그 자리를 벽 안으로 보면 대시가 모든 방향으로 막힌다. 그래서 칸에 벽 충돌체가 있으면 실제로 덮은
+    /// 곳만 벽으로 보고, 벽 충돌체가 전혀 없는 칸(합치기 전이거나 그림이 비어 있는 칸)은 칸 전체를 벽으로 본다. 소품 충돌체는 세지 않는다.
+    /// </summary>
+    private bool IsWallIn(Vector3Int cell, Vector2 min, Vector2 max)
+    {
+        if (!globalWallTilemap.HasTile(cell)) return false;
+        Vector2 a = globalWallTilemap.CellToWorld(cell), b = globalWallTilemap.CellToWorld(cell + new Vector3Int(1, 1, 0));
+        Vector2 cellMin = Vector2.Min(a, b), cellMax = Vector2.Max(a, b);
+        if (!SolidWallIn(cellMin + Vector2.one * .01f, cellMax - Vector2.one * .01f)) return true;
+        Vector2 from = Vector2.Max(min, cellMin) - Vector2.one * .0005f, to = Vector2.Min(max, cellMax) + Vector2.one * .0005f;
+        return from.x < to.x && from.y < to.y && SolidWallIn(from, to);
+    }
+
+    private bool SolidWallIn(Vector2 min, Vector2 max)
+    {
+        if (wallShape == null) return false;
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(Layers.WallMask);
+        int count = Physics2D.OverlapArea(min, max, filter, wallProbe);
+        for (int i = 0; i < count; i++)
+            if (wallProbe[i] == wallShape) return true;
         return false;
     }
 
@@ -252,7 +282,7 @@ public class MapGenerator : MonoBehaviour
         {
             float d = Mathf.Min(i * Step, distance);
             Vector2 point = from + dir * d;
-            if (!globalWallTilemap.HasTile(globalWallTilemap.WorldToCell(point))) continue;
+            if (!IsWallIn(globalWallTilemap.WorldToCell(point), point, point)) continue;
 
             return Mathf.Max(0f, d - Step - Mathf.Max(0f, clearance));
         }
@@ -455,53 +485,61 @@ public System.Action OnMapGenerated;
     private IEnumerator SetupFinalColliders()
     {
         using var timing = MeasureGeneration("4.Wall colliders TOTAL");
-        if (globalWallTilemap == null) yield break;
-        GameObject wallObj = globalWallTilemap.gameObject;
+        yield return MergeTileColliders(globalWallTilemap, "4.Wall");
+        wallShape = globalWallTilemap != null ? globalWallTilemap.GetComponent<CompositeCollider2D>() : null;
+        // 물도 타일마다 따로 둔 충돌체면 이음매에 몸 상자가 걸려 물가를 따라 걷다 멈춘다. 벽처럼 하나로 합친다.
+        yield return MergeTileColliders(globalUnsteppableTilemap, "4.Unsteppable");
+    }
+
+    private IEnumerator MergeTileColliders(Tilemap map, string label)
+    {
+        if (map == null) yield break;
+        GameObject host = map.gameObject;
 
         // 활성 타일맵에 타일 콜라이더부터 붙이면 합성 전 수만 개 형상/접촉을 먼저 만든다.
         // 비활성 상태에서 Manual 합성을 먼저 준비하고, 모두 연결한 뒤 한 번만 생성한다.
-        bool wasActive = wallObj.activeSelf;
+        bool wasActive = host.activeSelf;
         TilemapCollider2D tileCol;
         CompositeCollider2D comp;
-        using (MeasureGeneration("4.Wall suspend"))
-            wallObj.SetActive(false);
+        using (MeasureGeneration(label + " suspend"))
+            host.SetActive(false);
         try
         {
-            using (MeasureGeneration("4.Wall Rigidbody2D get/add + configure"))
+            using (MeasureGeneration(label + " Rigidbody2D get/add + configure"))
             {
-                Rigidbody2D rb = wallObj.GetComponent<Rigidbody2D>();
-                if (rb == null) rb = wallObj.AddComponent<Rigidbody2D>();
+                Rigidbody2D rb = host.GetComponent<Rigidbody2D>();
+                if (rb == null) rb = host.AddComponent<Rigidbody2D>();
                 rb.bodyType = RigidbodyType2D.Static;
             }
 
-            using (MeasureGeneration("4.Wall CompositeCollider2D get/add + configure"))
+            using (MeasureGeneration(label + " CompositeCollider2D get/add + configure"))
             {
-                comp = wallObj.GetComponent<CompositeCollider2D>();
-                if (comp == null) comp = wallObj.AddComponent<CompositeCollider2D>();
+                comp = host.GetComponent<CompositeCollider2D>();
+                if (comp == null) comp = host.AddComponent<CompositeCollider2D>();
                 comp.generationType = CompositeCollider2D.GenerationType.Manual;
                 comp.geometryType = CompositeCollider2D.GeometryType.Polygons;
             }
 
-            using (MeasureGeneration("4.Wall TilemapCollider2D get/add + configure"))
+            using (MeasureGeneration(label + " TilemapCollider2D get/add + configure"))
             {
-                tileCol = wallObj.GetComponent<TilemapCollider2D>();
-                if (tileCol == null) tileCol = wallObj.AddComponent<TilemapCollider2D>();
+                tileCol = host.GetComponent<TilemapCollider2D>();
+                if (tileCol == null) tileCol = host.AddComponent<TilemapCollider2D>();
                 tileCol.compositeOperation = Collider2D.CompositeOperation.Merge;
             }
         }
         finally
         {
-            using (MeasureGeneration("4.Wall resume (merged colliders)"))
-                wallObj.SetActive(wasActive);
+            using (MeasureGeneration(label + " resume (merged colliders)"))
+                host.SetActive(wasActive);
         }
 
         yield return null;
-        using (MeasureGeneration("4.Wall ProcessTilemapChanges"))
+        using (MeasureGeneration(label + " ProcessTilemapChanges"))
             tileCol.ProcessTilemapChanges();
         yield return null;
-        using (MeasureGeneration("4.Wall GenerateGeometry"))
+        using (MeasureGeneration(label + " GenerateGeometry"))
             comp.GenerateGeometry();
-        using (MeasureGeneration("4.Wall SyncTransforms"))
+        using (MeasureGeneration(label + " SyncTransforms"))
             Physics2D.SyncTransforms();
     }
 
@@ -1339,8 +1377,10 @@ public System.Action OnMapGenerated;
 
         var originDoor = origin.GetComponent<DoorController>() ?? origin.gameObject.AddComponent<DoorController>();
         var destinationDoor = destination.GetComponent<DoorController>() ?? destination.gameObject.AddComponent<DoorController>();
-        originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap));
-        destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap));
+        originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap),
+            origin.OpeningCenter(globalWallTilemap), origin.OpeningWidth(globalWallTilemap));
+        destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap),
+            destination.OpeningCenter(globalWallTilemap), destination.OpeningWidth(globalWallTilemap));
         originDoor.SetTriggerEnabled(true);
         destinationDoor.SetTriggerEnabled(true);
 

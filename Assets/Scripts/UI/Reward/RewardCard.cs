@@ -34,6 +34,7 @@ public class RewardCard : MonoBehaviour
     private void Awake()
     {
         _parentUI = GetComponentInParent<RewardSelectionUI>();
+        SmoothWheelScroll.Attach(descriptionScroll);
         EnsureButtonLink();
     }
 
