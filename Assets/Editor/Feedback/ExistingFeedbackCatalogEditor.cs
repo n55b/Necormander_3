@@ -144,26 +144,6 @@ public sealed class ExistingFeedbackCatalogEditor
         }
     }
 
-    [MenuItem("Tools/연출/기존 연출을 Catalog에 연결 (값 유지)")]
-    public static void Setup()
-    {
-        WireSmoke("Assets/Prefabs/Effect/Movement/Walk_Smog_Effect.prefab", ExistingFeedbackCue.WalkSmoke);
-        WireSmoke("Assets/Prefabs/Effect/Movement/DashSmog/DashSmogEffect.prefab", ExistingFeedbackCue.DashSmoke);
-        Rebuild(AssetDatabase.LoadAssetAtPath<FeedbackCatalog>(FeedbackSetup.CatalogPath));
-    }
-    private static void WireSmoke(string path, ExistingFeedbackCue cue)
-    {
-        var root = PrefabUtility.LoadPrefabContents(path);
-        try
-        {
-            var data = new SerializedObject(root.GetComponent<AutoDestroyEffect>());
-            data.FindProperty("catalogEffect").intValue = (int)cue;
-            data.ApplyModifiedPropertiesWithoutUndo();
-            PrefabUtility.SaveAsPrefabAsset(root, path);
-        }
-        finally { PrefabUtility.UnloadPrefabContents(root); }
-    }
-
     public static void Rebuild(FeedbackCatalog catalog)
     {
         if (catalog == null) throw new InvalidOperationException("FeedbackCatalog 에셋을 먼저 연결하세요.");

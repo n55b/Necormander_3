@@ -1,0 +1,25 @@
+// 보관 2026-12-02 (B 트랙 B-3). 원래 위치: Assets/Editor/Feedback/ExistingFeedbackCatalogEditor.cs, 커밋 4ae58771의 147-165행.
+// 사유: 메뉴 Tools/연출/기존 연출을 Catalog에 연결 (값 유지)(Setup·WireSmoke)는 일회성 연결 도구다. 호출 0.
+//       걷기·대시 연기 프리팹의 AutoDestroyEffect.catalogEffect 값은 이미 저장돼 있다. 목록 새로고침(Rebuild)은 FeedbackCatalog 인스펙터의
+//       '기존 연출 연결 목록 새로고침 (수치 유지)' 버튼이 부르므로 원래 파일에 남겼다.
+// 되살릴 때: ExistingFeedbackCatalogEditor 클래스 안에 붙인다. 연기 프리팹 경로(Walk_Smog_Effect·DashSmog/DashSmogEffect)와 FeedbackSetup.CatalogPath를 확인한다.
+
+    [MenuItem("Tools/연출/기존 연출을 Catalog에 연결 (값 유지)")]
+    public static void Setup()
+    {
+        WireSmoke("Assets/Prefabs/Effect/Movement/Walk_Smog_Effect.prefab", ExistingFeedbackCue.WalkSmoke);
+        WireSmoke("Assets/Prefabs/Effect/Movement/DashSmog/DashSmogEffect.prefab", ExistingFeedbackCue.DashSmoke);
+        Rebuild(AssetDatabase.LoadAssetAtPath<FeedbackCatalog>(FeedbackSetup.CatalogPath));
+    }
+    private static void WireSmoke(string path, ExistingFeedbackCue cue)
+    {
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var data = new SerializedObject(root.GetComponent<AutoDestroyEffect>());
+            data.FindProperty("catalogEffect").intValue = (int)cue;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }

@@ -206,8 +206,6 @@ public class DialogueNPC : NPCBase
 
 4명 이상은 뒤가 잘린다. 검증에서 잡아준다.
 
-칸의 가로 위치는 `Assets/Editor/Localization/DialogueSetupTools.cs` 의 `SLOT_X`
-(기본 `0.22 / 0.5 / 0.78` = 화면 폭 비율). 양 끝을 더 벌리거나 좁히려면 그 값을 고치고
-`Tools/Dialogue/1. 대화 UI 프리팹 만들기` 를 다시 돌린다.
+칸의 가로 위치는 `Assets/Prefabs/UI/Dialogue/DialogueUI.prefab`의 `Slot0_Left`·`Slot1_Center`·`Slot2_Right` 앵커(기본 `0.22 / 0.5 / 0.78` = 화면 폭 비율)에서 직접 고친다.
 
 ---
