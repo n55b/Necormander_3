@@ -8,6 +8,8 @@ using UnityEngine.SceneManagement;
 public sealed class GroundShadowField : MonoBehaviour
 {
     private const int MaxLights = 8;
+    [Tooltip("지면에 붙은 오브젝트의 그림자를 밑동 쪽으로 끌어올리는 픽셀 수. 밑동과 그림자 사이 틈(선)을 덮습니다.")]
+    [SerializeField, Range(0, 4)] private float contactSeatPixels = 1.5f;
     private readonly Vector4[] lights = new Vector4[MaxLights], cones = new Vector4[MaxLights], lampColors = new Vector4[MaxLights];
     private readonly float[] priorities = new float[MaxLights];
     private readonly Dictionary<Sprite, Pose> poses = new();
@@ -167,7 +169,9 @@ public sealed class GroundShadowField : MonoBehaviour
         }
         float clearance = airborne ? Mathf.Max(0, bounds.center.y - ground.y) : 0;
         float opacity = picture.color.a / (1 + clearance * .42f);
-        var floor = new Vector4(ground.x, ground.y, 0, opacity);
+        // Grounded casters tuck the cast silhouette under the sole so sub-pixel camera motion never opens a lit seam.
+        float seat = airborne ? 0 : contactSeatPixels * PixelViewport.WorldUnitsPerPixel;
+        var floor = new Vector4(ground.x, ground.y, seat, opacity);
         var gust = Vector4.zero;
         if (canopy != null) gust = new Vector4(pose.rect.y, 1 / Mathf.Max(.0001f, pose.rect.w - pose.rect.y),
             canopy.Phase, 1f / sprite.texture.width);
