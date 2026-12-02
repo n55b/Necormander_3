@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 0
   minionName: "\uBB34\uC0AC"
   minionIcon: {fileID: -508208825, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
-  shopCost: 150
   rewardItemData:
     itemName: "\uBB34\uC0AC"
     description: 

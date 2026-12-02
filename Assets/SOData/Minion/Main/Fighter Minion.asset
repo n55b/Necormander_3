@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 0
   minionName: "\uC804\uC0AC"
   minionIcon: {fileID: 758877764, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
-  shopCost: 150
   rewardItemData:
     itemName: "\uC804\uC0AC"
     description: 
@@ -62,7 +61,7 @@ MonoBehaviour:
     uiDescription: 
     uiIcon: {fileID: 0}
     internalCooldown: 1.5
-    hitCount: 2
+    hitCount: 1
     damageMultiplier: 0.5
     element: 0
     onHitStatus: 6
@@ -74,6 +73,7 @@ MonoBehaviour:
     causesHitstun: 1
     knockbackForce: 4
     superArmorDamage: 30
+  standbyInfusions: []
   hitEffectPrefab: {fileID: 0}
   basicAnim:
     visual: {fileID: 4595676993022848261, guid: 2f9f600a98025504aa3139f44a622906, type: 3}
