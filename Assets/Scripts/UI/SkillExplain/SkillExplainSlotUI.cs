@@ -12,6 +12,8 @@ public class SkillExplainSlotUI : MonoBehaviour
     [SerializeField] private Image iconImage;
     [SerializeField] private TextMeshProUGUI titleText;
     [SerializeField] private TextMeshProUGUI descriptionText;
+    /// <summary>설명 글자가 연결돼 있는가. 없으면 SetData 의 설명은 표시되지 않는다.</summary>
+    public bool HasDescription => descriptionText != null;
     private LocalizedString localizedTitle;
     private void UpdateTitle(string value) { if (titleText != null) titleText.text = value; }
     private void OnDisable()

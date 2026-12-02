@@ -27,6 +27,10 @@ Shader "Necromancer/World Atmosphere"
             TEXTURE2D(_FootMask); float4 _FloorMaskSize;
             int _GroundLightCount;
             float4 _GroundLights[8], _GroundCones[8], _GroundLampColors[8];
+            // World units the overlay mist climbs above open floor. Objects standing in front of a wall
+            // span floor and wall cells on screen; without this the cell edge cuts across them as a line.
+            static const float MistRiseHeight = 1.5;
+            static const int MistRiseSteps = 12;
             float SkyAccess(float2 uv);
             half3 SourceGlow(float2 world, out half3 incident) {
                 // Core, corona and outer pool have different radii. Distances are in world units.
@@ -94,6 +98,19 @@ Shader "Necromancer/World Atmosphere"
                 float underFoot = footInset > 0 && frac(uv.y*_FloorMaskSize.y) < footInset ? 1 : 0;
                 return max(open,underFoot) * all(uv>=0) * all(uv<1);
             }
+            // Open floor at this pixel, or mist rising from the nearest open floor straight below it,
+            // fading out over MistRiseHeight. Keeps tree canopies and totems in front of walls continuous.
+            float MistCell(float2 uv) {
+                float open = OpenToSun(uv);
+                if (open >= 1) return open;
+                float2 down = mul((float2x2)_FloorUV, float2(0,-MistRiseHeight/MistRiseSteps));
+                [loop] for (int k = 1; k <= MistRiseSteps; ++k)
+                {
+                    float below = OpenToSun(uv + down*k);
+                    if (below > 0) return max(open, below*(1-(float)k/(MistRiseSteps+1)));
+                }
+                return open;
+            }
             float SkyAccess(float2 uv) {
                 // Interpolate the fraction of open sky across cell boundaries, in lighting only.
                 return SAMPLE_TEXTURE2D(_FloorMask,sampler_LinearClamp,uv).r * all(uv>=0) * all(uv<1);
@@ -134,7 +151,7 @@ Shader "Necromancer/World Atmosphere"
                 half3 scattered = glow/(1+glow) * (1-.70*saturate(artwork)) + SunHighlight(uv,i.world);
                 float t = _AtmosphereWindTime;
                 float2 maskUV = mul(_FloorUV, float4(p,0,1)).xy;
-                float floorCell = _HasFloorMask > .5 ? OpenToSun(maskUV) : 1;
+                float floorCell = _HasFloorMask > .5 ? MistCell(maskUV) : 1;
                 #ifdef ATMOS_VIEW
                 if (_PreviewView == 3) return half4(floorCell.xxx,1);
                 #endif
@@ -181,7 +198,7 @@ Shader "Necromancer/World Atmosphere"
                     float2 fromCamera = (i.world - _WorldSpaceCameraPos.xy)*32;
                     float deep = Glimmers(pixel,39,t,13.2)*(1-_WorldDepthStrength);
                     float near = Glimmers(floor(i.world*32-fromCamera*.105*_WorldDepthStrength),67,t*.74,82.7);
-                    scattered += pearl * ((.42*deep+.72*near)*_AirLook.z*(.50+.46*broad));
+                    scattered += pearl * ((.42*deep+.72*near)*_AirLook.z*(.50+.46*broad))*floorCell;
                 }
                 // The ground plane carries the low bank behind silhouettes and floor telegraphs.
                 alpha *= 1 - .76*_WorldDepthStrength;

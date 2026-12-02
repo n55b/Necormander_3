@@ -9,7 +9,7 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면. 옛 Unity 소환수 관리 창(Tools/기획/소환수 관리, 대조는 이관 계획 부록 D)의 목록·수치 비교표·상세를 목록-상세 골격으로 옮겼다.
 // 보기 [소환수 | 스킬]은 한 페이지다. 이 파일은 머리 줄·목록(진화 트리)·행동 줄·표 보기·키이고,
-// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 대기 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs, 대기 효과 탭·일괄은 .Standby.cs,
+// 소환수 하위 탭 [기본 | 스킬 | 자동 공격 | 대쉬 | 현현 효과]의 줄·요약·경고는 RoomWorkshopWindow.Minions.Detail.cs, 스킬 탭·스킬 보기는 .Skills.cs, 현현 효과 탭·일괄은 .Standby.cs,
 // 새 소환수·삭제·파일까지 지우기와 시험 짝은 .Lifecycle.cs다.
 // 고른 항목의 초안은 살아 있는 SO에 바로 적용된다(DraftStore.Live). 스킬 탭의 스킬 초안은 live가 아니다(값은 d.Value, 저장하면 살아 있는 스킬에 들어간다).
 // 수치는 DATA 덮어쓰기(BALANCE/MINION/<guid>, 스킬은 BALANCE/SKILLS/<guid>)다. 프리팹·연출 배선·색·소리는 Unity 인스펙터에 남는다.
@@ -18,7 +18,7 @@ public sealed partial class RoomWorkshopWindow
     private DraftStore.Draft minionDraft, skillDraft;              // skillDraft: 스킬 탭(고른 소환수의 스킬, live 아님) 또는 스킬 보기에서 고른 스킬(live)
     private int minionView, minionTab, minionPage, minionGroup;   // 보기 0 소환수 1 스킬, 하위 탭(MinionTabs), 목록 쪽, 표 묶음(0 스킬 1 자동 공격 2 대쉬)
     private static readonly string[] MinionViews={"소환수","스킬"};   // 버튼 이름 "소환수 보기/<라벨>". 뒤로가기 기록(Spot.search)이 보기 이름을 담는다
-    private static readonly string[] MinionTabs={"기본","스킬","자동 공격","대쉬","대기 효과"};   // 버튼 이름 "소환수 탭/<라벨>"은 고정이다
+    private static readonly string[] MinionTabs={"기본","스킬","자동 공격","대쉬","현현 효과"};   // 버튼 이름 "소환수 탭/<라벨>"은 고정이다
     private static readonly string[] MinionFilters={"전체","기본형","진화형","⚠","삭제됨"}, SkillFilters={"전체","안 씀","공유","삭제됨"};   // 삭제됨 밖은 삭제 표시를 뺀다
     private static readonly string[] MinionGroups={"스킬","자동 공격","대쉬"};
     private string minionSearch="", minionFilter="전체";
@@ -229,7 +229,7 @@ public sealed partial class RoomWorkshopWindow
             if(standbyBulk is double bulk)
             {   // 일괄 미리보기가 상세 열 자리를 쓴다(몬스터 생성 창과 같다). 행동 줄은 미리보기의 [적용][취소]뿐이다.
                 DrawStandbyBulk(bulk); DrawMinionAside(d);
-                HelpBox(); ShowHelp("[적용]은 대기 효과 행이 있는 소환수의 초안에만 씁니다(행이 없는 소환수는 그대로). 저장은 모두 저장 Ctrl+Shift+S.","standbyInfusions");
+                HelpBox(); ShowHelp("[적용]은 현현 효과 행이 있는 소환수의 초안에만 씁니다(행이 없는 소환수는 그대로). 저장은 모두 저장 Ctrl+Shift+S.","standbyInfusions");
                 return;
             }
             int tabsW=60*MinionTabs.Length;
@@ -241,7 +241,7 @@ public sealed partial class RoomWorkshopWindow
             detail=Detail("minion "+minionTab+"/"+d.entry.Document,"Minion detail",MinionTabsH);
             EndDetail(detail,MinionTabs[minionTab] switch
             {
-                "스킬"=>DrawMinionSkill(detail), "자동 공격"=>DrawMinionAuto(detail,d), "대쉬"=>DrawMinionDash(detail,d), "대기 효과"=>DrawMinionStandby(detail,d),
+                "스킬"=>DrawMinionSkill(detail), "자동 공격"=>DrawMinionAuto(detail,d), "대쉬"=>DrawMinionDash(detail,d), "현현 효과"=>DrawMinionStandby(detail,d),
                 _=>DrawMinionBasics(detail,d),
             });
             DrawMinionAside(d);

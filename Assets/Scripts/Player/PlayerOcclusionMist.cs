@@ -7,6 +7,8 @@ using UnityEngine.Rendering;
 public sealed class PlayerOcclusionMist : MonoBehaviour
 {
     [SerializeField, Range(0,1)] private float bodyCoverageHeight = .58f;
+    [Tooltip("OccludesPlayer 오브젝트는 상단이 이 높이(플레이어 몸 비율)만 넘어도 가림 효과 대상이 됩니다.")]
+    [SerializeField, Range(0,1)] private float lowCoverHeight = .3f;
     [SerializeField] private LayerMask occluderLayers;
     [SerializeField, Min(.02f)] private float spreadTime = .36f;
     [SerializeField, Min(.02f)] private float clearTime = .58f;
@@ -57,6 +59,7 @@ public sealed class PlayerOcclusionMist : MonoBehaviour
         WorldDepthOrder.ReadOrder(body, layerGroup, out int layerId, out int order);
         int layer = SortingLayer.GetLayerValueFromID(layerId);
         float torso = Mathf.Lerp(bounds.min.y, bounds.max.y, bodyCoverageHeight);
+        float lowCover = Mathf.Lerp(bounds.min.y, bounds.max.y, lowCoverHeight);
         foreach (var surface in surfaces) surface.covered = false;
         var candidates = WorldDepthOrder.Entries;
         for (int i = 0; i < candidates.Count; i++)
@@ -67,7 +70,9 @@ public sealed class PlayerOcclusionMist : MonoBehaviour
             var scenery = candidate.Renderer;
             if (scenery == null || !scenery.enabled || scenery.forceRenderingOff || scenery.sprite == null || scenery.color.a < .08f) continue;
             var cover = scenery.bounds;
-            if (torso < cover.min.y || torso > cover.max.y || !cover.Intersects(bounds)) continue;
+            // Low props flagged OccludesPlayer (bushes) count once they reach the lower body, even below the torso line.
+            float reach = candidate.OccludesPlayer ? lowCover : torso;
+            if (cover.max.y < reach || cover.min.y > torso || !cover.Intersects(bounds)) continue;
             WorldDepthOrder.ReadOrder(scenery, candidate.Group, out int coverLayer, out int coverOrder);
             int rank = SortingLayer.GetLayerValueFromID(coverLayer);
             if (rank > layer || (rank == layer && coverOrder > order)) Cover(scenery, bounds.center);

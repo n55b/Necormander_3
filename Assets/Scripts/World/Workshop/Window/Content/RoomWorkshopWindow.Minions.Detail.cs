@@ -7,7 +7,7 @@ using TMPro;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 대기 효과 탭(카드·일괄)은 .Standby.cs다.
+// 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 현현 효과 탭(카드·일괄)은 .Standby.cs다.
 // 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹은 Unity 인스펙터에 남는다(소리는 프로필 참조 soundProfile만 이 문서).
 // 진화 판정은 살아 있는 SO다(고른 소환수는 초안이 live라 미저장 진화 편집도 반영된다).
 public sealed partial class RoomWorkshopWindow
@@ -119,7 +119,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"연출");
         y=MinionRow(detail,y,d,"dashAnim/clipDuration");
         y=Explanation(detail,y,d,"dashModifier/");
-        y=Note(detail,y+4,"전용 히트박스(hitBoxPrefab)는 Unity 인스펙터. 비우면 플레이어 프리팹 기본 히트박스\n누가 대쉬 공격을 내는지는 플레이어 화면(기본은 대기 소환수)");
+        y=Note(detail,y+4,"전용 히트박스(hitBoxPrefab)는 Unity 인스펙터. 비우면 플레이어 프리팹 기본 히트박스\n누가 대쉬 공격을 내는지는 플레이어 화면(기본은 현현 소환수)");
         return PlayerRulesButton(detail,y);
     }
     // 설명창(V)에 보이는 이름·설명·아이콘.
@@ -200,7 +200,7 @@ public sealed partial class RoomWorkshopWindow
         var standby=m.standbyInfusions ?? new List<MinionStandbyInfusion>();
         for(int i=0;i<standby.Count;i++)
             if(standby[i]!=null && !standby[i].IsActive)
-                list.Add((StandbyPath(standby,i)+"/status","대기 효과 "+(i+1)+"이 비어 있음","상태이상이 없음이거나 확률이 0이라 평타에 붙지 않습니다."));
+                list.Add((StandbyPath(standby,i)+"/status","현현 효과 "+(i+1)+"이 비어 있음","상태이상이 없음이거나 확률이 0이라 평타에 붙지 않습니다."));
         if(m.skillAnim?.visual==null) list.Add(("skillAnim/duration","스킬 연출 없음 · Unity","우클릭 스킬 연출 프리팹(skillAnim.visual)이 없어 인형이 보이지 않습니다. Unity 인스펙터에서 연결합니다."));
         if(m.basicAnim?.visual==null) list.Add(("basicAnim/duration","자동 공격 연출 없음 · Unity","자동 공격 연출 프리팹(basicAnim.visual)이 없어 인형이 보이지 않습니다. Unity 인스펙터에서 연결합니다."));
         return list;
@@ -209,7 +209,7 @@ public sealed partial class RoomWorkshopWindow
     private static int MinionTabOf(string field)=>Array.IndexOf(MinionTabs,
         field.StartsWith("finisher/",StringComparison.Ordinal) || field.StartsWith("basicAnim/",StringComparison.Ordinal) ? "자동 공격" :
         field.StartsWith("dashModifier/",StringComparison.Ordinal) || field.StartsWith("dashAnim/",StringComparison.Ordinal) ? "대쉬" :
-        field.StartsWith("standbyInfusions/",StringComparison.Ordinal) ? "대기 효과" : "기본");
+        field.StartsWith("standbyInfusions/",StringComparison.Ordinal) ? "현현 효과" : "기본");
     private bool MinionUnreachable(Entry e)=>Main(e).isEvolvedForm && Parents(e).Length==0;
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 꺼짐(진화형인데 진화 전이 없어 얻을 수 없음) > 새(새 콘텐츠).
     private string MinionSummary(Entry e)
@@ -263,8 +263,8 @@ public sealed partial class RoomWorkshopWindow
                     "(플레이어 화면)\n주기 "+N(PlayerRule("autoAttackInterval"))+"초 · 발견 범위 "+N(PlayerRule("autoAttackRange"))+" 유닛";
             case "대쉬":
                 return "대쉬 공격: "+DashBadge(e)+"\n"+(m.dashModifier?.Describe() ?? "")+"\n스왑 공격 사거리 "+N(PlayerRule("dashSpeed")*PlayerRule("dashDuration"))+" 유닛(플레이어 화면)";
-            case "대기 효과":
-                return MinionStandbyInfusion.DescribeAll(m.standbyInfusions)+"\n대기 효과 사용: "+(PlayerRuleOn("standbyInfusionEnabled") ? "켬" : "끔")+"(플레이어 화면)";
+            case "현현 효과":
+                return MinionStandbyInfusion.DescribeAll(m.standbyInfusions)+"\n현현 효과 사용: "+(PlayerRuleOn("standbyInfusionEnabled") ? "켬" : "끔")+"(플레이어 화면)";
             default:
             {
                 // 카드 제목은 게임과 같은 순서: 번역 → rewardItemData.itemName → minionName(RewardProcessor.BuildMinionDisplayData).

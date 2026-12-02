@@ -8,7 +8,7 @@ using TMPro;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 소환수 화면의 대기 효과 탭(효과 카드 ▲▼×·[+ 효과 추가])과 일괄 확률(미리보기 → [적용]).
+// 소환수 화면의 현현 효과 탭(효과 카드 ▲▼×·[+ 효과 추가])과 일괄 확률(미리보기 → [적용]).
 // 행 추가·순서·삭제는 LISTS/standbyInfusions(ProjectStructure)이고 값은 standbyInfusions/@<id>/…다. 행이 없는 소환수(전사)는 그대로 둔다.
 // 일괄 [적용]은 행이 있는 소환수의 초안에만 쓴다(문서마다 실행 취소 한 번). 저장은 [모두 저장](Ctrl+Shift+S)이다.
 public sealed partial class RoomWorkshopWindow
@@ -17,13 +17,13 @@ public sealed partial class RoomWorkshopWindow
     private double? standbyBulk;          // 미리보기 중인 일괄 확률(%). 있으면 상세 열 자리에 미리보기를 그린다
     private const string StandbyLists="LISTS/standbyInfusions/";
 
-    // 대기 효과 탭: 대표 상태 · 효과 카드 · [+ 효과 추가] · 일괄. 카드 순서는 살아 있는 목록(고른 소환수는 초안이 live)이다.
+    // 현현 효과 탭: 대표 상태 · 효과 카드 · [+ 효과 추가] · 일괄. 카드 순서는 살아 있는 목록(고른 소환수는 초안이 live)이다.
     private int DrawMinionStandby(RectTransform detail,DraftStore.Draft d)
     {
         var m=Main(d.entry); var list=m.standbyInfusions ?? new List<MinionStandbyInfusion>();
         var (status,from)=StandbyStatus(d.entry);
         int y=Note(detail,2,"대표 상태 "+MinionStandbyInfusion.StatusLabel(status)+"("+(from ?? "기본")+") · [+ 효과 추가]가 이 상태로 시작합니다");
-        if(list.Count==0) y=Note(detail,y,"대기 효과 없음 · 대기 칸에 있어도 평타에 묻는 효과가 없습니다");
+        if(list.Count==0) y=Note(detail,y,"현현 효과 없음 · 현현해 있어도 평타에 묻는 효과가 없습니다");
         for(int n=0;n<list.Count;n++) y=StandbyCard(detail,y,d,m,n);
         WorkshopUI.Button(detail,"+ 효과 추가",2,y,90,18,()=>Safe(()=>{
             DraftStore.Edit(d,(files,values)=>{
@@ -31,15 +31,15 @@ public sealed partial class RoomWorkshopWindow
                 values[path+"/status"]=status.ToString(); values[path+"/chance"]="0.5";
             });
             Draw(page);
-        }),false,"대기 효과 추가");
-        y=Note(detail,y+24,"효과마다 휘두르기 1회마다 따로 추첨합니다(여러 개가 함께 붙을 수 있음)\n대기 효과를 쓸지는 플레이어 화면 · 상태이상 수치는 상태이상 화면");
+        }),false,"현현 효과 추가");
+        y=Note(detail,y+24,"효과마다 휘두르기 1회마다 따로 추첨합니다(여러 개가 함께 붙을 수 있음)\n현현 효과를 쓸지는 플레이어 화면 · 상태이상 수치는 상태이상 화면");
         Section(detail,ref y,"일괄");
         var row=WorkshopUI.Box(detail,"일괄 확률",0,y,DetailW-6,24,Color.clear);
         WorkshopUI.Label(row.transform,"일괄 확률",0,0,118,22,10);
         WorkshopUI.Stepper(row.transform,null,120,1,90,()=>standbyBulkInput,v=>standbyBulkInput=v,1,0,100);
         WorkshopUI.Label(row.transform,"%",212,0,24,22,10);
         HintOn(WorkshopUI.Button(row.transform,"미리보기",238,1,58,20,()=>Safe(()=>{ standbyBulk=standbyBulkInput; Draw(page); }),false,"일괄 미리보기"),
-            "미리보기  ·  모든 소환수의 대기 효과 확률을 이 값으로 바꾸면 어떻게 되는지 봅니다");
+            "미리보기  ·  모든 소환수의 현현 효과 확률을 이 값으로 바꾸면 어떻게 되는지 봅니다");
         return Note(detail,y+26,"행이 있는 소환수의 초안에만 씁니다 · 저장은 모두 저장")+4;
     }
     // 효과 카드(아이템 효과 카드와 같은 모양): 머리 "효과 n · <짧은 설명>" ▲▼× · 상태이상 · 확률 · 적용 타 · 지속 시간.
@@ -73,7 +73,7 @@ public sealed partial class RoomWorkshopWindow
         return (StatusType.Freeze,null);
     }
 
-    // 그 초안의 대기 효과 행(값 경로 앞부분, 지금 확률). 살아 있는 목록(live가 아니면 저장된 구조) + 초안이 더한 새 행 − 초안이 지운 행.
+    // 그 초안의 현현 효과 행(값 경로 앞부분, 지금 확률). 살아 있는 목록(live가 아니면 저장된 구조) + 초안이 더한 새 행 − 초안이 지운 행.
     private static List<(string path,double chance)> StandbyRows(DraftStore.Draft d)
     {
         var list=Main(d.entry).standbyInfusions ?? new List<MinionStandbyInfusion>();
@@ -100,8 +100,8 @@ public sealed partial class RoomWorkshopWindow
     {
         var box=WorkshopUI.Frame(content,"Standby bulk",DetailX,BodyY,DetailW,DetailH).rectTransform;
         string n=WorkshopUI.Shown(percent);
-        WorkshopUI.Label(box,"대기 효과 일괄 확률 · "+n+"%",8,6,DetailW-16,16,12);
-        int y=Note(box,28,"모든 소환수의 대기 효과 확률을 "+n+"%로 · 초안에만 씁니다");
+        WorkshopUI.Label(box,"현현 효과 일괄 확률 · "+n+"%",8,6,DetailW-16,16,12);
+        int y=Note(box,28,"모든 소환수의 현현 효과 확률을 "+n+"%로 · 초안에만 씁니다");
         var rows=StandbyBulkRows(percent);
         foreach(var r in rows.Take(8))
         {
@@ -111,7 +111,7 @@ public sealed partial class RoomWorkshopWindow
         }
         if(rows.Count>8) y=Note(box,y,"외 "+(rows.Count-8)+"개");
         int still=Minions().Count(e=>!Removed(e))-rows.Select(r=>r.d).Distinct().Count();
-        y=Note(box,y+4,"바뀌지 않는 소환수 "+still+"개 · 대기 효과가 없거나 이미 "+n+"%");
+        y=Note(box,y+4,"바뀌지 않는 소환수 "+still+"개 · 현현 효과가 없거나 이미 "+n+"%");
         if(rows.Count==0) Note(box,y,"바꿀 행이 없습니다");
         var apply=WorkshopUI.Button(box,"적용",8,DetailH-30,80,22,()=>Safe(()=>ApplyStandbyBulk(percent)),true,"일괄 적용");
         apply.interactable=rows.Count>0;

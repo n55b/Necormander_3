@@ -244,7 +244,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         spawned.Add(unit);
         return true;
     }
-    // 소환수 패널(196×86): 실황 y4 칸 · y16 다음 대쉬 공격 · y28 평타 대기 효과 / [활성 칸 바꾸기] y44 · 결과 줄 / 칸 1·칸 2 고르기 y64(id "교체/1"·"교체/2").
+    // 소환수 패널(196×86): 실황 y4 칸 · y16 다음 대쉬 공격 · y28 평타 현현 효과 / [활성 칸 바꾸기] y44 · 결과 줄 / 칸 1·칸 2 고르기 y64(id "교체/1"·"교체/2").
     // 옛 소환수 관리 창의 '지금 상태'를 대신한다. 고른 두 칸은 시험 짝(WorkshopTrial.Pair)과 다시 시작의 지급 목록에도 남는다.
     private void ToggleSummons(Canvas canvas)
     {
@@ -289,7 +289,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         summonResult.text=ok ? (swap ? "맞바꿈" : "칸 "+(slot+1)+" 바꿈") : "못 넣음";
         RefreshSummons();
     }
-    // 런타임이 읽는 값 그대로: 칸(InventoryManager), 다음 LShift 대쉬 공격(MeleeDodgeController), 지금 평타에 묻는 대기 효과와 마지막에 붙은 효과(MeleeCombatController).
+    // 런타임이 읽는 값 그대로: 칸(InventoryManager), 다음 LShift 대쉬 공격(MeleeDodgeController), 지금 평타에 묻는 현현 효과와 마지막에 붙은 효과(MeleeCombatController).
     private void RefreshSummons()
     {
         if(summonPanel==null) return;
@@ -304,7 +304,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         var source=melee!=null ? melee.GetStandbyInfusionSource() : null;
         var active=source!=null ? source.standbyInfusions.Where(x=>x!=null && x.IsActive).Select(x=>x.DescribeShort()).ToArray() : new string[0];
         string last=melee!=null && melee.LastInfusionStatuses.Count>0 ? " · 마지막 "+string.Join(",",melee.LastInfusionStatuses.Select(MinionStandbyInfusion.StatusLabel)) : "";
-        Line(2,"대기 효과: "+(active.Length>0 ? string.Join(", ",active) : "없음")+last);
+        Line(2,"현현 효과: "+(active.Length>0 ? string.Join(", ",active) : "없음")+last);
     }
     private void Line(int n,string text){ if(summonLines[n].text!=text) summonLines[n].text=text; }
     // 옛 소환수 관리 창의 [활성 슬롯 전환]과 같은 SetActiveSummonSlot이다(OnMinionUpdated → 스킬 동기화만). Space 교대·스왑 공격 경로가 아니다.

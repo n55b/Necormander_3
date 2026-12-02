@@ -376,7 +376,7 @@ public static class ProjectDataBakeCheck
 
     // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을
     // 가리키면 전사만 굽기는 거부하고, 함께 구우면 새 에셋이 진화 목록 끝에 들어간다. 새 에셋은 카드 이름(itemName)·번역 없이 title을 minionName으로 든다.
-    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 대기 효과 LISTS(새 행 + 원래 행 삭제),
+    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 현현 효과 LISTS(새 행 + 원래 행 삭제),
     // (d) 원본 소환수 삭제 표시 + 값(값만 굽고 removed.json은 남아 성장 목록에서 빠지고 세이브 해석만 남는다).
     private static void Minions()
     {
@@ -440,7 +440,7 @@ public static class ProjectDataBakeCheck
         Require(!ProjectDataBake.Plan().Any(i => i.document == knightDoc || i.document == skillDoc), "(b) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (b) skill variant and minion reference");
 
-        // (c) 대기 효과 LISTS(대기 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 원래 행을 지운다.
+        // (c) 현현 효과 LISTS(현현 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 원래 행을 지운다.
         var ice = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "IceMage Minion.asset");
         Require(ice != null && ice.standbyInfusions.Count == 1 && !string.IsNullOrEmpty(ice.standbyInfusions[0].id), "the ice mage has one keyed standby effect");
         fixture.Keep(ice);
@@ -450,7 +450,7 @@ public static class ProjectDataBakeCheck
         fixture.Write(iceDoc, "LISTS/standbyInfusions/" + gone + ".json", new JObject { ["removed"] = true });
         fixture.Parameters(ice, new JObject { ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Vulnerable), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
         var iceItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == iceDoc);
-        Require(iceItem != null && iceItem.error == null && iceItem.changes.Contains("대기 효과 추가 1개 · " + nameof(MinionStandbyInfusion)) && iceItem.changes.Contains("대기 효과 삭제 " + gone),
+        Require(iceItem != null && iceItem.error == null && iceItem.changes.Contains("현현 효과 추가 1개 · " + nameof(MinionStandbyInfusion)) && iceItem.changes.Contains("현현 효과 삭제 " + gone),
             "(c) preview shows the added and the removed standby row: " + (iceItem?.error ?? string.Join(" | ", iceItem?.changes ?? new List<string>())));
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { iceDoc }, requireCleanGit: false));
         Require(ice.standbyInfusions.Count == 1 && ice.standbyInfusions[0].id == row && ice.standbyInfusions[0].status == StatusType.Vulnerable &&

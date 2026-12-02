@@ -227,7 +227,7 @@ public static class SaveCompatibilityCheck
     }
 
     // 소환수 수명 주기(P4-4b): 원본·새 소환수의 삭제 표시는 성장 목록에서 빠지고 세이브 해석(retired)만 남는다. 새 소환수의 이름·카드 이름·빈 진화,
-    // 진화 참조 목록의 새 진화형, 대기 효과 새 행, 다시 묶어도 같은 목록, 삭제한 소환수를 든 세이브 왕복과 원래 값 복원을 본다.
+    // 진화 참조 목록의 새 진화형, 현현 효과 새 행, 다시 묶어도 같은 목록, 삭제한 소환수를 든 세이브 왕복과 원래 값 복원을 본다.
     public static void VerifyMinionLifecycle()
     {
         RequireIsolatedProject();

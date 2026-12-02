@@ -1,9 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// 소환수가 필드에 나와 있지 않을 때(대기 슬롯) 플레이어 평타에 묻어나는 효과.
+/// 현현 효과: 소환수가 필드에 현현해 있을 때(활성 슬롯) 플레이어 평타에 묻어나는 효과.
 ///
-/// 소환수 2마리를 장착하면 필드에는 활성 소환수만 나온다. 이때 대기 중인 소환수의 이 효과가
+/// 필드에는 활성 소환수만 나온다(1마리만 장착해도 마찬가지). 이때 현현해 있는 소환수의 이 효과가
 /// 플레이어 평타(1·2·3타)에 확률로 붙어 상태이상(빙결·출혈·취약 등)을 건다.
 /// 상태이상 지속시간/수치는 StatusBalance 공통 값을 따르고, duration 을 넣으면 그 값으로 덮는다.
 /// 소환수 하나가 여러 효과를 가질 수 있고(MainMinionDataSO.standbyInfusions), 효과마다 확률을 따로 추첨한다.
@@ -18,7 +18,7 @@ public class MinionStandbyInfusion
         [InspectorName("3타만")] FinalSwingOnly = 1,
     }
 
-    [Tooltip("대기 중일 때 플레이어 평타에 거는 상태이상. 없음이면 효과 없음.")]
+    [Tooltip("현현 중일 때 플레이어 평타에 거는 상태이상. 없음이면 효과 없음.")]
     public StatusType status = StatusType.None;
 
     [Range(0f, 1f), Tooltip("평타 한 번(휘두르기 1회)마다 효과가 붙을 확률. 1 = 항상.")]
@@ -58,15 +58,15 @@ public class MinionStandbyInfusion
         return $"{when} {chance * 100f:0}% {StatusLabel(status)}{dur}";
     }
 
-    public string Describe() => IsActive ? $"대기 중일 때 {DescribeShort()}." : "대기 효과 없음.";
+    public string Describe() => IsActive ? $"현현 중일 때 {DescribeShort()}." : "현현 효과 없음.";
 
-    /// <summary>여러 효과를 한 줄로. 예) "대기 중일 때 평타 50% 빙결, 평타 3타 20% 취약."</summary>
+    /// <summary>여러 효과를 한 줄로. 예) "현현 중일 때 평타 50% 빙결, 평타 3타 20% 취약."</summary>
     public static string DescribeAll(System.Collections.Generic.IReadOnlyList<MinionStandbyInfusion> list)
     {
-        if (list == null) return "대기 효과 없음.";
+        if (list == null) return "현현 효과 없음.";
         var parts = new System.Collections.Generic.List<string>();
         foreach (var e in list) if (e != null && e.IsActive) parts.Add(e.DescribeShort());
-        return parts.Count == 0 ? "대기 효과 없음." : "대기 중일 때 " + string.Join(", ", parts) + ".";
+        return parts.Count == 0 ? "현현 효과 없음." : "현현 중일 때 " + string.Join(", ", parts) + ".";
     }
 
     public static bool AnyActive(System.Collections.Generic.IReadOnlyList<MinionStandbyInfusion> list)

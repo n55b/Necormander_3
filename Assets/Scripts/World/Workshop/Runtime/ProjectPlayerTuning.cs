@@ -34,7 +34,7 @@ internal sealed class ProjectPlayerTuning
         ("소환수 규칙","summons.json","autoAttackInterval","자동 공격 주기",typeof(PlayerSkillController),Kind.Number,.05f,10,.1f,"초"),
         ("소환수 규칙","summons.json","autoAttackRange","자동 공격 발견 범위",typeof(PlayerSkillController),Kind.Number,0,20,.5f,"유닛"),
         ("소환수 규칙","summons.json","autoAttackDamageMultiplier","자동 공격 공통 배율",typeof(PlayerSkillController),Kind.Number,0,5,.05f,"배"),
-        ("소환수 규칙","summons.json","standbyInfusionEnabled","대기 효과 사용",typeof(MeleeCombatController),Kind.Toggle,0,0,0,null),
+        ("소환수 규칙","summons.json","standbyInfusionEnabled","현현 효과 사용",typeof(MeleeCombatController),Kind.Toggle,0,0,0,null),
         ("주먹·템포","melee.json","attackTempo","공격 템포",typeof(MeleeCombatController),Kind.Number,.5f,2,.05f,"배"),
         ("주먹·템포","melee.json","attackCooldown","평타 최소 간격",typeof(MeleeCombatController),Kind.Number,0,1,.01f,"초"),
         ("주먹·템포","hands.json","handSpacing","주먹 간격",typeof(PlayerHandAimController),Kind.Number,.5f,2,.05f,"배"),

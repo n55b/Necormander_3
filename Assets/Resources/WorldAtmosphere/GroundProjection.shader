@@ -32,6 +32,8 @@ Shader "Necromancer/Ground Sprite Projection"
                 // Keep the projection affine through transparent padding below the sole.
                 float height = a.world.y - a.floor.y;
                 float2 projected = contact ? a.world.xy : float2(a.world.x, a.floor.y) + light.xy * height;
+                // floor.z > 0 seats a grounded silhouette under its own sole; the sprite drawn above hides the overlap.
+                if (!contact) projected.y += a.floor.z;
                 o.pos = TransformWorldToHClip(float3(projected, a.world.z));
                 o.uv = a.uv;
                 float penumbra = smoothstep(.10,1.9,height);

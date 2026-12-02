@@ -20,7 +20,7 @@ using Object = UnityEngine.Object;
 // 진화 형태 참조 목록(×·후보·원본과 같으면 키 없음·진화 전 열기), 표 보기의 공유 스킬 칸, 저장과 원본, 이름과 카드 제목, 탭 왕복과 보기 전환 뒤로가기·스킬 탭 그림 칸은 스킬 초안 값).
 // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
 // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
-// P4-4a: 20~23(대기 효과 카드의 확률 한 칸·입력, [+ 효과 추가]의 LISTS 파일과 대표 상태·▲·×·실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용).
+// P4-4a: 20~23(현현 효과 카드의 확률 한 칸·입력, [+ 효과 추가]의 LISTS 파일과 대표 상태·▲·×·실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용).
 // P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, [시험 짝] 창과 F6 시험장의 두 칸·도구막대 소환수 실황,
 // [활성 칸 바꾸기]는 스왑 경로가 아님, 시험 중 칸 고르기·같은 계열 맞바꾸기, 편집으로 복귀).
 // 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형·새 소환수는 지운다.
@@ -74,11 +74,11 @@ public static class WorkshopMinionCheck
             WorkshopStatusCheck.VerifyText("player "+group);
         }
         Click("플레이어 묶음/소환수 규칙"); yield return Frames();
-        Require(Value("스왑 때 대쉬 공격")=="켜짐" && Value("대기 효과 사용")=="켜짐","toggle rows show the prefab value");
-        Require(Value("대쉬 공격을 내는 소환수")=="대기 소환수 ▼","the choice row is a picker on the prefab value ("+Value("대쉬 공격을 내는 소환수")+")");
+        Require(Value("스왑 때 대쉬 공격")=="켜짐" && Value("현현 효과 사용")=="켜짐","toggle rows show the prefab value");
+        Require(Value("대쉬 공격을 내는 소환수")=="현현 소환수 ▼","the choice row is a picker on the prefab value ("+Value("대쉬 공격을 내는 소환수")+")");
         capture?.Invoke("2");
         Debug.Log("[Workshop minions] PASS player screen entry, location, table fields and rows");
-        // 3. 대쉬 속도 + 한 칸 → 민트·[원본] → 원본 → 다시 +, 소환수 규칙: 고르기(활성 소환수)·켜기(끔), 파생 줄은 대쉬 묶음 값
+        // 3. 대쉬 속도 + 한 칸 → 민트·[원본] → 원본 → 다시 +, 소환수 규칙: 고르기(대기 소환수)·켜기(끔), 파생 줄은 대쉬 묶음 값
         int speed=Index("dashSpeed"), duration=Index("dashDuration"), charges=Index("maxCharges");
         double prefabSpeed=Convert.ToDouble(ProjectPlayerTuning.Default(speed,prefab)), dashTime=Convert.ToDouble(ProjectPlayerTuning.Default(duration,prefab));
         string raised=WorkshopUI.Shown(prefabSpeed+.5);
@@ -96,8 +96,8 @@ public static class WorkshopMinionCheck
         string derived=Text("파생");
         Require(derived.Contains("= "+reach+" 유닛"),"the derived line uses the draft dash values ("+derived+")");
         Child<Button>("대쉬 공격을 내는 소환수","값").onClick.Invoke(); yield return Frames();
-        Click("값/활성 소환수"); yield return Frames();
-        Require(Value("대쉬 공격을 내는 소환수")=="활성 소환수 ▼" && Caption("대쉬 공격을 내는 소환수").color==WorkshopUI.Mint,"the picker writes the active summon");
+        Click("값/대기 소환수"); yield return Frames();
+        Require(Value("대쉬 공격을 내는 소환수")=="대기 소환수 ▼" && Caption("대쉬 공격을 내는 소환수").color==WorkshopUI.Mint,"the picker writes the standby summon");
         Require(Text("파생")==derived,"picking a summon leaves the derived line");
         Child<Button>("스왑 때 대쉬 공격","값").onClick.Invoke(); yield return Frames();
         Require(Value("스왑 때 대쉬 공격")=="꺼짐" && Caption("스왑 때 대쉬 공격").color==WorkshopUI.Mint,"the toggle turns the swap attack off");
@@ -108,7 +108,7 @@ public static class WorkshopMinionCheck
         Require(dash.Count==1 && dash["dashSpeed"]?.Type is JTokenType.Float or JTokenType.Integer && Math.Abs((double)dash["dashSpeed"]-(prefabSpeed+.5))<1e-4,
             "dash.json holds the dash speed only ("+dash.ToString(Newtonsoft.Json.Formatting.None)+")");
         var summons=JObject.Parse(Read("summons.json") ?? "{}");
-        Require(summons.Count==2 && (string)summons["playerDashAttackSource"]=="ActiveSummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
+        Require(summons.Count==2 && (string)summons["playerDashAttackSource"]=="StandbySummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
             !(bool)summons["swapTriggersSkill"],"summons.json holds the picked source by name and the toggle as a bool ("+summons.ToString(Newtonsoft.Json.Formatting.None)+")");
         Require(Read("movement.json")==movement && Read("melee.json")==melee,"saving leaves movement.json and melee.json as they were");
         Require(window.CheckNotice.Contains("다음 플레이어 생성부터") && window.CheckButton("미저장")==null,"the status line says when it applies ("+window.CheckNotice+")");
@@ -124,7 +124,7 @@ public static class WorkshopMinionCheck
             var dodge=clone.GetComponentInChildren<MeleeDodgeController>(true);
             var skills=clone.GetComponentInChildren<PlayerSkillController>(true);
             Require((float)Field(dodge,"dashSpeed")==(float)(prefabSpeed+.5),"ApplyTo writes the dash speed ("+Field(dodge,"dashSpeed")+")");
-            Require(dodge.DashAttackSource==MeleeDodgeController.PlayerDashAttackSource.ActiveSummon,"ApplyTo writes the dash attack source");
+            Require(dodge.DashAttackSource==MeleeDodgeController.PlayerDashAttackSource.StandbySummon,"ApplyTo writes the dash attack source");
             Require(!(bool)Field(skills,"swapTriggersSkill"),"ApplyTo writes the swap toggle");
             Require((int)Field(dodge,"maxCharges")==(int)ProjectPlayerTuning.Default(charges,prefab),"values without DATA keep the prefab value");
         }
@@ -134,7 +134,7 @@ public static class WorkshopMinionCheck
         File.WriteAllText(FileOf("summons.json"),ProjectContentStore.Json(unknown));
         var lenient=new ProjectPlayerTuning();
         int source=Index("playerDashAttackSource"), trigger=Index("swapTriggersSkill");
-        Require((string)lenient.Value(source)=="ActiveSummon" && lenient.Value(trigger)?.Type==JTokenType.Boolean && lenient.Value(speed)!=null,
+        Require((string)lenient.Value(source)=="StandbySummon" && lenient.Value(trigger)?.Type==JTokenType.Boolean && lenient.Value(speed)!=null,
             "an unknown key is skipped at run time and the other values stay");
         string rejected=null;
         try{ ProjectWorldValidation.ValidatePublished(WorkshopCatalog.Shared); }
@@ -180,11 +180,11 @@ public static class WorkshopMinionCheck
         WorkshopStatusCheck.VerifyText("minions");
         capture?.Invoke("7");
         Debug.Log("[Workshop minions] PASS minion tree, icons, header tabs and location");
-        // 8. 기본·자동 공격·대쉬·대기 효과 탭의 줄 = 전사 문서의 편집 칸 전부. 지운 필드·연출 배선 칸·필드 없음 줄이 없다
+        // 8. 기본·자동 공격·대쉬·현현 효과 탭의 줄 = 전사 문서의 편집 칸 전부. 지운 필드·연출 배선 칸·필드 없음 줄이 없다
         yield return Select(fighterId);
         var editable=ProjectParameters.Fields(fighter).Where(f=>!f.readOnly).Select(f=>f.path).ToHashSet();
         var shown=new System.Collections.Generic.HashSet<string>();
-        foreach(string tab in new[]{"기본","자동 공격","대쉬","대기 효과"})
+        foreach(string tab in new[]{"기본","자동 공격","대쉬","현현 효과"})
         {
             Click("소환수 탭/"+tab); yield return Frames();
             shown.UnionWith(Detail().Cast<Transform>().Select(t=>t.name).Where(editable.Contains));
@@ -486,15 +486,15 @@ public static class WorkshopMinionCheck
         yield return Lifecycle(capture,dash,ice,fighter,knight);
     }
 
-    // P4-4a: 20~23(기사 대기 효과 카드의 확률, [+ 효과 추가]·▲·×와 실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용). 원본은 바꾸지 않고 초안만 되돌린다.
+    // P4-4a: 20~23(기사 현현 효과 카드의 확률, [+ 효과 추가]·▲·×와 실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용). 원본은 바꾸지 않고 초안만 되돌린다.
     private static IEnumerator Standby(RoomWorkshopWindow window,Action<string> capture,MainMinionDataSO fighter,MainMinionDataSO knight,MainMinionDataSO[] withRows)
     {
-        // 20. 기사 대기 효과 카드 하나: 확률 + 한 칸 = 1%p(50 → 51) → 40 직접 입력 → 초안 값 "0.4", 카드 머리가 따른다
+        // 20. 기사 현현 효과 카드 하나: 확률 + 한 칸 = 1%p(50 → 51) → 40 직접 입력 → 초안 값 "0.4", 카드 머리가 따른다
         yield return Select(Id(knight));
-        Click("소환수 탭/대기 효과"); yield return Frames();
+        Click("소환수 탭/현현 효과"); yield return Frames();
         Require(knight.standbyInfusions.Count==1 && !string.IsNullOrEmpty(knight.standbyInfusions[0].id),"the knight has one keyed standby effect");
         string orig=knight.standbyInfusions[0].id, chance="standbyInfusions/@"+orig+"/chance";
-        Require(Named("대기/"+orig)!=null && !Texts().Any(t=>t.text.StartsWith("대기 효과 없음",StringComparison.Ordinal)),"the knight shows its one standby card");
+        Require(Named("대기/"+orig)!=null && !Texts().Any(t=>t.text.StartsWith("현현 효과 없음",StringComparison.Ordinal)),"the knight shows its one standby card");
         Require(Texts().Any(t=>t.text.StartsWith("대표 상태 취약(스킬)",StringComparison.Ordinal)),"the representative status is the Breaker's 취약: "+
             (Texts().FirstOrDefault(t=>t.text.StartsWith("대표 상태",StringComparison.Ordinal))?.text ?? "(none)"));
         WorkshopStatusCheck.VerifyText("minion standby");
@@ -510,7 +510,7 @@ public static class WorkshopMinionCheck
         Click("변경 취소"); yield return Frames();
         Require(!draft.Dirty,"revert leaves the knight clean");
         // 21. [+ 효과 추가] → LISTS 파일 하나(type, order 1)·대표 상태 → ▲ 순서(두 파일에 order) → 새 카드 × 파일 지움 → 원래 카드 × 삭제 표시 → Ctrl+Z 네 번 → 원래
-        Click("대기 효과 추가"); yield return Frames();
+        Click("현현 효과 추가"); yield return Frames();
         var lists=draft.files.Where(p=>p.Key.StartsWith("LISTS/standbyInfusions/",StringComparison.Ordinal)).ToArray();
         Require(lists.Length==1 && (string)JObject.Parse(lists[0].Value)["type"]==nameof(MinionStandbyInfusion) && (int)JObject.Parse(lists[0].Value)["order"]==1,
             "add writes one list file of the effect type at order 1: "+string.Join(" | ",lists.Select(p=>p.Key+" "+p.Value)));
@@ -525,15 +525,15 @@ public static class WorkshopMinionCheck
         Require(!draft.files.ContainsKey("LISTS/standbyInfusions/"+added+".json") && knight.standbyInfusions.Count==1,"× on the new card deletes its file");
         Click("대기/"+orig+"/삭제"); yield return Frames();
         Require(JToken.DeepEquals(JObject.Parse(draft.files["LISTS/standbyInfusions/"+orig+".json"]),new JObject{["removed"]=true}) && knight.standbyInfusions.Count==0 &&
-            Texts().Any(t=>t.text.StartsWith("대기 효과 없음",StringComparison.Ordinal)),"× on the original card marks it removed and the tab says there is none");
+            Texts().Any(t=>t.text.StartsWith("현현 효과 없음",StringComparison.Ordinal)),"× on the original card marks it removed and the tab says there is none");
         for(int i=0;i<4;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(!draft.Dirty && knight.standbyInfusions.Count==1 && knight.standbyInfusions[0].id==orig,"four Ctrl+Z restore the original card");
         Debug.Log("[Workshop minions] PASS standby cards: chance step, add, move, remove and undo");
-        // 22. 전사: 카드 없음, '대기 효과 없음' Note(사용자 결정으로 비워 둔다)
+        // 22. 전사: 카드 없음, '현현 효과 없음' Note(사용자 결정으로 비워 둔다)
         yield return Select(Id(fighter));
-        Click("소환수 탭/대기 효과"); yield return Frames();
+        Click("소환수 탭/현현 효과"); yield return Frames();
         Require(fighter.standbyInfusions.Count==0 && !Texts().Any(t=>t.transform.parent.name.StartsWith("대기/",StringComparison.Ordinal)) &&
-            Texts().Any(t=>t.text=="대기 효과 없음 · 대기 칸에 있어도 평타에 묻는 효과가 없습니다"),"the fighter has no standby card and says so");
+            Texts().Any(t=>t.text=="현현 효과 없음 · 현현해 있어도 평타에 묻는 효과가 없습니다"),"the fighter has no standby card and says so");
         capture?.Invoke("22");
         // 23. 일괄 30% → 미리보기 줄 = 행 있는 소환수의 행(6) → Esc는 미리보기를 떠나지 않음 → [취소]는 아무것도 바꾸지 않음 → 다시 미리보기 → [적용]: 그 6개 초안만 "0.3", 전사는 깨끗 → 모두 되돌림
         Child<Button>("일괄 확률","값").onClick.Invoke(); yield return Frames();
@@ -682,15 +682,15 @@ public static class WorkshopMinionCheck
             "the toolbar result line names both slots within its box and there is no unsaved draft: "+given?.text);
         Click("소환수 실황"); yield return Frames();
         Require(GameObject.Find("Trial summons")!=null && Label("실황/슬롯").text=="칸1 "+ice.minionName+"(활성) · 칸2 "+dash.minionName,"the panel shows the slots: "+Label("실황/슬롯").text);
-        Require(Label("실황/대쉬").text=="다음 대쉬 공격: "+dash.minionName,"the standby Dash Doll makes the next dash attack: "+Label("실황/대쉬").text);
-        Require(Label("실황/대기").text.StartsWith("대기 효과: 평타 50% 기절",StringComparison.Ordinal),"the standby Dash Doll's effect rides on the swings: "+Label("실황/대기").text);
+        Require(Label("실황/대쉬").text=="다음 대쉬 공격: "+ice.minionName,"the active ice mage makes the next dash attack: "+Label("실황/대쉬").text);
+        Require(Label("실황/대기").text.StartsWith("현현 효과: 평타 50% 빙결",StringComparison.Ordinal),"the active ice mage's effect rides on the swings: "+Label("실황/대기").text);
         capture?.Invoke("27");
-        // 28. [활성 칸 바꾸기]: 칸 2가 활성, 대기는 얼음 마법사(평타 50% 빙결·다음 대쉬 공격) → 다시 칸 1. 스왑 재사용 시각이 그대로다(Space 교대 경로가 아님)
+        // 28. [활성 칸 바꾸기]: 칸 2(Dash Doll)가 현현해 평타 50% 기절·다음 대쉬 공격 → 다시 칸 1. 스왑 재사용 시각이 그대로다(Space 교대 경로가 아님)
         var skills=GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerSkillController>();
         float ready=(float)Field(skills,"_swapReadyTime");
         Click("활성 칸 바꾸기"); yield return Frames();
-        Require(inventory.ActiveSummonSlot==1 && Label("실황/대기").text.StartsWith("대기 효과: 평타 50% 빙결",StringComparison.Ordinal) &&
-            Label("실황/대쉬").text=="다음 대쉬 공격: "+ice.minionName,"switching makes slot 2 active: "+Label("실황/대기").text+" · "+Label("실황/대쉬").text);
+        Require(inventory.ActiveSummonSlot==1 && Label("실황/대기").text.StartsWith("현현 효과: 평타 50% 기절",StringComparison.Ordinal) &&
+            Label("실황/대쉬").text=="다음 대쉬 공격: "+dash.minionName,"switching makes slot 2 active: "+Label("실황/대기").text+" · "+Label("실황/대쉬").text);
         capture?.Invoke("28");
         Click("활성 칸 바꾸기"); yield return Frames();
         Require(inventory.ActiveSummonSlot==0 && (float)Field(skills,"_swapReadyTime")==ready,"switching back restores slot 1 without the swap cooldown");
