@@ -52,12 +52,12 @@
 | InventoryPanel / Sort0~2 / Face | 정렬 버튼 |
 | ItemDetails / IconFrame, Backing | 상세 아이콘 테두리·바탕 |
 | PouchItemSlot / 루트 Image, Backing | 개별 칸 테두리·바탕 |
-| PouchItemSlot / Selection | 선택 표시. UISkinSettings의 선택 표시 테두리로 교체합니다. |
+| PouchItemSlot / Selection | 선택 표시 자리. 실행 중 선택하면 이 Image를 끄고 공용 선택 윤곽(`ControlFocusRing`)을 그립니다. |
 
 - `PouchItemSlot.prefab` 한 곳을 수정하면 목록의 모든 칸에 적용됩니다.
 - 슬롯의 Backing과 Selection은 칸 크기에 맞춰 늘어나고, 수량은 오른쪽 아래에 고정됩니다. 아이콘과 텍스트는 배경 아트와 별도 오브젝트입니다.
 - 테두리를 늘릴 그림은 Sprite Editor에서 Border를 잡고 해당 Image의 Type을 Sliced로 바꿉니다. 원색 그대로 표시하려면 Image Color를 흰색으로 맞춥니다.
-- 슬롯의 frameImage는 등급 색(ItemSO.TierColor, 일반 등급은 PouchSlotUI.commonColor), 정렬 버튼의 Face는 선택 색(PouchUI의 Inspector)을 코드에서 갱신합니다. 원색 아트와 등급 색을 모두 유지하려면 원색 장식 Image와 작은 등급 테두리 Image를 분리하고 frameImage에는 등급 테두리를 연결합니다.
+- 슬롯의 frameImage(루트 Image)는 `PouchSlotUI`가 흰색으로 되돌리므로 원색 그대로 보이고, 칸에는 등급 색을 입히지 않습니다(등급은 상세에 표시). 선택한 칸과 정렬 버튼은 `ControlFocusRing` 윤곽으로 표시합니다.
 - 아이템 Icon과 상세 Icon은 ItemSO.icon을 표시하는 자리입니다. 공통 장식 그림을 넣는 곳이 아닙니다.
 - PouchUI/PouchSlotUI의 연결 필드와 ScrollRect·Viewport·Content는 유지합니다. 장식 Image는 Raycast Target을 끄고 버튼의 입력용 Image는 유지합니다.
 
