@@ -23,7 +23,7 @@ using UnityEngine;
 /// 나머지(Jump_Attack 등)는 EliteChargerAIPatternSO 의 인스펙터 필드로 지정합니다.
 ///
 /// 클립은 .aseprite 서브에셋을 그대로 참조하므로, 아트가 갱신되면 자동으로 따라갑니다.
-/// 예외는 Die 하나 — 아직 사망 모션이 없어서 Stun 프레임 + 알파 페이드아웃으로 대체 생성합니다.
+/// 예외는 Die 하나 — Aseprite에 'Dead'/'Die' 태그가 없을 때만 Stun 프레임 + 알파 페이드아웃으로 대체 생성합니다(지금은 'Dead' 태그 클립을 쓴다).
 /// </summary>
 public static class HaeTaeAnimSetup
 {
@@ -571,8 +571,8 @@ public static class HaeTaeAnimSetup
     /// 사망 클립을 만든다. 전용 사망 모션이 아직 없어서 Stun 클립의 첫 프레임(뻗은 자세)을
     /// 그대로 띄운 채 알파만 0으로 떨어뜨린다.
     ///
-    /// aseprite 에 진짜 'Die' 태그가 생기면 Build() 가 알아서 그쪽을 쓰므로 이 함수는 자동으로 안 불린다.
-    /// (그때 이 함수와 AnimClip_HaeTae_Die.anim 을 지워도 되지만, 안 지워도 아무 일 안 일어난다.)
+    /// aseprite 에 'Dead'/'Die' 태그가 있으면 Build() 가 그쪽을 쓰므로 이 함수는 불리지 않는다(지금 그렇다).
+    /// 예전 대체 클립 AnimClip_HaeTae_Die.anim 은 2026-12-02 Legacy/Assets/Animations/Character/Monster/HaeTae/AnimClip_HaeTae_Die.anim.txt 로 보관했다. 재빌드 뒤 이 파일이 다시 생기면 태그가 사라졌다는 뜻이다.
     /// </summary>
     private static AnimationClip BuildDieClip(Dictionary<string, AnimationClip> clips)
     {

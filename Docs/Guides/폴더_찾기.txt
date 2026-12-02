@@ -35,7 +35,6 @@
   Assets/SOData/Localization — 키워드 사전 SO
   Assets/Data/Dialogue — 대사 CSV와 사용 안내
   Assets/Resources/Sound/SFX/Traps — 함정 효과음
-  Assets/Resources/Sprites/Minion/Skeleton — 옛 Minion/Old 스프라이트(참조 유지)
 
 Resources
   자체 Resources는 Assets/Resources 한 곳으로 모았다.

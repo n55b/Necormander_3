@@ -4,7 +4,7 @@ using UnityEngine;
 /// 소환수 스킬 애니메이션의 Animation Event 를 코드로 넘겨주는 중계기.
 ///
 /// 이벤트 이름은 이 프로젝트의 기존 규약을 그대로 따른다 (BaseEntity 의 [애니메이션 작업자 가이드라인]).
-/// 적 공격 클립(Warrior_AnimClip_Attack 등)이 쓰는 것과 같은 이름이다:
+/// 적 공격 클립(AnimClip_Lion_Attack 등)이 쓰는 것과 같은 이름이다:
 ///   · OnHitEvent        — 타격 판정이 들어가야 하는 프레임. 2타면 2번 박으면 된다.
 ///   · OnAttackEndEvent  — 다 휘두르고 원래 자세로 돌아온 프레임(후딜 끝).
 ///
