@@ -1,11 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>
 /// 대화 시스템 셋업 도구.

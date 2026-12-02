@@ -1,10 +1,6 @@
 using System;
-using System.Linq;
-using TMPro;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.UI;
-using Object = UnityEngine.Object;
 
 /// <summary>0928 C/V UI 프리팹 검증. 저작 메뉴(Apply·ApplyArtwork)는 2026-12-02 Legacy/Editor/UI/InventoryUISetup.Apply.cs.txt로 보관했다.</summary>
 public static class InventoryUISetup
