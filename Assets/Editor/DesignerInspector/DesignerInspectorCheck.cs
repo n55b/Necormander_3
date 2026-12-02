@@ -10,7 +10,8 @@ using Object = UnityEngine.Object;
 /// <summary>실제 프리팹/SO의 표시 항목과 Undo·직렬화를 확인한다. 게임 에셋은 저장하지 않는다.</summary>
 public static class DesignerInspectorCheck
 {
-    [MenuItem("Tools/기획/개발용 검사/인스펙터와 연출 함께 검증", priority = 101)]
+    // 개발용 검사 메뉴는 이것 하나다(Run = 조절항목 조사·한글 인스펙터 검증, FeedbackCheck, 그래픽 장치가 있으면 DesignerInspectorGuiCheck). 2026-12-02 메뉴 넷을 하나로 줄였다.
+    [MenuItem("Tools/기획/개발용 검사 (인스펙터·라벨·연출)", priority = 100)]
     public static void RunWithFeedback()
     {
         Run();
@@ -18,7 +19,6 @@ public static class DesignerInspectorCheck
         if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
             DesignerInspectorGuiCheck.Run();
     }
-    [MenuItem("Tools/기획/개발용 검사/한글 인스펙터 검증", priority = 102)]
     public static void Run()
     {
         DesignerInspectionInventory.Export();

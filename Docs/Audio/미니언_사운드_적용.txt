@@ -3,7 +3,7 @@
 현재 소환수 7종의 평타·스킬에 반영. 전사·무사·기사·용사·장수·Dash Doll은 휘두르기와 실제 적중을 분리했다. 얼음 마법사는 요청대로 전용 사운드를 주문음만 연결했다. 기존 상태이상 적용음은 별도로 유지한다.
 Dash Doll의 실제 적중음은 사용자가 고른 Mixkit Body punch quick hit(2153)로 연결했다. 공통 Enemy_Hit_1까지 중복해서 섞지 않도록 미니언 평타·스킬에서는 공통 타격음을 제외한다. 플레이어 평타와 기존 소환수 대시 공격의 공통 소리는 유지한다.
 
-[캐릭터별 연결 — 볼륨은 사운드 세트의 값]
+[캐릭터별 연결 — 볼륨은 소리 프로필의 값]
 전사 Fighter
   평타 휘두르기: Swishes 2개 + 3 Melee의 sword sound를 무작위 선택, 0.26.
   평타 실제 적중: 20 Sword의 sword.3 / sword.6 편집본, 0.18.
@@ -29,11 +29,10 @@ Dash Doll
   스킬: Freeze Spell → Ice_Freeze_Skill, 0.23. coldsnap은 사용 안 함.
 
 [재생 시점과 튜닝]
-각 프리팹의 EntitySoundSet(사운드 세트)에 직접 저장. 실행 중 설정을 만들지 않는다. 자식 Animator 중계기도 프리팹에 저장했다.
-Assets/Prefabs/Minion/Melee/ 아래 Fighter / Warrior / Knight / Knight_2 / Warlord.prefab.
-Assets/Prefabs/Minion/ 아래 DashDoll.prefab / IceMage.prefab.
-Tools > 사운드 > 사운드 테스트 툴 > 오브젝트 소리: 프리팹을 대상으로 소리·볼륨·음높이·간격·거리 조절.
-같은 툴의 전체 음원 탭: 전체 86개 파일 검색·미리듣기. 평타 적중 / 스킬 적중 프리셋도 추가.
+소리는 그림 프리팹마다 소리 프로필 Assets/SOData/Sound/Entities/<프리팹 이름>.asset에 있다(2026-12-02 프리팹의 EntitySoundSet 목록에서 옮김). 프리팹의 EntitySoundSet은 그 프로필을 가리킨다. 실행 중 설정을 만들지 않는다. 자식 Animator 중계기는 프리팹에 저장했다.
+그림 프리팹: Assets/Prefabs/Minion/Melee/ 아래 Fighter / Warrior / Knight / Knight_2 / Warlord.prefab, Assets/Prefabs/Minion/ 아래 DashDoll.prefab / IceMage.prefab.
+제작실 > 게임 콘텐츠 > 사운드 > 오브젝트: 프로필을 골라 소리·볼륨·음높이·간격·거리 조절. 같은 그림을 쓰는 소환수에 다른 소리를 주려면 [새 프로필]로 복제하고 소환수 기본 탭의 소리 프로필에 넣는다.
+사운드 > 전체 음원: 전체 음원 검색·미리듣기. 평타 적중 / 스킬 적중은 오브젝트 보기 [+ 소리 추가]의 재생 조건이다.
 
 휘두르기: 애니메이션 OnHitEvent의 실제 프레임. 공격 속도에 따라 그림과 함께 움직인다. 빗나가도 재생한다.
 적중: CharacterHealth가 무적·회피를 통과하고 양수 피해를 확정한 시점. 보호막을 맞혀도 적중으로 취급한다. 0 피해·무적·MISS에서는 나지 않는다.

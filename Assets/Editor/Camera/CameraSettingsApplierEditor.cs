@@ -7,6 +7,8 @@ using UnityEngine;
 ///  - 에디터 시작 / 스크립트 리로드 / 씬 열기 시 적용
 ///  - CameraSettings 에셋 값을 바꾸면 즉시 적용
 /// 씬 파일에는 따로 저장하지 않아도 된다 (열 때마다, 플레이할 때마다 다시 적용됨).
+/// 카메라·화면 수치는 제작실 게임 콘텐츠 > 화면·연출 > 화면, 렌즈·PPU는 Sunyunie Panel > 화면에서 고친다.
+/// 옛 메뉴 '카메라 설정 열기'·'Apply Camera Settings To Open Scenes'는 2026-12-02 퇴역했다(이관 계획 부록 F).
 /// </summary>
 [InitializeOnLoad]
 static class CameraSettingsApplierEditor
@@ -29,20 +31,4 @@ static class CameraSettingsApplierEditor
         SceneView.RepaintAll();
         UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
     }
-
-    [MenuItem("Tools/기획/카메라 설정 열기", priority = 21)]
-    static void SelectSettings()
-    {
-        var s = CameraSettingsSO.Instance;
-        if (s == null)
-        {
-            Debug.LogWarning($"[CameraSettings] Resources/{CameraSettingsSO.ResourcesName}.asset 을 찾을 수 없습니다.");
-            return;
-        }
-        Selection.activeObject = s;
-        EditorGUIUtility.PingObject(s);
-    }
-
-    [MenuItem("Tools/Camera/Apply Camera Settings To Open Scenes")]
-    static void ApplyMenu() => ApplyAll();
 }

@@ -7,20 +7,13 @@ using UnityEngine.UI;
 
 /// <summary>
 /// UI 소리 셋업 (메뉴: Tools > 사운드)
-///  · UI 소리 설정 열기         : Resources/UI/UISoundSettings.asset 을 연다. 없으면 만든다.
 ///  · UI 버튼에 소리 붙이기     : 인게임 UI 프리팹의 버튼·아이템 칸에 'UI 버튼 소리' 컴포넌트를 붙인다(이미 있으면 그대로 둠).
+///    설정 파일(Resources/UI/UISoundSettings.asset)이 없으면 만든다.
+/// 소리 값은 제작실 게임 콘텐츠 > 사운드 > UI에서 고친다. 옛 'UI 소리 설정 열기' 메뉴는 2026-12-02 퇴역했다(이관 계획 부록 F).
 /// </summary>
 public static class UISoundSetupTool
 {
     public const string SettingsPath = "Assets/Resources/UI/UISoundSettings.asset";
-
-    [MenuItem("Tools/사운드/UI 소리 설정 열기", priority = 10)]
-    public static void OpenSettings()
-    {
-        var s = EnsureSettings();
-        Selection.activeObject = s;
-        EditorGUIUtility.PingObject(s);
-    }
 
     [MenuItem("Tools/사운드/UI 버튼에 소리 붙이기", priority = 11)]
     public static void AttachButtonSounds()

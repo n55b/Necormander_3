@@ -80,7 +80,7 @@ public class SoundManager : MonoBehaviour
         PlaySFXWithPitch(clip, volume, pitch);
     }
 
-    /// <summary>음높이까지 적용해서 재생한다. (사운드 세트 · 사운드 테스트 툴용)</summary>
+    /// <summary>음높이까지 적용해서 재생한다. (소리 묶음 SoundClipGroup · 대화 글자음용)</summary>
     public bool PlaySFXWithPitch(AudioClip clip, float volume, float pitch, int priority = 128)
     {
         if (clip == null || volume <= 0f || globalSfxVolume <= 0f) return false;

@@ -15,6 +15,7 @@ using SkinEntry = UISkinSettings.SkinEntry;
 /// · 여러 번 눌러도 안전하다. 빠진 스킨 부품·연출만 새로 붙이고, 이미 붙은 곳의 역할·색·배치·연출 종류는 건드리지 않는다
 ///   (프리팹에서 직접 조정한 값이 유지된다). 스프라이트·색은 설정 파일이 역할별로 칠한다.
 /// · 원래 있던 단색 테두리(Frame1006 등)는 지우지 않고 꺼 둔다. 되돌리려면 Git 으로 프리팹을 되돌리면 된다.
+/// 모양·연출 값은 제작실 게임 콘텐츠 > 화면·연출 > UI 스타일에서 고친다. 옛 '스킨 · 연출 설정 열기' 메뉴는 2026-12-02 퇴역했다(이관 계획 부록 F).
 /// </summary>
 public static class UISkinApplyTool
 {
@@ -25,14 +26,6 @@ public static class UISkinApplyTool
     private static readonly StringBuilder Log = new StringBuilder();
 
     // ─── 메뉴 ───────────────────────────────────────────────────────
-    [MenuItem("Tools/UI 스킨/스킨 · 연출 설정 열기", priority = 0)]
-    public static void OpenSettings()
-    {
-        var s = EnsureSettings();
-        Selection.activeObject = s;
-        EditorGUIUtility.PingObject(s);
-    }
-
     [MenuItem("Tools/UI 스킨/인게임 UI 프리팹에 스킨 붙이기", priority = 1)]
     public static void ApplyAll()
     {

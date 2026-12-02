@@ -236,7 +236,7 @@ public sealed partial class RoomWorkshopWindow
             foreach(var row in RoomRows().Where(r=>!r.broken && Has(r.title))) hits.Add(("방/"+row.key,row.title+"   방",row.open));
         if(ProjectContentStore.Authoring)
         {
-            foreach(var tile in contentTiles.Where(t=>t.id!=PlaytestTile && (Has(t.caption) || Has(t.id))))
+            foreach(var tile in contentTiles.Where(t=>Has(t.caption) || Has(t.id)))
                 hits.Add((tile.id,tile.caption+"   화면",()=>OpenTile(tile)));
             foreach(var e in Documents().Where(e=>Has(e.Title) || Has(e.source.name) || Has(e.group) || Has(ContentTitle(e))))
                 hits.Add((e.Document,ContentTitle(e)+"   "+e.group,()=>OpenContent(e.Document)));

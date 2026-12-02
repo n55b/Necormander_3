@@ -18,14 +18,14 @@ using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
-// 제작실 화면·연출 화면 검사(이관 계획 P6 명세 9장, P6-2: 1~10·13, P6-3: 14~20). WorkshopEquipmentCheck 다음에 같은 조건으로 부른다:
+// 제작실 화면·연출 화면 검사(이관 계획 P6 명세 9장, P6-2: 1~10·13, P6-3: 14~20, P6-6: 21). WorkshopEquipmentCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(PRESENTATION/CAMERA)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
 // 1 헤더 넘침 메뉴(H2)·Esc·화면 열기, 2 보기 여섯(연출 효과 제목 "01 …", 연출 카탈로그 live 쓰기 시간 기록), 3 자리 검사(묶음 경로 합 = 문서 칸 전부, 연출은 소리 칸 뺌),
 // 4 읽기 전용(렌즈·PPU·효과 번호), 5 색 칸(팔레트·알파·원본), 6 실수·정수 벡터 칸, 7 저장(키 하나·반영 시점·원본으로 저장), 8 바인딩 그룹,
 // 9 UI 스타일(역할 20·쓰는 곳 표와 실제 프리팹·씬·견본 다시 칠하기), 10 글자 모션 견본 재생, 13 글자 모션 ID(빈 값·중복·번역 문구 <fx=…> 연결).
 // 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장)·F7 Ctrl+S, 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
-// 11(플레이테스트 카드)은 P6-6, 12(인스펙터 소유)는 Editor 어셈블리라 ProjectDataBakeCheck.Presentation(-Suite ProjectContent)이 본다.
-// 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장해 키를 남기지 않는다. 끝나면 미저장이 없다. 캡처 presentation-<n>.
+// 21 허브 플레이테스트 카드(옛 11, 튜토리얼 완료 기록 지우기·남기기). 12(인스펙터 소유)는 Editor 어셈블리라 ProjectDataBakeCheck.Presentation(-Suite ProjectContent)이 본다.
+// 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장해 키를 남기지 않는다. PlayerPrefs TutorialCompleted는 시작 값으로 되돌린다. 끝나면 미저장이 없다. 캡처 presentation-<n>.
 public static class WorkshopPresentationCheck
 {
     public static IEnumerator Run(Action<string> capture=null)
@@ -385,6 +385,32 @@ public static class WorkshopPresentationCheck
         Require(!Draft(camera).Dirty && camera.comboZoomMaxPixels==zoom,"[변경 취소] drops the tuned value");
         capture?.Invoke("20");
         Debug.Log("[Workshop presentation] PASS return keeps the F7 draft");
+
+        // 21. 플레이테스트 카드: 허브 타일 → [다시 보기] = 기록 없음·글 '없음' → [건너뛰기] = 기록 있음·글 '있음'(진행 여부 그대로) → [닫기].
+        //     실패해도 기록이 남지 않게 finally에서 시작 값으로 되돌린다(격리 복사본은 회사·제품 이름이 달라 사용자의 PlayerPrefs와 따로다).
+        bool completed=TutorialFlow.Completed, running=TutorialFlow.IsRunning;
+        try
+        {
+            Click("처음 화면"); yield return Frames();
+            Click("게임 콘텐츠"); yield return Frames();
+            Require(Active("플레이테스트")?.interactable==true,"the playtest tile opens");
+            Click("플레이테스트"); yield return Frames();
+            Click("플레이테스트/다시 보기"); yield return Frames();
+            Require(!TutorialFlow.Completed && Label("튜토리얼 상태").text.Contains("없음"),"[다시 보기] clears the tutorial record: "+Label("튜토리얼 상태").text);
+            Click("플레이테스트/건너뛰기"); yield return Frames();
+            Require(TutorialFlow.Completed && TutorialFlow.IsRunning==running && Label("튜토리얼 상태").text.Contains("있음"),
+                "[건너뛰기] records the tutorial and keeps the run state: "+Label("튜토리얼 상태").text);
+            WorkshopStatusCheck.VerifyText("playtest card");
+            capture?.Invoke("21");
+            Click("플레이테스트/닫기"); yield return Frames();
+            Require(Active("플레이테스트/닫기")==null && window.CheckPage=="Content","[닫기] closes the card on the hub");
+        }
+        finally
+        {
+            if(completed) TutorialFlow.Complete(); else TutorialFlow.ResetProgress();
+            TutorialFlow.IsRunning=running;
+        }
+        Debug.Log("[Workshop presentation] PASS playtest card");
 
         Require(!DraftStore.Unsaved.Any(),"the presentation check leaves nothing unsaved: "+string.Join(", ",DraftStore.Unsaved.Select(d=>d.entry.Document)));
     }
