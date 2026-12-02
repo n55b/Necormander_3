@@ -12,7 +12,7 @@ public enum UISkinRole
     [InspectorName("작은 버튼")]                  SmallButton,
     [InspectorName("구분선")]                     Divider,
     [InspectorName("체력바 테두리")]               HpBarFrame,
-    [InspectorName("가드 게이지 테두리")]          GaugeFrame,
+    [InspectorName("스왑 게이지 테두리")]          GaugeFrame,
     [InspectorName("게이지 바탕 (빈 칸)")]         GaugeTrack,
     [InspectorName("게이지 채움")]                 GaugeFill,
     [InspectorName("스킬 칸 바탕")]               SkillSlotBack,
@@ -90,7 +90,7 @@ public class UISkinSettings : ScriptableObject
 
     [Header("② 플레이어 HUD 모양")]
     [KoLabel("체력바 테두리")] public SkinEntry hpBarFrame = new SkinEntry();
-    [KoLabel("가드 게이지 테두리")] public SkinEntry gaugeFrame = new SkinEntry();
+    [KoLabel("스왑 게이지 테두리")] public SkinEntry gaugeFrame = new SkinEntry();
     [KoLabel("게이지 바탕 (빈 칸)")] public SkinEntry gaugeTrack = new SkinEntry();
     [KoLabel("게이지 채움"), Tooltip("체력·보호막·가드 공용. 흰 그림이라 각 바의 색(체력 빨강, 가드 파랑)이 그대로 입혀집니다.")] public SkinEntry gaugeFill = new SkinEntry();
     [KoLabel("스킬 칸 바탕")] public SkinEntry skillSlotBack = new SkinEntry();

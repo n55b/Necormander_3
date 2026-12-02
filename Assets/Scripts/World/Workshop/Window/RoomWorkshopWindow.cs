@@ -61,6 +61,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         canvas=WorkshopUI.Canvas("Workshop canvas",25000);
         canvas.transform.SetParent(transform,false);
         // Root canvases get their logical transform from the frame camera.
+        string recovered=RecoverDrafts();   // 화면을 그리기 전: 시험에서 돌아온 화면의 Open이 되살린 초안을 받는다
         // 시험에서 돌아온 순서: 층 복귀 → 콘텐츠 화면 → 방 편집 → 첫 화면(작업 종류 카드).
         if (WorkshopTrial.ReturnToFloor)
         {
@@ -73,6 +74,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         else if (Doc!=null) { RestoreMap(); OpenMap(false,rememberedTile); }
         else Draw(Page.Home);
         if (WorkshopSession.Lost!=null) { Say("시험 전에 저장하지 않은 "+WorkshopSession.Lost+" 변경은 사라졌습니다."); WorkshopSession.Lost=null; }
+        if (recovered!=null) Say(recovered);
 #if LEVEL_WORKSHOP && !UNITY_EDITOR
         Application.wantsToQuit+=WantsToQuit;
 #endif
@@ -305,6 +307,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     // 화면 전체의 키 입력. 지도 입력은 지도 페이지의 Keys(UpdateMap, Input.cs)가 맡는다.
     private void Update()
     {
+        DraftStore.Tick();
         // The coverage of the working layer belongs to the map page; the comparison and passage views hide it.
         if(preview!=null) preview.ShowCoverage(page==Page.Map);
         var keys=Keyboard.current;

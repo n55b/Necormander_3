@@ -103,6 +103,7 @@ public sealed partial class RoomWorkshopWindow
     internal string CheckNotice => notice;   // Draw가 그리기 실패를 '화면 일부를 그리지 못했습니다 · …'로 남기는 곳
     internal void CheckSay(string message) => Say(message);
     internal void CheckShowContent() { CheckFinish(); Navigate(Page.Content); }   // 게임 콘텐츠 허브: 문서를 열지 않으므로 DATA·초안이 그대로다
+    internal void CheckRecover() { if (RecoverDrafts() is string n) Say(n); }
 
     internal string[] CheckStrip => QuickStrip().Select(s => (s.favorite ? "*" : "") + s.material.Key).ToArray();
     internal void CheckRemember(char kind, string id, int layerIndex) => RememberQuick(new QuickMaterial(kind, id, layerIndex));
@@ -209,7 +210,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     {
         string List(string folder) => !Directory.Exists(folder) ? "-" : string.Join(";", Directory.GetFiles(folder)
             .OrderBy(f => f).Select(f => Path.GetFileName(f) + "@" + File.GetLastWriteTimeUtc(f).Ticks + "/" + new FileInfo(f).Length));
-        return List(WorkshopDrafts.Folder) + "|" + List(WorkshopStamp.Folder) + "|" + WorkshopPreview.Juice + WorkshopTrial.WalkMode +
+        return List(WorkshopDrafts.Folder) + "|" + List(DraftStore.UserFolder) + "|" + List(WorkshopStamp.Folder) + "|" + WorkshopPreview.Juice + WorkshopTrial.WalkMode +
             "|" + PlayerPrefs.GetString(RoomWorkshopWindow.FavoritesKey, "") + "|" + PlayerPrefs.GetString(RoomWorkshopWindow.RecentKey, "") +
             "|" + PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1);
     }
@@ -256,6 +257,12 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         while (Time.realtimeSinceStartup < end) yield return null;
     }
 
+    private void Awake()
+    {   // Boot의 AddComponent 안 = 창 Start보다 먼저: 창 시작의 초안 복구가 사용자 폴더를 읽지 않게
+        root = Path.Combine(Application.temporaryCachePath, "WorkshopSelfCheck", Guid.NewGuid().ToString("N"));
+        DraftStore.TestFolder = Path.Combine(root, "Content");
+    }
+
     private IEnumerator Start()
     {
         background = Application.runInBackground;
@@ -268,7 +275,6 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         // Taken before the strip is forced open for the check, so it matches after Cleanup puts the user's value back.
         userSnapshot = UserData();
         PlayerPrefs.SetInt(RoomWorkshopWindow.StripOpenKey, 1);
-        root = Path.Combine(Application.temporaryCachePath, "WorkshopSelfCheck", Guid.NewGuid().ToString("N"));
         WorkshopDrafts.TestFolder = Path.Combine(root, "Drafts");
         WorkshopWorkspace.UseTestHome(Path.Combine(root, "Home"));
         Debug.Log("[자동 점검] 시작 · 임시 폴더 " + root);
@@ -1473,7 +1479,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private void Finish()
     {
         Cleanup();
-        Run("안전 · 사용자 방·임시 저장·도장·설정 그대로", () => UserData() == userSnapshot ? null : "점검 전후로 사용자 데이터가 달라졌습니다.");
+        Run("안전 · 사용자 방·임시 저장·콘텐츠 초안·도장·설정 그대로", () => UserData() == userSnapshot ? null : "점검 전후로 사용자 데이터가 달라졌습니다.");
         int passed = results.Count(r => r.ok);
         string summary = $"[자동 점검] 통과 {passed} / 전체 {results.Count}";
         var lines = new List<string> { summary };
@@ -1492,6 +1498,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             UnityEditor.EditorApplication.Exit(passed == results.Count ? 0 : 1);
             return;
         }
+        DraftStore.Clear(); Window?.CheckRecover();   // 점검 동안 읽지 않은 사용자 초안을 이 플레이에도 되살린다(같은 문서를 고쳐 그 파일을 덮지 않게)
         ShowReport(passed);
     }
 
@@ -1509,6 +1516,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         foreach (var kept in prefsBefore)
             if (kept.Value == null) PlayerPrefs.DeleteKey(kept.Key);
             else PlayerPrefs.SetString(kept.Key, kept.Value);
+        DraftStore.Flush(); DraftStore.TestFolder = null;
         WorkshopDrafts.TestFolder = null;
         WorkshopWorkspace.UseDefaultHome();
         try { if (Directory.Exists(root)) Directory.Delete(root, true); }

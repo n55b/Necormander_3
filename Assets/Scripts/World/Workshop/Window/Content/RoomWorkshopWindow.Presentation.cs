@@ -48,7 +48,7 @@ public sealed partial class RoomWorkshopWindow
     {
         [UISkinRole.WindowFrame]="설명창(V)·옵션 창", [UISkinRole.InnerPanel]=SkinUnused, [UISkinRole.TooltipBack]="공용 툴팁", [UISkinRole.TabOuter]=SkinUnused,
         [UISkinRole.TabFace]="주머니 정렬 탭", [UISkinRole.SmallButton]="옵션 창 버튼", [UISkinRole.Divider]="주머니 구분선", [UISkinRole.HpBarFrame]="HUD 체력바",
-        [UISkinRole.GaugeFrame]="HUD 가드 게이지", [UISkinRole.GaugeTrack]="HUD 게이지 바탕", [UISkinRole.GaugeFill]=SkinUnused, [UISkinRole.SkillSlotBack]="HUD 스킬 칸",
+        [UISkinRole.GaugeFrame]="HUD 스왑 게이지", [UISkinRole.GaugeTrack]="HUD 게이지 바탕", [UISkinRole.GaugeFill]=SkinUnused, [UISkinRole.SkillSlotBack]="HUD 스킬 칸",
         [UISkinRole.SkillSlotFrame]="HUD 스킬 칸 테두리", [UISkinRole.MiniMapFrame]=SkinUnused, [UISkinRole.ItemSlot]="주머니 아이템 칸",
         [UISkinRole.ItemDetailFrame]="주머니 상세 아이콘", [UISkinRole.SelectionFrame]="주머니 선택 표시", [UISkinRole.SmallIconSlot]="설명창 소환수 칸",
         [UISkinRole.InfoPanel]="설명창 장식 패널", [UISkinRole.ItemListBack]=SkinUnused,

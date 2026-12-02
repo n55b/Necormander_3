@@ -1,0 +1,10 @@
+출처: Docs/Guides/MINION_ANIMATION_GUIDE.md 3장(에셋 필드 레퍼런스)에서 2026-12-03에 옮긴 2026-07-23 애니메이션 필드 이사 기록.
+
+> **[26/07/23 이사]** 애니메이션 필드(비주얼/시퀀스/타이밍)는 이제 **미니언 에셋
+> (`MainMinionDataSO`) 한 곳**에 모여 있다. finisher/스킬 에셋에는 더 이상 없다(게임플레이 수치만 남음).
+> - 평타 마무리 연출 → 미니언의 **`basicAnim`** (`MinionAnimSet`)
+> - 스페이스바 액티브 연출 → 미니언의 **`skillAnim`** (`MinionAnimSet`)
+>
+> 필드명 매핑: `castDuration`/`skillAnimDuration` → **`duration`**,
+> `animSequence`(태그 리스트) + `movePhases`(위치) → **`sequence`** (한 리스트로 통합 — 항목마다
+> 태그 + offset + snap. offset 0 이면 안 움직임). `damageState`/`hitEvent`/`effectState`/`hitWindowRatio` 는 이름 그대로.

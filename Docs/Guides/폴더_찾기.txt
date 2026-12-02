@@ -8,7 +8,7 @@
   Assets/Scripts/UI/Common — 공용 상호작용 표시(PopupSystem), 툴팁 등
   Assets/Scripts/Audio — UI 사운드를 포함한 사운드 코드
   Assets/Scripts/Managers/Camera — 카메라 관리와 흔들림
-  Assets/Scripts/Rendering — 640×360 프레임, 좌표 변환, 글꼴, 표시용 픽셀 정렬
+  Assets/Scripts/Rendering — 640×360 프레임, 좌표 변환, 글꼴, 표시용 픽셀 정렬, 앞뒤 정렬, 바닥 그림자·조명, 안개
   Assets/Scripts/Systems/MapGeneration — 던전 배치, 방 연결, 타일 병합과 지우기
   Assets/Scripts/Systems/Growth/EquipmentInventoryManager.cs — 장비 착용·강화·패시브·저장
   Assets/Scripts/UI/Reward/MainMinionSelectionUI.cs — 미니언 습득·교체 창
@@ -16,10 +16,19 @@
 
 에디터 도구
   Assets/Editor — 모든 자체 에디터 코드
-  UI / Feedback / Audio / Map / Combat / Animation / Equipment
+  Art / UI / Feedback / Audio / Map / Combat / Animation / Equipment
   Gameplay / Loading / Camera / Localization / DesignerInspector
   Tools > Sunyunie Panel — 제작실로 플레이 시작, 화면(렌즈·PPU·출력 정보), 기존 연출 원본, 스프라이트 원본 동기화
   Tools > UI > Checks — 현재 HUD 참조와 640×360 미리보기
+
+제작실
+  DATA — 제작실이 저장하는 콘텐츠 원본(원본 에셋과 다른 값, 새 콘텐츠, 대사, 번역). 방은 넣지 않는다. 영역과 반영 시점은 DATA/README.md
+  Assets/Scripts/World/Workshop/Runtime — DATA 읽기·병합·구조 적용, 콘텐츠 초안, 시험 연결. 일반 게임도 쓴다
+  Assets/Scripts/World/Workshop/Window — 제작실 화면(에디터·제작판 전용). RoomEditing은 방 편집, Content는 게임 콘텐츠·글·아트 화면
+  Assets/Scripts/World/Workshop/Preview — 방 편집 지도 그리기
+  Assets/Editor/Map/WorkshopBuild.cs — 원본 카탈로그 굽기, 제작실 열기·제작판 빌드 메뉴
+  Tools > 제작실 — 플레이 모드에서 열기, 자동 점검, 원본 카탈로그 다시 굽기, Windows 제작판 빌드
+  Tools > DATA 굽기 — DATA 값을 원본 에셋에 쓴다
 
 게임 자산
   Assets/Prefabs/Minion/Melee — 전사·기사·용사·무사·장수 프리팹
@@ -27,13 +36,14 @@
   Assets/SOData/Equipment/Weapons — 장비 설정(옛 1015 폴더)
   Assets/Animations/Player/Weapons/Viper, ViperSC, ViperAS — 무기별 생성 클립·컨트롤러
   Assets/Prefabs/Map/Room Map Prefabs/Tutorial — 튜토리얼 방 7개
-  Assets/Prefabs/Map/Room Map Prefabs/<방 종류>/Variants — 기존 Test 방들
+  Assets/Prefabs/Map/Room Map Prefabs/<방 종류>/Variants — 제작실이 저장하는 방 프리팹. 던전 후보 등록은 RoomPrefabData
   Assets/Prefabs/Effect — Feedback / Movement / Combat / Status / Environment
   Assets/Material — 머티리얼
   Assets/Shaders — 셰이더·HLSL·Shader Graph·Sub Graph
   Assets/Physics — 물리 머티리얼
   Assets/SOData/Localization — 키워드 사전 SO
-  Assets/Data/Dialogue — 대사 CSV와 사용 안내
+  Assets/Data/Dialogue — 대사 작성 문법과 게임 연결 안내(README). 대사 줄은 DATA/DIALOGUE/LINES에 있고 제작실 글 → 대사 편집에서 고친다
+  Assets/SOData/Dialogue — 대사 표(DialogueTable)와 등장인물·초상화(DialogueCast)
   Assets/Resources/Sound/SFX/Traps — 함정 효과음
 
 Resources
@@ -51,7 +61,10 @@ Resources
   Docs/Audio/Originals — 원본 음원·라이선스 증거
   Docs/Maintenance — 프로젝트 재구성 계획, 기능별 작업·검증표
   Tools/Invoke-UnityVerification.ps1 — 별도 복사본에서 Unity 기준선 검사
+  Tools/Verification — 검사용 Windows 플레이어의 혼전·렌더 측정, GPU 타이머 플러그인 빌드, CombatPolish 전후 비교
+  Tools/Build-VectorUi.py — ARTIST/UI/Vector의 SVG를 Assets/Resources/UI/VectorUiCatalog.asset으로 굽는다(Sunyunie Panel 아트 탭 [벡터 UI 다시 빌드])
   Legacy — 실행이 끝난 도구와 코드, 과거 설계·조사 문서(History/Docs), 프롬프트와 점검·플레이 테스트 기록. 목차는 Legacy/README.md
+  이름이 Legacy여도 Assets/Prefabs/Map/Objects/Legacy, Assets/Resources/Sprites/Tile/Legacy, ARTIST/LEGACY는 지금 쓰는 폴더다
   Logs — 맵 진단 등 로컬 생성 로그(Git 제외)
 
 주의: Docs/Feedback/이펙트_후보_2026-10-26.txt는 FeedbackSetup이 직접 읽는다.

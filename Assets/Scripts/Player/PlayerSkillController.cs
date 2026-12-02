@@ -293,7 +293,7 @@ public class PlayerSkillController : MonoBehaviour
 
     /// <summary>
     /// 소환수를 시전 시점에만 실체화시켜 스킬을 쓰게 하고 알아서 소멸시킨다.
-    /// 실체는 MinionSkillCaster(빈 오브젝트 + 코루틴 러너)이고, 외형은 스킬의 skillAnimVisual 이
+    /// 실체는 MinionSkillCaster(빈 오브젝트 + 코루틴 러너)이고, 외형은 소환수의 skillAnim.visual 이
     /// 그 자식으로 붙어서 담당한다.
     /// </summary>
     /// <returns>실제로 시전했으면 시전자, 실패하면 null.</returns>

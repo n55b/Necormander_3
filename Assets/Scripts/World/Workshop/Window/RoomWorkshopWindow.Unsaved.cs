@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // 헤더 '미저장 n', 목록 팝업, 나가기 확인 모달, 플레이 종료 처리.
-// 세는 것: DraftStore 초안 + Title이 있는 등록표 페이지 중 Dirty()인 것. 방 초안(.draft 자동 복구)과 층 설정(무대 플레이가 저장)은 세지 않는다.
+// 세는 것: DraftStore 초안 + Title이 있는 등록표 페이지 중 Dirty()인 것. 방 임시 저장(Library/LevelWorkshop/Drafts)과 층 설정(무대 플레이가 저장)은 세지 않는다. DraftStore 초안은 복구 파일로도 남아 다음 창 시작에 되살아나고(RecoverDrafts), Title 페이지는 메모리뿐이다.
 public sealed partial class RoomWorkshopWindow
 {
     private Button unsavedButton;
@@ -54,6 +54,13 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Button(box,"모두 저장 Ctrl+Shift+S",8,height-26,216,20,()=>Safe(()=>{unsavedOpen=false;SaveAllDocuments();}),true,"미저장/모두 저장");
     }
     private void OpenDraft(DraftStore.Draft d)=>OpenContent(d.entry.Document);
+    // 창 시작(그리기 전)과 프로젝트 연결 뒤. DraftStore.Clear 뒤 한 번만 읽는다.
+    private string RecoverDrafts()
+    {
+        var (restored,overlapped)=DraftStore.Recover(document=>Array.Find(EnsureCatalog(),e=>e.Document==document));
+        return restored==0 ? null : "지난 실행의 미저장 초안 "+restored+"개를 되살렸습니다 · "+
+            (overlapped>0 ? overlapped+"개는 그사이 바뀐 칸도 내 값으로 둡니다" : "머리줄 미저장에서 저장하거나 변경 취소하세요");
+    }
 
     private void ConfirmUnsaved(Action proceed)
     {
@@ -69,7 +76,7 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(box,string.Join(" · ",unsaved.Take(3))+(unsaved.Length>3 ? " 외 "+(unsaved.Length-3)+"개" : ""),12,32,276,18,8);
         if(ProjectContentStore.Authoring)
             WorkshopUI.Button(box,"모두 저장 후 계속",12,82,110,24,()=>Safe(()=>{SaveAllDocuments(); if(!UnsavedTitles().Any()) Proceed();}),true,"확인/모두 저장");
-        WorkshopUI.Button(box,"저장 안 함",128,82,80,24,()=>Safe(()=>{DraftStore.Clear(); Proceed();}),false,"확인/저장 안 함");
+        WorkshopUI.Button(box,"저장 안 함",128,82,80,24,()=>Safe(()=>{DraftStore.Discard(); Proceed();}),false,"확인/저장 안 함");
         WorkshopUI.Button(box,"취소",214,82,74,24,()=>{pendingConfirm=null; Draw(page);},false,"확인/취소");
     }
     // 진행 동작(Leave·종료·연결)은 씬을 바꾸거나 페이지를 스스로 비우므로 여기서 ResetPages를 부르지 않는다.
@@ -83,11 +90,13 @@ public sealed partial class RoomWorkshopWindow
     }
 #endif
 #if UNITY_EDITOR
-    // 편집기는 플레이 종료를 막을 수 없다. 사라지는 미저장 문서를 로그로 남긴다.
+    // 편집기는 플레이 종료를 막을 수 없다. 콘텐츠 초안은 복구 파일로 남고(Application.quitting → DraftStore.Flush), Title 페이지는 사라진다.
     private void WarnUnsavedOnExit(UnityEditor.PlayModeStateChange state)
     {
         if(state!=UnityEditor.PlayModeStateChange.ExitingPlayMode || pages==null) return;
-        var lost=UnsavedTitles().ToArray();
+        var kept=DraftStore.Unsaved.Select(DraftTitle).ToArray();
+        var lost=pages.Where(p=>p.Title!=null && p.Dirty()).Select(p=>p.Title).ToArray();
+        if(kept.Length>0) Debug.Log("[Workshop] 저장하지 않은 콘텐츠 초안은 다음 제작실 시작에 되살립니다: "+string.Join(", ",kept));
         if(lost.Length>0) Debug.LogWarning("[Workshop] 저장하지 않은 변경을 버리고 플레이를 끝냅니다: "+string.Join(", ",lost));
     }
 #endif

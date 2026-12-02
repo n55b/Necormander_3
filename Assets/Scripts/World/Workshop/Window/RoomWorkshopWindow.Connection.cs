@@ -16,10 +16,13 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.StyleInput(path);
         void Connect()
         {
-            ProjectDataConnection.Connect(path.text);
+            // 바꾸기 전에 비운다: Clear의 Unlive가 새 체크아웃 값 위에 옛 저장값을 쓰지 않게. 미저장 초안은 이미 저장했거나 버렸다.
             WorkshopTrial.Draft=null;WorkshopTrial.Undo.Clear();WorkshopTrial.Redo.Clear();
             floorSettings=null;ResetPages();DraftStore.Clear();
-            Navigate(Page.Home);Say("프로젝트 DATA에 연결했습니다.");
+            try{ ProjectDataConnection.Connect(path.text); }
+            catch{ RecoverDrafts(); throw; }   // 연결하지 못하면 지금 체크아웃의 남긴 복구 파일을 다시 지킨다
+            string back=RecoverDrafts();
+            Navigate(Page.Home);Say(back ?? "프로젝트 DATA에 연결했습니다.");
         }
         WorkshopUI.Button(panel,ProjectContentStore.Authoring ? "현재 문서 저장 후 연결" : "연결",15,144,173,26,()=>Safe(()=>{
             if(ProjectContentStore.Authoring)

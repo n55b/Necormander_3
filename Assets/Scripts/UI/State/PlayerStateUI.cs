@@ -51,7 +51,7 @@ public class PlayerStateUI : MonoBehaviour
     [Tooltip("보호막 게이지. 체력바와 같은 자리에 '뒤쪽'으로 깔린다 — 앞의 체력바가 왼쪽을 덮으므로 " +
              "체력이 끝나는 지점부터 보호막 색이 이어져 보인다.\n" +
              "보호막이 최대 체력을 넘기면 바의 눈금 자체가 늘어나 빨간 부분이 비율상 줄어든다(롤 방식).\n" +
-             "무채색 스프라이트(UI_HpbarWhite)라 Image 의 Color 로 원하는 색을 낼 수 있다.")]
+             "무채색 스프라이트라 Image 의 Color 로 원하는 색을 낼 수 있다.")]
     [SerializeField] private Image shieldSprite;
     [SerializeField] private TextMeshProUGUI hpText;
     [SerializeField, Min(.01f), Tooltip("회복 구슬 도착 후 체력바와 숫자가 회복량만큼 차오르는 시간(초)입니다. 실제 체력은 회복 순간 즉시 적용됩니다.")]

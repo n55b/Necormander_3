@@ -18,7 +18,7 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 // 제작실 상태이상 화면 검사. 제작실 창이 열린 플레이 모드에서 부르면 처음 화면을 거쳐 게임 콘텐츠로 간다.
-// 10~12단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
+// 10~13단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
 // DraftStore·WorkshopTrial·ProjectParameters·RoomWorkshopWindow.StatusRows 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
 // 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(미저장이 남지 않아 이어지는 WorkshopItemCheck가 다른 화면으로 가도 미저장 확인이 뜨지 않는다).
 public static class WorkshopStatusCheck
@@ -116,16 +116,61 @@ public static class WorkshopStatusCheck
         yield return Workshop();
         RequireRestored(published);
         Debug.Log("[Workshop status] PASS in-place edit, grouped undo, draft trial, toolbar status and both return paths");
-        // 10. 저장
+        // 10. 초안 디스크 복구: 메모리를 비우고 시험을 다녀오면 창 시작이 복구 파일을 팀원이 그사이 바꾼 DATA 위에 되살린다
         var draft=DraftStore.All.First(d=>d.entry.source is StatusBalanceSO);
         string document=draft.entry.Document, file=Path.Combine(ProjectContentStore.Root,document,"parameters.json");
         float saved=published+2;
+        string recovery=DraftStore.RecoveryPath(document), mine=saved.ToString(CultureInfo.InvariantCulture), theirs=(published+5).ToString(CultureInfo.InvariantCulture);
+        DraftStore.Flush();
+        Require(File.Exists(recovery) && (string)JObject.Parse(File.ReadAllText(recovery))["values"]?["poisonTickDamage"]==mine,"unsaved draft is kept on disk");
+        string interval=ProjectParameters.Original(balance,draft.byPath["poisonTickInterval"]);
+        ProjectContentStore.Save(document,ProjectParameters.Snapshot(document),new Dictionary<string,string>
+            {["parameters.json"]=ProjectContentStore.Json(new JObject{["poisonTickDamage"]=theirs,["poisonTickInterval"]=interval})},_=>{});
+        string orphan=DraftStore.RecoveryPath(ProjectContentVariants.Folder+"/"+Guid.NewGuid().ToString("N"));
+        File.Copy(recovery,orphan);
+        DraftStore.Clear();
+        Require(File.Exists(recovery),"clearing memory keeps the file");
+        Click("시험 F6"); yield return Battle(); Click("편집으로"); yield return Workshop();
+        var back=DraftStore.All.Single(d=>d.entry.source is StatusBalanceSO);
+        Require(back!=draft && back.Dirty && !back.live,"window start restores the file as a non-live unsaved draft");
+        Require((string)back.values["poisonTickDamage"]==mine && (string)back.published["poisonTickDamage"]==theirs && (string)back.values["poisonTickInterval"]==interval,
+            "restored draft moves onto the new DATA and keeps my value where both changed");
+        Require(Value()==Shown(saved),"screen shows the restored value");
+        Require(Find("미저장")?.gameObject.activeSelf==true,"header counts the restored draft");
+        Require(StatusRules.POISON_TICK_DAMAGE!=saved,"restored draft is not applied");
+        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("미저장 초안 1개를 되살렸습니다") && t.text.Contains("1개는 그사이 바뀐 칸")),
+            "status line reports the restore and the overlap");
+        VerifyText("recovered notice");
+        Require(File.Exists(orphan),"a file for content this build lacks is kept");
+        File.Delete(orphan);
+        DraftStore.Undo(back);
+        Require(!back.Dirty && !File.Exists(recovery),"one undo = saved state, file deleted");
+        DraftStore.Redo(back); DraftStore.Flush();
+        Require(File.Exists(recovery),"redo writes the file again");
+        Debug.Log("[Workshop status] PASS draft disk recovery");
+        // 11. 저장
         Click("프로젝트에 저장"); yield return Frames();
         Require(File.Exists(file) && (string)JObject.Parse(File.ReadAllText(file))["poisonTickDamage"]==saved.ToString(CultureInfo.InvariantCulture),"status value saved to DATA");
         Require(StatusRules.POISON_TICK_DAMAGE==saved,"saved value reaches StatusRules");
         Require(Find("미저장")?.gameObject.activeSelf!=true,"nothing left unsaved");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("다음 부여부터")),"status line says when it applies");
-        // 11. 다른 판의 키: 실행 중에는 건너뛰고, 화면은 저장을 막고 정리할 수 있다
+        Require(!File.Exists(recovery) && JObject.Parse(File.ReadAllText(file)).ContainsKey("poisonTickInterval"),"save deletes the file and keeps the teammate's other field");
+        GameObject.Find("poisonTickInterval/+").GetComponent<Button>().onClick.Invoke(); yield return Frames(); DraftStore.Flush();   // 스테퍼 "+"는 줄(필드 경로) 아래 자식이다
+        Require(File.Exists(recovery),"an edit writes the file");
+        Click("변경 취소"); yield return Frames();
+        Require(!File.Exists(recovery),"[변경 취소] deletes the file");
+        GameObject.Find("poisonTickInterval/+").GetComponent<Button>().onClick.Invoke(); yield return Frames(); DraftStore.Flush();
+        DraftStore.Discard();
+        Require(!File.Exists(recovery) && DraftStore.Find(document)==null,"'저장 안 함' (Discard) deletes the file and the draft");
+        File.WriteAllText(recovery,"{");   // 되살리지 못한 복구 파일(git 충돌 표시 등)
+        DraftStore.Clear(); DraftStore.Recover(d=>d==document ? draft.entry : null);
+        var again=DraftStore.Open(draft.entry);
+        DraftStore.Set(again,again.byPath["poisonTickDamage"],theirs); DraftStore.Flush();
+        Require(File.ReadAllText(recovery)=="{","an edit does not overwrite a recovery file that could not be restored");
+        DraftStore.Revert(again);
+        Require(File.ReadAllText(recovery)=="{","a clean draft does not delete a recovery file that could not be restored");
+        File.Delete(recovery); DraftStore.Clear();
+        // 12. 다른 판의 키: 실행 중에는 건너뛰고, 화면은 저장을 막고 정리할 수 있다
         var json=JObject.Parse(File.ReadAllText(file)); json["futureField"]="1";
         File.WriteAllText(file,ProjectContentStore.Json(json));
         DraftStore.Clear();
@@ -139,7 +184,7 @@ public static class WorkshopStatusCheck
         Click("프로젝트에 저장"); yield return Frames();
         Require(!JObject.Parse(File.ReadAllText(file)).ContainsKey("futureField"),"saving removes the unknown key from DATA");
         Debug.Log("[Workshop status] PASS DATA save, live value and version-difference cleanup");
-        // 12. 정리
+        // 13. 정리
         ProjectContentStore.Save(document,ProjectParameters.Snapshot(document),new Dictionary<string,string>(),_=>{});
         ProjectParameters.Apply(balance,new JObject());
         DraftStore.Clear();

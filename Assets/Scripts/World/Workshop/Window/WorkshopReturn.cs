@@ -411,6 +411,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     }
     private void Update()
     {
+        DraftStore.Tick();
         var mouse=Mouse.current;
         if(mouse!=null){ if(mouse.leftButton.wasPressedThisFrame) dragging=Inside(); if(!mouse.leftButton.isPressed) dragging=false; }
         if(summonPanel!=null && Time.unscaledTime>=summonRefresh){ summonRefresh=Time.unscaledTime+.25f; RefreshSummons(); }

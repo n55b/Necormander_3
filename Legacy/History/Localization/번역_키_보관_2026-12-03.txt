@@ -1,0 +1,272 @@
+# 번역 키 보관 (2026-12-03)
+#
+# Unity Localization 문자열 표 UI Text Table·Reward Text Table에서 지운 키 257개(UI 28, 보상 229)의 원문이다.
+# 젬·던지기·옛 플레이어 스킬·소환수 반응 시스템이 퇴역한 뒤 코드·프리팹·에셋·DATA 어디에서도 쓰지 않았다(키 이름과 id 모두 참조 0).
+# 젬 시대 키와 참조 0 키는 Legacy로 보낸다는 사용자 결정에 따라 2026-12-03 표(Shared Data·ko·en)와 DATA/LOCALIZATION/STRINGS 덮어쓰기 파일(ko·en 514개)에서 지웠다.
+# 덮어쓰기 파일 514개는 모두 표의 값과 같았다. 그래서 DATA 열을 따로 두지 않는다.
+#
+# 되살리기: Unity에서 같은 표(Assets/Settings/Localization)에 같은 키를 같은 id로 다시 넣고 ko·en 값을 채운다.
+# 또는 제작실 글 > UI·보상 번역 화면에서 새 키로 만든다(이때 id는 키 이름의 SHA-256에서 새로 정해진다).
+# 지운 커밋의 부모에서 표 에셋과 DATA/LOCALIZATION/STRINGS/<표 GUID>/<언어>/<id>.json을 꺼내도 된다.
+# 표 GUID: UI Text Table 7a7975ca1158bab49a3b878c2cd56d9d, Reward Text Table fb33b23eb1ad3d64b9b02523ebac3189.
+#
+# 한 줄에 키 하나: 표<TAB>키<TAB>id<TAB>ko<TAB>en. 값 안의 줄바꿈은 \n, 역슬래시는 \\, 탭은 \t로 적었다.
+# 같은 이름의 Skill_Player*·MinionReaction_* 키가 두 표에 각각 있었다(id가 다르다).
+
+UI Text Table	Skill_PlayerGroundSmash_Name	4625352133414912	바닥 부수기	바닥 부수기
+UI Text Table	Skill_PlayerGroundSmash_Desc	4625352187940864	플레이어가 바닥을 내리쳐, 2칸 주변의 적을 끌어당기고 취약 1스택을 부여합니다.	플레이어가 바닥을 내리쳐, 2칸 주변의 적을 끌어당기고 취약 1스택을 부여합니다.
+UI Text Table	Skill_PlayerTetsuzanko_Name	4625352187940865	철산고	철산고
+UI Text Table	Skill_PlayerTetsuzanko_Desc	4625352187940866	전방으로 돌진하며 적을 밀쳐내고 피해를 입힙니다.	전방으로 돌진하며 적을 밀쳐내고 피해를 입힙니다.
+UI Text Table	Skill_PlayerGuardBreak_Name	4625352187940867	가드 부수기	가드 부수기
+UI Text Table	Skill_PlayerGuardBreak_Desc	4625352187940868	강력한 정권 지르기로 적을 밀쳐내며 피해를 입힙니다.	강력한 정권 지르기로 적을 밀쳐내며 피해를 입힙니다.
+UI Text Table	Skill_PlayerRapidPunch_Name	4625352187940869	둥둥타	둥둥타
+UI Text Table	Skill_PlayerRapidPunch_Desc	4625352187940870	빠르게 3연타 공격을 날립니다.	빠르게 3연타 공격을 날립니다.
+UI Text Table	Skill_PlayerStunSmash_Name	4625352187940871	꽁!	꽁!
+UI Text Table	Skill_PlayerStunSmash_Desc	4625352187940872	기절 상태인 적을 타격하여 기절을 소모하고 피해를 입힙니다.	기절 상태인 적을 타격하여 기절을 소모하고 피해를 입힙니다.
+UI Text Table	Skill_PlayerStrikeFlurry_Name	4625352187940873	총난타	총난타
+UI Text Table	Skill_PlayerStrikeFlurry_Desc	4625352187940874	격파 상태인 적을 타격하여 격파를 소모하고 6연타 피해를 입힙니다.	격파 상태인 적을 타격하여 격파를 소모하고 6연타 피해를 입힙니다.
+UI Text Table	Skill_PlayerSmashPunch_Name	4625352187940875	육왕권	육왕권
+UI Text Table	Skill_PlayerSmashPunch_Desc	4625352187940876	강타 상태인 적을 타격하여 강타를 소모하고 치명적인 일격을 가합니다.	강타 상태인 적을 타격하여 강타를 소모하고 치명적인 일격을 가합니다.
+UI Text Table	MinionReaction_Type1_Damage_Name	4625352187940877	연계 1	연계 1
+UI Text Table	MinionReaction_Type1_Damage_Desc	4625352187940878	대상에게 순간이동하여 기본 공격력의 200% 피해를 입힙니다.	대상에게 순간이동하여 기본 공격력의 200% 피해를 입힙니다.
+UI Text Table	MinionReaction_Type2_1_Push_Name	4625352187940879	연계 2.1	연계 2.1
+UI Text Table	MinionReaction_Type2_1_Push_Desc	4625352187940880	대상에게 순간이동하여 적을 넉백시키고 피해를 입힙니다.	대상에게 순간이동하여 적을 넉백시키고 피해를 입힙니다.
+UI Text Table	MinionReaction_Type2_2_Pull_Name	4625352187940881	연계 2.2	연계 2.2
+UI Text Table	MinionReaction_Type2_2_Pull_Desc	4625352187940882	대상에게 순간이동하여 적을 끌어당기고 피해를 입힙니다.	대상에게 순간이동하여 적을 끌어당기고 피해를 입힙니다.
+UI Text Table	MinionReaction_Type4_1_Stun_Name	4625352187940883	연계 4.1	연계 4.1
+UI Text Table	MinionReaction_Type4_1_Stun_Desc	4625352192135168	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 기절시킵니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 기절시킵니다.
+UI Text Table	MinionReaction_Type4_2_Strike_Name	4625352192135169	연계 4.2	연계 4.2
+UI Text Table	MinionReaction_Type4_2_Strike_Desc	4625352192135170	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 격파합니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 격파합니다.
+UI Text Table	MinionReaction_Type4_3_Smash_Name	4625352192135171	연계 4.3	연계 4.3
+UI Text Table	MinionReaction_Type4_3_Smash_Desc	4625352192135172	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 강타를 부여합니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 강타를 부여합니다.
+UI Text Table	MinionReaction_Type5_StunExt_Name	4625352192135173	연계 5	연계 5
+UI Text Table	MinionReaction_Type5_StunExt_Desc	4625352192135174	대상에게 순간이동하여 타격하고, 대상이 기절 상태이면 기절 시간을 연장합니다.	대상에게 순간이동하여 타격하고, 대상이 기절 상태이면 기절 시간을 연장합니다.
+Reward Text Table	Default_Root_Gem_Name	47607881633792	기원의 코어	Core of Origin
+Reward Text Table	Default_Root_Gem_Desc	47607890022400	모든 보석의 힘이 시작되는 근원 코어입니다.	The foundational core where all gem powers begin.
+Reward Text Table	Gem_Fastball_Closer_Name	47607894216704	마무리 투수	Closer
+Reward Text Table	Gem_Fastball_Closer_Desc	47607894216705	최대 차지 시간 제한이 5초로 고정됩니다. 풀 차지 시 투척 효과가 50% 증가합니다.	Max charge time limit is set to 5s. Throw effect +50% on full charge.
+Reward Text Table	Gem_Fastball_ExperiencedPitcher_Name	47607898411008	노련한 투수	Experienced Pitcher
+Reward Text Table	Gem_Fastball_ExperiencedPitcher_Desc	47607898411009	차지 중 이동 속도 감소가 25%로 줄어듭니다.	Movement speed reduction while charging is reduced to 25%.
+Reward Text Table	Gem_Fastball_MagicPitchArirangBall_Name	47607898411010	마구: 아리랑볼	Magic Pitch: Arirang Ball
+Reward Text Table	Gem_Fastball_MagicPitchArirangBall_Desc	47607898411011	차지 시간 -0.5초, 강속구 효과 -40%.	Charge time -0.5s, Fastball effect -40%.
+Reward Text Table	Gem_Fastball_MagicPitchFireball_Name	47607898411012	마구: 파이어볼	Magic Pitch: Fireball
+Reward Text Table	Gem_Fastball_MagicPitchFireball_Desc	47607898411013	필요 차지 시간 1초당 강속구 효과 +10%.	Fastball effect +10% per 1s of required charge time.
+Reward Text Table	Gem_Fastball_SetPosition_Name	47607898411014	세트 포지션	Set Position
+Reward Text Table	Gem_Fastball_SetPosition_Desc	47607898411015	차지 시간 -0.1초, 강속구 효과 -2%.	Charge time -0.1s, Fastball effect -2%.
+Reward Text Table	Gem_Fastball_Windup_Name	47607898411016	와인드업	Windup
+Reward Text Table	Gem_Fastball_Windup_Desc	47607898411017	차지 시간 +0.5초, 강속구 효과 +2%.	Charge time +0.5s, Fastball effect +2%.
+Reward Text Table	Gem_Stamina_BasicFitness_Name	47607898411018	기본 체력	Basic Fitness
+Reward Text Table	Gem_Stamina_BasicFitness_Desc	47607898411019	최대 스태미나 +20.	Max stamina +20.
+Reward Text Table	Gem_Stamina_CatchBreath_Name	47607898411020	숨 고르기	Catch Breath
+Reward Text Table	Gem_Stamina_CatchBreath_Desc	47607898411021	비전투 시 자연 스태미나 회복량이 증가합니다.	Increases natural stamina regeneration when out of combat.
+Reward Text Table	Gem_Stamina_EfficientThrow_Name	47607898411022	효율적인 투척	Efficient Throw
+Reward Text Table	Gem_Stamina_EfficientThrow_Desc	47607898411023	최대 스태미나 -40, 투척 효과 +60%.	Max stamina -40, Throw effect +60%.
+Reward Text Table	Gem_Stamina_EndlessVitality_Name	47607898411024	끝없는 활력	Endless Vitality
+Reward Text Table	Gem_Stamina_EndlessVitality_Desc	47607898411025	자연 스태미나 회복량이 증가합니다 (+0.5).	Increases natural stamina regeneration (+0.5).
+Reward Text Table	Gem_Stamina_HarvestOfDeath_Name	47607898411026	죽음의 수확	Harvest of Death
+Reward Text Table	Gem_Stamina_HarvestOfDeath_Desc	47607898411027	죽은 미니언 수에 비례하여 스태미나 회복량이 증가합니다.	Increases stamina regeneration based on the number of dead minions.
+Reward Text Table	Gem_Stamina_LimitBreak_Name	47607898411028	한계 돌파	Limit Break
+Reward Text Table	Gem_Stamina_LimitBreak_Desc	47607898411029	스태미나가 0 미만으로 떨어질 수 있습니다 (최대 -50). 음수일 때는 회복량이 절반이 됩니다.	Stamina can drop below zero (up to -50). Halves regeneration when negative.
+Reward Text Table	Gem_Stamina_MasterOfRapidFire_Name	47607898411030	속사의 달인	Master of Rapid Fire
+Reward Text Table	Gem_Stamina_MasterOfRapidFire_Desc	47607898411031	스태미나 소모 -7, 투척 효과 -30%.	Stamina cost -7, Throw effect -30%.
+Reward Text Table	Gem_Stamina_OrderedBreath_Name	47607898411032	규칙적인 호흡	Ordered Breath
+Reward Text Table	Gem_Stamina_OrderedBreath_Desc	47607898411033	스태미나 소모 -3.	Stamina cost -3.
+Reward Text Table	Gem_Stamina_OverflowingThrow_Name	47607898411034	넘치는 투척	Overflowing Throw
+Reward Text Table	Gem_Stamina_OverflowingThrow_Desc	47607898411035	스태미나 소모 +5, 투척 효과 +25%.	Stamina cost +5, Throw effect +25%.
+Reward Text Table	Gem_Stamina_ThrowOverload_Name	47607898411036	투척 과부하	Throw Overload
+Reward Text Table	Gem_Stamina_ThrowOverload_Desc	47607898411037	스태미나 소모 1당 투척 효과 +2%.	Throw effect +2% per 1 stamina cost.
+Reward Text Table	Gem_Shotput_Ballistics_Name	71717584080896	탄도학	Ballistics
+Reward Text Table	Gem_Shotput_Ballistics_Desc	71717613441024	거리에 비례하여 1칸마다 투척 효율 10% 증가	Throw efficiency increases by 10% for every 1 unit of distance.
+Reward Text Table	Gem_Shotput_EfficientCurve_Name	71717613441025	효율적인 곡선	Efficient Curve
+Reward Text Table	Gem_Shotput_EfficientCurve_Desc	71717613441026	포물선 던지기의 투척 속도가 빨라집니다. (20% 더 빨리 떨어집니다)	Speeds up the throwing speed of parabolic throws. (Falls 20% faster)
+Reward Text Table	Gem_Shotput_JustThrowIt_Name	71717613441027	일단 던지고 보자	Just Throw It
+Reward Text Table	Gem_Shotput_JustThrowIt_Desc	71717613441028	이번 방에서 포물선 던질 때 마다 8초동안 투척 속도가 8% 빨라지며 해당 효과는 5번까지 중첩됩니다.	Throw speed increases by 8% for 8 seconds each time you make a parabolic throw in this room. Stacks up to 5 times.
+Reward Text Table	Gem_Shotput_Monocle_Name	71717613441029	단안경	Monocle
+Reward Text Table	Gem_Shotput_Monocle_Desc	71717613441030	5칸을 기준으로 역순. 즉 자기 발밑에 던지면 투척 효율이 최대(50%) 증가하며, 멀어질수록 감소합니다.	Based on 5 units distance. Max throw efficiency (+50%) at your feet, decreases as distance increases.
+Reward Text Table	Gem_Shotput_Protractor_Name	71717613441031	각도기	Protractor
+Reward Text Table	Gem_Shotput_Protractor_Desc	71717613441032	포물선 던지기 시 투척 효율이 증가합니다.	Increases throw efficiency when using a parabolic throw.
+Reward Text Table	Gem_Shotput_SiegeMode_Name	71717613441033	시즈 모드	Siege Mode
+Reward Text Table	Gem_Shotput_SiegeMode_Desc	71717613441034	플레이어가 해당 위치에 고정되며, 카메라 위치가 넓게 고정됩니다.\n보유한 소환수의 수 만큼 탄약으로 변경되어 고각도 포격을 실시합니다.	Roots the player in place and expands the camera view.\nConverts all owned minions into ammo to perform high-angle bombardments.
+Reward Text Table	Gem_BigHand_Afterimage_Name	98372570550272	잔상	Afterimage
+Reward Text Table	Gem_BigHand_Afterimage_Desc	98372578938880	바로 직전의 소환수 조합(타입, 개수, 순서가 동일)을 똑같이 연속해서 던질 시, 해당 조합의 투척 효율 150% 증폭	Throwing the exact same combination of minions (same type, count, and order) in succession amplifies their throw effect by 150%.
+Reward Text Table	Gem_BigHand_AllMine_Name	98372578938881	다 내꺼야	All Mine
+Reward Text Table	Gem_BigHand_AllMine_Desc	98372578938882	소환수 1마리를 집을 때 마다 집을 수 있는 소환수 범위 증가	Increases grab range for each grabbed minion.
+Reward Text Table	Gem_BigHand_DemonHandPower_Name	98372578938883	귀수의 힘	Demon Hand Power
+Reward Text Table	Gem_BigHand_DemonHandPower_Desc	98372578938884	집을 수 있는 소환수 범위 0.5칸 증가	Increases minion grab radius by 0.5.
+Reward Text Table	Gem_BigHand_Golemizing_Name	98372578938885	골레마이징	Golemizing
+Reward Text Table	Gem_BigHand_Golemizing_Desc	98372578938886	조합 투척 시, 앞의 5명의 소환수가 일정 시간동안 골렘으로 합체합니다. 능력치는 5마리를 합한 것과 같고 매우 거대해집니다.	When thrown as a combination, the first 5 minions merge into a giant Golem for a set duration. The Golem possesses the combined stats of all 5 minions.
+Reward Text Table	Gem_BigHand_HumanWaveTactics_Name	98372578938887	인해전술	Human Wave Tactics
+Reward Text Table	Gem_BigHand_HumanWaveTactics_Desc	98372578938888	3명 이상 투척 시 1명당 투척 효율 7% 증가	Throwing 3 or more minions increases the throw effect by 7% per minion.
+Reward Text Table	Gem_BigHand_MobMentality_Name	98372578938889	군중심리	Mob Mentality
+Reward Text Table	Gem_BigHand_MobMentality_Desc	98372578938890	소환수 집기 범위 내 소환수가 많을 경우 1명당 플레이어 이동속도 0.1증가	Increases player movement speed by 0.1 for each minion within grab radius.
+Reward Text Table	Gem_BigHand_SwiftRelocation_Name	98372578938891	신속한 재배치	Swift Relocation
+Reward Text Table	Gem_BigHand_SwiftRelocation_Desc	98372578938892	3명 이상 투척 시 사용된 소환수들의 이동 속도가 5초간 50% 증가	Throwing 3 or more minions increases their movement speed by 50% for 5 seconds.
+Reward Text Table	Gem_BigHand_TwinFusion_Name	98372578938893	쌍둥이 연성	Twin Fusion
+Reward Text Table	Gem_BigHand_TwinFusion_Desc	98372578938894	조합 투척 시 앞 큐의 2명의 소환수가 10초동안 합체합니다. 합체한 소환수의 능력치는 2명의 소환수를 합한 것과 같습니다. 시간이 지나거나 파괴되면, 소환수들이 반피 비율로 튀어 나옵니다.	When thrown as a combination, the first 2 minions merge into a Twin for 10 seconds. The Twin possesses the combined stats of both minions. Upon destruction or timeout, they split out at half health ratio.
+Reward Text Table	Throw Bouncing Ability_Name	47607898411038	투척 바운싱 능력	Throw Bouncing Ability
+Reward Text Table	Throw Bouncing Ability_Desc	47607898411039	투척 능력: 바운싱	Throw ability: Bouncing
+Reward Text Table	Throw Juggling Ability_Name	47607898411040	투척 저글링 능력	Throw Juggling Ability
+Reward Text Table	Throw Juggling Ability_Desc	47607898411041	투척 능력: 저글링	Throw ability: Juggling
+Reward Text Table	Throw Phantom Ability_Name	47607898411042	투척 환영 능력	Throw Phantom Ability
+Reward Text Table	Throw Phantom Ability_Desc	47607898411043	투척 능력: 환영	Throw Ability: Phantom
+Reward Text Table	Throw Pierce Ability_Name	47607898411044	투척 관통 능력	Throw Pierce Ability
+Reward Text Table	Throw Pierce Ability_Desc	47607898411045	투척 능력: 관통	Throw ability: Pierce
+Reward Text Table	Throw Pinball Ability_Name	47607898411046	투척 핀볼 능력	Throw Pinball Ability
+Reward Text Table	Throw Pinball Ability_Desc	47607898411047	투척 능력: 핀볼	Throw Ability: Pinball
+Reward Text Table	Throw Repeat Ability_Name	47607898411048	투척 반복 능력	Throw Repeat Ability
+Reward Text Table	Throw Repeat Ability_Desc	47607898411049	투척 능력: 반복	Throw ability: Repeat
+Reward Text Table	Throw TimingCharge Ability_Name	47607898411050	투척 타이밍 차지 능력	Throw Timing Charge Ability
+Reward Text Table	Throw TimingCharge Ability_Desc	47607898411051	투척 능력: 타이밍 차지	Throw Ability: Timing Charge
+Reward Text Table	Throw Effect Treasure_Name	47607898411054	투척 효과 보물	Throw Effect Treasure
+Reward Text Table	Throw Effect Treasure_Desc	47607898411055	모든 투척 효과를 강화하는 보물입니다.	Treasure that enhances all throw effects.
+Reward Text Table	UniqueEffect_AgingHunter	48123772637184	필드 위의 총 노화 스택 100당 아군의 공격 속도가 10% 증가합니다.	Increases ally attack speed by 10% per 100 total aging stacks on the field.
+Reward Text Table	UniqueEffect_DimVision	48123772637185	노화 스택이 50 이상인 적의 공격 빗나감 확률이 25% 증가합니다.	Increases miss chance by 25% for enemies with 50+ aging stacks.
+Reward Text Table	UniqueEffect_Goryeojang	48123772637186	가장 노화 스택이 높은 적 주변에 20% 둔화 및 노화 장판을 생성합니다.	Creates a 20% slow and aging area around the enemy with the highest aging stacks.
+Reward Text Table	UniqueEffect_NoCountryForOldMen	48123772637187	최대 노화 스택이 100으로 증가합니다. 최대 스택 도달 시 대상을 즉사시킵니다 (보스 제외).	Increases max Aging stacks to 100. Targets die instantly at max stacks (Excluding Bosses).
+Reward Text Table	UniqueEffect_AimedStrike	48123772637188	투척 범위 중심에 있는 적에게 20%의 추가 피해를 입힙니다.	Deals 20% additional damage to enemies in the center of the throw radius.
+Reward Text Table	UniqueEffect_HuntersHerding	48123772637189	범위 내에 적중한 적 하나당 투척 피해가 5% 증가합니다.	Increases throw damage by 5% per enemy hit in the radius.
+Reward Text Table	UniqueEffect_ReflectingNature	48123772637190	공격 빗나감 시 체력이 50% 미만이면 공격력이 15% 증가하고, 50% 이상이면 공격 속도가 15% 증가합니다. (보이지 않는 빗나감 필요)	Increases Attack by 15% if HP < 50%, or Attack Speed by 15% if HP >= 50% after a miss. (Requires Unseen Miss)
+Reward Text Table	UniqueEffect_SpreadShot	48123772637191	궁수의 투척 범위 반경이 20% 증가합니다.	Increases the Archer's throw radius by 20%.
+Reward Text Table	UniqueEffect_SupportFire	48123772637192	궁수의 광역 투척 피해가 15% 증가합니다.	Increases the Archer's AoE throw damage by 15%.
+Reward Text Table	UniqueEffect_TensionPower	48123772637193	기본 공격 속도가 25% 감소하지만 기본 공격 피해가 25% 증가합니다.	Reduces basic attack speed by 25% but increases basic attack damage by 25%.
+Reward Text Table	UniqueEffect_UnseenMiss	48123772637194	트리거로 작용합니다: 기본 공격 빗나감 시 다음 버프가 장전됩니다. (자연의 투영 필요)	Acts as a trigger: missing a basic attack primes the next buff. (Requires Reflecting Nature)
+Reward Text Table	UniqueEffect_WindDirection	48123772637195	비행 거리에 비례하여 투척 피해가 1%에서 33%까지 증가합니다.	Increases throw damage by 1% to 33% based on flight distance.
+Reward Text Table	UniqueEffect_AmIExplodingToo	48123772637196	희생자가 20%의 추가 피해를 받는 약화 디버프를 부여합니다.	Applies a weakness debuff causing victims to take 20% more damage.
+Reward Text Table	UniqueEffect_BloodArmor	48123772637197	폭발 시 피의 폭발 스택의 두 배만큼 아군에게 보호막을 부여합니다.	Grants allies shields equal to double the Blood Pop stacks upon explosion.
+Reward Text Table	UniqueEffect_ExplodingFlesh	48123772637198	폭발 피해의 1/4을 주변 적에게 피의 폭발 스택으로 부여합니다.	Applies 1/4 of the explosion damage as BloodPop stacks to nearby enemies.
+Reward Text Table	UniqueEffect_GoreParty	48123772637199	폭발 반경 내의 아군을 피의 폭발 스택 수만큼 회복시킵니다.	Heals allies within the explosion radius by the number of Blood Pop stacks.
+Reward Text Table	UniqueEffect_ImprovisedExplosive	48123772637200	피의 폭발 피해가 10% 증가합니다.	Increases Blood Pop damage by 10%.
+Reward Text Table	UniqueEffect_MeltingCorpse	48123772637201	폭발 후 5초간 유지되는 독 장판을 생성합니다.	Creates a poison area after explosion lasting for 5 seconds.
+Reward Text Table	UniqueEffect_MutualDestruction	48123772637202	폭발 전 1.5배 반경 내의 적들을 끌어당깁니다.	Pulls enemies within 1.5x radius before explosion.
+Reward Text Table	UniqueEffect_AbsoluteZero	48123772637203	빙결 시 반경 내에 50의 한기 스택을 부여합니다 (방당 1회).	Applies 50 chill stacks in an area upon freezing (Once per room).
+Reward Text Table	UniqueEffect_AchingBones	48123772637204	빙결 시 한기 스택이 10에서 시작합니다. 빙결 중에는 스택이 쌓이지 않습니다.	Chill stacks start at 10 upon freezing. Stacks cannot be added while frozen.
+Reward Text Table	UniqueEffect_BitingWind	48123772637205	주변 적들에게 1의 한기 스택을 부여합니다.	Applies 1 chill stack to nearby enemies.
+Reward Text Table	UniqueEffect_ColdBloodedHunter	48123772637206	한기가 묻은 적에게 10%의 추가 둔화를 부여합니다.	Applies an additional 10% slow to chilled enemies.
+Reward Text Table	UniqueEffect_Frostbreaker	48123772637207	한기가 묻은 적에게 5%의 추가 피해를 입힙니다.	Deals 5% additional damage to chilled enemies.
+Reward Text Table	UniqueEffect_ShatterIcicle	48123772637208	투척 시 빙결을 해제하고 50%의 추가 피해를 입힙니다.	Throws remove freeze and deal 50% additional damage.
+Reward Text Table	UniqueEffect_SlowlyFreezingFlower	48123772637209	최대 한기 스택과 빙결 임계값이 10 증가합니다 (총 30).	Increases max Chill stacks and freeze threshold by 10 (Total 30).
+Reward Text Table	UniqueEffect_DoubleCorrosion	48123772637210	부식 시너지의 피해 증폭량이 10% 상승합니다.	Enhances Corrosion synergy damage amplification by 10%.
+Reward Text Table	UniqueEffect_PriestsCantAttack	48123772637211	부식 시너지가 활성화되어 있을 때 아군이 받는 치유량이 20% 증가합니다.	Increases ally healing received by 20% when Corrosion synergy is active.
+Reward Text Table	UniqueEffect_RustedArmor	48123772637212	부식된 적에게서 5번 피격될 때마다 부식된 적에게 최대 체력의 5% 고정 피해를 반사합니다.	Reflects 5% max HP fixed damage to corroded enemies every 5 hits received.
+Reward Text Table	UniqueEffect_WeaponCorrosion	48123772637213	부식된 적의 공격력이 10% 감소합니다.	Reduces attack damage of corroded enemies by 10%.
+Reward Text Table	UniqueEffect_Fear	48123772637214	대상을 처형할 때 1초 동안 주변 적들에게 공포를 부여합니다.	Fears nearby enemies for 1 second upon executing a target.
+Reward Text Table	UniqueEffect_Guillotine	48123772637215	처형 임계값이 10% 완화됩니다.	Relaxes the execute threshold by 10%.
+Reward Text Table	UniqueEffect_GreenFluid	48123772637216	독 피해 틱마다 포션을 생성합니다.	Spawns a potion on poison tick.
+Reward Text Table	UniqueEffect_LethalDose	48123772637217	독 피해 틱 간격을 절반으로 줄입니다.	Halves poison tick interval.
+Reward Text Table	UniqueEffect_LethalPoison	48123772637218	대상의 독 스택 수만큼 투척 피해를 추가합니다.	Adds throw damage equal to target's poison stacks.
+Reward Text Table	UniqueEffect_PoisonContagion	48123772637219	사망 시 주변 적들에게 독을 전염시킵니다.	Spreads poison to nearby enemies upon death.
+Reward Text Table	UniqueEffect_PoisonFlask	48123772637220	기본 투척 독 스택 부여량이 1 증가합니다.	Increases base throw poison stacks by 1.
+Reward Text Table	UniqueEffect_PoisonFootprint	48123772637221	독 발자국 장판을 생성합니다. 아군의 이동 속도가 15% 증가합니다.	Creates a poison trail. Allies gain 15% movement speed.
+Reward Text Table	UniqueEffect_PoisonHost	48123772637222	3초마다 주변 반경에 독 스택을 퍼뜨립니다.	Spreads poison stacks in an area every 3 seconds.
+Reward Text Table	UniqueEffect_WoundInfection	48123772637223	기본 공격 시 독 피해 틱 간격이 감소합니다.	Basic attacks reduce poison tick interval.
+Reward Text Table	UniqueEffect_AuraOfOverwhelming	48123772637224	5초마다 방패병 최대 체력의 4%만큼 주변 적들에게 피해를 주고 가한 피해의 120%만큼 회복합니다.	Deals 4% of Shieldbearer's Max HP to nearby enemies every 5 seconds and heals for 120% of damage dealt.
+Reward Text Table	UniqueEffect_AuraOfPatience	48123772637225	5초마다 아군에게 방패병 최대 체력의 18%에 해당하는 보호막을 부여합니다.	Grants allies a shield equal to 18% of Shieldbearer's Max HP every 5 seconds.
+Reward Text Table	UniqueEffect_HeavyArmor	48123772637226	단일 투척 적중 시 보호막 수치의 14%에 해당하는 물리 피해를 추가로 입힙니다.	Deals additional physical damage equal to 14% of the shield amount on single-target throw hit.
+Reward Text Table	UniqueEffect_ShieldsWillClash	48123772637227	방패병의 모든 스탯이 10% 증가합니다.\\n방에 진입 시 10초 동안 아군의 공격력이 8% 증가합니다.	Increases all Shieldbearer stats by 10%.\nIncreases ally attack damage by 8% for 10 seconds upon entering a room.
+Reward Text Table	UniqueEffect_ShieldsWillCourage	48123772637228	방패병의 모든 스탯이 10% 증가합니다.\\n방에 진입 시 10초 동안 아군의 공격 속도가 12% 증가합니다.	Increases all Shieldbearer stats by 10%.\nIncreases ally attack speed by 12% for 10 seconds upon entering a room.
+Reward Text Table	UniqueEffect_ShieldsWillWind	48123772637229	방패병의 모든 스탯이 10% 증가합니다.\\n방에 진입 시 10초 동안 아군의 이동 속도가 14% 증가합니다.	Increases all Shieldbearer stats by 10%.\nIncreases ally movement speed by 14% for 10 seconds upon entering a room.
+Reward Text Table	UniqueEffect_SturdyShield	48123772637230	방에 진입 시 방패병에게 최대 체력의 50%에 해당하는 보호막을 부여합니다.	Grants the Shieldbearer a shield equal to 50% of Max HP upon entering a room.
+Reward Text Table	UniqueEffect_ThornArmor	48123772637231	기본 공격을 받을 때 공격자 현재 체력의 2%에 해당하는 고정 피해를 반사합니다.	Reflects fixed damage equal to 2% of the attacker's current HP when taking basic attack damage.
+Reward Text Table	UniqueEffect_TwistedGround	48123772637232	단일 투척 적중 시 보호막 수치의 20%에 해당하는 광역 피해를 입힙니다.	Deals 20% of the shield amount as AoE damage upon single-target throw hit.
+Reward Text Table	UniqueEffect_IronMountain	48123772637233	기본 공격 시 적을 넉백시킵니다. 적이 벽에 부딪히면 최대 체력의 12%를 피해로 입습니다.	Basic attacks knock enemies back. If they hit a wall, they take 12% max HP as damage.
+Reward Text Table	UniqueEffect_SpearSwiftness	48123772637234	투척 착탄 시간을 33% 단축시킵니다.	Reduces throw landing time by 33%.
+Reward Text Table	UniqueEffect_ThousandStabs	48123772637235	창병의 기본 공격 피해가 3% 추가로 증가합니다.	Spearman's basic attacks deal 3% additional damage.
+Reward Text Table	UniqueEffect_Vanguard	48123772637236	돌진 거리가 증가합니다.	Increases dash distance.
+Reward Text Table	UniqueEffect_CrushingPower	48123772637237	적을 처형할 때 초과된 투척 피해만큼 전사를 회복시킵니다.	Heals the Warrior for any excess throw damage dealt upon executing an enemy.
+Reward Text Table	UniqueEffect_FanaticRage	48123772637238	기본 공격에 3%의 생명력 흡수를 부여합니다.	Grants 3% lifesteal on basic attacks.
+Reward Text Table	UniqueEffect_TrackingEye	48123772637239	같은 대상을 투척으로 반복해서 맞출 때 12%의 추가 피해를 입힙니다.	Deals 12% additional damage when repeatedly hitting the same target with throws.
+Reward Text Table	UniqueEffect_WarriorBallistics1	48123772637240	전사의 포물선 투척 피해가 10% 증가합니다.	Increases Warrior's parabolic throw damage by 10%.
+Reward Text Table	UniqueEffect_WarriorBallistics2	48123772637241	전사의 직사 투척 피해가 10% 증가합니다.	Increases Warrior's direct throw damage by 10%.
+Reward Text Table	UniqueEffect_WarriorBallistics3	48123772637242	전사의 단일 대상 투척 피해가 15% 증가합니다.	Increases Warrior's single-target throw damage by 15%.
+Reward Text Table	UniqueEffect_WarriorsMedal	48123772637243	전사의 모든 기본 스탯이 15% 증가합니다.	Increases all basic stats of the Warrior by 15%.
+Reward Text Table	UniqueEffect_Closer	48123772637244	최대 차지 시간 제한이 5초로 고정됩니다. 풀 차지 시 투척 효과가 50% 증가합니다.	Max charge time limit is set to 5s. Throw effect +50% on full charge.
+Reward Text Table	UniqueEffect_ExperiencedPitcher	48123772637245	차지 중 이동 속도 감소가 25%로 줄어듭니다.	Movement speed reduction while charging is reduced to 25%.
+Reward Text Table	UniqueEffect_MagicPitchArirangBall	48123772637246	차지 시간이 0.5초 감소하고, 강속구 효과가 40% 감소합니다.	Charge time -0.5s, Fastball effect -40%.
+Reward Text Table	UniqueEffect_MagicPitchFireball	48123772637247	요구 차지 시간 1초당 강속구 효과가 10% 증가합니다.	Fastball effect +10% per 1s of required charge time.
+Reward Text Table	UniqueEffect_SetPosition	48123772637248	차지 시간이 0.1초 감소하고, 강속구 효과가 2% 감소합니다.	Charge time -0.1s, Fastball effect -2%.
+Reward Text Table	UniqueEffect_Windup	48123772637249	차지 시간이 0.5초 증가하고, 강속구 효과가 2% 증가합니다.	Charge time +0.5s, Fastball effect +2%.
+Reward Text Table	UniqueEffect_BasicFitness	48123772637250	최대 스태미나가 20 증가합니다.	Max stamina +20.
+Reward Text Table	UniqueEffect_CatchBreath	48123772637251	비전투 시 자연 스태미나 회복량이 증가합니다.	Increases natural stamina regeneration when out of combat.
+Reward Text Table	UniqueEffect_EfficientThrow	48123772637252	최대 스태미나가 40 감소하고, 투척 효과가 60% 증가합니다.	Max stamina -40, Throw effect +60%.
+Reward Text Table	UniqueEffect_EndlessVitality	48123772637253	자연 스태미나 회복량이 증가합니다 (+0.5).	Increases natural stamina regeneration (+0.5).
+Reward Text Table	UniqueEffect_HarvestOfDeath	48123772637254	죽은 미니언 수에 비례하여 스태미나 회복량이 증가합니다.	Increases stamina regeneration based on the number of dead minions.
+Reward Text Table	UniqueEffect_LimitBreak	48123772637255	스태미나가 0 미만으로 떨어질 수 있습니다 (최대 -50). 음수일 때는 회복량이 절반이 됩니다.	Stamina can drop below zero (up to -50). Halves regeneration when negative.
+Reward Text Table	UniqueEffect_MasterOfRapidFire	48123772637256	스태미나 소모가 7 감소하고, 투척 효과가 30% 감소합니다.	Stamina cost -7, Throw effect -30%.
+Reward Text Table	UniqueEffect_OrderedBreath	48123772637257	스태미나 소모가 3 감소합니다.	Stamina cost -3.
+Reward Text Table	UniqueEffect_OverflowingThrow	48123772637258	스태미나 소모가 5 증가하고, 투척 효과가 25% 증가합니다.	Stamina cost +5, Throw effect +25%.
+Reward Text Table	UniqueEffect_ThrowOverload	48123772637259	스태미나 소모량 1당 투척 효과가 2% 증가합니다.	Throw effect +2% per 1 stamina cost.
+Reward Text Table	UniqueEffect_JustThrowIt	71717613441035	이번 방에서 포물선 던질 때 마다 8초동안 투척 속도가 8% 빨라지며 해당 효과는 5번까지 중첩됩니다.	Throw speed increases by 8% for 8 seconds each time you make a parabolic throw in this room. Stacks up to 5 times.
+Reward Text Table	UniqueEffect_Ballistics	71717613441036	거리에 비례하여 1칸마다 투척 효율 10% 증가	Throw efficiency increases by 10% for every 1 unit of distance.
+Reward Text Table	UniqueEffect_SiegeMode	71717613441037	플레이어가 해당 위치에 고정되며, 카메라 위치가 넓게 고정됩니다.\n보유한 소환수의 수 만큼 탄약으로 변경되어 고각도 포격을 실시합니다.	Roots the player in place and expands the camera view.\nConverts all owned minions into ammo to perform high-angle bombardments.
+Reward Text Table	UniqueEffect_Monocle	71717613441038	5칸을 기준으로 역순. 즉 자기 발밑에 던지면 투척 효율이 최대(50%) 증가하며, 멀어질수록 감소합니다.	Based on 5 units distance. Max throw efficiency (+50%) at your feet, decreases as distance increases.
+Reward Text Table	UniqueEffect_DemonHandPower	98372578938895	귀수의 힘	Demon Hand Power
+Reward Text Table	UniqueEffect_HumanWaveTactics	98372578938896	인해전술	Human Wave Tactics
+Reward Text Table	UniqueEffect_TwinFusion	98372578938897	쌍둥이 연성	Twin Fusion
+Reward Text Table	UniqueEffect_MobMentality	98372578938898	군중심리	Mob Mentality
+Reward Text Table	UniqueEffect_SwiftRelocation	98372578938899	신속한 재배치	Swift Relocation
+Reward Text Table	UniqueEffect_Afterimage	98372578938900	잔상	Afterimage
+Reward Text Table	UniqueEffect_AllMine	98372578938901	소환수 1마리를 집을 때 마다 집을 수 있는 소환수 범위 증가	Increases grab range for each grabbed minion.
+Reward Text Table	UniqueEffect_Golemizing	98372578938902	골레마이징	Golemizing
+Reward Text Table	Synergy_Poison_Lv1	51122150543360	독 지속 시간이 +5초 증가합니다.	Poison duration extended to +5s.
+Reward Text Table	Synergy_Poison_Lv2	51122158931968	기본 공격 시 1개의 추가 독 스택을 부여합니다.	Basic attacks apply +1 extra Poison stack.
+Reward Text Table	Synergy_Poison_Lv3	51122158931969	독 틱 간격이 3초(0.6배)로 감소합니다.	Poison tick interval reduced to 3s (0.6x).
+Reward Text Table	Synergy_Priest_Chill_Lv1	51122158931970	스택당 둔화 효과가 5% 증가합니다.	Slow effect per stack increased by 5%.
+Reward Text Table	Synergy_Priest_Chill_Lv2	51122158931971	빙결 시 25개의 한기 스택을 돌려받습니다.	Refund 25 Chill stacks upon freezing.
+Reward Text Table	Synergy_Priest_Chill_Lv3	51122158931972	빙결 시 최대 체력 비례 고정 피해를 입힙니다.	Freezing deals true damage based on max HP.
+Reward Text Table	Synergy_BloodPop_Lv1	51122158931973	피의 폭발 피해 배율이 0.5로 증가합니다.	BloodPop damage multiplier increased to 0.5.
+Reward Text Table	Synergy_BloodPop_Lv2	51122158931974	피의 폭발 반경이 1.5배 증가합니다.	BloodPop explosion radius increased by 1.5x.
+Reward Text Table	Synergy_Priest_Aging_Lv1	51122158931975	스택당 둔화 효과가 5% 증가합니다.	Slow effect per stack increased by 5%.
+Reward Text Table	Synergy_Priest_Aging_Lv2	51122158931976	최대 노화 스택이 120으로 증가합니다.	Maximum Aging stacks increased to 120.
+Reward Text Table	Synergy_Priest_Aging_Lv3	51122158931977	노화된 적이 12%의 추가 피해를 입습니다.	Senile enemies take 12% extra damage.
+Reward Text Table	Synergy_Priest_Corrosion_Lv1	51122158931978	부식 피해 증폭량이 25%로 증가합니다.	Corrosion damage amplification increased to 25%.
+Reward Text Table	Synergy_Priest_Corrosion_Lv2	51122158931979	부식 피해 증폭량이 40%로 증가합니다.	Corrosion damage amplification increased to 40%.
+Reward Text Table	Synergy_Execution_Lv1	51122158931980	기본 공격과 투척 시 1개의 처형 스택을 부여합니다.	Basic attacks and throws apply 1 Execute stack.
+Reward Text Table	Synergy_Warrior_Executioner_Lv1	51122158931981	체력이 50% 미만인 적에게 전사 투척 피해가 20% 증가합니다.	Warrior throw damage +20% to enemies below 50% HP.
+Reward Text Table	Synergy_Warrior_Executioner_Lv2	51122158931982	전사 투척 체력 소모량이 30% 감소합니다.	Warrior throw HP cost reduced by 30%.
+Reward Text Table	Synergy_Warrior_Executioner_Lv3	51122158931983	적의 잃은 체력에 비례하여 투척 피해가 최대 50%까지 증폭됩니다.	Throw damage amplified up to +50% based on enemy missing HP.
+Reward Text Table	Synergy_Archer_ArcheryPrinciples_Lv1	51122158931984	기본 공격이 5번 빗나갈 때마다 관통하는 화살을 발사합니다.	Fires a piercing arrow after every 5 missed attacks.
+Reward Text Table	Synergy_Shield_Guardian_Lv1	51122158931985	방패병 투척 시 보호막의 20%만큼 광역 피해를 입힙니다.	Throwing Shieldbearer deals 20% of shield as AoE damage.
+Reward Text Table	Synergy_Shield_Guardian_Lv2	51122158931986	보호막 만료 시 주변 적들에게 고정 피해를 입힙니다.	Shield expiration deals true damage to nearby enemies.
+Reward Text Table	Synergy_Shield_Guardian_Lv3	51122158931987	초과 치유량의 15%를 보호막으로 전환합니다.	Converts 15% of excess healing into Shield.
+Reward Text Table	Synergy_Shield_Guardian_Lv4	51122158931988	보호막이 있는 동안 모든 스탯이 15% 증가합니다.	All stats +15% while shielded.
+Reward Text Table	Synergy_Spearman_Vanguard_Lv1	51122158931989	돌진 거리 +30%, 돌진 속도 +20%.	Dash distance +30%, dash speed +20%.
+Reward Text Table	Synergy_Spearman_Vanguard_Lv2	51122158931990	돌진이 충돌한 적에게 150%의 물리 피해를 입힙니다.	Dash deals 150% physical damage to collided enemies.
+Reward Text Table	Synergy_Spearman_Vanguard_Lv3	51122158931991	돌진에 닿은 아군이 이동/회피 속도 +15%를 얻습니다.	Allies touched by dash gain +15% move/evasion speed.
+Reward Text Table	Synergy_Spearman_Vanguard_Lv4	51122158931992	돌진 중 플레이어가 무적 상태가 됩니다.	Player becomes invincible during dash.
+Reward Text Table	Synergy_Stamina_Lv1	51122158931993	스태미나 재생 +1 (비전투 및 기본).	Stamina regen +1 (Out of combat & Base).
+Reward Text Table	Synergy_Stamina_Lv2	51122158931994	최대 스태미나 +20.	Max stamina +20.
+Reward Text Table	Synergy_Stamina_Lv3	51122158931995	스태미나가 0일 때 재생량이 최대 2배까지 증가합니다.	Stamina regen up to 2x at 0 stamina.
+Reward Text Table	Synergy_Fastball_Lv1	51122158931996	직사 투척 효율 +50%.	Direct throw efficiency +50%.
+Reward Text Table	Synergy_Fastball_Lv2	51122158931997	직사 투척 효율 +75%.	Direct throw efficiency +75%.
+Reward Text Table	Synergy_Shotput_Lv1	261573782245376	포물선 투척 능력이 25% 증가합니다.	Increases parabolic throw effect by 25%.
+Reward Text Table	Synergy_Shotput_Lv2	261573794828288	포물선 투척 능력이 50% 증가합니다.	Increases parabolic throw effect by 50%.
+Reward Text Table	Synergy_BigHand_Lv1	261573794828289	피격 시 들고 있는 소환수를 떨어뜨리지 않습니다. 최대 집기 수가 1 증가합니다.	Prevents dropping grabbed minions when taking damage. Increases Max Hold Count by 1.
+Reward Text Table	Synergy_BigHand_Lv2	261573794828290	최대 집기 수가 총 3 증가합니다.	Increases Max Hold Count by 3 (total).
+Reward Text Table	Skill_PlayerGroundSmash_Name	4624237589401600	바닥 부수기	바닥 부수기
+Reward Text Table	Skill_PlayerGroundSmash_Desc	4624237606178816	플레이어가 바닥을 내리쳐, 2칸 주변의 적을 끌어당기고 취약 1스택을 부여합니다.	플레이어가 바닥을 내리쳐, 2칸 주변의 적을 끌어당기고 취약 1스택을 부여합니다.
+Reward Text Table	Skill_PlayerTetsuzanko_Name	4624237606178817	철산고	철산고
+Reward Text Table	Skill_PlayerTetsuzanko_Desc	4624237606178818	전방으로 돌진하며 적을 밀쳐내고 피해를 입힙니다.	전방으로 돌진하며 적을 밀쳐내고 피해를 입힙니다.
+Reward Text Table	Skill_PlayerGuardBreak_Name	4624237606178819	가드 부수기	가드 부수기
+Reward Text Table	Skill_PlayerGuardBreak_Desc	4624237606178820	강력한 정권 지르기로 적을 밀쳐내며 피해를 입힙니다.	강력한 정권 지르기로 적을 밀쳐내며 피해를 입힙니다.
+Reward Text Table	Skill_PlayerRapidPunch_Name	4624237606178821	둥둥타	둥둥타
+Reward Text Table	Skill_PlayerRapidPunch_Desc	4624237606178822	빠르게 3연타 공격을 날립니다.	빠르게 3연타 공격을 날립니다.
+Reward Text Table	Skill_PlayerStunSmash_Name	4624237606178823	꽁!	꽁!
+Reward Text Table	Skill_PlayerStunSmash_Desc	4624237606178824	기절 상태인 적을 타격하여 기절을 소모하고 피해를 입힙니다.	기절 상태인 적을 타격하여 기절을 소모하고 피해를 입힙니다.
+Reward Text Table	Skill_PlayerStrikeFlurry_Name	4624237606178825	총난타	총난타
+Reward Text Table	Skill_PlayerStrikeFlurry_Desc	4624237606178826	격파 상태인 적을 타격하여 격파를 소모하고 6연타 피해를 입힙니다.	격파 상태인 적을 타격하여 격파를 소모하고 6연타 피해를 입힙니다.
+Reward Text Table	Skill_PlayerSmashPunch_Name	4624237606178827	육왕권	육왕권
+Reward Text Table	Skill_PlayerSmashPunch_Desc	4624237606178828	강타 상태인 적을 타격하여 강타를 소모하고 치명적인 일격을 가합니다.	강타 상태인 적을 타격하여 강타를 소모하고 치명적인 일격을 가합니다.
+Reward Text Table	MinionReaction_Type1_Damage_Name	4624237606178829	연계 1	연계 1
+Reward Text Table	MinionReaction_Type1_Damage_Desc	4624237606178830	대상에게 순간이동하여 기본 공격력의 200% 피해를 입힙니다.	대상에게 순간이동하여 기본 공격력의 200% 피해를 입힙니다.
+Reward Text Table	MinionReaction_Type2_1_Push_Name	4624237606178831	연계 2.1	연계 2.1
+Reward Text Table	MinionReaction_Type2_1_Push_Desc	4624237606178832	대상에게 순간이동하여 적을 넉백시키고 피해를 입힙니다.	대상에게 순간이동하여 적을 넉백시키고 피해를 입힙니다.
+Reward Text Table	MinionReaction_Type2_2_Pull_Name	4624237606178833	연계 2.2	연계 2.2
+Reward Text Table	MinionReaction_Type2_2_Pull_Desc	4624237606178834	대상에게 순간이동하여 적을 끌어당기고 피해를 입힙니다.	대상에게 순간이동하여 적을 끌어당기고 피해를 입힙니다.
+Reward Text Table	MinionReaction_Type4_1_Stun_Name	4624237606178835	연계 4.1	연계 4.1
+Reward Text Table	MinionReaction_Type4_1_Stun_Desc	4624237606178836	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 기절시킵니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 기절시킵니다.
+Reward Text Table	MinionReaction_Type4_2_Strike_Name	4624237606178837	연계 4.2	연계 4.2
+Reward Text Table	MinionReaction_Type4_2_Strike_Desc	4624237606178838	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 격파합니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 격파합니다.
+Reward Text Table	MinionReaction_Type4_3_Smash_Name	4624237606178839	연계 4.3	연계 4.3
+Reward Text Table	MinionReaction_Type4_3_Smash_Desc	4624237606178840	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 강타를 부여합니다.	대상에게 순간이동하여 타격하고, 취약 스택이 3스택 이상이면 강타를 부여합니다.
+Reward Text Table	MinionReaction_Type5_StunExt_Name	4624237606178841	연계 5	연계 5
+Reward Text Table	MinionReaction_Type5_StunExt_Desc	4624237606178842	대상에게 순간이동하여 타격하고, 대상이 기절 상태이면 기절 시간을 연장합니다.	대상에게 순간이동하여 타격하고, 대상이 기절 상태이면 기절 시간을 연장합니다.

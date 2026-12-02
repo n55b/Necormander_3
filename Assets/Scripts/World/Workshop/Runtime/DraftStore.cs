@@ -7,7 +7,8 @@ using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
 // 문서 경로(entry.Document)마다 basis·초안·실행 취소 스택 하나. 화면을 오가거나 시험을 다녀와도 남는다.
-// ProjectContentStore.Root가 바뀌는 프로젝트 연결(체크아웃 변경) 때만 비운다.
+// 미저장 초안은 체크아웃 Library/ProjectContent/Drafts/<URI 인코딩 문서>.json에도 둔다(자동 점검은 TestFolder). 바뀌면 Tick이 0.5초 안에 쓰고 깨끗해지면 바로 지운다.
+// 창 시작의 Recover가 지난 실행의 파일을 live가 아닌 미저장 초안으로 되살린다. Clear는 메모리만 비운다(프로젝트 연결·검사). '저장 안 함'은 파일까지 지우는 Discard다.
 // 초안 = parameters.json 값(values) + 그 밖의 파일(files: definition.json·LISTS·MEMBERS·removed.json).
 // live 초안은 바뀔 때마다 살아 있는 SO에 적용한다(구조 → 값 → 변형 이름 → 레지스트리 목록 → 필드 목록).
 internal static class DraftStore
@@ -72,6 +73,13 @@ internal static class DraftStore
     internal static readonly List<(string document,string path)> Recent=new();
     internal static IEnumerable<Draft> All=>drafts.Values;
     internal static IEnumerable<Draft> Unsaved=>drafts.Values.Where(d=>d.Dirty);
+    private static readonly HashSet<Draft> pending=new();   // 더러워졌고 아직 쓰지 않은 초안
+    private static float next;                              // 다음 Tick 쓰기 시각(realtimeSinceStartup)
+    private static bool recovered;                          // 이 메모리로 복구 파일을 읽었다. Clear·Reset이 끈다
+    private static readonly HashSet<string> kept=new(StringComparer.Ordinal);   // Recover가 되살리지 못한 문서: 다음 Recover까지 그 파일을 쓰지도 지우지도 않는다
+    internal static string TestFolder;                      // 자동 점검만(WorkshopSelfCheck.Awake)
+    internal static string UserFolder=>ProjectDataConnection.Checkout is string c ? Path.Combine(c,"Library","ProjectContent","Drafts") : null;
+    internal static string RecoveryPath(string document)=>Path.Combine(TestFolder ?? UserFolder,Uri.EscapeDataString(document)+".json");
 
     private static Dictionary<string,string> Others(Dictionary<string,string> f)=>
         f.Where(p=>p.Key!="parameters.json").ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal);
@@ -96,7 +104,7 @@ internal static class DraftStore
     // 열지 않고 찾는다(목록의 미저장·삭제 표시).
     internal static Draft Find(string document)=>drafts.TryGetValue(document,out var d) ? d : null;
     // 영구 삭제한 변형처럼 SO가 사라진 초안을 되돌리지 않고 버린다.
-    internal static void Forget(string document){ if(drafts.Remove(document,out var d)) previewed.Remove(d); }
+    internal static void Forget(string document){ if(drafts.Remove(document,out var d)){ previewed.Remove(d); pending.Remove(d); } Write(document,null); }
 
     // value가 null이거나 원본값과 같으면 키를 지운다(= 원본값으로). 파싱 실패는 예외로 화면에 알린다.
     internal static void Set(Draft d,ProjectParameters.Field f,string value)
@@ -108,7 +116,7 @@ internal static class DraftStore
         Recent.Remove(key); Recent.Insert(0,key);
         if(Recent.Count>8) Recent.RemoveAt(8);
         if(value==null) d.values.Remove(f.path); else d.values[f.path]=value;
-        if(d.live) Apply(d,valuesOnly:true);
+        AfterEdit(d,valuesOnly:true);
     }
     // 시험 중 F7: 미저장 초안을 시험 세계에 바로 적용한다. live가 아닌 초안은 시험이 끝나면 Preview(false)가 저장값으로 되돌리고(초안 ●는 남는다),
     // live 초안은 Set이 이미 적용했고 돌아오면 Preview(false)가 다시 적용한다.
@@ -126,7 +134,7 @@ internal static class DraftStore
         Push(d);
         try{ change(d.files,d.values); }
         catch{ Restore(d,d.undo.Pop()); throw; }   // 도우미가 중간에 실패하면 초안을 편집 전으로(빈 실행 취소 칸도 남기지 않는다)
-        if(d.live) Apply(d);
+        AfterEdit(d);
     }
     // 변형 이름(definition.json title). 입력칸의 연속 편집은 실행 취소 한 번으로 묶는다.
     internal static void SetTitle(Draft d,string title)
@@ -138,20 +146,20 @@ internal static class DraftStore
         if(d.lastPath!=path){ Push(d); d.lastPath=path; }
         var data=JObject.Parse(json); data["title"]=title;
         d.files["definition.json"]=ProjectContentStore.Json(data);
-        if(d.live) Apply(d);
+        AfterEdit(d);
     }
     internal static void ResetFields(Draft d,IEnumerable<ProjectParameters.Field> fields)
-    { Push(d); foreach(var f in fields) d.values.Remove(f.path); if(d.live) Apply(d); }
-    internal static void Replace(Draft d,JObject values){ Push(d); d.values=values; if(d.live) Apply(d); }
+    { Push(d); foreach(var f in fields) d.values.Remove(f.path); AfterEdit(d); }
+    internal static void Replace(Draft d,JObject values){ Push(d); d.values=values; AfterEdit(d); }
     internal static void Revert(Draft d)
-    { Push(d); d.values=(JObject)d.published.DeepClone(); d.files=Others(d.basis); if(d.live) Apply(d); }
+    { Push(d); d.values=(JObject)d.published.DeepClone(); d.files=Others(d.basis); AfterEdit(d); }
     // [판 차이 정리]: 이 판에 없는 키와 파일을 초안에서 뺀다. 저장하면 3자 병합이 디스크에서도 지운다. 최신 제작판에서만 쓴다(문구로 알린다).
     internal static void DropUnknown(Draft d)
     {
         Push(d);
         foreach(var k in d.Unknown) d.values.Remove(k);
         foreach(var k in d.UnknownFiles) d.files.Remove(k);
-        if(d.live) Apply(d);
+        AfterEdit(d);
     }
     internal static bool Undo(Draft d)=>Swap(d,d.undo,d.redo);
     internal static bool Redo(Draft d)=>Swap(d,d.redo,d.undo);
@@ -160,6 +168,7 @@ internal static class DraftStore
         if(d.Blocked is string reason) throw new InvalidOperationException(reason);
         try{ d.Rebase(ProjectParameters.Save(d.entry,d.basis,d.values,d.files)); }   // 저장 직후 살아 있는 SO에 적용
         catch{ if(d.live) Apply(d); throw; }   // 저장 검증이 저장값으로 되돌렸다. 화면의 초안은 그대로 보인다
+        Persist(d);
         if(d.entry.group==ProjectContentVariants.Folder && d.Title is string title) ProjectContentVariants.Retitle(d.entry,title);
         previewed.Remove(d);
         Refields(d);
@@ -195,6 +204,96 @@ internal static class DraftStore
     {
         foreach(var d in drafts.Values.Where(o=>o.live).ToArray()) Unlive(d);
         Preview(false); drafts.Clear(); Recent.Clear();
+        pending.Clear(); recovered=false; kept.Clear();   // 메모리만: 복구 파일은 그대로. 다음 Recover가 남긴 파일을 다시 읽는다
+    }
+    // '저장 안 함': 메모리의 초안과 그 복구 파일을 버린다. 되살리지 못해 남긴 파일은 둔다.
+    internal static void Discard(){ foreach(var document in drafts.Keys) Write(document,null); Clear(); }
+    // 내용이 바뀐 뒤: 더러우면 Tick이 쓰고, 깨끗해지면(저장·변경 취소·되돌리기) 바로 지운다.
+    private static void AfterEdit(Draft d,bool valuesOnly=false){ if(d.live) Apply(d,valuesOnly); Persist(d); }
+    private static void Persist(Draft d)
+    {
+        if(!ProjectContentStore.Authoring) return;
+        if(d.Dirty){ pending.Add(d); return; }
+        pending.Remove(d); Write(d.entry.Document,null);
+    }
+    // 제작실 창·시험 도구막대의 Update. 슬라이더·입력의 매 프레임 fsync를 막는다.
+    // ponytail: 강제 종료 직전 0.5초의 편집은 잃는다. 줄이려면 간격을 줄인다.
+    internal static void Tick(){ if(pending.Count>0 && Time.realtimeSinceStartup>=next) Flush(); }
+    // 남은 쓰기를 지금: Tick, Application.quitting(편집기 Play 종료·제작판 종료), 검사.
+    internal static void Flush()
+    {
+        next=Time.realtimeSinceStartup+.5f;
+        foreach(var d in pending) if(Find(d.entry.Document)==d) Store(d);   // Forget·Open 교체로 빠진 초안은 쓰지 않는다
+        pending.Clear();
+    }
+    private static void Store(Draft d)=>Write(d.entry.Document,ProjectContentStore.Json(new JObject
+        {["basis"]=JObject.FromObject(d.basis),["values"]=d.values.DeepClone(),["files"]=JObject.FromObject(d.files)}));
+    private static void Write(string document,string json)   // null = 지운다. 디스크 문제는 경고만, 편집은 막지 않는다
+    {
+        if(!ProjectContentStore.Authoring || kept.Contains(document)) return;
+        try
+        {
+            string path=RecoveryPath(document);
+            if(json!=null) ProjectContentStore.ReplaceFile(path,json); else if(File.Exists(path)) File.Delete(path);
+        }
+        catch(Exception e) when(ProjectContentStore.IsDataError(e) || e is UnauthorizedAccessException)
+        { Debug.LogWarning("[Workshop] 초안 복구 파일을 쓰지 못했습니다 · "+document+" · "+e.Message); }
+    }
+    // 지난 실행의 복구 파일을 live가 아닌 미저장 초안으로 되살린다. 창 시작·연결이 화면을 그리기 전에 부르고 Clear 뒤 한 번만 읽는다.
+    // 내 변경(저장된 basis→초안)을 지금 디스크 위에 다시 얹는다(저장의 3자 병합, 양쪽이 바꾼 칸은 내 값). 그래서 basis는 늘 지금 디스크다.
+    // 이 판에 없는 문서(다른 브랜치의 새 콘텐츠)·읽지 못한 파일은 지우지 않는다. 메모리에 있는 문서는 메모리가 이긴다.
+    internal static (int restored,int overlapped) Recover(Func<string,Entry> resolve)
+    {
+        if(recovered || !ProjectContentStore.Authoring) return default;
+        recovered=true;
+        string folder=TestFolder ?? UserFolder;
+        if(!Directory.Exists(folder)) return default;
+        int restored=0, overlapped=0;
+        foreach(string path in Directory.GetFiles(folder,"*.json"))
+        {
+            string document=Uri.UnescapeDataString(Path.GetFileNameWithoutExtension(path));
+            if(drafts.ContainsKey(document)) continue;
+            try
+            {
+                var saved=JObject.Parse(File.ReadAllText(path));
+                var entry=resolve(document) ?? throw new InvalidDataException("이 판에 없는 문서");
+                var basis=Strings(saved["basis"]); var mine=Strings(saved["files"]);
+                mine["parameters.json"]=saved["values"].ToString();
+                var disk=ProjectParameters.Snapshot(document);
+                var merged=new Dictionary<string,string>(disk,StringComparer.Ordinal);
+                var overlaps=new List<string>();
+                foreach(string key in basis.Keys.Union(mine.Keys))
+                {
+                    string none=key=="parameters.json" ? "{}" : null;   // 값 파일은 없음 = 빈 값: 칸 단위로 합친다
+                    var b=Token(basis.GetValueOrDefault(key,none)); var m=Token(mine.GetValueOrDefault(key,none));
+                    if(JToken.DeepEquals(b,m)) continue;
+                    var now=Onto(b,m,Token(merged.GetValueOrDefault(key,none)),document+"/"+key,overlaps);
+                    if(now==null) merged.Remove(key); else merged[key]=ProjectContentStore.Json(now);
+                }
+                var d=new Draft(entry,disk);
+                Push(d);   // 실행 취소 한 번 = 저장된 상태
+                d.values=ProjectParameters.Values(merged); d.files=Others(merged);
+                if(!d.Dirty){ Write(document,null); continue; }
+                drafts[document]=d; restored++;
+                if(overlaps.Count>0){ overlapped++; Debug.Log("[Workshop] 그사이 바뀐 칸을 내 값으로 둡니다: "+string.Join(", ",overlaps)); }
+            }
+            catch(Exception e)
+            {   // 같은 문서를 이번 실행에서 고쳐도 이 파일을 덮거나 지우지 않는다(git 충돌 표시·잠금처럼 고친 뒤 다음 Recover가 다시 읽는다)
+                kept.Add(document);
+                Debug.LogWarning("[Workshop] 초안 복구 파일을 되살리지 못해 남겨 둡니다(이번 실행은 이 문서의 복구 파일을 쓰지 않습니다): "+path+" · "+e.Message);
+            }
+        }
+        return (restored,overlapped);
+    }
+    private static JToken Token(string json)=>json==null ? null : JToken.Parse(json);   // 깨진 디스크 파일은 예외 → 복구 파일을 남긴다(DraftStore.Parse의 문자열 대체를 쓰지 않는다)
+    private static Dictionary<string,string> Strings(JToken t)=>((JObject)t).Properties().ToDictionary(p=>p.Name,p=>(string)p.Value,StringComparer.Ordinal);
+    // 저장의 3자 병합. 양쪽이 다르게 바꾼 칸은 내 값으로 고르고 경로를 모은다(Merge는 같은 basis·mine·disk의 choices를 따른다).
+    private static JToken Onto(JToken basis,JToken mine,JToken disk,string path,List<string> overlaps)
+    {
+        var choices=new Dictionary<string,ProjectContentStore.Conflict>(StringComparer.Ordinal);
+        while(true)
+            try{ return ProjectContentStore.Merge(basis,mine,disk,path,choices); }
+            catch(ProjectContentStore.Conflict c){ c.useMine=true; choices[c.field]=c; overlaps.Add(c.field); }
     }
 
     private static void Apply(Draft d,bool valuesOnly=false)=>Apply(d,d.files,d.values,valuesOnly);
@@ -225,7 +324,7 @@ internal static class DraftStore
         if(from.Count==0) return false;
         to.Push(Snapshot(d));
         Restore(d,from.Pop());
-        if(d.live) Apply(d);
+        AfterEdit(d);
         return true;
     }
     private static void Restore(Draft d,string snapshot)
@@ -236,5 +335,9 @@ internal static class DraftStore
         d.lastPath=null;
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset(){ drafts.Clear(); previewed.Clear(); Recent.Clear(); }
+    private static void Reset()
+    {
+        drafts.Clear(); previewed.Clear(); Recent.Clear(); pending.Clear(); recovered=false; kept.Clear();
+        Application.quitting-=Flush; Application.quitting+=Flush;
+    }
 }

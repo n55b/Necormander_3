@@ -20,24 +20,24 @@
 
 2. 먼저 찾아볼 설정
 
-플레이어 이동/대시/평타 전진
+플레이어 이동/대시/평타 준비 이동
 Assets/Prefabs/Player Melee.prefab
-- PlayerController: 출발 가속 시간, 정지 감속 시간, 방향 전환 시간, 전진 곡선, 모서리 비키기 거리(cornerSlideDistance, 걷다가 이 거리 이하로만 걸린 모서리는 옆으로 비켜 지나간다. 0이면 끈다).
-- MeleeDodgeController: 대시 속도, 지속 시간, 충전 시간과 횟수.
-- MeleeCombatController: 평타 전진 배율, 콤보 유지 시간, 공격 예고.
+- PlayerController: 출발 가속 시간, 정지 감속 시간, 방향 전환 시간, 평타 준비 이동 속도·시간·곡선, 대시 이동 곡선, 모서리 비키기 거리(cornerSlideDistance, 걷다가 이 거리 이하로만 걸린 모서리는 옆으로 비켜 지나간다. 0이면 끈다).
+- MeleeCombatController: 평타 준비 이동 거리 배율, 콤보 유지 시간, 공격 예고 시간.
+- 대시 속도·시간·충전(MeleeDodgeController)과 플레이어 공통 규칙(이동·공격, 소환수 규칙, 주먹·템포)은 제작실 > 게임 콘텐츠 > 플레이어에서 조절한다. 그 화면이 DATA에 쓴 값이 프리팹 값을 덮고, 인스펙터에는 회색으로 표시되지 않는다.
 일반 시간은 초, 배율 1은 원래 값이다. 이동 속도와 지속 시간을 같이 바꾸면 거리도 바뀐다.
 
 몬스터/보스 공격
 Assets/SOData/Enemy/Enemy AI Patterns
-- 각 패턴 SO에서 준비 시간, 사거리, 후딜, 이동 곡선을 조절한다.
+- 준비 시간, 사거리, 후딜 같은 수치는 제작실 > 게임 콘텐츠 > 몬스터의 AI 탭이나 패턴 보기에서 조절한다(인스펙터에서는 회색). 마법사 장판 판정 유지 시간(EnemyMagicianAIPatternSO)과 궁수 엘리트 포격 예고 시간·반경·판정 유지 시간(ArcherBossAIPatternSO)도 같다. 이동 곡선과 프리팹은 각 패턴 SO에서 고친다.
 - Bone Master의 1/2페이즈 설정은 서로 다른 SO다.
 - 휩쓸기 반각 90도는 전체 180도 반원이다.
 - 휩쓸기 회전 속도 0은 무제한. 전진 거리 0은 제자리 공격이다.
 - 집행 카운터 횟수는 ‘성공 횟수’가 아닌 ‘기회를 준 횟수’다.
 
 소환수
-Assets/SOData/Minion의 MainMinionDataSO
-- 평타/스킬/대시 애니메이션 묶음의 단계, 위치 보정, 이동 곡선을 조절한다.
+Assets/SOData/Minion/Main의 MainMinionDataSO
+- 자동 공격·스킬 애니메이션 묶음의 재생 순서(단계)·위치 보정·이동 곡선, 그림 프리팹과 대시 연출 클립은 여기서 고친다. 시전 시간·대시 연출 클립 시간과 수치는 제작실 > 게임 콘텐츠 > 소환수에서 조절한다.
 - Aseprite 태그, Animator 상태 이름, OnHitEvent 같은 호출 키는 실제 이름을 유지한다.
 - 타격 이벤트가 있는 애니메이션은 이벤트 프레임이 판정 시점을 결정한다.
 
@@ -51,19 +51,15 @@ Assets/SOData/Minion의 MainMinionDataSO
 
 슬래시 타격 효과
 Assets/Prefabs/Effect/Combat/Hit/Slash Impact.prefab → ImpactFeedback
-- 기존 수명, 잔광 간격, 확대/발광/소멸 곡선.
-- 추가: 선 파편 수명 비율/크기, 원형 파동 수명 비율/투명도/크기, 섬광 시간/크기.
+- 수명, 잔광 간격, 발광·불투명도 곡선.
+- 선 파편 수명 비율/크기, 원형 파동 수명 비율/투명도/크기/간격, 섬광 시간/크기, 작은 빛 파편 수명/출발 간격/확산·낙하 거리.
 - 크기 범위의 X는 시작 배율, Y는 끝 배율이다.
 - 수명 비율 0.65는 전체 수명의 65% 지점에 해당 요소가 사라진다는 뜻이다.
 
 피격 반응과 데미지 숫자
 - CharacterVisualFeedback: 피격 섬광, 색 변화 시간, 화면 가장자리 색 변화 시간.
-- TextFloating: 숫자 흩어짐, 일반/치명타 확대·위치·회전 시간, 반동 횟수와 강도.
-- 이번에 꺼낸 모든 값의 초기값은 기존 코드의 숫자와 같다. 초기 게임 템포는 바뀌지 않는다.
-
-EnemyMagicianAIPatternSO에는 예고 후 장판 판정이 유지되는 시간을 추가했다.
-ArcherBossAIPatternSO에는 포격 예고 시간, 반경, BaseHitBox 판정 유지 시간을 추가했다.
-기존 준비/주기 설정과 함께 조절한다. 기본값은 각각 이전 코드의 값과 같다.
+- 피해 숫자의 글자 크기·수명·상승·퍼짐·파편은 제작실 > 게임 콘텐츠 > 화면·연출 > 글자의 피해 숫자(Assets/Resources/UI/CombatText.asset)에서 조절한다.
+- TextFloating(Assets/Prefabs/UI/Text/FloatingTextPrefab.prefab)의 표시 시간·가로 흩어짐·일반/치명타 글자 크기는 피해 숫자 스타일이 없는 글자(알림 등)에만 쓴다.
 
 3. 범위와 유지보수
 
@@ -75,24 +71,14 @@ Unity/패키지 기본 컴포넌트, 셰이더/재질, Aseprite/Animator 호출 
 정확한 의미가 필요한 항목은 DesignerInspectorLabels의 SpecificData에서 설명한다. 4번째 칸은 제작실 단위, 5번째 칸은 화면 배율(0.2 ↔ 20%)이다.
 라벨 사전은 런타임 어셈블리에 있어 제작실 콘텐츠 수치 화면도 같은 한글 라벨과 설명을 보여 준다.
 새 필드를 추가하면 Tools → 기획 → 개발용 검사 (인스펙터·라벨·연출)로 실제 에셋의 번역 누락과 직렬화/Undo를 확인한다.
-이 도구는 게임 에셋을 저장하지 않는다. 결과는 Logs/Designer-inspector-coverage.txt에 남는다.
+이 도구는 게임 에셋을 저장하지 않는다. 결과는 Logs/Designer-inspector-coverage.txt(로컬 검증 출력)에 남는다.
+같은 메뉴가 Visual Feedback 검사(FeedbackCheck)와, 그래픽 장치가 있으면 GUI 검사(DesignerInspectorGuiCheck)도 실행한다. GUI 검사는 Unity TextCore가 CJK 폰트 아틀라스를 만들 때 남기는 kDontSaveInEditor assertion을 따로 세고, 다른 GUI 오류는 실패로 본다.
 
-검증 기록
-- 코드의 직렬화 후보 1,341개를 조사했다(실행 중 상태/저장 데이터도 포함).
-- 실제 프리팹/SO 3,022개 컴포넌트·데이터에서 고유 표시 필드 1,206개의 한글 표시를 검사했다.
-- Undo, 다중 선택 편집, 중첩 필드, 기존값 보존 검사를 통과했다.
-- 기존 Visual Feedback 검사도 통과했다(몬스터 13 / 소환수 7 프리팹, 반복 변형/취소, 물리 유지, 이펙트/셰이더).
-- 그래픽 배치 에디터의 IMGUI 검사에서는 Unity TextCore가 CJK 동적 폰트 아틀라스를 만들 때 kDontSaveInEditor assertion을 기록했다.
-  이 엔진 폰트 로그는 별도 집계하며, 다른 GUI 오류는 검사를 실패시킨다. 실제 에디터의 최종 글꼴/가독성 확인은 별도로 필요하다.
+제작실이 맡은 칸
+상태이상 공통값(Assets/Resources/Settings/StatusBalance.asset)은 제작실 > 게임 콘텐츠 > 상태이상에서 조절한다.
+몬스터(EnemyMinionDataSO)·AI 패턴(AIPatternSO)·군집(EnemyClusterSO)·메인 소환수(MainMinionDataSO)·소환수 스킬(MinionSkillSO)·장비(EquipmentSO)·상태이상·아이템과 화면·연출 설정 11개(카메라·히트박스 색·연출 카탈로그·월드 분위기·절벽 높이·GPU 입자·글자 모션·피해 숫자·상태이상 글자 색·UI 스타일·UI 판)·맵 생성(MapGenerationDataSO)·소리(UISoundSettings·PlayerAttackSoundData·EntitySoundProfile) 인스펙터는 제작실이 편집하는 칸만 회색이다. 연출 카탈로그·UI 스타일의 전용 인스펙터와 Sunyunie 연출 탭도 같은 판정이다. 프리팹·곡선·소환수 연출 배선(시퀀스 태그·이벤트·클립)과 읽기 전용 칸(카메라 렌즈·PPU·제외 씬, 연출 효과 번호)은 여기서 고친다.
+그 밖의 SO도 DATA에 값이 있으면 'DATA가 덮어씀' 경고가 나오고 덮인 칸은 회색이다. 여기서 바꿔도 게임은 DATA 값을 쓴다.
 
 원문 참고: Unity의 fallback CustomEditor / enum InspectorName API
 https://docs.unity3d.com/6000.0/Documentation/ScriptReference/CustomEditor-isFallback.html
 https://docs.unity3d.com/6000.0/Documentation/ScriptReference/InspectorNameAttribute.html
-
-추가 점검 (2026-10-26)
-기존 26개에 53개를 더해 신규 조절 항목은 총 79개다.
-상태이상 공통값(Assets/Resources/Settings/StatusBalance.asset)은 제작실 > 게임 콘텐츠 > 상태이상에서 조절한다.
-몬스터(EnemyMinionDataSO)·메인 소환수(MainMinionDataSO)·소환수 스킬(MinionSkillSO)·장비(EquipmentSO)·상태이상·아이템과 화면·연출 설정 11개(카메라·히트박스 색·연출 카탈로그·월드 분위기·절벽 높이·GPU 입자·글자 모션·피해 숫자·상태이상 글자 색·UI 스타일·UI 판)·맵 생성(MapGenerationDataSO) 인스펙터는 제작실이 편집하는 칸만 회색이다. 연출 카탈로그·UI 스타일의 전용 인스펙터와 Sunyunie 연출 탭도 같은 판정이다. 프리팹·곡선·소환수 연출 배선(시퀀스 태그·이벤트·클립)과 읽기 전용 칸(카메라 렌즈·PPU, 연출 효과 번호)은 여기서 고친다.
-일반 AI 후퇴·등장 예고·판정 유지 시간·퍼펙트 가드 소모량·걷기 배속·UI 강조·배경음 전환도 기존 담당 스크립트에 추가했다.
-항목별 한글 설명은 DesignerInspectorLabels에 있다. 당시 조사 목록은 Legacy/History/Docs/기획_조절값_추가점검_2026-10-26.txt에 보관했다.
-추가 후 검증: 실제 표시 필드 1,259종 / 전체 직렬화 후보 1,394개. 두 수치는 신규 항목 수와 다르다.
