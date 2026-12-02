@@ -269,7 +269,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private void Say(string message) { notice=message; noticeFrame=Time.frameCount; if(feedback!=null) feedback.text=message; }
     private void Navigate(Page next)
     {
-        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; tabMenuOpen=false; notice="";
+        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; tabMenuOpen=false; trialPairOpen=false; notice="";
         pendingDelete=null; savePanel=false; leavePrompt=false; Draw(next);
     }
     // 방은 저장 전에도 임시 저장 칸에 남는다. 확인하는 것은 콘텐츠(수치·대사·번역·아트) 미저장뿐이다.
@@ -310,7 +310,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         var keys=Keyboard.current;
         if(pendingConfirm!=null){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ pendingConfirm=null; Draw(page); } return; }   // 미저장 확인 모달
         if(areaMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ areaMenuOpen=false; Draw(page); } return; }        // 영역 전환 목록: 지도 입력도 멈춘다
-        if(tabMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ tabMenuOpen=false; Draw(page); } return; }          // 탭 넘침 메뉴도 같다
+        if(tabMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ tabMenuOpen=false; Draw(page); } return; }          // 화면 고르기 목록도 같다
         var entry=pages[(int)page];
         // Esc·마우스 뒤로(방 편집 밖): 맨 위 팝업 → 미저장 목록 → 인라인 편집이 없을 때 뒤로. 방 편집의 Esc·나가기는 지도 입력(UpdateMap)이 그대로 쓴다.
         bool escape=keys!=null && keys.escapeKey.wasPressedThisFrame;
@@ -319,6 +319,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
             if(WorkshopUI.CloseOverlay()) return;
             if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
             if(helpOpen){ helpOpen=false; Draw(page); return; }
+            if(trialPairOpen){ trialPairOpen=false; Draw(page); return; }
             if(!EditingInline()){ Safe(Back); return; }
         }
         // 키보드가 없어도(검사가 가상 키보드를 뺀 뒤) 지도 포인터 입력은 돌아야 한다.

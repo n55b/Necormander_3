@@ -252,8 +252,7 @@ public partial class MeleeCombatController
         if (swingIndex == 0) _player.PlayAllAnim("Attack_Light1", "Attack");
         else if (swingIndex == 1) _player.PlayAllAnim("Attack_Light2", "Attack");
         else _player.PlayAllAnim("Attack_Medium", "Attack");
-        if (_player.Stat != null)
-            _player.SetAttackAnimSpeed(Mathf.Clamp(_player.Stat.ATKSPD, 0.5f, 3f));
+        _player.SetAttackAnimSpeed(Mathf.Clamp((_player.Stat != null ? _player.Stat.ATKSPD : 1f) * attackTempo, 0.5f, 3f));
     }
 
     /// <summary>

@@ -36,7 +36,10 @@ public partial class MeleeCombatController : MonoBehaviour
 
     [Header("콤보 설정")]
     [SerializeField] private float comboResetTime = 1.0f;
-    [SerializeField] private float attackCooldown = 0.3f; // 콤보 간 최소 딜레이
+    [SerializeField, Tooltip("다음 평타를 낼 수 있을 때까지의 최소 간격입니다(초).")]
+    private float attackCooldown = 0.3f; // 콤보 간 최소 딜레이
+    [SerializeField, Range(0.5f, 2f), Tooltip("평타 모션 재생 배율입니다. 공격 속도 능력치에 곱하며 최종 배율은 0.5~3배입니다.")]
+    private float attackTempo = 1f;
 
     [Header("타격 범위 설정")]
     [SerializeField] private Vector2 lightHitboxSize = new Vector2(2f, 1.5f);

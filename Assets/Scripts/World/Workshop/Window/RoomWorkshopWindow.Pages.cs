@@ -14,8 +14,8 @@ public sealed partial class RoomWorkshopWindow
         public Func<DraftStore.Draft> Draft; // Ctrl+Z/Y의 대상 문서
         public Action Trial;     // F6: 시험장에서 시험
         public Action Keys;      // 페이지 전용 키·포인터. Map은 기존 지도 입력 전체
-        public Area? Area;       // 소속 작업 영역. null은 첫 화면이다. 헤더는 이 영역의 탭만 보인다
-        public (string caption,int width,string id) Tab;   // 헤더 탭(caption이 null이면 탭 없음). id는 검사가 누르는 고정 이름(null이면 caption)
+        public Area? Area;       // 소속 작업 영역. null은 첫 화면이다. 헤더는 이 영역의 탭만 보인다(게임 콘텐츠는 [화면 고르기] 목록)
+        public (string caption,int width,string id) Tab;   // 헤더 탭(caption이 null이면 탭 없음). id는 검사가 누르는 고정 이름(null이면 caption). 게임 콘텐츠 탭은 목록 행이라 width를 쓰지 않는다
         public Action Open;      // 탭·허브 타일이 이 화면을 여는 방법(초안 준비 뒤 Navigate). null이면 Navigate만. 있으면 탭은 프로젝트 DATA에 연결했을 때만 누른다
     }
     private PageEntry[] pages;
@@ -32,7 +32,8 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Passage]     =new PageEntry{Draw=DrawPassage,Keys=PassageKeys,Area=Area.Level};
         // 층 설정(floorSettings·openFloors)은 개인 폴더(WorkshopWorkspace.Home)에 맡겨 두므로 Reset이 없다. 연결 때만 Connection.cs가 비운다.
         pages[(int)Page.Game]        =new PageEntry{Draw=DrawFloor,Save=SaveFloorShortcut,Area=Area.Level,Tab=("게임 설정",62,null)};
-        pages[(int)Page.Balance]     =new PageEntry{Draw=DrawBalance,Save=SaveBalance,Title="플레이어 수치",Dirty=()=>balance?.Dirty==true,Reset=()=>balance=null,Area=Area.Content};
+        pages[(int)Page.Balance]     =new PageEntry{Draw=DrawBalance,Save=SaveBalance,Title="플레이어 수치",Dirty=()=>balance?.Dirty==true,Reset=()=>balance=null,Area=Area.Content,
+            Tab=("플레이어",0,"탭/플레이어"),Open=()=>Navigate(Page.Balance)};
         pages[(int)Page.Parameters]  =new PageEntry{Draw=DrawParameters,Save=SaveParameters,Reset=ResetParameters,Draft=()=>paramDraft,Trial=StartContentTrial,Area=Area.Content};
         pages[(int)Page.Dialogue]    =new PageEntry{Draw=DrawDialogue,Save=SaveDialogue,Title="대사 편집",Dirty=()=>conversation!=null&&dialogueDirty,
             Reset=()=>{conversation=null;dialogueDirty=false;catalog.dialogueTable.Invalidate();},Area=Area.Text,Tab=("대사 편집",62,null)};
@@ -49,8 +50,6 @@ public sealed partial class RoomWorkshopWindow
         // 게임 콘텐츠 탭은 전용 화면이 있는 도메인만 둔다(허브 타일과 id가 겹치지 않게 "탭/"). 전용 화면이 생기면 Tab·Open을 더한다.
         pages[(int)Page.Items]       =new PageEntry{Draw=DrawItems,Save=SaveItem,Draft=()=>itemDraft,Trial=StartContentTrial,Keys=ItemKeys,Reset=ResetItems,Area=Area.Content,
             Tab=("아이템",44,"탭/아이템"),Open=()=>OpenItems(null)};
-        // 탭 폭은 위치 표시 자리(탭 끝~? 버튼 x443)와 나눠 쓴다. 탭 여섯이면 끝 x411이라 위치 표시는 숨고 켜진 탭 이름표가 위치를 보인다(DrawHeader).
-        // 탭 끝이 x439(? 앞 4px)를 넘는 탭은 넘침 메뉴([탭 더 보기])로 가고 켜진 탭은 늘 보인다(Home.cs DrawHeader, 이관 계획 P6 명세 D3).
         pages[(int)Page.Monsters]    =new PageEntry{Draw=DrawMonsters,Save=SaveMonster,Draft=()=>MonsterDraft,Trial=StartContentTrial,Keys=MonsterKeys,Reset=ResetMonsters,
             Area=Area.Content,Tab=("몬스터",44,"탭/몬스터"),Open=()=>OpenMonsters(null)};
         pages[(int)Page.Minions]     =new PageEntry{Draw=DrawMinions,Save=SaveMinion,Draft=()=>MinionDraft,Trial=StartContentTrial,Keys=MinionKeys,Reset=ResetMinions,
@@ -58,10 +57,10 @@ public sealed partial class RoomWorkshopWindow
         // F6(Trial): 고른 장비를 그 단계로 장착해 시험한다(WorkshopReturn.Give, 강화 ±는 도구막대 장비 패널).
         pages[(int)Page.Equipment]   =new PageEntry{Draw=DrawEquipment,Save=SaveEquipment,Draft=()=>equipDraft,Trial=StartContentTrial,Keys=EquipmentKeys,Reset=ResetEquipment,
             Area=Area.Content,Tab=("장비",32,"탭/장비"),Open=()=>OpenEquipment(null)};
-        // 화면·연출(묶음 화면, Groups.cs·Presentation.cs). 탭은 허브 화면에서 넘침 메뉴에 든다. F6은 빈 시험장이다(월드 연출을 직접 보며 다듬는다).
+        // 화면·연출(묶음 화면, Groups.cs·Presentation.cs). F6은 빈 시험장이다(월드 연출을 직접 보며 다듬는다).
         pages[(int)Page.Presentation]=new PageEntry{Draw=DrawPresentation,Save=()=>SaveGroup(presentation),Draft=()=>presentation.draft,Trial=StartContentTrial,
             Keys=()=>GroupKeys(presentation),Reset=()=>ResetGroups(presentation),Area=Area.Content,Tab=("화면·연출",58,"탭/화면·연출"),Open=()=>OpenPresentation(null)};
-        // 사운드(묶음 화면 + 전체 음원, Sound.cs). 탭은 허브·화면·연출 화면에서 넘침 메뉴에 든다. F6은 오브젝트 보기면 그 프로필을 쓰는 첫 소환수를 칸 1에 장착한다.
+        // 사운드(묶음 화면 + 전체 음원, Sound.cs). F6은 오브젝트 보기면 그 프로필을 쓰는 첫 소환수를 칸 1에 장착한다.
         pages[(int)Page.Sound]       =new PageEntry{Draw=DrawSound,Save=SaveSound,Draft=()=>SoundDraft,Trial=StartContentTrial,Keys=SoundKeys,Reset=ResetSound,
             Area=Area.Content,Tab=("사운드",44,"탭/사운드"),Open=()=>OpenSound(null)};
     }

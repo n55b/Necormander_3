@@ -339,9 +339,12 @@ public sealed partial class RoomWorkshopWindow
         y=variant ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"minionName");
         y=TierRow(detail,y,d,m);
         y=FieldRow(detail,y,d,"attackType",choices:new[]{"물리","마법"});
-        // 같은 종류(클래스)의 패턴만 고른다. 원본 패턴이 비었으면 모든 패턴.
+        // 보스 패턴(전용 컨트롤러·모션을 가정한다)을 쓰던 적은 같은 종류(클래스)의 패턴만, 그 밖의 적은 보스 패턴이 아닌 모든 패턴을 고른다.
+        bool dedicated=ProjectParameterBindings.Source(ProjectParameters.Original(m,d.byPath["aiPattern"])) is BossAIPatternSO;
         var kind=ProjectParameterBindings.Source(ProjectParameters.Original(m,d.byPath["aiPattern"]))?.GetType();
-        y=FieldRow(detail,y,d,"aiPattern",refFilter:kind==null ? null : (Func<Entry,bool>)(x=>x.source.GetType()==kind));
+        y=FieldRow(detail,y,d,"aiPattern",redraw:true,refFilter:dedicated ? (Func<Entry,bool>)(x=>x.source.GetType()==kind) : x=>x.source is not BossAIPatternSO);
+        // 외형(몸 프리팹): 일반 패턴 적은 구운 적 몸(Prefabs/Enemy) 중에서 고른다. 보스 패턴 적은 전용 몸이라 읽기 전용이다(FieldRow가 막는다).
+        y=FieldRow(detail,y,d,"minionPrefab",label:"외형",redraw:true);
         y=FieldRow(detail,y,d,"isPhaseVariant");
         Section(detail,ref y,"능력치");
         foreach(string path in new[]{"maxHP","attack","attackSpeed","defense","moveSpeed","attackRange","detectRange","baseEvasion","baseAccuracy"})
@@ -349,7 +352,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"연출·소리");
         y=FieldRow(detail,y,d,"impactColor");
         y=FieldRow(detail,y,d,"AttackSound");
-        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹 "+(m.minionPrefab!=null ? m.minionPrefab.name : "없음")+" · 전용 방은 Unity 인스펙터")+4;
+        return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n새 외형은 Unity에서 "+WorkshopCatalog.BodyFolder+"에 프리팹을 만들면 후보에 듭니다 · 전용 방은 Unity 인스펙터")+4;
     }
     // 상세 맨 아래 코드 경로의 바탕: 원본은 에셋 이름, 새 콘텐츠는 복제 원본(definition.json template)의 에셋 이름.
     private static string Basis(DraftStore.Draft d)=>!IsItemVariant(d.entry) ? "에셋 이름 "+d.entry.source.name :

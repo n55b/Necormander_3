@@ -35,8 +35,13 @@ internal sealed class ProjectPlayerTuning
         ("소환수 규칙","summons.json","autoAttackRange","자동 공격 발견 범위",typeof(PlayerSkillController),Kind.Number,0,20,.5f,"유닛"),
         ("소환수 규칙","summons.json","autoAttackDamageMultiplier","자동 공격 공통 배율",typeof(PlayerSkillController),Kind.Number,0,5,.05f,"배"),
         ("소환수 규칙","summons.json","standbyInfusionEnabled","대기 효과 사용",typeof(MeleeCombatController),Kind.Toggle,0,0,0,null),
+        ("주먹·템포","melee.json","attackTempo","공격 템포",typeof(MeleeCombatController),Kind.Number,.5f,2,.05f,"배"),
+        ("주먹·템포","melee.json","attackCooldown","평타 최소 간격",typeof(MeleeCombatController),Kind.Number,0,1,.01f,"초"),
+        ("주먹·템포","hands.json","handSpacing","주먹 간격",typeof(PlayerHandAimController),Kind.Number,.5f,2,.05f,"배"),
+        ("주먹·템포","hands.json","strikeResponse","주먹 따라오기 · 공격 중",typeof(PlayerHandAimController),Kind.Number,.01f,.15f,.005f,"초"),
+        ("주먹·템포","hands.json","returnResponse","주먹 따라오기 · 평소",typeof(PlayerHandAimController),Kind.Number,.035f,.25f,.005f,"초"),
     };
-    internal static readonly string[] Groups={"이동·공격","대쉬","소환수 규칙"};
+    internal static readonly string[] Groups={"이동·공격","대쉬","소환수 규칙","주먹·템포"};
     private static readonly HashSet<string> warned=new();   // 실행 중 경고는 키마다 한 번
     private Dictionary<string,string> basis;
     private Dictionary<string,JObject> files, saved;

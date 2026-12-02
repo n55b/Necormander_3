@@ -244,13 +244,13 @@ public sealed class WorkshopReturn : MonoBehaviour
         spawned.Add(unit);
         return true;
     }
-    // 소환수 패널(196×64): 실황 y4 칸 · y16 다음 대쉬 공격 · y28 평타 대기 효과 / [활성 칸 바꾸기] y44 · 결과 줄. 장착은 F6이 한다(다른 짝은 그 소환수를 골라 F6).
-    // 옛 소환수 관리 창의 '지금 상태'를 대신한다.
+    // 소환수 패널(196×86): 실황 y4 칸 · y16 다음 대쉬 공격 · y28 평타 대기 효과 / [활성 칸 바꾸기] y44 · 결과 줄 / 칸 1·칸 2 고르기 y64(id "교체/1"·"교체/2").
+    // 옛 소환수 관리 창의 '지금 상태'를 대신한다. 고른 두 칸은 시험 짝(WorkshopTrial.Pair)과 다시 시작의 지급 목록에도 남는다.
     private void ToggleSummons(Canvas canvas)
     {
         if(summonPanel!=null){ CloseSummons(); return; }
         CloseStatus(); CloseItems(); CloseFoes(); CloseEquipment(); tuning.Hide();
-        summonPanel=WorkshopUI.Frame(canvas.transform,"Trial summons",175,25,196,64).rectTransform; Block(summonPanel);
+        summonPanel=WorkshopUI.Frame(canvas.transform,"Trial summons",175,25,196,86).rectTransform; Block(summonPanel);
         giveResult.gameObject.SetActive(false);
         // 이름에 '/'가 있어 Transform.Find로 찾지 않고 배열로 든다(검사는 이름으로 읽는다).
         summonLines=new[]{"실황/슬롯","실황/대쉬","실황/대기"}.Select((id,n)=>{
@@ -260,6 +260,33 @@ public sealed class WorkshopReturn : MonoBehaviour
         }).ToArray();
         WorkshopUI.Button(summonPanel,"활성 칸 바꾸기",4,44,120,16,SwapActiveSlot,false,"활성 칸 바꾸기");
         summonResult=WorkshopUI.Label(summonPanel,"",128,44,64,16,8); summonResult.overflowMode=TextOverflowModes.Truncate;
+        // 칸 고르기: 후보 = 성장 목록의 소환수(삭제 표시는 빠짐). 칸 2만 비울 수 있다. 다른 칸과 같은 계열을 고르면 두 칸을 맞바꾼다.
+        var list=TrialMinions(); var names=list.Select(m=>m.minionName).ToArray();
+        int At(int slot)=>InventoryManager.Instance?.GetSummonAt(slot) is MainMinionDataSO m ? System.Array.IndexOf(list,m) : -1;
+        WorkshopUI.Picker(summonPanel,(RectTransform)canvas.transform,"교체/1",4,64,92,names,()=>At(0),i=>PlaceSummon(0,list[i]),caption:"칸1");
+        WorkshopUI.Picker(summonPanel,(RectTransform)canvas.transform,"교체/2",100,64,92,names.Prepend("비움").ToArray(),
+            ()=>InventoryManager.Instance?.GetSummonAt(1)==null ? 0 : At(1) is var n && n>=0 ? n+1 : -1,i=>PlaceSummon(1,i==0 ? null : list[i-1]),caption:"칸2");
+        RefreshSummons();
+    }
+    private static MainMinionDataSO[] TrialMinions()=>ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().SelectMany(g=>g.minionDatas).OfType<MainMinionDataSO>()
+        .Where(m=>m!=null).Distinct().OrderBy(m=>m.minionName,System.StringComparer.Ordinal).ToArray();
+    // 칸 slot에 소환수를 넣는다(null = 비움, 칸 2만). 다른 칸에 같은 계열이 있으면 그 칸에 이 칸의 소환수를 옮긴다(맞바꾸기).
+    // 시험 짝(WorkshopTrial.Pair)과 지급 목록의 소환수 줄을 지금 두 칸으로 고쳐 다시 시작·다음 F6도 같은 두 칸이다.
+    private void PlaceSummon(int slot,MainMinionDataSO minion)
+    {
+        var inventory=InventoryManager.Instance; if(inventory==null) return;
+        var here=inventory.GetSummonAt(slot); var there=inventory.GetSummonAt(1-slot); int active=inventory.ActiveSummonSlot;
+        bool swap=minion!=null && there!=null && InventoryManager.IsSameFamily(minion,there);
+        if(swap) inventory.EquipMinion(1-slot,null);
+        bool ok=inventory.EquipMinion(slot,minion);
+        if(swap) inventory.EquipMinion(1-slot,ok ? here : there);
+        inventory.SetActiveSummonSlot(inventory.GetSummonAt(active)!=null ? active : 0);   // 잠시 비운 칸 때문에 활성 칸이 옮겨 가지 않게
+        var ids=new string[2];
+        for(int i=0;i<2;i++) ids[i]=ProjectParameterBindings.EntryOf(inventory.GetSummonAt(i))?.id ?? "";
+        WorkshopTrial.Pair[0]=ids[0].Length>0 ? ids[0] : null; WorkshopTrial.Pair[1]=ids[1];
+        WorkshopTrial.Loadout.RemoveAll(x=>ProjectParameterBindings.Source(x.id) is MainMinionDataSO);
+        for(int i=0;i<2;i++) if(ids[i].Length>0) WorkshopTrial.Loadout.Add((ids[i],i+1));
+        summonResult.text=ok ? (swap ? "맞바꿈" : "칸 "+(slot+1)+" 바꿈") : "못 넣음";
         RefreshSummons();
     }
     // 런타임이 읽는 값 그대로: 칸(InventoryManager), 다음 LShift 대쉬 공격(MeleeDodgeController), 지금 평타에 묻는 대기 효과와 마지막에 붙은 효과(MeleeCombatController).
@@ -340,7 +367,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     {
         if(statusPanel!=null){ CloseStatus(); return; }
         CloseItems(); CloseFoes(); CloseSummons(); CloseEquipment(); tuning.Hide(); giveResult.gameObject.SetActive(false);
-        statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,82).rectTransform; Block(statusPanel);
+        statusPanel=WorkshopUI.Frame(canvas.transform,"Trial status",369,25,196,104).rectTransform; Block(statusPanel);
         WorkshopUI.Choice(statusPanel,"대상",4,4,188,18,new[]{"가까운 적","모든 적","플레이어"},()=>target,i=>target=i);   // 버튼 이름 "대상/<라벨>"
         var kinds=new[]{(StatusType.Stun,"기절"),(StatusType.Freeze,"빙결"),(StatusType.Bleed,"출혈"),(StatusType.Poison,"중독"),(StatusType.BloodPop,"비폭"),(StatusType.Vulnerable,"취약")};
         for(int i=0;i<kinds.Length;i++)
@@ -349,8 +376,12 @@ public sealed class WorkshopReturn : MonoBehaviour
             WorkshopUI.Button(statusPanel,label,4+i%3*64,26+i/3*20,60,18,()=>{
                 var (hit,total)=ApplyStatus(type,target); statusResult.text=label+" → "+hit+"/"+total+" 걸림"; },false,"부여/"+label);
         }
+        // 같은 대상의 상태이상과 내성을 모두 푼다(감속·보호막·슈퍼아머는 그대로).
+        WorkshopUI.Button(statusPanel,"모두 풀기",4,68,188,18,()=>{
+            int n=0; foreach(var s in Targets(target)) if(s!=null){ s.ClearStatusEffects(); n++; }
+            statusResult.text="모두 풀기 → "+n+"명"; },false,"상태 모두 풀기");
         // ApplyStatus는 내성(기절 뒤 3초)·슈퍼아머·사망이면 조용히 돌아간다. 연달아 눌러 안 걸리는 것이 고장처럼 보이지 않게 숫자로 보인다.
-        statusResult=WorkshopUI.Label(statusPanel,"",4,68,188,11,8);
+        statusResult=WorkshopUI.Label(statusPanel,"",4,90,188,11,8);
     }
     // StatusDebugKeys(UNITY_EDITOR·DEVELOPMENT_BUILD 전용)와 달리 제작판 릴리스에서도 컴파일된다.
     // 출혈은 실제 공격처럼 플레이어 공격력을 기억시킨다(CharacterHealth의 power 계산과 같다). 반환: 부여 뒤 실제로 그 상태인 대상 수 / 대상 수.
@@ -359,9 +390,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         var player=GameManager.Instance!=null ? GameManager.Instance.PLAYERCONTROLLER : null;
         if(player==null) return (0,0);
         float power=player.Stat!=null ? player.Stat.ATK*(1f+player.Stat.PHYS_AMP) : 0f;
-        var targets=target==2 ? new[]{player.GetComponentInChildren<CharacterStatus>()} :          // 플레이어 상태는 자식 CharacterStatStuff에 있다
-            target==1 ? CharacterStatus.ActiveEnemies.ToArray() :
-            CharacterStatus.ActiveEnemies.Where(s=>s!=null).OrderBy(s=>(s.transform.position-player.transform.position).sqrMagnitude).Take(1).ToArray();
+        var targets=Targets(target);
         int hit=0;
         foreach(var status in targets)   // 순회 중 비폭 폭발이 목록을 바꿀 수 있어 복사본을 돈다
         {
@@ -370,6 +399,15 @@ public sealed class WorkshopReturn : MonoBehaviour
             if(status!=null && status.HasStatus(type)) hit++;
         }
         return (hit,targets.Length);
+    }
+    // 대상 0 가까운 적, 1 모든 적, 2 플레이어. 플레이어 상태는 자식 CharacterStatStuff에 있다.
+    private static CharacterStatus[] Targets(int target)
+    {
+        var player=GameManager.Instance!=null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        if(player==null) return new CharacterStatus[0];
+        return target==2 ? new[]{player.GetComponentInChildren<CharacterStatus>()} :
+            target==1 ? CharacterStatus.ActiveEnemies.ToArray() :
+            CharacterStatus.ActiveEnemies.Where(s=>s!=null).OrderBy(s=>(s.transform.position-player.transform.position).sqrMagnitude).Take(1).ToArray();
     }
     private void Update()
     {

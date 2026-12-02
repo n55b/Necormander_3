@@ -51,7 +51,7 @@ public static class ProjectParameters
         internal bool readOnly;
         internal bool IsReference=>typeof(ScriptableObject).IsAssignableFrom(type);
         internal bool IsReferenceList=>type.IsArray && typeof(ScriptableObject).IsAssignableFrom(type.GetElementType());
-        // 그림·음원 참조(Sprite·손 AOC·AudioClip). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC·음원은 키 "<GUID>".
+        // 그림·음원 참조(Sprite·손 AOC·AudioClip·적 몸 프리팹). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC·음원·적 몸은 키 "<GUID>".
         internal bool IsAsset=>!IsReference && typeof(UnityEngine.Object).IsAssignableFrom(type);
         // 음원 목록 칸(SoundClipGroup.clips 등): 값 하나 "<키>,<키>". 같은 키 반복과 빈 칸(빈 토큰 = null)을 그대로 둔다.
         internal bool IsAssetList=>type==typeof(AudioClip[]);
@@ -161,6 +161,9 @@ public static class ProjectParameters
                     meta=new Meta{label=parent==null ? d.label : parent.label+" · "+d.label,help=d.help,unit=d.unit,scale=d.scale,
                         group=parent==null ? header : parent.group};
                 }
+                // 적의 몸(그림 프리팹): 값은 구운 카탈로그의 적 몸 키(GUID). 보스 패턴(전용 컨트롤러·모션)을 쓰는 적은 Unity에서만 바꾼다.
+                if(depth==0 && root is EnemyMinionDataSO foe && f.Name==nameof(EnemyMinionDataSO.minionPrefab))
+                { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly || foe.aiPattern is BossAIPatternSO,meta)); continue; }
                 if(depth==0 && Array.Exists(ReferenceLists,r=>r.owner.IsInstanceOfType(root) && r.field==f.Name))
                 { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly,meta)); continue; }
                 Add(f.FieldType,get,Set,prefix+f.Name,depth,fields,f,readOnly,keyProblems,meta);

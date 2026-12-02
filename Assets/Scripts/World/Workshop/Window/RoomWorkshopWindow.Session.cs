@@ -83,13 +83,13 @@ public sealed partial class RoomWorkshopWindow
                 WorkshopTrial.Loadout.Add((monsterDraft.entry.id,1));
             }
         }
-        // 소환수 화면(D13): 고른 소환수를 칸 1(활성), 짝(MinionPartner)을 칸 2에 장착한다. 스킬 보기는 안내만 한다.
+        // 소환수 화면: 시험 짝 두 칸(TrialFirst 칸 1 활성, TrialSecond 칸 2)을 장착한다. 같은 계열이면 칸 2는 비운다. 스킬 보기는 안내만 한다.
         if(page==Page.Minions)
         {
             if(minionView==1){ Say("스킬은 소환수 보기에서 그 스킬을 쓰는 소환수로 시험합니다."); return; }
-            if(minionDraft==null) return;
-            WorkshopTrial.Loadout.Add((minionDraft.entry.id,1));
-            if(MinionPartner(minionDraft.entry) is ProjectParameterBindings.Entry partner) WorkshopTrial.Loadout.Add((partner.id,2));
+            if(TrialFirst() is not ProjectParameterBindings.Entry first) return;
+            WorkshopTrial.Loadout.Add((first.id,1));
+            if(TrialSecond(first) is ProjectParameterBindings.Entry second && !SameFamily(first,second)) WorkshopTrial.Loadout.Add((second.id,2));
         }
         // 장비 화면: 고른 장비를 그 단계로 장착한다(강화 ±는 도구막대 장비 패널).
         if(page==Page.Equipment && equipDraft!=null) WorkshopTrial.Loadout.Add((equipDraft.entry.id,1));

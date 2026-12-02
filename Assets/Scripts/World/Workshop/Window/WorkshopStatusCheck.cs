@@ -33,7 +33,7 @@ public static class WorkshopStatusCheck
         // 1. 첫 화면 카드(글리프·넘침) → 허브. 최근 항목은 사용자 데이터 이름이라 넘침 검사에서 뺀다.
         Click("처음 화면"); yield return Frames();
         VerifyText("home");
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return Tab("게임 콘텐츠");
         foreach(var tile in Tiles) Require(Find(tile)!=null,"hub tile "+tile);
         Require(Find("상태이상").interactable,"status tile opens in an authoring workspace");
         // 2. 화면이 보이는 필드 = SO 필드(이름이 바뀌거나 빠진 필드를 모두 잡는다)
@@ -102,6 +102,10 @@ public static class WorkshopStatusCheck
         Click("상태이상 부여"); Click("대상/가까운 적"); Click("부여/중독"); yield return Frames();
         Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.HasStatus(StatusType.Poison)),"toolbar poisons the dummy");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="중독 → 1/1 걸림"),"toolbar reports the hit count");
+        Click("상태 모두 풀기"); yield return Frames();
+        Require(!CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.HasAnyStatus),"[모두 풀기] clears the dummy's statuses");
+        Click("부여/중독"); yield return Frames();
+        Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.HasStatus(StatusType.Poison)),"a cleared target takes the status again");
         Click("편집으로");
         yield return Workshop();
         RequireRestored(published);
@@ -125,7 +129,7 @@ public static class WorkshopStatusCheck
         var json=JObject.Parse(File.ReadAllText(file)); json["futureField"]="1";
         File.WriteAllText(file,ProjectContentStore.Json(json));
         DraftStore.Clear();
-        Click("게임 콘텐츠"); Click("상태이상"); yield return Frames();
+        yield return Tab("게임 콘텐츠"); Click("상태이상"); yield return Frames();
         Require(!Find("프로젝트에 저장").interactable,"unknown key blocks saving");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("이 판에 없는 항목")),"screen explains the version difference");
         ProjectParameters.Apply(balance,json);
@@ -140,7 +144,7 @@ public static class WorkshopStatusCheck
         ProjectParameters.Apply(balance,new JObject());
         DraftStore.Clear();
         Require(!File.Exists(file) && StatusRules.POISON_TICK_DAMAGE==published,"cleanup restores the authored value");
-        Click("게임 콘텐츠"); Click("상태이상"); yield return Frames();
+        yield return Tab("게임 콘텐츠"); Click("상태이상"); yield return Frames();
     }
 
     private static void RequireRestored(float published)
@@ -189,12 +193,14 @@ public static class WorkshopStatusCheck
         Require(found.Length==1,found.Length+" active buttons named '"+name+"'");
         found[0].onClick.Invoke();
     }
-    // 게임 콘텐츠 헤더 탭을 누른다. 헤더에 보이면 그 탭, 넘침 메뉴에 있으면 [탭 더 보기] → 메뉴 행(이관 계획 P6 명세 D3, 행 id = 탭 id).
+    // 게임 콘텐츠 화면을 연다. 그 id의 버튼(처음 화면의 영역 카드 등)이 보이면 그것, 아니면 [화면 고르기] → 목록 행(행 id = 탭 id).
     internal static IEnumerator Tab(string id)
     {
-        if(!(Find(id) is Button shown && shown.gameObject.activeInHierarchy)){ Click("탭 더 보기"); yield return Frames(); }
+        if(!(Find(id) is Button shown && shown.gameObject.activeInHierarchy)){ Click(RoomWorkshopWindow.ScreenPick); yield return Frames(); }
         Click(id); yield return Frames();
     }
+    // [화면 고르기]의 캡션("몬스터 ▼"). 없으면 null.
+    internal static string Screen()=>Find(RoomWorkshopWindow.ScreenPick) is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : null;
     internal static IEnumerator Frames(int count=2)
     {
         int end=Time.frameCount+count;

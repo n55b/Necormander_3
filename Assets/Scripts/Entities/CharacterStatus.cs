@@ -365,6 +365,13 @@ if (isNewlyApplied)
         debuffTerminal?.RemoveIcon(type);
     }
 
+    /// <summary>걸린 상태이상과 그 내성만 푼다(제작실 시험의 [모두 풀기]). 감속·보호막·슈퍼아머는 상태이상이 아니라 그대로 둔다(ClearStatus와 다르다).</summary>
+    public void ClearStatusEffects()
+    {
+        foreach (var type in new List<StatusType>(_statuses.Keys)) RemoveStatus(type);
+        _immuneUntil.Clear();
+    }
+
     /// <summary>행동이 막혀 있는가. 기절/빙결/경직 중 하나라도 걸려 있으면 true.</summary>
     public bool IsActionBlocked
     {

@@ -131,7 +131,7 @@ public sealed partial class RoomWorkshopWindow
     private void ResetMinions()
     {
         minionDraft=null; skillDraft=null; minionView=0; minionFilter="전체"; minionSearch=""; minionRows=null; minionFocus=null; minionTable=false;
-        minionBlockers=null; pendingMinionPurge=null; standbyBulk=null; creatingMinion=false;
+        minionBlockers=null; pendingMinionPurge=null; standbyBulk=null; creatingMinion=false; trialPairOpen=false;
     }
     // 몬스터와 같은 조건의 ↑↓(행 이동, 쪽 경계면 쪽 넘김)와 PgUp/PgDn(쪽). 표 보기는 쪽만 넘긴다.
     private void MinionKeys()
@@ -248,6 +248,7 @@ public sealed partial class RoomWorkshopWindow
         }
         if(minionBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
         else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
+        if(trialPairOpen && !skills) DrawTrialPair();
         if(minionFocus.HasValue)
         {
             var (path,text)=minionFocus.Value;
@@ -271,8 +272,13 @@ public sealed partial class RoomWorkshopWindow
         if(!skills) HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleMinionTable,false,"표 보기"),"표 보기  ·  소환수 전체를 한 표에서 비교·편집");
         HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(doc.entry);}),FieldsHint);
         if(doc.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(doc);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
-        // 시험장에 이 소환수(칸 1, 활성)와 짝(칸 2)을 장착한다(D13). 스킬 보기는 그 스킬을 쓰는 소환수로 시험한다(StartContentTrial).
-        if(!skills) HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),"시험  F6  ·  시험장에서 이 소환수(칸 1, 활성)와 짝(칸 2)으로");
+        // 시험장에 시험 소환수 두 칸(칸 1 활성)을 장착한다. 두 칸은 [시험 짝]에서 고른다(Lifecycle.cs). 스킬 보기는 안내만 한다(StartContentTrial).
+        if(!skills)
+        {
+            HintOn(Btn("시험 짝",280,ActionsY,64,22,()=>{trialPairOpen=!trialPairOpen;Draw(page);},trialPairOpen,"시험 짝"),
+                "시험 짝  ·  F6 시험에 넣을 두 소환수(칸 1이 처음 활성) · 시험 중에는 도구막대 소환수 패널에서 바꿉니다");
+            HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),"시험  F6  ·  시험장에서 시험 짝 두 칸으로(칸 1 활성)");
+        }
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveMinion,true);
         save.interactable=doc.Blocked==null; HintOn(save,SaveHint);
     }

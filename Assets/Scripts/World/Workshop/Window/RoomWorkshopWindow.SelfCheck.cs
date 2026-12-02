@@ -145,12 +145,15 @@ public sealed partial class RoomWorkshopWindow
     internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
     internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
-    // 영역 헤더 줄(y 0~30)의 게임 콘텐츠 탭: 허브 탭(id "게임 콘텐츠")과 전용 화면 탭("탭/…"), 왼쪽부터. 자동 점검 '헤더 · 탭 자리'와 소환수 검사 7이 읽는다.
-    // 넘침 메뉴의 행(Frame 자식, y −4·−26)은 이름이 같아도 헤더 탭이 아니다(content 직계만 센다).
+    // 영역 헤더 줄(y 0~30)의 게임 콘텐츠 탭 버튼(허브 id "게임 콘텐츠"·"탭/…"). 게임 콘텐츠는 [화면 고르기] 목록이라 늘 비어야 한다(화면 검사가 확인한다).
+    // 목록의 행(Frame 자식)은 이름이 같아도 헤더 탭이 아니다(content 직계만 센다).
     internal Button[] CheckHeaderTabs => workspace.GetComponentsInChildren<Button>(false)
         .Where(b => (b.name == "게임 콘텐츠" || b.name.StartsWith("탭/", StringComparison.Ordinal)) && b.transform.parent == content && ((RectTransform)b.transform).anchoredPosition.y > -30)
         .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).ToArray();
     internal bool CheckTabMenu => tabMenuOpen;
+    // [화면 고르기] 목록의 행 id(위에서부터). 목록이 닫혀 있으면 빈 배열.
+    internal string[] CheckScreenMenu => workspace.GetComponentsInChildren<Button>(false).Where(b => b.transform.parent.name == "Tab menu")
+        .OrderByDescending(b => ((RectTransform)b.transform).anchoredPosition.y).Select(b => b.name).ToArray();
     // 묶음 화면(화면·연출, 사운드 화면이면 사운드)의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출·사운드 검사가 읽는다.
     private GroupScreen CheckScreen => page == Page.Sound ? sound : presentation;
     internal (string document, string key, string title, string[] paths)[] CheckGroups =>
@@ -1317,22 +1320,22 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("처음 화면", "Home", new[] { "처음 화면" }, "콘텐츠 찾기"),
             ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }, null),
             ("상태이상", "Status", new[] { "상태이상" }, null),
-            ("아이템", "Items", new[] { "탭/아이템" }, "아이템 검색"),
-            ("몬스터", "Monsters", new[] { "탭/몬스터" }, "몬스터 검색"),
+            ("아이템", "Items", new[] { RoomWorkshopWindow.ScreenPick, "탭/아이템" }, "아이템 검색"),
+            ("몬스터", "Monsters", new[] { RoomWorkshopWindow.ScreenPick, "탭/몬스터" }, "몬스터 검색"),
             // 군집·패턴 보기, 그리고 적 보기로 되돌린다(보기는 탭을 다시 열어도 남으므로 다음 화면·몬스터 검사가 적 보기에서 시작하게).
             ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }, null),
             ("몬스터 · 패턴", "Monsters", new[] { "몬스터 보기/패턴" }, null),
             ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }, null),
             // 소환수 화면과 스킬 보기, 그리고 소환수 보기로 되돌린다(몬스터와 같은 이유).
-            ("소환수", "Minions", new[] { "탭/소환수" }, "소환수 검색"),
+            ("소환수", "Minions", new[] { RoomWorkshopWindow.ScreenPick, "탭/소환수" }, "소환수 검색"),
             ("소환수 · 스킬", "Minions", new[] { "소환수 보기/스킬" }, "소환수 검색"),
             ("소환수 · 소환수 보기로", "Minions", new[] { "소환수 보기/소환수" }, null),
-            ("장비", "Equipment", new[] { "탭/장비" }, "장비 검색"),
-            // 화면·연출 탭은 허브·장비 화면에서 넘침 메뉴에 있다(이관 계획 P6 명세 D3).
-            ("화면·연출", "Presentation", new[] { "탭 더 보기", "탭/화면·연출" }, "연출 검색"),
-            ("사운드", "Sound", new[] { "탭 더 보기", "탭/사운드" }, "소리 검색"),
-            ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
-            ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
+            ("장비", "Equipment", new[] { RoomWorkshopWindow.ScreenPick, "탭/장비" }, "장비 검색"),
+            ("화면·연출", "Presentation", new[] { RoomWorkshopWindow.ScreenPick, "탭/화면·연출" }, "연출 검색"),
+            ("사운드", "Sound", new[] { RoomWorkshopWindow.ScreenPick, "탭/사운드" }, "소리 검색"),
+            ("플레이어", "Balance", new[] { RoomWorkshopWindow.ScreenPick, "탭/플레이어" }, null),
+            ("모든 수치", "Parameters", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
+            ("대사", "Dialogue", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "대사 편집" }, null),
             ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
             ("아트", "Art", new[] { "처음 화면", "아트" }, "아트 검색"),
             // 게임 설정은 열면 floorSettings를 임시 개인 폴더(UseTestHome)에서 읽어 점검 뒤에도 들고 있으므로 넣지 않는다.
@@ -1350,38 +1353,33 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             yield return null;
             Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
                 Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
-            if (step.page == "Content") Run("헤더 · 탭 자리", HeaderTabs);
+            if (step.page == "Content") Run("헤더 · 화면 고르기", HeaderTabs);
             // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
             if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
         }
     }
 
-    // 게임 콘텐츠 헤더(허브 화면): 보이는 탭 여섯([전체] id 게임 콘텐츠 · 상태이상 · 아이템 · 몬스터 · 소환수 · 장비)이 서로 겹치지 않고,
-    // 넘는 탭은 넘침 메뉴([탭 더 보기], 마지막 탭 뒤, 이름표 = 숨은 탭 캡션 " · ")로 가며 그 오른쪽 끝이 [?](id 단축키) x−4 안에 있고,
-    // 위치 표시(이름 "위치")가 숨었으면 켜진 탭 이름표가 위치 전체(CheckLocation)다. 탭 여섯이면 위치 표시는 숨고(22px) 켜진 탭 이름표가 위치를 보인다.
+    // 게임 콘텐츠 헤더(허브 화면): 탭 줄 없이 [화면 고르기](캡션 '전체 ▼')가 [?](id 단축키) x−4 안에서 끝나고 위치 표시(이름 "위치")가 보이며,
+    // 누르면 목록 행이 허브 · 플레이어 · 상태이상 · 아이템 · 몬스터 · 소환수 · 장비 · 화면·연출 · 사운드 순서다(다시 눌러 닫는다).
     private static string HeaderTabs()
     {
         var window = Window;
         var help = window != null ? window.CheckButton("단축키") : null;
-        if (help == null) return "머리줄 [?] 버튼을 찾지 못했습니다.";
-        var tabs = window.CheckHeaderTabs;
-        string[] expected = { "게임 콘텐츠", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비" };
-        if (!tabs.Select(t => t.name).SequenceEqual(expected)) return "탭이 " + string.Join(", ", tabs.Select(t => t.name)) + "입니다.";
-        if (tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text != "전체") return "허브 탭 캡션이 '" + tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text + "'입니다.";
-        float limit = ((RectTransform)help.transform).anchoredPosition.x - 4, end = 0;
-        var more = window.CheckButton("탭 더 보기");
-        foreach (var tab in tabs.Cast<Button>().Concat(more != null ? new[] { more } : Array.Empty<Button>()))
-        {
-            var r = (RectTransform)tab.transform;
-            if (r.anchoredPosition.x < end) return "[" + tab.name + "]가 앞 탭과 겹칩니다.";
-            end = r.anchoredPosition.x + r.sizeDelta.x;
-            if (end > limit) return "[" + tab.name + "] 오른쪽 끝 x" + end + "이 [?] 앞 x" + limit + "을 넘습니다.";
-        }
-        string hidden = more != null ? more.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
-        if (hidden != "화면·연출 · 사운드") return "[탭 더 보기] 이름표가 숨은 탭 '화면·연출 · 사운드'가 아니라 '" + hidden + "'입니다.";
-        var lit = tabs.FirstOrDefault(t => t.GetComponentInChildren<TMPro.TMP_Text>().color == WorkshopUI.Ink);
-        string tip = lit != null ? lit.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
-        return window.CheckText("위치") != null || tip == window.CheckLocation ? null : "위치 표시가 숨었는데 켜진 탭 이름표가 위치(" + window.CheckLocation + ")가 아닙니다: " + tip;
+        var pick = window != null ? window.CheckButton(RoomWorkshopWindow.ScreenPick) : null;
+        if (help == null || pick == null) return "머리줄 [?] 또는 [화면 고르기]를 찾지 못했습니다.";
+        if (window.CheckHeaderTabs.Length > 0) return "탭 줄이 남아 있습니다: " + string.Join(", ", window.CheckHeaderTabs.Select(t => t.name));
+        string caption = pick.GetComponentInChildren<TMPro.TMP_Text>().text;
+        if (caption != "전체 ▼") return "[화면 고르기] 캡션이 '" + caption + "'입니다.";
+        var r = (RectTransform)pick.transform;
+        float limit = ((RectTransform)help.transform).anchoredPosition.x - 4;
+        if (r.anchoredPosition.x + r.sizeDelta.x > limit) return "[화면 고르기] 오른쪽 끝이 [?] 앞 x" + limit + "을 넘습니다.";
+        if (window.CheckText("위치") == null) return "위치 표시가 숨었습니다.";
+        pick.onClick.Invoke();
+        var rows = window.CheckScreenMenu;
+        window.CheckButton(RoomWorkshopWindow.ScreenPick)?.onClick.Invoke();
+        string[] expected = { "게임 콘텐츠", "탭/플레이어", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비", "탭/화면·연출", "탭/사운드" };
+        if (!rows.SequenceEqual(expected)) return "목록 행이 " + string.Join(", ", rows) + "입니다.";
+        return window.CheckTabMenu ? "다시 눌러도 목록이 닫히지 않았습니다." : null;
     }
 
     // 공용 검색칸(SearchBox): 맞는 것이 없는 검색어로 칸을 떠나면 칸 안에 '0개'와 ×가 보이고(글리프·넘침도 본다), ×를 누르면 빈 칸으로 돌아간다.

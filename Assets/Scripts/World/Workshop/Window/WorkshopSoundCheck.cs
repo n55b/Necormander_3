@@ -35,16 +35,13 @@ public static class WorkshopSoundCheck
         var warrior=Load<MainMinionDataSO>("Assets/SOData/Minion/Main/Fighter Minion.asset");
         string fighterDoc=Doc(fighter), uiDoc=Doc(ui), playerDoc=Doc(player), feedbackDoc=Doc(feedback), warriorDoc=Doc(warrior);
 
-        // 1. 허브 → [탭 더 보기] → 탭/사운드: 보이는 탭 끝이 사운드 + [탭 더 보기](이름표 '소환수 · 장비 · 화면·연출'), 켜진 탭 이름표 = 위치, 보기 다섯의 글자
+        // 1. 허브 → [화면 고르기] → 탭/사운드: 캡션 '사운드 ▼', 위치 = 게임 콘텐츠 › 사운드 › …, 보기 다섯의 글자
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         yield return WorkshopStatusCheck.Tab("탭/사운드");
         Require(window.CheckPage=="Sound","the menu row opens the sound screen ("+window.CheckPage+" · "+window.CheckNotice+")");
-        WorkshopPresentationCheck.RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/사운드"},"소환수 · 장비 · 화면·연출");
-        var lit=Active("탭/사운드");
-        string tip=lit.GetComponent<WorkshopTip>()?.caption?.Invoke();
-        Require(lit.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink && tip==window.CheckLocation && tip.StartsWith("게임 콘텐츠 › 사운드 › ",StringComparison.Ordinal),
-            "the lit tab tag reads the location ("+tip+" / "+window.CheckLocation+")");
+        WorkshopPresentationCheck.RequireScreenPick(window,"사운드");
+        Require(window.CheckLocation.StartsWith("게임 콘텐츠 › 사운드 › ",StringComparison.Ordinal),"the location reads the sound screen ("+window.CheckLocation+")");
         foreach(var view in RoomWorkshopWindow.SoundViews)
         {
             Click("소리 보기/"+view.name); yield return Frames();

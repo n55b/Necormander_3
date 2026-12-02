@@ -269,10 +269,10 @@ public sealed partial class RoomWorkshopWindow
             {
                 // 카드 제목은 게임과 같은 순서: 번역 → rewardItemData.itemName → minionName(RewardProcessor.BuildMinionDisplayData).
                 var card=m.rewardItemData?.localizedItemName is {IsEmpty:false} ? "번역 표" : !string.IsNullOrEmpty(m.rewardItemData?.itemName) ? m.rewardItemData.itemName : m.minionName;
-                var skill=SkillEntryOf(m); var step=m.GetEnhanceStep(1); var partner=MinionPartner(e);
+                var skill=SkillEntryOf(m); var step=m.GetEnhanceStep(1); var first=TrialFirst(); var partner=TrialSecond(first);
                 return "카드 제목: "+card+"\n우클릭 스킬: "+(skill!=null ? ContentTitle(skill) : m.minionSkill!=null ? m.minionSkill.name : "없음")+
                     "\n진화 전: "+Names(Parents(e).Select(MonsterName))+"\n진화: "+Names((m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).Select(c=>c.minionName))+
-                    "\n시험 짝: "+(partner!=null ? MonsterName(partner) : "없음")+"(다른 짝은 그 소환수를 골라 F6)"+
+                    "\n시험 짝: "+(first!=null ? MonsterName(first) : "없음")+" · "+(partner!=null ? MonsterName(partner) : "없음")+"([시험 짝]에서 바꿈)"+
                     (step!=null ? "\n강화 1단계: 자동 ×"+N(step.basicAttackMultiplier)+" · 대쉬 ×"+N(step.dashDamageMultiplier)+" · 스킬 ×"+N(step.skillDamageMultiplier) : "");
             }
         }

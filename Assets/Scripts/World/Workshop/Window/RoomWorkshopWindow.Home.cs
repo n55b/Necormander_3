@@ -17,15 +17,16 @@ public sealed partial class RoomWorkshopWindow
         ("글","대사 편집 · UI·보상 번역"),
         ("아트","ARTIST 원본 · 기준 팔레트"),
     };
-    private bool areaMenuOpen, tabMenuOpen;
-    private Page[] tabMenu=Array.Empty<Page>();   // 넘침 메뉴의 탭(DrawHeader가 채운다, 등록 순서)
-    private int tabMenuRight;                     // [탭 더 보기] 오른쪽 끝. 메뉴는 그 아래 오른쪽 맞춤이다
+    private bool areaMenuOpen, tabMenuOpen;   // tabMenuOpen: 게임 콘텐츠의 [화면 고르기] 목록
     private string findQuery="";
     private TMP_InputField findInput;
 
     // 글·아트는 DATA·ARTIST에 바로 저장하므로 체크아웃에 연결했을 때(Authoring)만 연다. 게임 콘텐츠 허브는 비연결 안내를 스스로 띄운다.
     private static bool AreaOpen(Area area)=>area is not (Area.Text or Area.Art) || ProjectContentStore.Authoring;
-    private Page FirstPage(Area area)=>(Page)Array.FindIndex(pages,p=>p.Area==area && p.Tab.caption!=null);
+    // 영역의 탭(화면) 순서: 등록 순서, 게임 콘텐츠는 허브(전체)가 맨 앞이다. 첫 화면이 카드·영역 전환으로 여는 화면이다.
+    private IEnumerable<Page> AreaTabs(Area area)=>Enumerable.Range(0,pages.Length).Where(i=>pages[i].Area==area && pages[i].Tab.caption!=null)
+        .OrderBy(i=>i==(int)Page.Content ? -1 : i).Select(i=>(Page)i);
+    private Page FirstPage(Area area)=>AreaTabs(area).First();
     private void OpenArea(Area area)
     {
         if(!AreaOpen(area)) throw new InvalidOperationException("체크아웃에 연결한 프로젝트 DATA에서 편집합니다.");
@@ -49,49 +50,40 @@ public sealed partial class RoomWorkshopWindow
         Btn(areas[(int)area.Value].caption+" ▼",68,5,76,20,()=>{areaMenuOpen=!areaMenuOpen;Draw(page);},areaMenuOpen,"영역");
         // 탭이 없는 화면(모든 수치·방 편집·Git 등)은 그 영역의 첫 탭을 켜 둔다. 옛 헤더가 콘텐츠 하위 화면에서 '게임 콘텐츠'를 켠 것과 같다.
         var lit=pages[(int)page].Tab.caption!=null ? page : FirstPage(area.Value);
-        // 탭 줄(이관 계획 P6 명세 D3): 등록 순서로 놓다가 끝이 ? 앞(x439)을 넘는 탭부터 넘침 메뉴로 보낸다. 넘침이 있으면 […](20)+간격 3을 남긴다.
-        // 켜진 탭이 넘침이면 허브 탭을 빼고 뒤에서부터 보이는 탭을 넘침으로 옮겨 자리를 만든 뒤 켜진 탭을 보이는 줄 끝에 둔다. 넘침 목록은 등록 순서다.
-        const int Start=148,Gap=3,More=20; int room=BackX-89-4-Start;
-        int Width(IEnumerable<Page> list)=>list.Sum(p=>pages[(int)p].Tab.width+Gap)-Gap;
-        var shown=new List<Page>(); var hidden=new List<Page>();
-        for(int i=0;i<pages.Length;i++)
-            if(pages[i].Area==area && pages[i].Tab.caption!=null) (hidden.Count==0 && Width(shown.Append((Page)i))<=room ? shown : hidden).Add((Page)i);
-        void Spill(int need){ while(shown.Count>1 && Width(shown)+need>room){ hidden.Add(shown[^1]); shown.RemoveAt(shown.Count-1); } }
-        if(hidden.Count>0) Spill(Gap+More);
-        if(hidden.Remove(lit)){ Spill(Gap+pages[(int)lit].Tab.width+Gap+More); shown.Add(lit); }
-        hidden.Sort();
+        const int Start=148,Gap=3;
+        // 게임 콘텐츠는 화면이 아홉이라 탭 줄 대신 영역 버튼과 같은 접는 선택지 하나다. 캡션 = 지금 화면, 목록 행 id = 탭 id(DrawTabMenu).
+        if(area==Area.Content)
+        {
+            var pick=Btn(pages[(int)lit].Tab.caption+" ▼",Start,5,ScreenPickW,20,()=>{tabMenuOpen=!tabMenuOpen;Draw(page);},tabMenuOpen,ScreenPick);
+            HintOn(pick,"화면 고르기  ·  "+string.Join(" · ",AreaTabs(Area.Content).Select(p=>pages[(int)p].Tab.caption)));
+            return Start+ScreenPickW+Gap+3;
+        }
         int x=Start;
-        foreach(var target in shown)
+        foreach(var target in AreaTabs(area.Value))
         {
             var tab=pages[(int)target].Tab;
             var button=Btn(tab.caption,x,5,tab.width,20,TabAction(target),lit==target,tab.id);
-            // 켜진 탭 이름표 = 위치 전체(탭 여섯이면 위치 표시가 자리 없어 숨는다. 가리키면 보인다). 검사는 이 이름표를 CheckLocation과 비교한다.
-            if(lit==target) WorkshopTip.On(button,()=>string.Join(" › ",Location()));
             if(pages[(int)target].Open!=null) button.interactable=ProjectContentStore.Authoring;   // 허브 타일과 같다
             x+=tab.width+Gap;
         }
-        tabMenu=hidden.ToArray();
-        if(hidden.Count>0)
-        {
-            string names=string.Join(" · ",hidden.Select(p=>pages[(int)p].Tab.caption));
-            var more=Btn("…",x,5,More,20,()=>{tabMenuOpen=!tabMenuOpen;Draw(page);},tabMenuOpen,"탭 더 보기");
-            WorkshopTip.On(more,()=>names); HintOn(more,"다른 화면  ·  "+names);
-            tabMenuRight=x+More; x+=More+Gap;
-        }
         return x+3;
     }
+    internal const string ScreenPick="화면 고르기";   // 검사가 누르는 고정 이름(WorkshopStatusCheck.Tab)
+    private const int ScreenPickW=84;
     // 탭이 여는 동작(헤더 탭과 넘침 메뉴 행 공용). 전용 화면 탭(Open)은 DraftStore 초안을 다시 잡으므로 도메인 사이를 오가도 미저장 초안이 남는다.
     // 보고 있는 화면의 탭을 다시 누르면 그 목록으로 간다(대사·아트·번역의 옛 [목록] 버튼 자리). 다른 화면에서 누르면 하던 항목이 그대로 열린다.
     private Action TabAction(Page target)=>pages[(int)target].Open ?? (page==target ? (Action)(()=>Restore(new Spot{page=target})) : ()=>Navigate(target));
-    // 넘침 메뉴: [탭 더 보기] 아래 오른쪽 맞춤 목록. 행 id = 그 탭 id. Frame 자식이라 헤더 탭 검사(CheckHeaderTabs)에 걸리지 않는다.
+    // [화면 고르기] 아래 목록: 게임 콘텐츠 화면(허브 먼저, 등록 순서). 행 id = 그 탭 id, 지금 화면 행이 켜진다.
     private void DrawTabMenu()
     {
         WorkshopUI.Blocker(content,Color.clear,()=>{tabMenuOpen=false;Draw(page);});
-        var box=WorkshopUI.Frame(content,"Tab menu",tabMenuRight-120,28,120,8+tabMenu.Length*22).rectTransform;
-        for(int i=0;i<tabMenu.Length;i++)
+        var menu=AreaTabs(Area.Content).ToArray();
+        var lit=pages[(int)page].Tab.caption!=null ? page : FirstPage(Area.Content);
+        var box=WorkshopUI.Frame(content,"Tab menu",148,28,ScreenPickW+36,8+menu.Length*22).rectTransform;
+        for(int i=0;i<menu.Length;i++)
         {
-            var target=tabMenu[i]; var tab=pages[(int)target].Tab; var go=TabAction(target);
-            var item=WorkshopUI.Button(box,tab.caption,4,4+i*22,112,20,()=>Safe(()=>{tabMenuOpen=false;Draw(page);go();}),false,tab.id ?? tab.caption);
+            var target=menu[i]; var tab=pages[(int)target].Tab; var go=TabAction(target);
+            var item=WorkshopUI.Button(box,tab.caption,4,4+i*22,ScreenPickW+28,20,()=>Safe(()=>{tabMenuOpen=false;Draw(page);go();}),target==lit,tab.id ?? tab.caption);
             if(pages[(int)target].Open!=null) item.interactable=ProjectContentStore.Authoring;
         }
     }

@@ -56,6 +56,9 @@ public static class WorkshopTrial
     // 장비는 개수 1(단계는 장비의 upgradeStage, EquipmentInstance.Roll)이다.
     // WorkshopReturn이 플레이어 준비 뒤 처리한다. 방·층·적 방 시험은 비운다.
     internal static readonly List<(string id,int count)> Loadout = new();
+    // 시험 소환수 두 칸(문서 id). null = 기본(칸 1 = 소환수 화면에서 고른 소환수, 칸 2 = 자동 짝), "" = 비움.
+    // 소환수 화면 [시험 짝]과 시험 도구막대의 소환수 패널이 고치고, 시험을 오가도 남는다.
+    internal static readonly string[] Pair = new string[2];
     public const string SceneName = "LevelWorkshop";
     public const string ScenePath = "Assets/Scenes/LevelWorkshop.unity";
 
@@ -76,7 +79,7 @@ public static class WorkshopTrial
     {
         SceneManager.sceneLoaded -= Loaded;
         Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null; ReturnToFloor=false; Library=null; Draft=null; Stage=null; Zoom=1; Cursor=null; TrialFoe=null;
-        Undo.Clear(); Redo.Clear(); Loadout.Clear();
+        Undo.Clear(); Redo.Clear(); Loadout.Clear(); Pair[0]=Pair[1]=null;
     }
     internal static bool Play(Vector3? cursor)
     {

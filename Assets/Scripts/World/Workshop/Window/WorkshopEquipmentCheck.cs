@@ -36,8 +36,8 @@ public static class WorkshopEquipmentCheck
 
         // 1. 처음 화면 → 게임 콘텐츠 → 탭/장비: 강화 트리 6행(제목 들여쓰기·행 그림 = icon), 탭 켜짐, 헤더 탭 여섯의 자리, 위치 표시는 숨고 켜진 탭 이름표 = 위치 전체
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
-        Click("탭/장비"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+        yield return WorkshopStatusCheck.Tab("탭/장비");
         Require(window.CheckPage=="Equipment","the equipment tab opens the equipment screen ("+window.CheckPage+" · "+window.CheckNotice+")");
         yield return Select(gauntletId);
         var tree=new[]{gauntlet,viper,sc,serendipity,viperAS,marionette};
@@ -47,18 +47,8 @@ public static class WorkshopEquipmentCheck
             "rows follow the upgrade tree: "+string.Join(" | ",rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text)));
         for(int i=0;i<tree.Length;i++)
             Require(rows[i].transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==tree[i].icon,"row "+tree[i].name+" shows its icon");
-        Require(WorkshopStatusCheck.Find("탭/장비")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"the header lights the equipment tab");
-        var tabs=window.CheckHeaderTabs; float limit=((RectTransform)window.CheckButton("단축키").transform).anchoredPosition.x-4, end=0;
-        foreach(var tab in tabs)
-        {
-            var r=(RectTransform)tab.transform;
-            Require(r.anchoredPosition.x>=end,tab.name+" does not overlap the tab before it");
-            end=r.anchoredPosition.x+r.sizeDelta.x;
-        }
-        Require(tabs.Length==6 && end<=limit,tabs.Length+" tabs end at x"+end+" before the help button (x"+limit+")");
-        string tip=WorkshopStatusCheck.Find("탭/장비")?.GetComponent<WorkshopTip>()?.caption?.Invoke();
-        Require(window.CheckText("위치")==null && tip==window.CheckLocation && tip=="게임 콘텐츠 › 장비 › "+gauntlet.equipmentName,
-            "the location label hides and the lit tab tag reads the location ("+tip+" / "+window.CheckLocation+")");
+        WorkshopPresentationCheck.RequireScreenPick(window,"장비");
+        Require(window.CheckLocation=="게임 콘텐츠 › 장비 › "+gauntlet.equipmentName,"the location reads the equipment ("+window.CheckLocation+")");
         WorkshopStatusCheck.VerifyText("equipment");
         capture?.Invoke("1");
         Debug.Log("[Workshop equipment] PASS tab, upgrade tree, icons, header tabs and location tag");
@@ -197,8 +187,8 @@ public static class WorkshopEquipmentCheck
         Require(ListRows()[0].GetComponentInChildren<TMP_Text>().text==renamed,"the list row follows the new name");
         capture?.Invoke("8");
         Click("변경 취소"); yield return Frames();
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/장비"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/장비");
         Require(window.CheckPage=="Equipment" && Live()==gauntlet,"the equipment tab reopens the gauntlet");
         Click("뒤로"); yield return Frames();
         Require(window.CheckPage=="Items","back returns to the item screen ("+window.CheckPage+")");
@@ -207,7 +197,7 @@ public static class WorkshopEquipmentCheck
 
         // 9. 바이퍼 강화 선택지(SC, AS) → 둘째 × → 초안·살아 있는 선택지 = SC, 바이퍼-AS·마리오네트 행 ⚠·주황 막대
         // → 추가 후보 = 바이퍼-AS·세렌디피티·마리오네트(자기·조상 건틀렛·이미 든 SC 없음) → 바이퍼-AS를 다시 넣으면 원본과 같아 키 없음·행이 원래대로
-        Click("탭/장비"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/장비");
         yield return Select(Id(viper));
         var viperDraft=Draft(viper); var upgrade=viperDraft.byPath["upgradeOptions"];
         Require(viperDraft.Value(upgrade)==Id(sc)+","+Id(viperAS),"the viper upgrades into SC and AS ("+viperDraft.Value(upgrade)+")");
@@ -395,8 +385,8 @@ public static class WorkshopEquipmentCheck
         var both=ProjectContentVariants.Entries.Where(e=>e.id==blank.id || e.id==copied.id).ToArray();
         Require(both.Length==2,"both new equipments are bound before the cleanup ("+both.Length+")");
         foreach(var entry in both){ DraftStore.Forget(entry.Document); ProjectContentVariants.Purge(entry,fresh:true); }
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/장비"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/장비");
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==blank.id || e.id==copied.id) && !Directory.Exists(blankFolder) && !Directory.Exists(copiedFolder) &&
             !Listed(blank.id) && !Listed(copied.id) && Live()==viper && ListRows().Length==6,"the new equipments are gone after the cleanup");
         Debug.Log("[Workshop equipment] PASS delete, save key, restore and cleanup");

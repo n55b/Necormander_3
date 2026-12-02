@@ -63,9 +63,10 @@ public sealed class WorkshopCatalog : ScriptableObject
 
     // DATA의 그림·손·음원 참조 후보. 키는 "<텍스처 GUID>:<조각 이름>"(주 에셋은 "<GUID>"). WorkshopBuild.Bake가 굽는다.
     // 플레이어 빌드에는 GUID가 없으므로 DATA의 그림·음원 값은 이 표로만 풀린다.
-    // title: 손 AOC는 폴더 이름(이름이 모두 ViperHand), 음원은 Resources/Sound 아래 경로(확장자 없음). preview: 손 AOC만(Idle 클립의 손 첫 그림). 그림 줄은 비움.
+    // title: 손 AOC는 폴더 이름(이름이 모두 ViperHand), 음원은 Resources/Sound 아래 경로(확장자 없음), 적 몸은 프리팹 이름. preview: 손 AOC(Idle 클립의 손 첫 그림)·적 몸(첫 그림). 그림 줄은 비움.
     [Serializable] public sealed class AssetRef { public string key; public UnityEngine.Object asset; public string title; public Sprite preview; }
     public AssetRef[] assets = Array.Empty<AssetRef>();
+    internal const string BodyFolder = "Assets/Prefabs/Enemy";   // 적 몸 후보 폴더(BakeBodies, 몬스터 화면 안내)
     // 아이템 화면 크게 보기의 주머니 실물(Assets/Prefabs/UI/PouchUI.prefab, Resources 밖이라 여기서 참조한다).
     public GameObject pouchPreview;
 
@@ -115,8 +116,19 @@ public sealed class WorkshopCatalog : ScriptableObject
         var sprites = sheets.SelectMany(path => UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
                 .Select(s => new AssetRef { key = UnityEditor.AssetDatabase.AssetPathToGUID(path) + ":" + s.name, asset = s }))
             .GroupBy(a => a.key).Select(g => g.First());
-        return sprites.Concat(BakeHands(player)).Concat(BakeSounds()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
+        return sprites.Concat(BakeHands(player)).Concat(BakeSounds()).Concat(BakeBodies()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
     }
+
+    // 적 몸(EnemyMinionDataSO.minionPrefab 후보): Prefabs/Enemy 바로 아래에서 BaseEntity와 애니메이터 컨트롤러가 있는 프리팹.
+    // 보스·엘리트 하위 폴더는 전용 몸이라, 컨트롤러 없는 바탕 Enemy.prefab은 몸이 아니라 뺀다. 제목 = 프리팹 이름, 미리보기 = 첫 그림.
+    private static IEnumerable<AssetRef> BakeBodies() =>
+        UnityEditor.AssetDatabase.FindAssets("t:Prefab", new[] { BodyFolder })
+            .Select(guid => (guid, path: UnityEditor.AssetDatabase.GUIDToAssetPath(guid)))
+            .Where(x => System.IO.Path.GetDirectoryName(x.path).Replace('\\', '/') == BodyFolder)
+            .Select(x => (x.guid, body: UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(x.path)))
+            .Where(x => x.body != null && x.body.GetComponent<BaseEntity>() != null && x.body.GetComponentInChildren<Animator>(true)?.runtimeAnimatorController != null)
+            .Select(x => new AssetRef { key = x.guid, asset = x.body, title = x.body.name,
+                preview = x.body.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r => r.sprite != null)?.sprite });
 
     // 음원은 모두 Resources/Sound 아래다(밖의 음원은 AssetKey가 null → "(기존 연결)"로 드러난다).
     private static IEnumerable<AssetRef> BakeSounds() =>

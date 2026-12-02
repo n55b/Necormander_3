@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -15,7 +16,7 @@ using Object = UnityEngine.Object;
 // 제작실 몬스터 화면 검사. WorkshopItemCheck 다음에 같은 조건으로 부른다: 원본 적 문서를 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
 // P3-1: 1~8(목록·능력치 필드·스테퍼 한 칸과 실행 취소·계산식·글꼴 경고·같은 등급 평균·표 보기·저장과 원본 되돌리기·탭 왕복과 위치).
-// P3-2: 9~13(AI 탭의 공유 표시·패턴 칸, 패턴 초안의 미저장 ●와 Ctrl+Z, 도식, 이 적 전용으로 복제, 같은 종류만 고르는 패턴 선택기).
+// P3-2: 9~13(AI 탭의 공유 표시·패턴 칸, 패턴 초안의 미저장 ●와 Ctrl+Z, 도식, 이 적 전용으로 복제, 패턴·외형 선택기).
 // P3-3a: 14~18(등장 탭과 소속 군집·뒤로, 일반 ↔ 엘리트, 엘리트 후보, 군집 카드, 군집 후보). P3-3b: 19~22(새 군집·삭제, 적 복제·군집에 넣기·참조 막힘·삭제,
 // 층 보스·2페이즈 삭제 막힘, 패턴 보기). P3-4: 23~26(일반 적 시험장 소환과 도구막대 적 패널·걷기 모드 무시, 엘리트·보스 방 시험, 층 보스 배정과 층 요약).
 // 캡처 monsters-<n>은 자동 점검이 Logs/Verification에 남긴다(23은 도구막대 적 패널이 열린 화면).
@@ -30,7 +31,7 @@ public static class WorkshopMonsterCheck
         var all=AssetDatabase.FindAssets("t:EnemyMinionDataSO",new[]{"Assets/SOData/Enemy"}).Select(g=>Load(AssetDatabase.GUIDToAssetPath(g),true)).ToArray();
         // 1. 처음 화면 → 게임 콘텐츠 → 몬스터: 첫 쪽 10행, 등급 색 막대, 프리팹 그림. 정렬상 첫 항목은 허수아비이고 체력이 지수 꼴로 보인다
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("몬스터"); yield return Frames();
         var rows=Rows();
         Require(all.Length>=14 && rows.Length==10,"first page lists ten monster rows of "+all.Length+" ("+rows.Length+")");
@@ -41,7 +42,7 @@ public static class WorkshopMonsterCheck
             var sprite=data.minionPrefab!=null ? data.minionPrefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null;
             if(sprite!=null) Require(row.transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==sprite,"row "+data.name+" shows the first prefab sprite");
         }
-        Require(WorkshopStatusCheck.Find("탭/몬스터")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"header lights the monster tab");
+        Require(WorkshopStatusCheck.Screen()=="몬스터 ▼","the screen picker reads the monster screen ("+WorkshopStatusCheck.Screen()+")");
         var opened=(EnemyMinionDataSO)DraftStore.All.Single(d=>d.live).entry.source;
         Require(opened.name==WorkshopCatalog.DummyName && Value("maxHP")=="1E+20","first row is the scarecrow and its health fits as 1E+20 ("+opened.name+" "+Value("maxHP")+")");
         WorkshopStatusCheck.VerifyText("monsters");
@@ -133,8 +134,8 @@ public static class WorkshopMonsterCheck
         Click("프로젝트에 저장"); yield return Frames();
         Require((!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("attack")) && lion.attack==attack,"the original button and save drop the key");
         GameObject.Find("attack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/몬스터"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/몬스터");
         var lionRow=Rows().SingleOrDefault(r=>r.name=="몬스터/"+lionId);
         Require(lionRow!=null && lionRow.GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="●") && Draft(lion).Dirty && Draft(lion).live,"tabs keep the unsaved monster draft");   // 목록 행의 미저장 ●(꺼진 칸은 비활성)
         string location=Object.FindFirstObjectByType<RoomWorkshopWindow>().CheckLocation;
@@ -208,19 +209,41 @@ public static class WorkshopMonsterCheck
         // 격리 복사본은 Git이 없어 화면의 파일까지 지우기가 막힌다. 화면이 하는 정리(R21)를 같은 순서로 한다
         Directory.Delete(made[0],true);
         ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(copyDocument);
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/몬스터"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/몬스터");   // 화면이 카탈로그를 다시 읽는다
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==copyId) && lion.aiPattern==pattern,"the copy is gone after the cleanup");
         Debug.Log("[Workshop monsters] PASS diagram and the per-enemy pattern copy");
-        // 13. 능력치 탭의 AI 패턴 선택기는 같은 종류(DualSplit)만: (없음) + 두 사자탈 패턴 → Esc
+        // 13. 능력치 탭의 AI 패턴 선택기: 일반 적(작은 사자)은 (없음) + 보스 패턴이 아닌 모든 패턴 → Esc.
+        //     외형 선택기는 (없음) + 구운 적 몸(Prefabs/Enemy)이고, 몸을 바꾸면 살아 있는 적의 minionPrefab이 바뀐다 → [원본으로].
+        //     보스 패턴 적(본마스터)은 같은 종류 패턴만 고르고 외형은 읽기 전용이다.
         Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
-        var options=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToHashSet();
-        Require(options.SetEquals(new[]{"값/(없음)","값/Monster LionMask Pattern","값/Monster Small LionMask Pattern"}),"the pattern picker offers only the same kind: "+string.Join(", ",options));
+        var options=PickerOptions();
+        Require(options.SetEquals(PlainPatterns()),"the pattern picker offers every non-boss pattern: "+string.Join(", ",options));
         capture?.Invoke("13");
         yield return WorkshopItemCheck.Press(Key.Escape);
         Require(GameObject.Find("값 선택")==null && GameObject.Find("Monster detail")!=null,"Esc closes the pattern picker");
+        var body=lion.minionPrefab; var other=AssetDatabase.LoadAssetAtPath<GameObject>(WorkshopCatalog.BodyFolder+"/Monster Range_Doll.prefab");
+        Require(body!=null && other!=null && body!=other,"the small lion has a body and the ranged doll body exists");
+        Require(Child<Button>("minionPrefab","값").interactable,"a normal enemy can pick its look");
+        Child<Button>("minionPrefab","값").onClick.Invoke(); yield return Frames();
+        options=PickerOptions();
+        Require(options.Contains("값/(없음)") && options.Contains("값/"+other.name) && options.Contains("값/"+body.name) && !options.Any(o=>o.Contains("Bone Master") || o.Contains("Elite")),
+            "the look picker offers the normal enemy bodies: "+string.Join(", ",options));
+        Click("값/"+other.name); yield return Frames();
+        Require(lion.minionPrefab==other && Draft(lion).Dirty,"picking a look swaps the live body and marks the draft");
+        Child<Button>("minionPrefab","원본").onClick.Invoke(); yield return Frames();
+        Require(lion.minionPrefab==body && !Draft(lion).Dirty,"[원본으로] restores the body");
+        var boss=Load("Boss/Bone Master Data");
+        yield return Select(Id(boss));
+        Click("몬스터 탭/능력치"); yield return Frames();
+        Require(!Child<Button>("minionPrefab","값").interactable,"a boss pattern enemy keeps its body read-only");
+        Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
+        options=PickerOptions();
+        Require(options.SetEquals(new[]{"값/(없음)","값/"+boss.aiPattern.name}),"a boss pattern enemy picks only the same kind: "+string.Join(", ",options));
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        yield return Select(Id(lion));
         Require(!DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
-        Debug.Log("[Workshop monsters] PASS same-kind pattern picker");
+        Debug.Log("[Workshop monsters] PASS pattern and look pickers");
 
         // 14. 등장 탭의 소속 군집 버튼 → 군집 보기·그 군집 → ← 뒤로 → 적 보기·등장 탭
         var minions=AssetDatabase.LoadAssetAtPath<MinionRegistrySO>("Assets/SOData/Registry/Minion Registry.asset");
@@ -258,8 +281,8 @@ public static class WorkshopMonsterCheck
         Require(Texts().Any(t=>t.text.Contains("군집 1개에 들어 있어")) && Texts().Any(t=>t.text=="엘리트가 일반 군집에 있음"),"the uses tab and the warning line say it is still in a normal cluster");
         capture?.Invoke("15");
         Click("프로젝트에 저장"); yield return Frames();
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/몬스터"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/몬스터");
         Require(melee.tier==EnemyTier.Elite && WorkshopCatalog.Shared.Elites.Contains(melee) && !Draft(melee).Dirty,"the saved elite stays elite when reopened");
         Click("tier/일반"); yield return Frames();
         Require(!Draft(melee).files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)) && !Draft(melee).values.ContainsKey("tier") && !WorkshopCatalog.Shared.Elites.Contains(melee),
@@ -428,8 +451,8 @@ public static class WorkshopMonsterCheck
         yield return Select(lionId);
         Click("몬스터 탭/능력치"); yield return Frames();
         Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
-        options=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToHashSet();
-        Require(options.SetEquals(new[]{"값/(없음)","값/Monster LionMask Pattern","값/Monster Small LionMask Pattern"}),"a deleted pattern leaves the pattern picker: "+string.Join(", ",options));
+        options=PickerOptions();
+        Require(options.SetEquals(PlainPatterns()) && !options.Contains("값/"+qaPattern.Title),"a deleted pattern leaves the pattern picker: "+string.Join(", ",options));
         yield return WorkshopItemCheck.Press(Key.Escape);
         Click("몬스터 보기/패턴"); yield return Frames();
         Click("몬스터 필터/삭제됨"); yield return Frames();
@@ -443,8 +466,8 @@ public static class WorkshopMonsterCheck
         // 격리 복사본은 Git이 없어 화면의 파일까지 지우기가 막힌다(삭제 표시가 없으면 버튼도 없다). 화면이 하는 정리(R21)를 같은 순서로 한다
         Directory.Delete(qaPatternFolder,true);
         ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(qaPattern.Document);
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/몬스터"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/몬스터");
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==qaPattern.id) && GameObject.Find("Monster detail")!=null && !DraftStore.Unsaved.Any(),"the pattern copy is gone and nothing is unsaved");
         Debug.Log("[Workshop monsters] PASS pattern view, pattern copy, rename, delete block, delete and restore");
 
@@ -554,8 +577,8 @@ public static class WorkshopMonsterCheck
             Require(purge!=null && purge.gameObject.activeInHierarchy && !purge.interactable && Texts().Any(t=>t.text==blocker),"purge is blocked with its reason: "+blocker);
             Directory.Delete(folder,true);
             ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(entry.Document);
-            Click("탭/아이템"); yield return Frames();
-            Click("탭/몬스터"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+            yield return WorkshopStatusCheck.Tab("탭/아이템");
+            yield return WorkshopStatusCheck.Tab("탭/몬스터");   // 화면이 카탈로그를 다시 읽는다
         }
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==entry.id),"the purged folder "+entry.id+" is gone");
     }
@@ -580,6 +603,13 @@ public static class WorkshopMonsterCheck
         var count=GameObject.Find("경고 줄").GetComponentsInChildren<TMP_Text>().FirstOrDefault(t=>t.text.StartsWith("⚠ ",StringComparison.Ordinal));
         return count!=null ? int.Parse(count.text.Substring(2),CultureInfo.InvariantCulture) : 0;
     }
+    // 열린 고르기 창(WorkshopUI.Picker)의 선택지 버튼 이름("값/<라벨>").
+    private static HashSet<string> PickerOptions()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+        .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToHashSet();
+    // 일반 적의 패턴 선택지: (없음) + 원본 패턴 중 보스 패턴이 아닌 것(삭제 표시 없음).
+    private static HashSet<string> PlainPatterns()=>AssetDatabase.FindAssets("t:AIPatternSO",new[]{"Assets/SOData"})
+        .Select(g=>AssetDatabase.LoadAssetAtPath<AIPatternSO>(AssetDatabase.GUIDToAssetPath(g))).Where(p=>p!=null && p is not BossAIPatternSO)
+        .Select(p=>"값/"+p.name).Append("값/(없음)").ToHashSet();
     private static EnemyMinionDataSO Load(string name,bool path=false)
     {
         var data=AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(path ? name : Enemies+name+".asset");

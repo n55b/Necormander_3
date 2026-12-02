@@ -4,7 +4,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using Entry = ProjectParameterBindings.Entry;
 
-// 소환수 화면의 수명 주기(D11·D12)와 시험 짝(D13): [새 소환수](고른 소환수 바탕)·삭제·복원·파일까지 지우기.
+// 소환수 화면의 수명 주기(D11·D12)와 시험 짝: [새 소환수](고른 소환수 바탕)·삭제·복원·파일까지 지우기, [시험 짝] 창(F6의 두 칸).
 // 새 소환수는 CATALOG/VARIANTS/<id>(autoJoin:false → 성장 목록에만 가입), 세이브 키 content_<id>다. 몸·연출·스킬은 바탕을 쓰고 진화 형태는 비우고 시작한다
 // (진화 전이 둘이면 InventoryManager.FamilyRoot가 첫 진화 전만 본다). '마을·보상에 나옴'을 끄면 진화로만 얻는 형태(isEvolvedForm)라 어디에도 나오지 않는다.
 // 삭제는 removed.json이다. 성장 목록에서 빠지고 세이브 해석은 GrowthRegistrySO.retired가 맡는다. 다른 소환수의 진화 형태가 가리키면 막는다.
@@ -93,11 +93,40 @@ public sealed partial class RoomWorkshopWindow
         OpenMinions(null);
         Say("파일까지 지웠습니다 · "+title);
     }
-    // 시험 짝(칸 2): 바인딩된 성장 목록(삭제 표시는 빠짐)의 기본형 중 같은 계열이 아닌 첫 소환수. 계열 판정은 런타임 InventoryManager.IsSameFamily 그대로다.
+    // 자동 짝: 바인딩된 성장 목록(삭제 표시는 빠짐)의 기본형 중 같은 계열이 아닌 첫 소환수. 계열 판정은 런타임 InventoryManager.IsSameFamily 그대로다.
     private Entry MinionPartner(Entry e)
     {
         var partner=ItemGrowth?.minionDatas.OfType<MainMinionDataSO>().FirstOrDefault(c=>c!=null && !c.isEvolvedForm && !InventoryManager.IsSameFamily(c,Main(e)));
         return partner==null ? null : EnsureCatalog().FirstOrDefault(x=>x.source==partner);
+    }
+
+    // 시험 짝: F6이 장착하는 두 칸(WorkshopTrial.Pair). 칸 1 기본 = 고른 소환수, 칸 2 기본 = 자동 짝, 칸 2 "" = 비움.
+    private bool trialPairOpen;
+    private Entry TrialMinion(string id)=>string.IsNullOrEmpty(id) ? null : Minions().FirstOrDefault(e=>e.id==id && !Removed(e));
+    private Entry TrialFirst()=>TrialMinion(WorkshopTrial.Pair[0]) ?? minionDraft?.entry;
+    private Entry TrialSecond(Entry first)=>WorkshopTrial.Pair[1] switch { null=>first==null ? null : MinionPartner(first), ""=>null, var id=>TrialMinion(id) };
+    private static bool SameFamily(Entry a,Entry b)=>a!=null && b!=null && InventoryManager.IsSameFamily(Main(a),Main(b));
+    // [시험 짝] 창(행동 줄 위 224×70): 안내 y4 · 칸 1 y22 · 칸 2 y44. 선택기 id "시험 짝/1"·"시험 짝/2"(선택지 id = 선택기 id + "/" + 라벨).
+    // 칸 1 선택지 0 = 고른 소환수, 칸 2 선택지 0 = 자동 짝·1 = 비움, 그 뒤는 소환수 이름 순. 다른 칸과 같은 계열은 고를 수 없다(런타임 장착 규칙).
+    private void DrawTrialPair()
+    {
+        WorkshopUI.Blocker(content,UnityEngine.Color.clear,()=>{trialPairOpen=false;Draw(page);});
+        var box=WorkshopUI.Frame(content,"Trial pair",276,ActionsY-74,224,70).rectTransform;
+        WorkshopUI.Label(box,"시험 소환수 · 칸 1이 처음 활성입니다",6,4,212,14,8);
+        var list=Minions().Where(e=>!Removed(e)).OrderBy(MonsterName,StringComparer.Ordinal).ThenBy(e=>e.id,StringComparer.Ordinal).ToArray();
+        var first=TrialFirst(); var second=TrialSecond(first);
+        string Name(Entry e)=>e==null ? "없음" : MonsterName(e);
+        int Index(string id,int head)=>Array.FindIndex(list,e=>e.id==id) is int i && i>=0 ? i+head : 0;
+        WorkshopUI.Label(box,"칸 1",6,22,28,20,8);
+        WorkshopUI.Picker(box,content,"시험 짝/1",36,22,182,new[]{"고른 소환수 · "+Name(minionDraft?.entry)}.Concat(list.Select(MonsterName)).ToArray(),
+            ()=>WorkshopTrial.Pair[0]==null ? 0 : Index(WorkshopTrial.Pair[0],1),
+            i=>{ WorkshopTrial.Pair[0]=i==0 ? null : list[i-1].id; Draw(page); },
+            i=>i>0 && !string.IsNullOrEmpty(WorkshopTrial.Pair[1]) && SameFamily(list[i-1],second) ? "칸 2와 같은 계열입니다" : null);
+        WorkshopUI.Label(box,"칸 2",6,44,28,20,8);
+        WorkshopUI.Picker(box,content,"시험 짝/2",36,44,182,new[]{"자동 짝 · "+Name(first==null ? null : MinionPartner(first)),"비움"}.Concat(list.Select(MonsterName)).ToArray(),
+            ()=>WorkshopTrial.Pair[1]==null ? 0 : WorkshopTrial.Pair[1].Length==0 ? 1 : Index(WorkshopTrial.Pair[1],2),
+            i=>{ WorkshopTrial.Pair[1]=i==0 ? null : i==1 ? "" : list[i-2].id; Draw(page); },
+            i=>i>1 && SameFamily(list[i-2],first) ? "칸 1과 같은 계열입니다" : null);
     }
 }
 #endif

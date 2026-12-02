@@ -28,7 +28,7 @@ public static class WorkshopItemCheck
         string clothId=Id(cloth);
         // 1. 처음 화면 → 게임 콘텐츠 → 아이템: 아이콘과 등급 색이 있는 행, 글리프·넘침
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("아이템"); yield return Frames();
         var rows=Rows();
         Require(rows.Length==Math.Min(10,AssetDatabase.FindAssets("t:ItemSO",new[]{"Assets/SOData/Items"}).Length) && rows.Length>=10,"first page lists ten item rows ("+rows.Length+")");
@@ -138,7 +138,7 @@ public static class WorkshopItemCheck
         reference.onClick.Invoke(); yield return Frames();
         var growth=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().First();
         Require(Texts().Any(t=>t.text.StartsWith(growth.name,StringComparison.Ordinal)) && GameObject.Find("Item detail")==null,"reference opens the registry in all values");
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("아이템"); yield return Frames();
         Require(GameObject.Find("Item detail")!=null && Draft(charm).live,"returning reopens the item screen");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
@@ -194,7 +194,7 @@ public static class WorkshopItemCheck
             Click("최근 작업/"+blank.Document); yield return Frames();
             Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+blank.Document)==null,
                 "a recent chip of a deleted item is dropped with a notice");
-            Click("게임 콘텐츠"); yield return Frames();
+            yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
             Click("아이템"); yield return Frames();
         }
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==blank.id),"the purged folder is gone");
@@ -280,17 +280,19 @@ public static class WorkshopItemCheck
         Require(WorkshopStatusCheck.Find("뒤로")?.interactable==true,"the back history survives the trial round trip");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS trial loadout, toolbar give and return");
-        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(몬스터·상태이상·소환수·아이템·장비)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
-        var tabs=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("탭/",StringComparison.Ordinal)).Select(b=>b.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(tabs.SequenceEqual(new[]{"탭/몬스터","탭/상태이상","탭/소환수","탭/아이템","탭/장비"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
+        // 16. 게임 콘텐츠 [화면 고르기]: 허브와 전용 화면 여덟이 목록 행이고, 목록으로 도메인을 오가도 미저장 초안이 남는다
+        Click(RoomWorkshopWindow.ScreenPick); yield return Frames();
+        var tabs=Object.FindObjectsByType<RoomWorkshopWindow>(FindObjectsSortMode.None).Single().CheckScreenMenu;
+        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
-        Click("탭/상태이상"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/상태이상");
         Require(WorkshopStatusCheck.Find("상태이상/poison")?.gameObject.activeInHierarchy==true && Draft(cloth).Dirty,"status tab opens the status screen and keeps the item draft");
         Click("상태이상/poison"); yield return Frames();
         GameObject.Find("poisonTickDamage/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
         var status=DraftStore.All.Single(d=>d.entry.source is StatusBalanceSO);
-        Click("탭/아이템"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
         Require(GameObject.Find("Item detail")!=null && Draft(cloth).live && Draft(cloth).Dirty && cloth.MaxStack==stack+1,"item tab reopens the same item with its unsaved edit");
         Require(status.Dirty,"the status draft survives the tab move");
         capture?.Invoke("16");
@@ -304,7 +306,7 @@ public static class WorkshopItemCheck
         scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0 && Location().Contains("아이템"),"item screen shows where it is ("+Location()+")");
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("콘텐츠 수치"); yield return Frames();
         Click("다음"); yield return Frames();
         Click(AssetRows()[0].name); yield return Frames();

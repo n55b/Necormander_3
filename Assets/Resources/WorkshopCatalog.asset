@@ -309,6 +309,10 @@ MonoBehaviour:
     asset: {fileID: -7572260593212853344, guid: 22786651fd010e044b4b0302d981032c, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 281de929d6f8d234c89596900a6cdea2
+    asset: {fileID: 5658053484416891064, guid: 281de929d6f8d234c89596900a6cdea2, type: 3}
+    title: Monster Dash_Doll
+    preview: {fileID: 1810791864, guid: 4e20f2881092ec242a0402af44d1e294, type: 3}
   - key: 287e535a4fb109f03c948c9730349b4f:UIKit_BossFill
     asset: {fileID: -2859937937813419582, guid: 287e535a4fb109f03c948c9730349b4f, type: 3}
     title: 
@@ -453,6 +457,10 @@ MonoBehaviour:
     asset: {fileID: 8300000, guid: 2ab484181f3b7a349b4612f72af1a212, type: 3}
     title: SFX/Gameplay/FootGrass_D
     preview: {fileID: 0}
+  - key: 2b2dfdce21806ab4785ed47808a31264
+    asset: {fileID: 1836071112896950829, guid: 2b2dfdce21806ab4785ed47808a31264, type: 3}
+    title: Monster Melee_Doll
+    preview: {fileID: -3243506655306670123, guid: cb344d87ae0b4674bbfc90e6518b4785, type: 3}
   - key: 2edd814a0b1724e4eac0829ab6698e64:UI_Panel_1
     asset: {fileID: 6783126540053581183, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     title: 
@@ -617,6 +625,10 @@ MonoBehaviour:
     asset: {fileID: -1445439513, guid: 2edd814a0b1724e4eac0829ab6698e64, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: 2ffb833db373c2044a4dd63658d2a4c7
+    asset: {fileID: 5658053484416891064, guid: 2ffb833db373c2044a4dd63658d2a4c7, type: 3}
+    title: Monster HomingNecromancer
+    preview: {fileID: 880677035, guid: 57755fd8576a59d459b979f158ca0cda, type: 3}
   - key: 3157ccb9872b51b4892d0de61d18c151
     asset: {fileID: 8300000, guid: 3157ccb9872b51b4892d0de61d18c151, type: 3}
     title: SFX/Gameplay/ChargeImpact
@@ -625,6 +637,10 @@ MonoBehaviour:
     asset: {fileID: 8300000, guid: 31dcfd613e9a3084498def2eaf767b9b, type: 3}
     title: SFX/Gameplay/BossThrust
     preview: {fileID: 0}
+  - key: 321acf2406d3af4439b140f834f67313
+    asset: {fileID: 5658053484416891064, guid: 321acf2406d3af4439b140f834f67313, type: 3}
+    title: Monster Necromancer
+    preview: {fileID: 294651593, guid: 109439ab1b078bf48acabbcea3dd6d61, type: 3}
   - key: 332035f4c9345d24f86f14529168e16b
     asset: {fileID: 8300000, guid: 332035f4c9345d24f86f14529168e16b, type: 3}
     title: SFX/Gameplay/DialogueType
@@ -877,6 +893,10 @@ MonoBehaviour:
     asset: {fileID: 8300000, guid: 720e404776f621e4a9d04b198075a700, type: 3}
     title: SFX/Gameplay/MagicProjectile
     preview: {fileID: 0}
+  - key: 7453cb5f188a1a745883cc413ddf4500
+    asset: {fileID: 5658053484416891064, guid: 7453cb5f188a1a745883cc413ddf4500, type: 3}
+    title: Monster Range_Doll
+    preview: {fileID: -6488192843672609616, guid: eb4170895e77ed54eb8c5e9f287f4486, type: 3}
   - key: 76c50e154a0bfa648927b49416b5181a
     asset: {fileID: 8300000, guid: 76c50e154a0bfa648927b49416b5181a, type: 3}
     title: Music/Ticking_Beneath_the_Stone
@@ -1025,6 +1045,10 @@ MonoBehaviour:
     asset: {fileID: 8300000, guid: 91a3707a87d25af4f8cde1ee2e70b768, type: 3}
     title: SFX/Gameplay/DashLand
     preview: {fileID: 0}
+  - key: 94222fd4519c1974aac8e103ed3e8311
+    asset: {fileID: 1190463616093019822, guid: 94222fd4519c1974aac8e103ed3e8311, type: 3}
+    title: Monster Lion
+    preview: {fileID: -5508411990032160779, guid: 4dec7337d9e86804d8b1c7e78673cffd, type: 3}
   - key: 9429bbf84d24a8c4aa53e080d48ff80d
     asset: {fileID: 8300000, guid: 9429bbf84d24a8c4aa53e080d48ff80d, type: 3}
     title: SFX/Hit/Enemy_Hit_1
@@ -1097,6 +1121,10 @@ MonoBehaviour:
     asset: {fileID: 1603679571, guid: a4c09efa366b19e459a60c6fd884dde8, type: 3}
     title: 
     preview: {fileID: 0}
+  - key: a5a554fab7e153149a18b2c6fa30e720
+    asset: {fileID: 1190463616093019822, guid: a5a554fab7e153149a18b2c6fa30e720, type: 3}
+    title: Monster Mask
+    preview: {fileID: 7878047668193793334, guid: 4dec7337d9e86804d8b1c7e78673cffd, type: 3}
   - key: a8e542565a8f2bc4b95eda66603cef17
     asset: {fileID: 8300000, guid: a8e542565a8f2bc4b95eda66603cef17, type: 3}
     title: SFX/Gameplay/SoulDissolve
@@ -1369,6 +1397,10 @@ MonoBehaviour:
     asset: {fileID: 8300000, guid: e357b609a7eb4d44c836754c1394115f, type: 3}
     title: SFX/Gameplay/FootGrass_B
     preview: {fileID: 0}
+  - key: e832ce6b5994dd7439cad5690d036f61
+    asset: {fileID: 6906322067675149183, guid: e832ce6b5994dd7439cad5690d036f61, type: 3}
+    title: Monster LionMask
+    preview: {fileID: 2594183008947116555, guid: 4dec7337d9e86804d8b1c7e78673cffd, type: 3}
   - key: e8fff4ee753b9da44b3f352f7daa09f3
     asset: {fileID: 8300000, guid: e8fff4ee753b9da44b3f352f7daa09f3, type: 3}
     title: SFX/Whooshes/WhooshesCombo_1
@@ -2128,56 +2160,56 @@ MonoBehaviour:
     tutorialOrder: 0
     inPool: 1
   - id: abf2da361e6140242a9193f4d300229f
-    revision: D0D120C4479EEDE92E8C078990959540FC829F3537D123C3D945B17904C9CBBF
+    revision: 535FF41CD639AA8BA1B52893FDD14720B83E10AE5764B7619AA846514EA1E9EE
     title: Room_Normal 2
     room: {fileID: 2467784662988300142, guid: abf2da361e6140242a9193f4d300229f, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: 92bb0ed95bbd9d64ab810213a93b3049
-    revision: 86AF025F6038C11EF5A75256AE9A14D8E6840F7EF182676287F430C031A384DE
+    revision: BF202B7C5B191293D14510729991806E537166D1E003475D8365F3B1160375B4
     title: Room_Normal 3
     room: {fileID: 2467784662988300142, guid: 92bb0ed95bbd9d64ab810213a93b3049, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: e364dc3b8e0e9ab4eb508b5cb8f4819c
-    revision: FA6A6F79486B0645A804FAC99127FF21D7118CBF7DDDE28A7EA38353E2A6A8CD
+    revision: 816AE848CAF499304288CF8C4A051EDA318F98A6948D84C6B28F9D12F655A54D
     title: Room_Normal 4
     room: {fileID: 2467784662988300142, guid: e364dc3b8e0e9ab4eb508b5cb8f4819c, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: f02bbde11b106bf4f90de50886bfdbee
-    revision: BE6BDEE3516DDB4A42EC8D88B5D6DB4C600D20574CDDB155A1A41E2B82EE4EAC
+    revision: 0BD4244F6A9595778F60C8767054C2FF91290EC64C9D8A651B0731AA29473EF6
     title: Room_Normal 5
     room: {fileID: 2467784662988300142, guid: f02bbde11b106bf4f90de50886bfdbee, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: bf023bde1e7a95a40a87622e36245576
-    revision: F509B55FBD46092825622CC598D481224DE3338E45F340C48F9E955590C692A3
+    revision: 8EC0D201771FE32351D368DF9A05622861B512594B94F51FB23069B0596DE07B
     title: Room_Normal 6
     room: {fileID: 2467784662988300142, guid: bf023bde1e7a95a40a87622e36245576, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: 9b9de25e19f0d554f8115be41b9f699f
-    revision: B286AB8C6A9EE71DB85DED4B3DD497519AB2C83C7EC6A87CABABFBADE8428E09
+    revision: B5911C823FDB3BE53081F8C70CFB1BA68B85DD47B8D916C37D620C461FADEA76
     title: Room_Normal 7
     room: {fileID: 2467784662988300142, guid: 9b9de25e19f0d554f8115be41b9f699f, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: 1f3b0f1f4b2f1eb4bbfa6eb8b3cc03bc
-    revision: 6CC0FCD163CB14DB216F449973EE6A297F4B834A09338280DD3DBFF1FB8996C9
+    revision: C9C27B04D52167A91F802D99D339E25DAC9FC8D78726BC00210DC57238CB7F71
     title: Room_Normal 8
     room: {fileID: 2467784662988300142, guid: 1f3b0f1f4b2f1eb4bbfa6eb8b3cc03bc, type: 3}
     type: 1
     tutorialOrder: 0
     inPool: 1
   - id: fb7a0cb1284af094898d6aaf2b285e06
-    revision: E4958E79824F825C5A4009BFFB9A5442249D94CB54D67A22288E552ABCCC3F88
+    revision: E991C3F7C0BDDD55438A0FFB6A03579BA8E330AF1907FFC5E7D94ABA989AF43C
     title: Room_Normal 9
     room: {fileID: 2467784662988300142, guid: fb7a0cb1284af094898d6aaf2b285e06, type: 3}
     type: 1
@@ -2226,7 +2258,7 @@ MonoBehaviour:
     tutorialOrder: 3
     inPool: 0
   - id: dbac88d8af5d5fe43a15a744934378a3
-    revision: 69FDF7085A4D59E754DCA8123A7D5DF444E6F0D52D0E6FDEC17774E70806422C
+    revision: B4A5DF0D0D2801F3DBF643801DD1FC37D22843D6ECD503E7C0E7D9E4FB939505
     title: Tutorial_04
     room: {fileID: 2467784662988300142, guid: dbac88d8af5d5fe43a15a744934378a3, type: 3}
     type: 1

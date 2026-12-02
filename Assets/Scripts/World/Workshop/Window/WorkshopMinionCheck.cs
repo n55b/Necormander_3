@@ -21,8 +21,8 @@ using Object = UnityEngine.Object;
 // P4-3: 15~19(스킬 탭의 공유 Note·전용 분리·스킬 초안만 미저장, 이 소환수 전용으로 분리와 정리, 스킬 보기 필터·복제·삭제·복원·파일까지 지우기,
 // 쓰는 스킬의 삭제 막힘과 참조 버튼, 대쉬 배지(대쉬 탭·요약·DashState·표 상태 열의 live 아닌 행)).
 // P4-4a: 20~23(대기 효과 카드의 확률 한 칸·입력, [+ 효과 추가]의 LISTS 파일과 대표 상태·▲·×·실행 취소, 행 없는 전사, 일괄 확률 미리보기·취소·적용).
-// P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, F6 시험장의 칸과 짝·도구막대 소환수 실황,
-// [활성 칸 바꾸기]는 스왑 경로가 아님, 편집으로 복귀).
+// P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, [시험 짝] 창과 F6 시험장의 두 칸·도구막대 소환수 실황,
+// [활성 칸 바꾸기]는 스왑 경로가 아님, 시험 중 칸 고르기·같은 계열 맞바꾸기, 편집으로 복귀).
 // 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형·새 소환수는 지운다.
 // 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
 public static class WorkshopMinionCheck
@@ -45,10 +45,10 @@ public static class WorkshopMinionCheck
         Require(Read("dash.json")==null && Read("summons.json")==null,"starts without the new player files");
         // 1. 처음 화면 → 게임 콘텐츠 → 허브 타일 '플레이어': 플레이어 화면, 켜진 탭은 허브, 위치 "게임 콘텐츠 › 플레이어"
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("플레이어 수치"); yield return Frames();
         Require(window.CheckPage=="Balance","the player tile opens the player screen ("+window.CheckPage+" · "+window.CheckNotice+")");
-        Require(WorkshopStatusCheck.Find("게임 콘텐츠")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"the header keeps the hub tab lit");
+        Require(WorkshopStatusCheck.Screen()=="플레이어 ▼","the screen picker reads the player screen ("+WorkshopStatusCheck.Screen()+")");
         Require(window.CheckLocation=="게임 콘텐츠 › 플레이어","location reads 게임 콘텐츠 › 플레이어 ("+window.CheckLocation+")");
         WorkshopStatusCheck.VerifyText("player");
         capture?.Invoke("1");
@@ -63,7 +63,7 @@ public static class WorkshopMinionCheck
         Require(knobs.Select(n=>n.key).Distinct().Count()==knobs.Length,"knob keys are unique");
         Require(knobs.Take(5).Select(n=>n.title).SequenceEqual(OldTitles) && knobs.Take(5).Select(n=>n.file+"/"+n.key).SequenceEqual(OldKeys),
             "the first five rows keep the old files, keys and titles");
-        int[] counts={5,4,8};
+        int[] counts={5,4,8,5};
         for(int g=0;g<ProjectPlayerTuning.Groups.Length;g++)
         {
             string group=ProjectPlayerTuning.Groups[g];
@@ -73,6 +73,7 @@ public static class WorkshopMinionCheck
             Require(expected.Length==counts[g] && shown.SequenceEqual(expected),group+" rows follow the table ("+string.Join(",",shown)+")");
             WorkshopStatusCheck.VerifyText("player "+group);
         }
+        Click("플레이어 묶음/소환수 규칙"); yield return Frames();
         Require(Value("스왑 때 대쉬 공격")=="켜짐" && Value("대기 효과 사용")=="켜짐","toggle rows show the prefab value");
         Require(Value("대쉬 공격을 내는 소환수")=="대기 소환수 ▼","the choice row is a picker on the prefab value ("+Value("대쉬 공격을 내는 소환수")+")");
         capture?.Invoke("2");
@@ -161,12 +162,11 @@ public static class WorkshopMinionCheck
         var dash=Minion("DashDoll"); var ice=Minion("IceMage"); var fighter=Minion("Fighter"); var knight=Minion("Knight");
         var champion=Minion("Champion"); var warrior=Minion("Warrior"); var warlord=Minion("Warlord");
         string fighterId=Id(fighter), knightId=Id(knight), warriorId=Id(warrior), championId=Id(champion);
-        // 7. 처음 화면 → 게임 콘텐츠(허브 탭 캡션 "전체") → 탭/소환수: 진화 트리 7행, 행 그림 = minionIcon, 탭 켜짐, 헤더 탭 여섯의 자리,
-        // 위치 표시는 숨고(탭 여섯) 켜진 탭 이름표가 위치 전체
+        // 7. 처음 화면 → 게임 콘텐츠(화면 고르기 캡션 "전체") → 탭/소환수: 진화 트리 7행, 행 그림 = minionIcon, 캡션 '소환수 ▼', 위치 표시가 보인다
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
-        Require(WorkshopStatusCheck.Find("게임 콘텐츠")?.GetComponentInChildren<TMP_Text>().text=="전체","the hub tab reads 전체 under its fixed id");
-        Click("탭/소환수"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+        Require(WorkshopStatusCheck.Screen()=="전체 ▼","the hub reads 전체 in the screen picker ("+WorkshopStatusCheck.Screen()+")");
+        yield return WorkshopStatusCheck.Tab("탭/소환수");
         Require(window.CheckPage=="Minions","the minion tab opens the minion screen ("+window.CheckPage+" · "+window.CheckNotice+")");
         var tree=new[]{dash,ice,fighter,knight,champion,warrior,warlord};
         string[] titles={dash.minionName,ice.minionName,fighter.minionName,"└ "+knight.minionName,"  └ "+champion.minionName,"└ "+warrior.minionName,"  └ "+warlord.minionName};
@@ -175,18 +175,8 @@ public static class WorkshopMinionCheck
             "rows follow the evolution tree: "+string.Join(" | ",rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text)));
         for(int i=0;i<tree.Length;i++)
             Require(rows[i].transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==tree[i].minionIcon,"row "+tree[i].name+" shows its minion icon");
-        Require(WorkshopStatusCheck.Find("탭/소환수")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"the header lights the minion tab");
         yield return Select(Id(dash));
-        var tabs=window.CheckHeaderTabs; float limit=((RectTransform)window.CheckButton("단축키").transform).anchoredPosition.x-4, end=0;
-        foreach(var tab in tabs)
-        {
-            var r=(RectTransform)tab.transform;
-            Require(r.anchoredPosition.x>=end,tab.name+" does not overlap the tab before it");
-            end=r.anchoredPosition.x+r.sizeDelta.x;
-        }
-        Require(tabs.Length==6 && end<=limit,tabs.Length+" tabs end at x"+end+" before the help button (x"+limit+")");
-        string tip=WorkshopStatusCheck.Find("탭/소환수")?.GetComponent<WorkshopTip>()?.caption?.Invoke();
-        Require(window.CheckText("위치")==null && tip==window.CheckLocation,"the location label hides and the lit tab tag reads the location ("+tip+" / "+window.CheckLocation+")");
+        WorkshopPresentationCheck.RequireScreenPick(window,"소환수");
         WorkshopStatusCheck.VerifyText("minions");
         capture?.Invoke("7");
         Debug.Log("[Workshop minions] PASS minion tree, icons, header tabs and location");
@@ -294,8 +284,8 @@ public static class WorkshopMinionCheck
         Debug.Log("[Workshop minions] PASS save, original, names and card titles");
         // 14. 탭 왕복: 대쉬 탭에서 탭/아이템 → 탭/소환수가 기사·대쉬 탭을 되살린다. 보기 전환(소환수 → 스킬)은 뒤로가기 기록이다
         Click("소환수 탭/대쉬"); yield return Frames();
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/소환수"); yield return Frames();
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/소환수");
         bool DashLit()=>WorkshopStatusCheck.Find("소환수 탭/대쉬")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink;
         Require(Live()==knight && GameObject.Find("Minion detail")!=null && DashLit(),"the minion tab reopens the knight on the dash tab");
         Click("소환수 보기/스킬"); yield return Frames();
@@ -377,8 +367,8 @@ public static class WorkshopMinionCheck
         if(!knightExisted && Directory.Exists(knightFolder) && !Directory.EnumerateFiles(knightFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(knightFolder,true);
         var split=ProjectContentVariants.Entries.Single(e=>e.id==splitId);
         DraftStore.Forget(split.Document); ProjectContentVariants.Purge(split,fresh:true);
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/소환수"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/소환수");   // 화면이 카탈로그를 다시 읽는다
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==splitId) && !Directory.Exists(made[0]) && Live()==knight && Warnings()==1,"the split skill is gone after the cleanup");
         Debug.Log("[Workshop minions] PASS split a shared skill for one minion");
         // 17. 스킬 보기: 5행, 필터 공유 2행·안 씀 0행 → [복제](안 씀) → 삭제 저장(목록에서 빠짐) → 삭제됨 필터 → 복원 저장 → 다시 삭제 저장 → 파일까지 지우기
@@ -427,8 +417,8 @@ public static class WorkshopMinionCheck
             Click("최근 작업/"+copy.Document); yield return Frames();
             Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+copy.Document)==null,
                 "a recent chip of a deleted skill is dropped with a notice");
-            Click("게임 콘텐츠"); yield return Frames();
-            Click("탭/소환수"); yield return Frames();
+            yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+            yield return WorkshopStatusCheck.Tab("탭/소환수");
         }
         Require(!Directory.Exists(copyFolder) && !ProjectContentVariants.Entries.Any(e=>e.id==copy.id),"the purged folder is gone");
         Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+copy.Document+"\t"),"the purged skill leaves the recent list");
@@ -657,14 +647,25 @@ public static class WorkshopMinionCheck
         {
             DraftStore.Forget(entry.Document); ProjectContentVariants.Purge(entry,fresh:true);
         }
-        Click("탭/아이템"); yield return Frames();
-        Click("탭/소환수"); yield return Frames();   // 화면이 카탈로그를 다시 읽는다
+        yield return WorkshopStatusCheck.Tab("탭/아이템");
+        yield return WorkshopStatusCheck.Tab("탭/소환수");   // 화면이 카탈로그를 다시 읽는다
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==made.id || e.id==shown.id) && !Directory.Exists(folder) && !Listed(made.id) && !Listed(shown.id) && Live()==ice,
             "the new minions are gone after the cleanup");
         Debug.Log("[Workshop minions] PASS delete block, reference button, delete, save key, restore and cleanup");
-        // 27. 얼음 마법사(대쉬 탭에서) F6: 시험장, 칸 1 얼음 마법사(활성)·칸 2 짝 Dash Doll → 도구막대 소환수 실황
+        // 27. [시험 짝] 창: 칸 1 기본 = 고른 얼음 마법사, 칸 2 기본 = 자동 짝 Dash Doll, 같은 계열은 고를 수 없다 → Esc.
+        //     얼음 마법사(대쉬 탭에서) F6: 시험장, 칸 1 얼음 마법사(활성)·칸 2 Dash Doll → 도구막대 소환수 실황
         Click("소환수 탭/기본"); yield return Frames();
-        Require(Text("요약 본문").Contains("시험 짝: "+dash.minionName),"the summary names the trial partner: "+Text("요약 본문"));
+        Require(Text("요약 본문").Contains("시험 짝: "+ice.minionName+" · "+dash.minionName),"the summary names both trial slots: "+Text("요약 본문"));
+        Require(WorkshopTrial.Pair[0]==null && WorkshopTrial.Pair[1]==null,"the trial pair starts on the defaults");
+        Click("시험 짝"); yield return Frames();
+        Require(GameObject.Find("Trial pair")!=null && ButtonText("시험 짝/1")=="고른 소환수 · "+ice.minionName+" ▼" && ButtonText("시험 짝/2")=="자동 짝 · "+dash.minionName+" ▼",
+            "the pair box shows the defaults: "+ButtonText("시험 짝/1")+" / "+ButtonText("시험 짝/2"));
+        Click("시험 짝/2"); yield return Frames();
+        Require(WorkshopStatusCheck.Find("시험 짝/2/"+ice.minionName)?.GetComponentInChildren<TMP_Text>().alpha<1,"slot 2 cannot take slot 1's family");
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Require(GameObject.Find("Trial pair")!=null,"Esc closes the picker first");
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Require(GameObject.Find("Trial pair")==null && Object.FindFirstObjectByType<RoomWorkshopWindow>().CheckPage=="Minions","Esc then closes the pair box and stays on the minion screen");
         Click("소환수 탭/대쉬"); yield return Frames();
         Click("시험 F6");
         if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
@@ -693,7 +694,20 @@ public static class WorkshopMinionCheck
         capture?.Invoke("28");
         Click("활성 칸 바꾸기"); yield return Frames();
         Require(inventory.ActiveSummonSlot==0 && (float)Field(skills,"_swapReadyTime")==ready,"switching back restores slot 1 without the swap cooldown");
-        Debug.Log("[Workshop minions] PASS minion trial: slots, partner, live panel and active slot switch");
+        // 28b. 시험 중 칸 고르기: 칸 2에 다른 계열 → 칸 2에 얼음 마법사(칸 1과 같은 계열이면 맞바꿈) → 원래대로. 시험 짝·지급 목록이 따라오고 활성 칸은 1 그대로다
+        var third=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().SelectMany(g=>g.minionDatas).OfType<MainMinionDataSO>()
+            .First(m=>m!=null && !InventoryManager.IsSameFamily(m,ice) && !InventoryManager.IsSameFamily(m,dash));
+        string thirdId=ProjectParameterBindings.EntryOf(third).id;
+        Click("교체/2"); yield return Frames(); Click("교체/2/"+third.minionName); yield return Frames();
+        Require(inventory.GetSummonAt(0)==ice && inventory.GetSummonAt(1)==third && inventory.ActiveSummonSlot==0 && WorkshopTrial.Pair[1]==thirdId &&
+            WorkshopTrial.Loadout.SequenceEqual(new[]{(iceId,1),(thirdId,2)}),"slot 2 takes another minion and the pair follows");
+        Click("교체/2"); yield return Frames(); Click("교체/2/"+ice.minionName); yield return Frames();
+        Require(inventory.GetSummonAt(0)==third && inventory.GetSummonAt(1)==ice && inventory.ActiveSummonSlot==0,"picking slot 1's family swaps the slots");
+        Click("교체/1"); yield return Frames(); Click("교체/1/"+ice.minionName); yield return Frames();
+        Click("교체/2"); yield return Frames(); Click("교체/2/"+dash.minionName); yield return Frames();
+        Require(inventory.GetSummonAt(0)==ice && inventory.GetSummonAt(1)==dash && inventory.ActiveSummonSlot==0 && WorkshopTrial.Pair[0]==iceId && WorkshopTrial.Pair[1]==dashId &&
+            Label("실황/슬롯").text=="칸1 "+ice.minionName+"(활성) · 칸2 "+dash.minionName,"the slots return to the ice mage and Dash Doll: "+Label("실황/슬롯").text);
+        Debug.Log("[Workshop minions] PASS minion trial: slots, partner, live panel, active slot switch and in-trial slot picks");
         // 29. 편집으로: 소환수 화면·얼음 마법사·대쉬 탭, 미저장 없음
         Click("편집으로");
         yield return WorkshopStatusCheck.Workshop();
@@ -702,7 +716,14 @@ public static class WorkshopMinionCheck
             WorkshopStatusCheck.Find("소환수 탭/대쉬")?.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink,"returning reopens the ice mage on the dash tab");
         Click("소환수 탭/기본"); yield return Frames();
         Require(!DraftStore.Unsaved.Any(),"minion check leaves nothing unsaved");
-        Debug.Log("[Workshop minions] PASS return to the minion screen");
+        // 시험 중에 고른 두 칸이 [시험 짝]에 남는다 → 기본(고른 소환수·자동 짝)으로 돌린다
+        Click("시험 짝"); yield return Frames();
+        Require(ButtonText("시험 짝/1")==ice.minionName+" ▼" && ButtonText("시험 짝/2")==dash.minionName+" ▼","the pair box keeps the slots picked in the trial");
+        Click("시험 짝/1"); yield return Frames(); Click("시험 짝/1/고른 소환수 · "+ice.minionName); yield return Frames();
+        Click("시험 짝/2"); yield return Frames(); Click("시험 짝/2/자동 짝 · "+dash.minionName); yield return Frames();
+        Require(WorkshopTrial.Pair[0]==null && WorkshopTrial.Pair[1]==null,"the pair box returns to the defaults");
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Debug.Log("[Workshop minions] PASS return to the minion screen and the pair setting");
     }
     private static MainMinionDataSO Minion(string name)
     {
@@ -716,6 +737,7 @@ public static class WorkshopMinionCheck
     private static Transform Detail()=>GameObject.Find("Minion detail").transform.Find("Content");
     private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
     private static TMP_Text Label(string name)=>Texts().Single(t=>t.name==name);
+    private static string ButtonText(string button)=>WorkshopStatusCheck.Find(button)?.GetComponentInChildren<TMP_Text>().text;
     // 목록 행("소환수/<GUID>"), 위에서 아래 순.
     private static Button[] ListRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="소환수 목록").OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();

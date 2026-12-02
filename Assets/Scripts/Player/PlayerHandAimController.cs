@@ -4,8 +4,9 @@ using UnityEngine;
 [DefaultExecutionOrder(1500), RequireComponent(typeof(SpriteRenderer))]
 public sealed class PlayerHandAimController : MonoBehaviour
 {
-    [SerializeField, Range(.01f,.15f)] private float strikeResponse = .033f;
-    [SerializeField, Range(.035f,.25f)] private float returnResponse = .10f;
+    [SerializeField, Range(.01f,.15f), Tooltip("공격 중 주먹이 자세를 따라잡는 시간입니다. 짧을수록 빠릅니다.")] private float strikeResponse = .033f;
+    [SerializeField, Range(.035f,.25f), Tooltip("평소 주먹이 자세를 따라잡는 시간입니다. 짧을수록 빠릅니다.")] private float returnResponse = .10f;
+    [SerializeField, Range(.5f,2f), Tooltip("손 기준점에서 주먹까지 거리의 배율입니다. 1이 원본 자세입니다.")] private float handSpacing = 1f;
     private MeleeCombatController melee;
     private SpriteRenderer source;
     private HandPoseCatalog catalog;
@@ -96,7 +97,7 @@ public sealed class PlayerHandAimController : MonoBehaviour
         var renderer = hand.renderer;
         renderer.enabled = sprite != null;
         if (sprite == null) { hand.visible = false; return; }
-        var target = transform.TransformPoint(local);
+        var target = transform.TransformPoint(local * handSpacing);
         float rotation = transform.eulerAngles.z;
         if (warp || !hand.visible)
         {

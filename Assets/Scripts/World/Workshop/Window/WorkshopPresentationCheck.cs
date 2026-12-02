@@ -38,25 +38,21 @@ public static class WorkshopPresentationCheck
         var motion=Load<TextMotionLibrary>("Assets/Resources/UI/TextMotion.asset");
         string cameraDoc=Doc(camera), skinDoc=Doc(skin), motionDoc=Doc(motion), feedbackDoc=Doc(feedback);
 
-        // 1. 허브 헤더: 탭 여섯 + [탭 더 보기](마지막 탭 뒤, ? 앞, 이름표 = 숨은 탭 '화면·연출 · 사운드') · 메뉴는 Esc로 닫힘 · 메뉴 행 탭/화면·연출 → 화면·연출,
-        //    그 화면의 헤더는 켜진 탭을 보이는 줄 끝에 둔다(전체·상태이상·아이템·몬스터·화면·연출 + [탭 더 보기] = 소환수 · 장비 · 사운드).
+        // 1. 허브 헤더: 탭 줄 없이 [화면 고르기](캡션 '전체 ▼') · 목록은 Esc로 닫힘 · 목록 행 탭/화면·연출 → 화면·연출, 그 화면의 캡션은 '화면·연출 ▼'이고 위치 표시가 보인다.
         Click("처음 화면"); yield return Frames();
-        Click("게임 콘텐츠"); yield return Frames();
-        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비"},"화면·연출 · 사운드");
-        Click("탭 더 보기"); yield return Frames();
-        Require(window.CheckTabMenu && Active("탭/화면·연출")!=null && window.CheckHeaderTabs.Length==6,"the overflow menu lists the hidden tab without adding header tabs");
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+        RequireScreenPick(window,"전체");
+        Click(RoomWorkshopWindow.ScreenPick); yield return Frames();
+        Require(window.CheckTabMenu && Active("탭/화면·연출")!=null && window.CheckHeaderTabs.Length==0,"the screen list opens without adding header tabs");
         yield return WorkshopItemCheck.Press(Key.Escape);
-        Require(!window.CheckTabMenu && window.CheckPage=="Content" && Active("탭/화면·연출")==null,"Esc closes the overflow menu and stays on the hub ("+window.CheckPage+")");
+        Require(!window.CheckTabMenu && window.CheckPage=="Content" && Active("탭/화면·연출")==null,"Esc closes the screen list and stays on the hub ("+window.CheckPage+")");
         yield return WorkshopStatusCheck.Tab("탭/화면·연출");
-        Require(window.CheckPage=="Presentation" && !window.CheckTabMenu,"the menu row opens the presentation screen ("+window.CheckPage+" · "+window.CheckNotice+")");
-        RequireTabs(window,new[]{"게임 콘텐츠","탭/상태이상","탭/아이템","탭/몬스터","탭/화면·연출"},"소환수 · 장비 · 사운드");
-        var lit=Active("탭/화면·연출");
-        string tip=lit.GetComponent<WorkshopTip>()?.caption?.Invoke();
-        Require(lit.GetComponentInChildren<TMP_Text>().color==WorkshopUI.Ink && window.CheckText("위치")==null && tip==window.CheckLocation && tip.StartsWith("게임 콘텐츠 › 화면·연출 › ",StringComparison.Ordinal),
-            "the lit tab tag reads the location ("+tip+" / "+window.CheckLocation+")");
+        Require(window.CheckPage=="Presentation" && !window.CheckTabMenu,"the list row opens the presentation screen ("+window.CheckPage+" · "+window.CheckNotice+")");
+        RequireScreenPick(window,"화면·연출");
+        Require(window.CheckLocation.StartsWith("게임 콘텐츠 › 화면·연출 › ",StringComparison.Ordinal),"the location reads the presentation screen ("+window.CheckLocation+")");
         WorkshopStatusCheck.VerifyText("presentation");
         capture?.Invoke("1");
-        Debug.Log("[Workshop presentation] PASS header overflow menu, Esc and the lit tab");
+        Debug.Log("[Workshop presentation] PASS screen picker, Esc and the caption");
 
         // 2. 보기 여섯: 목록 행 ≥1, 고른 묶음의 상세에 '필드 없음' 없음, 글리프·넘침. 연출 보기의 효과 행 제목은 번호 + 이름이다.
         //    3의 자리 검사를 위해 보기마다 묶음 경로를 모은다. 연출 카탈로그 live 쓰기(칸 약 2,400 다시 만들기) 시간을 기록한다(명세 위험 3·18).
@@ -392,7 +388,7 @@ public static class WorkshopPresentationCheck
         try
         {
             Click("처음 화면"); yield return Frames();
-            Click("게임 콘텐츠"); yield return Frames();
+            yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
             Require(Active("플레이테스트")?.interactable==true,"the playtest tile opens");
             Click("플레이테스트"); yield return Frames();
             Click("플레이테스트/다시 보기"); yield return Frames();
@@ -415,22 +411,15 @@ public static class WorkshopPresentationCheck
         Require(!DraftStore.Unsaved.Any(),"the presentation check leaves nothing unsaved: "+string.Join(", ",DraftStore.Unsaved.Select(d=>d.entry.Document)));
     }
 
-    // 헤더 탭이 이 순서이고 겹치지 않으며, [탭 더 보기]가 마지막 탭 뒤 ? 앞(x−4) 안에 있고 이름표가 숨은 탭 캡션이다.
-    internal static void RequireTabs(RoomWorkshopWindow window,string[] names,string hidden)   // 사운드 검사 1도 쓴다
+    // 게임 콘텐츠 헤더: 탭 줄이 없고 [화면 고르기] 캡션이 '<화면> ▼'이며 [?] 앞(x−4)에서 끝나고, 위치 표시(이름 "위치")가 보인다. 다른 화면 검사도 쓴다.
+    internal static void RequireScreenPick(RoomWorkshopWindow window,string screen)
     {
-        var tabs=window.CheckHeaderTabs;
-        Require(tabs.Select(t=>t.name).SequenceEqual(names),"header tabs are "+string.Join(", ",tabs.Select(t=>t.name)));
-        var more=Active("탭 더 보기");
-        Require(more!=null,"the header has the overflow button");
-        float limit=((RectTransform)window.CheckButton("단축키").transform).anchoredPosition.x-4, end=0;
-        foreach(var b in tabs.Append(more))
-        {
-            var r=(RectTransform)b.transform;
-            Require(r.anchoredPosition.x>=end,b.name+" does not overlap the button before it");
-            end=r.anchoredPosition.x+r.sizeDelta.x;
-        }
-        string tip=more.GetComponent<WorkshopTip>()?.caption?.Invoke();
-        Require(end<=limit && tip==hidden,"the overflow button ends at x"+end+" before x"+limit+" and names the hidden tabs ("+tip+")");
+        var pick=Active(RoomWorkshopWindow.ScreenPick);
+        Require(pick!=null && window.CheckHeaderTabs.Length==0,"the header has the screen picker and no tab row ("+window.CheckHeaderTabs.Length+" tabs)");
+        var r=(RectTransform)pick.transform;
+        float limit=((RectTransform)window.CheckButton("단축키").transform).anchoredPosition.x-4;
+        Require(WorkshopStatusCheck.Screen()==screen+" ▼" && r.anchoredPosition.x+r.sizeDelta.x<=limit,"the picker reads '"+WorkshopStatusCheck.Screen()+"' and ends before x"+limit);
+        Require(window.CheckText("위치")!=null,"the location label shows beside the picker");
     }
     // 지금 색과 RGB가 다른 팔레트 칸(색/3,2를 먼저). ColorPicker가 연 오버레이의 칸 버튼이다.
     private static Button PaletteCell(Color32 current)
