@@ -17,9 +17,10 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-// 제작실 상태이상 화면 검사. WorkshopPlayModeCheck(Editor 어셈블리)가 게임 설정 화면에서 부른다(처음 화면을 거쳐 게임 콘텐츠로 간다).
+// 제작실 상태이상 화면 검사. 제작실 창이 열린 플레이 모드에서 부르면 처음 화면을 거쳐 게임 콘텐츠로 간다.
+// 10~12단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
 // DraftStore·WorkshopTrial·ProjectParameters·RoomWorkshopWindow.StatusRows 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
-// 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(이어지는 '메뉴'에서 미저장 확인이 뜨지 않는다).
+// 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(미저장이 남지 않아 이어지는 WorkshopItemCheck가 다른 화면으로 가도 미저장 확인이 뜨지 않는다).
 public static class WorkshopStatusCheck
 {
     private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
@@ -97,11 +98,11 @@ public static class WorkshopStatusCheck
         Require(WorkshopTrial.Active && DraftStore.Previewing && StatusRules.POISON_TICK_DAMAGE==published+2,"trial previews the unsaved draft");
         Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.GetComponentsInParent<Transform>().Any(t=>t.name.StartsWith(WorkshopCatalog.DummyName,StringComparison.Ordinal))),
             "arena dummy is an active enemy");
-        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="미저장 초안으로 시험 중"),"toolbar says the trial uses the draft");
+        Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("미저장 초안으로 시험 중")),"toolbar says the trial uses the draft");   // 마을 밖 시험은 안내 줄에 <color>로 합쳐진다
         Click("상태이상 부여"); Click("대상/가까운 적"); Click("부여/중독"); yield return Frames();
         Require(CharacterStatus.ActiveEnemies.Any(s=>s!=null && s.HasStatus(StatusType.Poison)),"toolbar poisons the dummy");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text=="중독 → 1/1 걸림"),"toolbar reports the hit count");
-        Click("편집으로  F6");
+        Click("편집으로");
         yield return Workshop();
         RequireRestored(published);
         // 9. 게임 오버로 돌아와도 같다
@@ -160,30 +161,39 @@ public static class WorkshopStatusCheck
             Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null);
         yield return Frames();
     }
-    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다.
+    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다. 문제를 모두 모아 한 번에 실패한다.
+    // 이름표(WorkshopTip)를 단 버튼은 가리키면 전체 이름이 보이므로 넘침만 뺀다(최근·고정 칩, 재료 칸 등).
     internal static void VerifyText(string row)
     {
         var canvas=GameObject.Find("Workshop canvas");
+        var problems=new List<string>();
         foreach(var text in canvas.GetComponentsInChildren<TMP_Text>())
         {
             if(text.font!=null && text.font.atlasPopulationMode==AtlasPopulationMode.Static)
             {
                 string plain=new string(Regex.Replace(text.text,"<[^>]*>","").Where(c=>c>=' ').ToArray());
-                Require(text.font.HasCharacters(plain,out List<char> missing) || missing.Count==0,
-                    row+": '"+text.text+"' has glyphs missing from "+text.font.name+": "+new string(missing?.ToArray() ?? Array.Empty<char>()));
+                if(!text.font.HasCharacters(plain,out List<char> missing) && missing?.Count>0)
+                    problems.Add("'"+text.text+"' has glyphs missing from "+text.font.name+": "+new string(missing.Distinct().ToArray()));
             }
-            if(text.GetComponentInParent<Button>()?.name.Contains("최근")==true) continue;
-            Require(!(text.overflowMode==TextOverflowModes.Ellipsis && text.isTextOverflowing),row+": '"+text.text+"' does not fit its box");
+            if(text.GetComponentInParent<Button>() is Button owner && owner.GetComponent<WorkshopTip>()!=null) continue;
+            if(text.overflowMode==TextOverflowModes.Ellipsis && text.isTextOverflowing) problems.Add("'"+text.text+"' does not fit its box");
         }
+        Require(problems.Count==0,row+": "+string.Join(" / ",problems.Take(6))+(problems.Count>6 ? " … +"+(problems.Count-6) : ""));
     }
     internal static Button Find(string name)=>Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None)
         .Where(b=>b.name==name).OrderByDescending(b=>b.gameObject.activeInHierarchy).FirstOrDefault();
-    // 같은 이름의 활성 버튼이 둘이면 실패한다(WorkshopPlayModeCheck.Button과 같은 규칙).
+    // 같은 이름의 활성 버튼이 둘이면 실패한다. 캡션이 바뀌는 버튼은 WorkshopUI.Button의 id로 이름을 고정한다.
     internal static void Click(string name)
     {
         var found=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name==name).ToArray();
         Require(found.Length==1,found.Length+" active buttons named '"+name+"'");
         found[0].onClick.Invoke();
+    }
+    // 게임 콘텐츠 헤더 탭을 누른다. 헤더에 보이면 그 탭, 넘침 메뉴에 있으면 [탭 더 보기] → 메뉴 행(이관 계획 P6 명세 D3, 행 id = 탭 id).
+    internal static IEnumerator Tab(string id)
+    {
+        if(!(Find(id) is Button shown && shown.gameObject.activeInHierarchy)){ Click("탭 더 보기"); yield return Frames(); }
+        Click(id); yield return Frames();
     }
     internal static IEnumerator Frames(int count=2)
     {

@@ -32,7 +32,7 @@ public partial class MeleeCombatController : MonoBehaviour
     private int ComboLength => PLAYER_COMBO_LENGTH;
 
     // 소환수 자동 공격은 플레이어 평타와 연결되지 않는다(CastSummonBasicAttack 참고). 주기는
-    // PlayerSkillController.autoAttackInterval 이 정한다 — finisher.internalCooldown 은 쓰지 않는다.
+    // PlayerSkillController.autoAttackInterval 이 정한다.
 
     [Header("콤보 설정")]
     [SerializeField] private float comboResetTime = 1.0f;

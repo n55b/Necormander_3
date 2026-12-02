@@ -12,8 +12,9 @@ using UnityEngine.UI;
 public sealed partial class RoomWorkshopWindow : MonoBehaviour
 {
     public WorkshopCatalog catalog;
-    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Home and the area header come from the in-game tool move.
-    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items }
+    // Desk·Map·Game·Compare·Passage are the level workshop. Content·Status·Items·Monsters·Minions·Home and the area header come from the in-game tool move.
+    // 새 페이지는 끝에 더한다(인덱스 = 등록표·헤더 탭 순서).
+    private enum Page { Desk, Map, Game, Balance, Parameters, Dialogue, Translations, Art, Compare, Passage, Content, Status, Home, Items, Monsters, Minions, Equipment, Presentation, Sound }
     private enum Tool { Select, Paint, Erase, Sample, Door, Enemy, Prop, Start, Stamp, Auto, Rect, Fill }
     private Page page;
     private Tool tool;
@@ -111,6 +112,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         RevertPiecePreview();
         applyPiece=null; refreshers.Clear();
         bool sameRoom=next==Page.Map && page==Page.Map && workspace!=null && viewport!=null && preview!=null && preview==drawnPreview;
+        if(next!=page) helpOpen=false;   // 단축키 카드는 연 화면의 것이다. 다른 화면으로 가면 닫는다(지도 ⇄ 비교 포함)
         page=next;
         // The same room stays open: keep the map picture and the name box, rebuild only the panels around them.
         if (sameRoom) { RedrawMapPanels(); RestoreTyping(typing); return; }
@@ -126,7 +128,16 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         }
         int tabsEnd=page==Page.Map ? 0 : DrawHeader();
         Btn("메뉴",586,5,46,20,Leave);
-        if (page!=Page.Map) Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로").interactable=CanGoBack();
+        if (page!=Page.Map)
+        {
+            var back=Btn("← 뒤로",BackX,5,50,20,Back,false,"뒤로");
+            back.interactable=CanGoBack();
+            HintOn(back,"뒤로  Esc · 마우스 뒤로 버튼  ·  직전 화면과 항목으로");
+            // 지도의 [단축키 ?]와 같은 카드(Keymap.cs DrawHelp). 지도 밖에서는 '제작실 공통' 쪽부터 연다. 자리는 미저장 버튼 왼쪽이다.
+            // 캡션은 '?'만 둔다: 탭 끝~이 버튼 사이의 위치 표시가 '… › 아이템 › <이름>'(Micro 96px)을 담아야 한다(아이템 검사 17).
+            var help=Btn("?",BackX-89,5,24,20,()=>{helpOpen=!helpOpen;Draw(page);},helpOpen,"단축키");
+            HintOn(help,"단축키 표  ?  ·  저장·되돌리기·뒤로 키와 시험 중 디버그 키");
+        }
         DrawUnsavedButton();
         if (page==Page.Map)
         {
@@ -144,7 +155,9 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         }
         DrawLocation(tabsEnd);                      // 화면이 헤더 줄에 둔 버튼을 피한다
         if(page!=Page.Desk) Refocus(kept);          // 방 목록은 DrawLibrary가 기존 규칙(검색→'검색' 치환, 기본 포커스)으로 고른다
-        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 영역·미저장 목록 → 모달 → 상태 줄
+        if(helpOpen) DrawHelp();                    // 단축키 카드: 페이지를 덮고, 헤더에서 여는 영역·미저장 목록은 그 위에 뜬다
+        if(areaMenuOpen) DrawAreaMenu();            // 그리는 순서: 헤더 → 페이지 → 단축키 카드 → 영역·탭 넘침·미저장 목록 → 확인 모달 → 상태 줄
+        if(tabMenuOpen) DrawTabMenu();
         if(unsavedOpen) DrawUnsavedList();
         if(pendingConfirm!=null) DrawConfirm();     // Draw가 몇 번 다시 돌아도 모달이 남는다
         DrawStatusLine();
@@ -173,14 +186,32 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     }
     private void DrawStatusLine()
     {
-        string hint = page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
-            !string.IsNullOrEmpty(notice) ? notice : page == Page.Map ? MapHint() :
-            page is Page.Status or Page.Items ? "Ctrl+S 저장 · Ctrl+Z 되돌리기 · F6 시험" :
-            page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
-            page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : "";
-        feedback=WorkshopUI.Label(content,hint,9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
+        feedback=WorkshopUI.Label(content,StatusLine(),9,page==Page.Map ? 328 : 335,page==Page.Map ? 256 : 623,page==Page.Map ? 15 : 19);
         if (page==Page.Map)
             WorkshopUI.Label(content,"휠 확대 · 우클릭 끌기 이동 · M 자석 · ? 단축키",9,344,256,15);
+    }
+    // 상태 줄에 머무는 문구: 알림(notice)이 있으면 그것, 없으면 화면별 기본 안내. 호버 안내(HintOn)도 떠날 때 이 문구로 돌아간다.
+    private string StatusLine() => page == Page.Passage ? "이동 범위는 착지점에서 상하좌우로 이어진 바닥 타일 기준입니다." :
+        !string.IsNullOrEmpty(notice) ? notice :
+        page == Page.Desk && PrefabMode ? "저장 위치  ·  "+WorkshopPrefabs.Root+"/<태그>/Variants" :
+        page is Page.Desk or Page.Home ? (ProjectContentStore.Authoring ? "저장 위치  ·  프로젝트 DATA" : "프로젝트 DATA에 연결하면 콘텐츠를 편집할 수 있습니다.") : StatusHint();
+    // 버튼을 가리키는 동안 상태 줄에 line을 띄운다(포인터만, 키보드 선택은 아님). 떠나거나 버튼이 사라지면 StatusLine()으로 돌아간다.
+    // 지도에서는 StatusLine()이 알림 또는 MapHint()라 방 편집의 옛 동작과 같다.
+    // 콘텐츠 화면의 저장은 Draw 뒤 Say한다. 다시 그린 버튼이 멈춘 포인터 아래 생기면 다음 프레임에 enter를 받으므로,
+    // 2프레임 안에 띄운 알림은 덮지 않는다(떠났다 다시 오면 안내가 뜬다). 지도는 팀원 동작 그대로 둔다.
+    private void HintOn(Component target,string line)
+    {
+        if (target==null || string.IsNullOrEmpty(line)) return;
+        var hint=target.gameObject.AddComponent<WorkshopHover>();
+        hint.enter=()=>{ if (feedback!=null && (page==Page.Map || string.IsNullOrEmpty(notice) || Time.frameCount-noticeFrame>2)) feedback.text=line; };
+        hint.exit=()=>{ if (feedback!=null && feedback.text==line) feedback.text=StatusLine(); };
+    }
+    // 상태 줄 기본 안내. 지도는 도구 안내이고, 그 밖의 화면은 PageEntry에 연결된 키(Save·Draft·Trial)로 만든다.
+    private string StatusHint()
+    {
+        if(page==Page.Map) return MapHint();
+        var e=pages[(int)page];
+        return string.Join(" · ",new[]{ e.Save!=null ? "Ctrl+S 저장" : null, e.Draft!=null ? "Ctrl+Z 되돌리기" : null, e.Trial!=null ? "F6 시험" : null }.Where(s=>s!=null));
     }
     // A redraw while someone is typing puts the caret back in the rebuilt box of the same name.
     private void RestoreTyping(TMP_InputField typed)
@@ -202,6 +233,25 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     // id는 GameObject 이름이 된다. 검사가 이름으로 누르므로 캡션이 바뀌어도 이름은 고정한다.
     private Button Btn(string title,int x,int y,int w,int h,Action action,bool selectedTab=false,string id=null) =>
         WorkshopUI.Button(content,title,x,y,w,h,()=>Safe(action),selectedTab,id);
+    // 검색칸(방 목록·재료 목록·콘텐츠 목록·처음 화면 찾기 공용). apply는 앞뒤 공백을 뗀 검색어를 받는다(×는 "").
+    // hint: 빈 칸 안내(placeholder, 칸 안 5px·Small). clear: 검색어가 있으면 칸 오른쪽 끝 16px ×(id "검색어 지우기").
+    // count≥0: 검색어가 있으면 × 왼쪽에 맞는 개수 "n개"(Micro, 이름 "검색 건수"). 방 편집 목록은 건수를 목록 아래에 따로 쓴다.
+    // submitOnly: Enter(와 화면의 [검색])로만 적용한다(방 편집 목록). 아니면 칸을 떠날 때도 적용하고, 같은 검색어면 다시 그리지 않는다.
+    private TMP_InputField SearchBox(string name,string query,int x,int y,int w,int h,Action<string> apply,string hint=null,int count=-1,bool clear=true,bool submitOnly=false)
+    {
+        var field=Input(name,query,x,y,w,h);
+        if(hint!=null){ field.placeholder=WorkshopUI.Label(field.transform,hint,5,0,w-10,h); field.ForceLabelUpdate(); }
+        if(submitOnly) field.onSubmit.AddListener(_=>Safe(()=>apply(field.text.Trim())));
+        else field.onEndEdit.AddListener(v=>{ if(v.Trim()!=query) Safe(()=>apply(v.Trim())); });
+        if(query.Length==0) return field;
+        if(clear) Btn("×",x+w-18,y+(h-16)/2,16,16,()=>apply(""),false,"검색어 지우기");
+        if(count>=0)
+        {
+            var shown=WorkshopUI.Label(field.transform,count+"개",(clear ? w-20 : w-4)-30,0,30,h,8);
+            shown.name="검색 건수"; shown.alignment=TextAlignmentOptions.MidlineRight; shown.color=WorkshopUI.Mint;
+        }
+        return field;
+    }
     // A button that steps through values: click goes forward, right-click goes back.
     private Button Stepper(string title,int x,int y,int w,int h,Action<int> step)
     {
@@ -215,10 +265,11 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         try { action(); }
         catch(Exception ex) { Say(ex.Message); Debug.LogWarning("[Workshop] "+ex.Message); }
     }
-    private void Say(string message) { notice=message; if(feedback!=null) feedback.text=message; }
+    private int noticeFrame=-9;   // Say한 프레임(HintOn이 방금 알림을 덮지 않게)
+    private void Say(string message) { notice=message; noticeFrame=Time.frameCount; if(feedback!=null) feedback.text=message; }
     private void Navigate(Page next)
     {
-        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; notice="";
+        CloseMap(); listPage=0; drawer=false; encounterOpen=false; areaMenuOpen=false; tabMenuOpen=false; notice="";
         pendingDelete=null; savePanel=false; leavePrompt=false; Draw(next);
     }
     // 방은 저장 전에도 임시 저장 칸에 남는다. 확인하는 것은 콘텐츠(수치·대사·번역·아트) 미저장뿐이다.
@@ -259,6 +310,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         var keys=Keyboard.current;
         if(pendingConfirm!=null){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ pendingConfirm=null; Draw(page); } return; }   // 미저장 확인 모달
         if(areaMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ areaMenuOpen=false; Draw(page); } return; }        // 영역 전환 목록: 지도 입력도 멈춘다
+        if(tabMenuOpen){ if(keys!=null && keys.escapeKey.wasPressedThisFrame){ tabMenuOpen=false; Draw(page); } return; }          // 탭 넘침 메뉴도 같다
         var entry=pages[(int)page];
         // Esc·마우스 뒤로(방 편집 밖): 맨 위 팝업 → 미저장 목록 → 인라인 편집이 없을 때 뒤로. 방 편집의 Esc·나가기는 지도 입력(UpdateMap)이 그대로 쓴다.
         bool escape=keys!=null && keys.escapeKey.wasPressedThisFrame;
@@ -266,6 +318,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         {
             if(WorkshopUI.CloseOverlay()) return;
             if(unsavedOpen){ unsavedOpen=false; Draw(page); return; }
+            if(helpOpen){ helpOpen=false; Draw(page); return; }
             if(!EditingInline()){ Safe(Back); return; }
         }
         // 키보드가 없어도(검사가 가상 키보드를 뺀 뒤) 지도 포인터 입력은 돌아야 한다.
@@ -274,13 +327,22 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         if(ctrl && shift && keys.sKey.wasPressedThisFrame && ProjectContentStore.Authoring){Safe(SaveAllDocuments);return;}
         if(page!=Page.Map)
         {
+            // ? 단축키 카드(입력 중이 아닐 때). 카드가 열린 동안 화면 키는 쉰다(지도 카드와 같다. 모두 저장은 위에서 이미 돈다).
+            if(keys.slashKey.wasPressedThisFrame && !InputFocused()){ helpOpen=!helpOpen; Draw(page); return; }
+            if(helpOpen) return;
             if(ctrl && !shift && keys.sKey.wasPressedThisFrame && entry.Save!=null){CommitPendingInputs();Safe(entry.Save);return;}
             if(!InputFocused())
             {
                 var draft=entry.Draft?.Invoke();
                 bool redo=keys.yKey.wasPressedThisFrame || shift && keys.zKey.wasPressedThisFrame;
                 if(draft!=null && ctrl && (keys.zKey.wasPressedThisFrame || keys.yKey.wasPressedThisFrame))
-                { if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)) Draw(page); return; }
+                {
+                    string[] none={"더 되돌릴 것이 없습니다.","다시 실행할 것이 없습니다."};   // 지도 History와 같은 문구
+                    // notice는 화면을 옮길 때까지 남는다. 되돌리기가 다시 되면 '없습니다' 안내만 걷는다(지도는 OpenMap이 비운다).
+                    if(redo ? DraftStore.Redo(draft) : DraftStore.Undo(draft)){ if(Array.IndexOf(none,notice)>=0) notice=""; Draw(page); }
+                    else Say(none[redo ? 1 : 0]);
+                    return;
+                }
                 if(ctrl && keys.fKey.wasPressedThisFrame){OpenFind();return;}
                 if(keys.f6Key.wasPressedThisFrame && entry.Trial!=null){Safe(entry.Trial);return;}
             }

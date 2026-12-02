@@ -51,10 +51,9 @@ public sealed partial class RoomWorkshopWindow
         if(art==null)
         {
             artEntries??=WorkshopArtSource.Entries();
-            var search=Input("아트 검색",artSearch,12,39,335,24);
-            search.onEndEdit.AddListener(query=>{if(query==artSearch)return;artSearch=query;artPage=0;Draw(page);});
-            Btn("기준 팔레트",470,39,148,24,()=>OpenArt(artEntries.Single(a=>a.source=="PALETTE/necrohanderPalette.aseprite")));
             var entries=artEntries.Where(e=>e.source.IndexOf(artSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+            SearchBox("아트 검색",artSearch,12,39,335,24,query=>{artSearch=query;artPage=0;Draw(page);},"원본 경로 검색",entries.Length);
+            Btn("기준 팔레트",470,39,148,24,()=>OpenArt(artEntries.Single(a=>a.source=="PALETTE/necrohanderPalette.aseprite")));
             int pages=Math.Max(1,(entries.Length+7)/8);
             artPage=Mathf.Clamp(artPage,0,pages-1);
             for(int n=artPage*8;n<Math.Min(entries.Length,(artPage+1)*8);n++)

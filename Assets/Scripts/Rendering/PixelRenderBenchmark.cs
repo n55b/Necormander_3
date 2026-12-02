@@ -577,8 +577,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             bool trigger = section == "area-trigger-hit";
             var previousHP = targets.Select(h => h.CurHP).ToArray();
             int contacts = 0, immediate = 0, numbers = 0, emitted = 0, drops = 0;
-            int labelsBefore = 0, sparksBefore = 0, visibleBefore = 0, lastContact = -1;
-            int targetsWithSparks = 0;
+            int labelsBefore = 0, sparksBefore = 0, visibleBefore = 0, starvedBefore = 0, lastContact = -1;
+            int targetsWithSparks = 0, starvedTargets = 0;
             int flashes = 0;
             double pulseMs = 0, dropMs = 0;
             var box = Instantiate(prefab, center, Quaternion.identity);
@@ -595,6 +595,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     immediate = manager.DamageLabelsShown - labelsBefore;
                     emitted = sparks.Emitted - sparksBefore;
                     targetsWithSparks = sparks.VisibleEnemyHits - visibleBefore;
+                    starvedTargets = sparks.BudgetStarvedEnemyHits - starvedBefore;
                 });
             for (int i = 0; i < targets.Length && section != "area-repeat-hit"; i++)
             {
@@ -616,6 +617,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 labelsBefore = manager.DamageLabelsShown;
                 sparksBefore = sparks.Emitted;
                 visibleBefore = sparks.VisibleEnemyHits;
+                starvedBefore = sparks.BudgetStarvedEnemyHits;
                 if (trigger) { box.SetManualHitOnly(false); return; }
                 long start = Stopwatch.GetTimestamp();
                 box.PulseDamageOverlapping();
@@ -629,7 +631,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 if (lethal ? targets[i] == null || targets[i].IsDead : targets[i] != null && targets[i].CurHP < previousHP[i])
                     affected++;
             report.sceneResources.Add($"{prefix}{section} targets={targets.Length} contacts={contacts} affected={affected} immediate={immediate} numbers={numbers} sparks={emitted} drops={drops}");
-            report.sceneResources.Add($"{prefix}{section} sparkTargets={targetsWithSparks} pulseMs={pulseMs:F2} dropMs={dropMs:F2}");
+            report.sceneResources.Add($"{prefix}{section} sparkTargets={targetsWithSparks} budgetStarved={starvedTargets} pulseMs={pulseMs:F2} dropMs={dropMs:F2}");
             report.sceneResources.Add($"{prefix}{section} hitFlashes={flashes}");
             Destroy(box.gameObject);
         }

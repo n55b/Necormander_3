@@ -17,11 +17,25 @@ using UnityEngine;
 public static class ProjectParameters
 {
     // 세이브·목록 키라 화면에서 뺀다. 아래 표시 이름 표에 있는 원본의 최상위 이름 필드만 연다.
-    private static readonly string[] KeyNames={"id","key","itemName","minionName","equipmentName"};
+    private static readonly string[] KeyNames={"id","key","itemName","minionName","equipmentName","clusterName"};
     // 세이브 키가 아닌 표시 이름. 판정은 SO의 실제 타입(minionName은 MinionDataSO 선언이라 선언 타입으로 보면 메인 소환수까지 열린다).
     // 변형의 이름은 definition.json title 하나라 변형에서는 열지 않는다.
-    private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName")};
+    private static readonly (Type owner,string field)[] DisplayNames={(typeof(ItemSO),"itemName"),(typeof(EquipmentSO),"equipmentName"),(typeof(EnemyMinionDataSO),"minionName"),
+        (typeof(MainMinionDataSO),"minionName"),(typeof(EnemyClusterSO),"clusterName")};
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
+    // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
+    private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
+    // 참조 목록 칸(계획 4.1-6, 소환수 evolutions·장비 upgradeOptions): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
+    private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions"),(typeof(EquipmentSO),"upgradeOptions")};
+    // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).
+    internal static string[] ReferenceIds(string value)
+    {
+        var ids=(value ?? "").Split(',').Where(id=>id.Length>0).ToArray();
+        if(ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length) throw new InvalidDataException("같은 항목이 두 번 들어 있습니다. "+value);
+        return ids;
+    }
+    // DesignerInspector(Editor 어셈블리)가 소유 타입에서 막을 칸. 읽기 전용(WorkshopReadOnly)은 Unity가 고치는 칸이라 뺀다.
+    public static HashSet<string> EditablePaths(ScriptableObject target)=>new(Fields(target).Where(f=>!f.readOnly).Select(f=>f.path),StringComparer.Ordinal);
     // 애니메이터 상태 이름과 패턴 문구 원본은 보이기만 한다.
     private static readonly string[] ReadOnlyPrefixes={"animState_","label_"};
 
@@ -36,17 +50,34 @@ public static class ProjectParameters
         internal float min=float.NegativeInfinity,max=float.PositiveInfinity;
         internal bool readOnly;
         internal bool IsReference=>typeof(ScriptableObject).IsAssignableFrom(type);
-        // 그림 참조(Sprite). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다.
+        internal bool IsReferenceList=>type.IsArray && typeof(ScriptableObject).IsAssignableFrom(type.GetElementType());
+        // 그림·음원 참조(Sprite·손 AOC·AudioClip). 값은 WorkshopCatalog.assets의 키 "<텍스처 GUID>:<조각 이름>"이다. 손 AOC·음원은 키 "<GUID>".
         internal bool IsAsset=>!IsReference && typeof(UnityEngine.Object).IsAssignableFrom(type);
+        // 음원 목록 칸(SoundClipGroup.clips 등): 값 하나 "<키>,<키>". 같은 키 반복과 빈 칸(빈 토큰 = null)을 그대로 둔다.
+        internal bool IsAssetList=>type==typeof(AudioClip[]);
         internal string Format(object value)=>IsReference ? ProjectParameterBindings.Reference((ScriptableObject)value) :
+            IsReferenceList ? string.Join(",",((Array)value ?? Array.Empty<object>()).Cast<ScriptableObject>().Where(x=>x!=null).Select(ProjectParameterBindings.Reference)) :
             IsAsset ? WorkshopCatalog.AssetKey((UnityEngine.Object)value) ?? "(기존 연결)" :
+            IsAssetList ? string.Join(",",((AudioClip[])value ?? Array.Empty<AudioClip>()).Select(c=>WorkshopCatalog.AssetKey(c) ?? "(기존 연결)")) :
+            type==typeof(Color) ? "#"+ColorUtility.ToHtmlStringRGBA((Color)value) :
             Convert.ToString(value,CultureInfo.InvariantCulture);
         internal string Text()=>Format(read());
         internal object Parse(string value)
         {
             if(readOnly) throw new InvalidDataException(label+" 은(는) 읽기 전용입니다.");
             if(IsReference)return ProjectParameterBindings.Resolve(value,type);
+            if(IsReferenceList)
+            {
+                var ids=ReferenceIds(value);
+                var array=Array.CreateInstance(type.GetElementType(),ids.Length);
+                for(int i=0;i<ids.Length;i++) array.SetValue(ProjectParameterBindings.Resolve(ids[i],type.GetElementType()),i);
+                return array;
+            }
             if(IsAsset) return value.Length==0 ? null : WorkshopCatalog.FindAsset(value,type);
+            if(IsAssetList) return value.Length==0 ? Array.Empty<AudioClip>() :
+                value.Split(',').Select(k=>k.Length==0 ? null : (AudioClip)WorkshopCatalog.FindAsset(k,typeof(AudioClip))).ToArray();
+            if(type==typeof(Color)) return ColorUtility.TryParseHtmlString(value,out var color) && value.StartsWith("#",StringComparison.Ordinal) ? color :
+                throw new InvalidDataException(label+" 색은 #RRGGBBAA입니다.");
             if(type==typeof(string)) return value;
             if(type.IsEnum)
             {
@@ -119,6 +150,7 @@ public static class ProjectParameters
                 if(f.IsInitOnly || f.IsNotSerialized || f.IsDefined(typeof(HideInInspector)) ||
                     (!f.IsPublic && !f.IsDefined(typeof(SerializeField)) && !f.IsDefined(typeof(SerializeReference)))) continue;
                 if(Array.IndexOf(KeyNames,f.Name)>=0 && f.Name!=displayName || f.Name.EndsWith("Id",StringComparison.Ordinal)) continue;
+                if(depth==0 && Array.Exists(HiddenFor,h=>h.owner.IsInstanceOfType(root) && h.field==f.Name)) continue;
                 bool readOnly=locked || f.IsDefined(typeof(WorkshopReadOnlyAttribute)) || ReadOnlyPrefixes.Any(p=>f.Name.StartsWith(p,StringComparison.Ordinal));
                 Func<object> get=()=>f.GetValue(read());
                 void Set(object v) { var owner=read(); f.SetValue(owner,v); if(type.IsValueType) write(owner); }
@@ -129,6 +161,8 @@ public static class ProjectParameters
                     meta=new Meta{label=parent==null ? d.label : parent.label+" · "+d.label,help=d.help,unit=d.unit,scale=d.scale,
                         group=parent==null ? header : parent.group};
                 }
+                if(depth==0 && Array.Exists(ReferenceLists,r=>r.owner.IsInstanceOfType(root) && r.field==f.Name))
+                { fields.Add(Make(f.FieldType,prefix+f.Name,f.Name,get,Set,readOnly,meta)); continue; }
                 Add(f.FieldType,get,Set,prefix+f.Name,depth,fields,f,readOnly,keyProblems,meta);
             }
         }
@@ -142,8 +176,30 @@ public static class ProjectParameters
     {
         if(typeof(UnityEngine.Object).IsAssignableFrom(t))
         {
-            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite))
+            if(typeof(ScriptableObject).IsAssignableFrom(t) && t.Assembly==typeof(WorkshopRoom).Assembly || t==typeof(Sprite) || t==typeof(AnimatorOverrideController) || t==typeof(AudioClip))
                 fields.Add(Make(t,path,info.Name,read,write,readOnly,meta));
+            return;
+        }
+        // 음원 목록과 색은 값 하나다(위젯·3자 병합 단위). 음원 목록은 아래 null 반환·목록 펼치기보다 먼저 가로챈다.
+        if(t==typeof(AudioClip[]) || t==typeof(Color)){ fields.Add(Make(t,path,info.Name,read,write,readOnly,meta)); return; }
+        // 정수 벡터: 필드가 private(m_X)라 프로퍼티 x·y·z를 정수 칸 "<칸>/x"로 연다. 상자 사본을 고친 뒤 write로 되쓴다.
+        if(t==typeof(Vector2Int) || t==typeof(Vector3Int))
+        {
+            foreach(string axis in t==typeof(Vector2Int) ? new[]{"x","y"} : new[]{"x","y","z"})
+            {
+                var prop=t.GetProperty(axis);
+                fields.Add(Make(typeof(int),path+"/"+axis,axis,()=>prop.GetValue(read()),v=>{ var o=read(); prop.SetValue(o,v); write(o); },readOnly,
+                    meta==null ? null : new Meta{label=meta.label+" · "+axis.ToUpperInvariant(),help=meta.help,unit=meta.unit,group=meta.group,scale=meta.scale}));
+            }
+            return;
+        }
+        // 실수 벡터: 공개 필드 x·y·z·w를 숫자 칸 "<칸>/x"로 연다(Traverse의 값 타입 되쓰기).
+        // 축 필드(Vector2.x)에는 라벨 사전 줄이 없으므로 설명·단위·배율은 정수 벡터처럼 상위 칸의 것을 쓴다(MinionFinisher.hitBoxSize의 "유닛" 등).
+        if(t==typeof(Vector2) || t==typeof(Vector3) || t==typeof(Vector4))
+        {
+            int first=fields.Count;
+            Traverse(t,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta);
+            if(meta!=null) for(int i=first;i<fields.Count;i++){ fields[i].help=meta.help; fields[i].unit=meta.unit; fields[i].scale=meta.scale; }
             return;
         }
         if(t.IsEnum || t==typeof(bool) || t==typeof(string) || t==typeof(int) || t==typeof(byte) || t==typeof(float) || t==typeof(double))
@@ -177,9 +233,7 @@ public static class ProjectParameters
             return;
         }
         var concrete=read().GetType();
-        if(concrete.IsSerializable && (concrete.Assembly==typeof(ProjectParameters).Assembly ||
-            concrete==typeof(Color) || concrete==typeof(Color32) || concrete==typeof(Vector2) || concrete==typeof(Vector3) ||
-            concrete==typeof(Vector2Int) || concrete==typeof(Vector3Int)))
+        if(concrete.IsSerializable && concrete.Assembly==typeof(ProjectParameters).Assembly)
             Traverse(concrete,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta);
     }
 
@@ -188,10 +242,11 @@ public static class ProjectParameters
     internal static string Original(ScriptableObject source,Field field)=>originals.TryGetValue(source,out var values) &&
         values.TryGetValue(field.path,out var original) ? field.Format(original) : field.Text();
     private static readonly HashSet<string> skipped=new(StringComparer.Ordinal);
-    internal static void Apply(ScriptableObject source,JObject values)
+    // known: 이 소스의 지금 구조로 만든 칸 표(DraftStore의 값 한 칸 쓰기). 없으면 여기서 만든다.
+    internal static void Apply(ScriptableObject source,JObject values,IReadOnlyDictionary<string,Field> known=null)
     {
         if(values.Count==0 && !Applied(source)) return;
-        var fields=Fields(source).ToDictionary(f=>f.path,StringComparer.Ordinal);
+        IReadOnlyDictionary<string,Field> fields=known ?? Fields(source).ToDictionary(f=>f.path,StringComparer.Ordinal);
         var pending=new Dictionary<Field,object>();
         foreach(var pair in values)
         {
@@ -225,6 +280,31 @@ public static class ProjectParameters
         [typeof(ItemSO)]=("주머니 효과는 바로, 상점 진열은 다음 상점 생성부터",_=>{ if(ItemPouch.Instance!=null) ItemPouch.Instance.Refresh(); }),
         [typeof(GrowthRegistrySO)]=("다음 보상·새 게임부터",null),
         [typeof(ShopRegistrySO)]=("다음 상점 생성부터",null),
+        [typeof(EnemyMinionDataSO)]=("다음에 나오는 적부터",null),   // BaseEntity.Initialize가 소환할 때 읽는다
+        [typeof(EnemyClusterSO)]=("다음 웨이브부터",null),          // NormalRoomEvent가 웨이브마다 군집을 고른다
+        [typeof(EnemyClusterRegistrySO)]=("다음 웨이브부터",null),
+        [typeof(MinionRegistrySO)]=("다음 층부터",null),             // 층 엘리트는 층을 만들 때 뽑는다(MapGenerator.PickFloorElite)
+        [typeof(MapGenerationDataSO)]=("다음 층 생성부터",null),
+        [typeof(MainMinionDataSO)]=("바로(다음 공격·시전부터) · 마을·보상 후보는 다음에 열 때부터",null),   // 시전·자동 공격·대쉬가 쓸 때마다 SO를 읽는다
+        [typeof(MinionActionSkillSO)]=("다음 시전부터",null),
+        [typeof(EquipmentSO)]=("평타·손 모양·세렌디피티는 바로 · 패시브는 다음 장착·층부터",null),   // 스탯형 패시브는 장착·플레이어 생성 때 계산해 붙인다
+        [typeof(EntitySoundProfile)]=("바로(다음 소리부터)",null),   // EntitySoundSet이 재생할 때마다 프로필 목록을 읽는다
+        // 사운드 화면(이관 계획 P6 명세 7.6). UI 소리의 창 이름 찾기 캐시는 창 목록이 바뀌면 비운다. 플레이어 소리는 재생할 때마다 읽는다.
+        [typeof(UISoundSettings)]=("바로",s=>((UISoundSettings)s).InvalidateCache()),
+        [typeof(PlayerAttackSoundData)]=("바로",null),
+        // 화면·연출 설정 SO(이관 계획 P6 명세 4.3). 렌즈는 읽기 전용이라 CameraSettingsSO.Changed(렌즈 다시 적용)는 부르지 않는다.
+        // 방향 표시·공격 전조 외곽선(색·굵기)은 공용 재질이 Changed 때만 복사하므로 그 재질만 다시 칠한다.
+        [typeof(CameraSettingsSO)]=("바로",_=>PixelVectorShape.ApplyStyle()),
+        [typeof(HitBoxColorConfigSO)]=("다음 판정부터",null),
+        [typeof(FeedbackCatalog)]=("다음 재생부터",null),
+        [typeof(AtmosphereLibrary)]=("바로",null),
+        [typeof(TerrainReliefProfile)]=("다음 방부터",null),           // WallContactShadows가 방을 그릴 때 절벽 높이를 굽는다
+        [typeof(ParticleLibrary)]=("바로",null),                       // WorldSparkField가 방출할 때마다 예산을 읽는다
+        [typeof(TextMotionLibrary)]=("다음 표시부터",null),
+        [typeof(CombatTextLibrary)]=("다음 표시부터",null),
+        [typeof(StatusEffectPalette)]=("다음 표시부터",s=>((StatusEffectPalette)s).ClearLookup()),
+        [typeof(UISkinSettings)]=("바로",_=>UISkinSettings.NotifyChanged()),   // 켜진 스킨 부품(UISkinPart)이 다시 칠한다
+        [typeof(UIChrome)]=("다음에 여는 창부터",null),
     };
     internal static string When(ScriptableObject source)=>source!=null && Reflect.TryGetValue(source.GetType(),out var r) ? r.when : null;
     internal static void Restore()

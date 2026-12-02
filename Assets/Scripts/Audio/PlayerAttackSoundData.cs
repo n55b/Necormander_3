@@ -18,8 +18,6 @@ public class PlayerAttackSoundData : ScriptableObject
     public AudioClip[] playerHurtClips;
 
     [Header("콤보 설정")]
-    public float comboResetTime = 1.2f;
-
     [Range(0f, 0.05f)]
     [Tooltip("콤보마다 pitch 상승량")]
     public float pitchIncreasePerCombo = 0.02f;

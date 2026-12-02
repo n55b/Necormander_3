@@ -106,7 +106,7 @@ internal static class LightingPanelCheck
             click = Click(mouse, Button("장면 기본값 복원"),.5f);
             while (click.MoveNext()) yield return click.Current;
             Require(LightingPreview.Active == null && settings.groundShadowAngle == original &&
-                Mathf.Abs(atmosphere.GetVector("_Sun").w - LightingPreview.DefaultHighlight) < .001f,
+                Mathf.Abs(atmosphere.GetVector("_Sun").w - settings.sunHighlight * settings.sunIntensity) < .001f,
                 "restore releases overrides and restores the authored rim light");
             Debug.Log("[LightingPanel] PASS F8, pointer, sun, elevation, tint, highlight, bloom, mist, persistence and reset.");
         }

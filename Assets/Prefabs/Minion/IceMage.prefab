@@ -525,39 +525,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41466e2c6d085894da9d33a4469a1c7e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  sounds:
-  - clips:
-    - {fileID: 8300000, guid: 65e89f505bbd62b4ba9a0b4ef4cc5550, type: 3}
-    volume: 0.28
-    pitchMin: 0.98
-    pitchMax: 1.03
-    enabled: 1
-    volumeVariation: 0.07
-    minPlaybackInterval: 0.08
-    priority: 128
-    audibleRange: 22
-    name: "\uD3C9\uD0C0 \xB7 \uC5BC\uC74C \uB9C8\uBC95 (\uC801\uC911\uC74C \uBCC4\uB3C4
-      \uC5C6\uC74C)"
-    trigger: 2
-    animationState: Basic
-    minInterval: 0.07
-    delay: 0
-  - clips:
-    - {fileID: 8300000, guid: f140f8488c6ce2d4a925206623033ff4, type: 3}
-    volume: 0.23
-    pitchMin: 0.97
-    pitchMax: 1.03
-    enabled: 1
-    volumeVariation: 0.07
-    minPlaybackInterval: 0.08
-    priority: 128
-    audibleRange: 22
-    name: "\uC2A4\uD0AC \xB7 \uBE59\uACB0 \uC8FC\uBB38 (\uC801\uC911\uC74C \uBCC4\uB3C4
-      \uC5C6\uC74C)"
-    trigger: 2
-    animationState: Skill
-    minInterval: 0.07
-    delay: 0
+  profile: {fileID: 11400000, guid: 0134b82f5b854f78aae6c0d91aea3b42, type: 2}
   health: {fileID: 0}
   listenAnimationEvents: 1
 --- !u!1001 &6584214910452323628

@@ -35,7 +35,7 @@ public class SaveData
 public class EquipmentSaveData
 {
     public string equipmentSOName;                          // EquipmentSO 에셋 이름
-    public int enhanceLevel;
+    public int enhanceLevel;                                // 쓰기만 한다. 불러올 때 장비의 upgradeStage로 다시 정한다(JSON 필드 유지)
     public float serendipityElapsed;
     public float moveBuffRemaining;
 }

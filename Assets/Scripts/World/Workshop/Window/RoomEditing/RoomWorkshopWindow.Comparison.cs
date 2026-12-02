@@ -64,10 +64,14 @@ public sealed partial class RoomWorkshopWindow
     private void ComparePanBy(WorkshopPreview side,Vector2 fromUV,Vector2 toUV) { side.Pan(fromUV,toUV); CompareFollow(side); }
     private void ShowCompareZoom() { if(compareZoom!=null) compareZoom.text=preview.ZoomLabel; }
 
-    // Page keys of the comparison (Pages.cs). Esc and mouse back already return to editing through Back.
-    private void ComparisonKeys()
+    // Page keys of the comparison and the passage preview (Pages.cs). Esc and mouse back already return to editing through Back.
+    private void ComparisonKeys() => PairKeys((compareLeft,comparison),(compareRight,preview));
+    private void PassageKeys() => PairKeys((passageBefore,preview),(passageAfter,comparison));
+    // Wheel zoom and right/middle drag over two pictures of the same room (rect, the preview drawn in it).
+    // Both always show the same spot at the same scale (CompareFollow), so the pair is the map and the comparison preview.
+    private void PairKeys((RectTransform rect,WorkshopPreview map) a,(RectTransform rect,WorkshopPreview map) b)
     {
-        if(comparison==null || preview==null || compareLeft==null || compareRight==null) return;
+        if(a.map==null || b.map==null || a.rect==null || b.rect==null) return;
         var mouse=Mouse.current; if(mouse==null) return;
         var screen=PixelViewport.PointerForCanvas(canvas,mouse.position.ReadValue());
         Vector2 Local(RectTransform rect)
@@ -77,28 +81,29 @@ public sealed partial class RoomWorkshopWindow
         }
         // Not clamped: a drag keeps moving the view after the pointer leaves the picture.
         Vector2 UV(RectTransform rect,Vector2 p) => new((p.x-rect.rect.xMin)/rect.rect.width,(p.y-rect.rect.yMin)/rect.rect.height);
-        Vector2 left=Local(compareLeft), right=Local(compareRight);
-        bool overLeft=compareLeft.rect.Contains(left), overRight=compareRight.rect.Contains(right);
+        Vector2 left=Local(a.rect), right=Local(b.rect);
+        bool overLeft=a.rect.rect.Contains(left), overRight=b.rect.rect.Contains(right);
         bool held=mouse.rightButton.isPressed || mouse.middleButton.isPressed;
         bool pressed=mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
-        if(!held) comparePan=null;
-        else if(comparePan!=null && !pressed)
+        // A drag that started on another page's pair (or a closed preview) is dropped.
+        if(!held || comparePan!=a.map && comparePan!=b.map) comparePan=null;
+        if(comparePan!=null && !pressed)
         {
-            var rect=comparePan==comparison ? compareLeft : compareRight;
-            var point=comparePan==comparison ? left : right;
+            var rect=comparePan==a.map ? a.rect : b.rect;
+            var point=comparePan==a.map ? left : right;
             ComparePanBy(comparePan,UV(rect,comparePointer),UV(rect,point));
             comparePointer=point;
         }
-        else if(pressed && (overLeft || overRight))
+        else if(held && pressed && (overLeft || overRight))
         {
-            comparePan=overLeft ? comparison : preview;
+            comparePan=overLeft ? a.map : b.map;
             comparePointer=overLeft ? left : right;
         }
         float scroll=mouse.scroll.ReadValue().y;
         // One step per notch, as on the map; high-resolution wheels send many small events.
         if(scroll!=0 && (overLeft || overRight) && Time.unscaledTime>=zoomReady)
         {
-            CompareZoom(overLeft ? comparison : preview,overLeft ? UV(compareLeft,left) : UV(compareRight,right),scroll>0 ? 1 : -1);
+            CompareZoom(overLeft ? a.map : b.map,overLeft ? UV(a.rect,left) : UV(b.rect,right),scroll>0 ? 1 : -1);
             zoomReady=Time.unscaledTime+.08f;
         }
     }
@@ -172,6 +177,9 @@ public sealed partial class RoomWorkshopWindow
                 target.Value.position=shownIn.World(original); shownIn.PositionOutlines();
             };
             Btn("취소",12,108,90,24,()=>Draw(page));
+            // 고른 배치물이 적이면 몬스터 화면의 그 적으로 간다(연결 이동). 방은 Doc에 남으므로 ← 뒤로가 이 지도로 돌아온다(Session.cs Restore).
+            if(ProjectContentStore.Authoring && PieceEnemy(target.Key) is EnemyMinionDataSO foe && EnsureCatalog().FirstOrDefault(e=>e.source==foe) is { } enemy)
+                Btn("몬스터 화면",106,108,137,24,()=>{ RevertPiecePreview(); OpenMonsters(enemy.Document); },false,"몬스터 화면에서 열기");
             applyPiece=()=>{
                 if(!Read(out var next)) throw new System.IO.InvalidDataException("좌표 또는 계산식을 확인하세요 (-512 ~ 512).");
                 revertPiece=null; pieceFields=default;
@@ -186,6 +194,14 @@ public sealed partial class RoomWorkshopWindow
             Btn("배치 적용",247,108,120,24,applyPiece);
         }
         finally{content=previous;}
+    }
+    // 배치물의 적 데이터(BaseEntity.MinionData, 프리팹 변형이 덮어쓴 값). 새로 놓은 것은 카탈로그 프리팹, 방 원본에 있던 것은 원본 프리팹의 그 오브젝트(키 = 원본 경로).
+    private EnemyMinionDataSO PieceEnemy(string key)
+    {
+        var placed=Doc.pieces.Find(p=>p.id==key);
+        var body=!string.IsNullOrEmpty(placed?.catalog) ? catalog.FindPiece(placed.catalog)?.prefab?.transform
+            : WorkshopCatalog.Resolve(catalog.FindRoom(Doc.template).room.transform,key);
+        return body!=null ? body.GetComponentInChildren<BaseEntity>(true)?.MinionData : null;
     }
     private System.Action applyPiece, revertPiece;
     private (TMPro.TMP_InputField x, TMPro.TMP_InputField y) pieceFields;

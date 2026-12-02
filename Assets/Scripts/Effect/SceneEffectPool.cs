@@ -49,16 +49,4 @@ internal static class SceneEffectPool<T> where T : Component
         foreach (var key in empty) queues.Remove(key);
         empty.Clear();
     }
-
-#if LEVEL_WORKSHOP_QA
-    internal static int RetainedCount
-    {
-        get
-        {
-            int count = 0;
-            foreach (var queue in queues.Values) count += queue.Count;
-            return count;
-        }
-    }
-#endif
 }

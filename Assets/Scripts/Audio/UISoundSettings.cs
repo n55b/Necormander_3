@@ -5,12 +5,29 @@ using UnityEngine;
 /// <summary>
 /// UI 소리 설정 — 창 열림/닫힘(창마다 다르게), 버튼·아이템 칸 마우스 올림/클릭, 상점 구매 성공/실패.
 /// 위치: Assets/Resources/UI/UISoundSettings.asset
-/// 소리를 넣고 바로 들어보려면: Tools > 기획 > 사운드 테스트 툴 → [UI 소리] 탭
+/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > UI(창 추가·빼기 포함. 인스펙터는 제작실이 편집하는 칸이 읽기 전용)
 /// </summary>
 [CreateAssetMenu(fileName = "UISoundSettings", menuName = "사운드/UI 소리 설정", order = 1)]
 public class UISoundSettings : ScriptableObject
 {
     public const string ResourcePath = "UI/UISoundSettings";
+
+    /// <summary>게임에서 열림/닫힘 신호를 보내는 창들. (코드 이름, 설명) 설정 파일 만들기와 제작실 [+ 창 추가] 후보.</summary>
+    public static readonly (string name, string label)[] KnownWindows =
+    {
+        ("Reward", "보상 선택"),
+        ("HandSlot", "소환수 습득 · 교체"),
+        ("Augment", "증강 선택"),
+        ("Map", "전체 지도 (M)"),
+        ("Shop", "상점"),
+        ("Dialogue", "대화"),
+        ("Pouch", "아이템 주머니 (V)"),
+        ("PlayerInfo", "장착 정보 (C)"),
+        ("PlayerInfoDetails", "장착 정보 · 상세 펼치기"),
+        ("Option", "옵션 (ESC)"),
+        ("GameOver", "게임 오버 (열림만)"),
+        ("GameClear", "게임 클리어 (열림만)"),
+    };
 
     private static UISoundSettings _active;
     private static bool _searched;
@@ -33,7 +50,7 @@ public class UISoundSettings : ScriptableObject
     public class WindowSound
     {
         [HideInInspector, WorkshopKey] public string id;
-        [KoLabel("창 이름 (코드 이름)"), Tooltip("코드가 UIEventBus.NotifyOpen/Close 로 보내는 이름과 정확히 같아야 합니다. 사운드 테스트 툴의 재생 기록에서 실제 이름을 확인할 수 있습니다.")]
+        [KoLabel("창 이름 (코드 이름)"), Tooltip("코드가 UIEventBus.NotifyOpen/Close 로 보내는 이름과 정확히 같아야 합니다. 제작실 재생 기록에서 실제 이름을 확인할 수 있습니다.")]
         public string uiName = "";
         [KoLabel("설명"), Tooltip("사람이 알아보기 위한 이름입니다. 게임 동작에는 영향이 없습니다.")]
         public string label = "";

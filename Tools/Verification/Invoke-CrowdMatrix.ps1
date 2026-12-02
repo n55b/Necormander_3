@@ -100,12 +100,19 @@ for ($run = 1; $run -le $Runs; $run++) {
                     if ($MaxAreaFrameMs -gt 0 -and $row[0].worst -gt $MaxAreaFrameMs) {
                         $overBudget += "$section $([math]::Round($row[0].worst, 2))ms ($file)"
                     }
-                    if ($spread.Count -ne 1 -or $spread[0] -notmatch 'sparkTargets=64 ') {
+                    if ($spread.Count -ne 1 -or $spread[0] -notmatch 'sparkTargets=(\d+) budgetStarved=(\d+) ') {
                         throw "Hit sparks did not reach the crowd in $section. See $file"
                     }
-                    $flights = if ($drops) { 6 } else { 0 }
-                    if ($report.sceneResources -notcontains "$section hitFlashes=64 finishingFlights=$flights") {
-                        throw "Hit flashes or finishing poses changed in $section. See $file"
+                    # Physics-trigger hits land in the same step as enemy projectiles striking walls, whose important
+                    # sparks can spend WorldSparkField's frame budget first (user decision 2026-12-02: keep the budget).
+                    # A target may go without a spark only when that frame's budget was already spent.
+                    $explained = if ($phase -eq 'area-trigger-hit') { [int]$Matches[2] } else { 0 }
+                    if ([int]$Matches[1] + $explained -ne 64) {
+                        throw "Hit sparks did not reach the crowd in $section. See $file"
+                    }
+                    # Finishing flights were retired with FinisherFlight (51aef674); kills no longer launch a pose.
+                    if ($report.sceneResources -notcontains "$section hitFlashes=64") {
+                        throw "Hit flashes changed in $section. See $file"
                     }
                 }
                 if ($report.sceneResources -notcontains "${prefix}area clear=True items=9 picked=9 gold=200") {

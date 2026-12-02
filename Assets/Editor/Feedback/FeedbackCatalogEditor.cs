@@ -12,8 +12,12 @@ public sealed class FeedbackCatalogEditor : Editor
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
+        // 수치 칸은 제작실이 맡는다(DesignerInspectorView.Locked, 이관 계획 P6 명세 D8). 미리보기 버튼·기존 연출 원본 편집기·프리팹 칸은 그대로 쓴다.
+        KoreanEditorText.Help("수치는 제작실 > 게임 콘텐츠 > 화면·연출 > 연출, 효과음은 제작실 > 게임 콘텐츠 > 사운드 > 게임 행동에서 편집합니다. 회색 칸은 여기서 바꿔도 반영되지 않습니다.", MessageType.Info);
         EditorGUILayout.LabelField("카메라·시간 연출", KoreanEditorText.Style(EditorStyles.boldLabel));
-        EditorGUILayout.PropertyField(serializedObject.FindProperty("impactProfiles"), new GUIContent("타격별 프리셋"), true);
+        var impacts = serializedObject.FindProperty("impactProfiles");
+        using (new EditorGUI.DisabledScope(DesignerInspectorView.Locked(impacts)))
+            EditorGUILayout.PropertyField(impacts, new GUIContent("타격별 프리셋"), true);
         previewKind = (ImpactKind)EditorGUILayout.EnumPopup("미리 볼 타격", previewKind);
         previewDirection = EditorGUILayout.Vector2Field("타격 방향", previewDirection);
         var manager = CameraManager.Instance;
@@ -61,10 +65,13 @@ public sealed class FeedbackCatalogEditor : Editor
         for(int i=0;i<effects.arraySize;i++)
         {
             var entry=effects.GetArrayElementAtIndex(i);
-            string label=$"{entry.FindPropertyRelative("cue").intValue:00} · {entry.FindPropertyRelative("title").stringValue}";
+            int cue=entry.FindPropertyRelative("cue").intValue;
+            if(DesignerInspectorLabels.RetiredCues.Contains((FeedbackCue)cue)) continue;
+            string label=$"{cue:00} · {entry.FindPropertyRelative("title").stringValue}";
             if(!string.IsNullOrWhiteSpace(search)&&!label.Contains(search)) continue;
             EditorGUILayout.BeginHorizontal();
-            var on=entry.FindPropertyRelative("enabled"); on.boolValue=EditorGUILayout.ToggleLeft(label,on.boolValue);
+            var on=entry.FindPropertyRelative("enabled");
+            using(new EditorGUI.DisabledScope(DesignerInspectorView.Locked(on))) on.boolValue=EditorGUILayout.ToggleLeft(label,on.boolValue);
             if(GUILayout.Button(entry.isExpanded?"접기":"조절",GUILayout.Width(44))) entry.isExpanded=!entry.isExpanded;
             EditorGUILayout.EndHorizontal();
             if(!entry.isExpanded) continue;
@@ -83,7 +90,7 @@ public sealed class FeedbackCatalogEditor : Editor
     {
         var field=type.GetField(property.name);
         var label=DesignerInspectorLabels.Content(field,property.displayName,property.tooltip);
-        EditorGUILayout.PropertyField(property,label,true);
+        using(new EditorGUI.DisabledScope(DesignerInspectorView.Locked(property))) EditorGUILayout.PropertyField(property,label,true);
     }
 
     private static System.Collections.IEnumerator PreviewHits(CameraManager manager, ImpactKind kind, Vector2 direction)

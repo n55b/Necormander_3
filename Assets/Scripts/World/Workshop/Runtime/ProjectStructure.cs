@@ -30,6 +30,8 @@ internal static class ProjectStructure
     // 원래 목록: Rebuild가 다시 계산하기 전의 내용. 변형의 가입 판정은 이것으로 한다(원본이 삭제돼도 판정이 같다).
     internal static IList Original(IList list)=>list!=null && pristine.TryGetValue(list,out var kept) ? kept : list;
     internal static void Join(ScriptableObject asset,ScriptableObject registry,string field)=>implicitJoins.Add((asset,registry,field));
+    // 지금 적용한 삭제 표시(바인딩·초안 적용 뒤의 값). 편집 모드(플레이 밖)에서는 비어 있다. 화면 목록·선택기는 창의 Removed(Entry)(초안 → 디스크)를 쓴다.
+    internal static bool Removed(ScriptableObject so)=>so!=null && specs.TryGetValue(so,out var s) && s.removed;
     internal static bool Touched(ScriptableObject so)=>so!=null && (listOriginals.Keys.Any(k=>k.owner==so) ||
         ProjectContentVariants.Lists(so).Any(l=>l.list!=null && pristine.ContainsKey(l.list)));
 
@@ -37,8 +39,9 @@ internal static class ProjectStructure
     {
         var source=entry.source;
         var lists=new Dictionary<string,Dictionary<string,Line>>(StringComparer.Ordinal);
-        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템만 있으므로 다른 타입의 삭제 표시는 무시한다(장비 세이브가 풀리지 않게).
-        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO};
+        // 실행 중에는 Validate를 거치지 않는다. 세이브 해석(retired)은 아이템·메인 소환수·장비만 있고 적·군집·패턴·소환수 스킬·소리 프로필은 세이브되지 않아 목록(스킬·프로필은 제작실 선택기)에서만 빠진다.
+        // 장비는 세이브 해석(GrowthRegistrySO.ResolveSavedEquipment의 retired)이 있어 삭제 표시한 장비를 든 세이브도 풀린다. 그 밖의 타입의 삭제 표시는 무시한다.
+        var spec=new Spec{removed=files.ContainsKey(RemovedFile) && source is ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO or EquipmentSO or EntitySoundProfile};
         foreach(var pair in files)
         {
             if(!IsStructure(pair.Key) || pair.Key==RemovedFile) continue;
@@ -84,7 +87,7 @@ internal static class ProjectStructure
     // 레지스트리마다 Lists(registry) 목록을 다시 만든다. DATA가 그 목록에 아무 영향이 없으면 참조·내용을 그대로 둔다.
     internal static void Rebuild(IEnumerable<ScriptableObject> registries)
     {
-        bool Removed(object o)=>o is ScriptableObject so && specs.TryGetValue(so,out var s) && s.removed;
+        bool Removed(object o)=>o is ScriptableObject so && ProjectStructure.Removed(so);
         foreach(var registry in registries)
         {
             var growth=registry as GrowthRegistrySO;   // Growth 목록은 모두 세이브 해석 목록이라 MEMBERS를 따르지 않는다(D2)
@@ -155,7 +158,7 @@ internal static class ProjectStructure
     }
 #endif
 
-    // 저장·빌드 검증. startingItems: 지금 시작 아이템의 id(편집 모드는 Growth 문서 값 또는 에셋 값, 실행 중은 살아 있는 값).
+    // 저장·빌드 검증. startingItems: 지금 시작 아이템·장비의 id(편집 모드는 Growth 문서 값 또는 에셋 값, 실행 중은 살아 있는 값).
     internal static void Validate(Entry entry,IReadOnlyDictionary<string,string> files,Func<string,ScriptableObject> registryById,ICollection<string> startingItems)
     {
         var source=entry.source;
@@ -168,8 +171,9 @@ internal static class ProjectStructure
                 var data=JObject.Parse(pair.Value);
                 if(data.Count!=1 || data["removed"]?.Type!=JTokenType.Boolean || !(bool)data["removed"])
                     throw new InvalidDataException(where+" · 삭제 표시는 {\"removed\":true}입니다");
-                if(source is not ItemSO) throw new InvalidDataException(where+" · 이 판은 아이템 삭제만 지원합니다");
-                if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템은 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템을 먼저 바꾸세요");
+                if(source is not (ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO or EquipmentSO or EntitySoundProfile)) throw new InvalidDataException(where+" · 이 판은 아이템·소환수·몬스터·군집·패턴·소환수 스킬·장비·소리 프로필 삭제만 지원합니다");
+                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹·패턴이 직접 씁니다)");
+                if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템·장비는 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템·장비를 먼저 바꾸세요");
                 continue;
             }
             var (kind,name,id)=Split(pair.Key,entry);
@@ -184,7 +188,7 @@ internal static class ProjectStructure
                 continue;
             }
             var registry=registryById(name);
-            if(registry is not (GrowthRegistrySO or ShopRegistrySO)) throw new InvalidDataException(where+" · 가입할 레지스트리를 찾을 수 없습니다");
+            if(!ProjectContentVariants.IsRegistry(registry)) throw new InvalidDataException(where+" · 가입할 레지스트리를 찾을 수 없습니다");
             var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==id).list;
             if(list==null) throw new InvalidDataException(where+" · 레지스트리에 없는 목록입니다");
             if(registry is GrowthRegistrySO) throw new InvalidDataException(where+" · 세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
@@ -287,7 +291,7 @@ internal static class ProjectStructure
     // 원래 상태(원래 목록에 있었는지, 변형이면 자동 가입)와 같으면 파일을 두지 않는다.
     internal static void SetMember(Dictionary<string,string> files,ScriptableObject target,ScriptableObject registry,string field,bool included)
     {
-        if(registry is not ShopRegistrySO) throw new InvalidOperationException("세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
+        if(registry is GrowthRegistrySO || !ProjectContentVariants.IsRegistry(registry)) throw new InvalidOperationException("세이브 해석 목록은 가입을 바꾸지 않습니다. 삭제 표시를 쓰세요");
         var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==field).list ?? throw new InvalidOperationException("레지스트리에 없는 목록입니다: "+field);
         string rid=ProjectParameterBindings.Reference(registry);
         if(!Guid.TryParseExact(rid,"N",out _)) throw new InvalidOperationException("바인딩되지 않은 레지스트리입니다: "+registry.name);
@@ -318,7 +322,8 @@ internal static class ProjectStructure
     // 바인딩된 엔트리의 참조 필드 중 asset을 가리키는 것. 살아 있는 SO라 에셋 배선과 DATA 덮어쓰기를 함께 잡는다.
     internal static IEnumerable<(string owner,string label,string document,string path)> References(ScriptableObject asset,IEnumerable<Entry> catalog)=>
         catalog.Where(e=>e.source!=null && e.source!=asset).SelectMany(e=>ProjectParameters.Fields(e.source,labels:true)
-            .Where(f=>f.IsReference && ReferenceEquals(f.read(),asset)).Select(f=>(e.Title,f.label,e.Document,f.path)));
+            .Where(f=>f.IsReference && ReferenceEquals(f.read(),asset) || f.IsReferenceList && f.read() is Array a && Array.IndexOf(a,asset)>=0)
+            .Select(f=>(e.Title,f.label,e.Document,f.path)));
     private static Type Element(Type element,string name,string where)
     {
         var type=element.Assembly.GetType(name);

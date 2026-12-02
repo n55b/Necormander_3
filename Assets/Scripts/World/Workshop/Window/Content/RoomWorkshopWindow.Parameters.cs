@@ -90,7 +90,7 @@ public sealed partial class RoomWorkshopWindow
                 // 조각 이름은 시트마다 겹치므로(Frame_0 등) 그림 버튼의 고정 이름은 "그림/<키>"다.
                 var candidates=dataField.IsAsset ?
                     (WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>()).Where(a=>a.asset!=null && dataField.type.IsInstanceOfType(a.asset))
-                        .Select(a=>(id:a.key,title:a.asset.name)).ToArray() :
+                        .Select(a=>(id:a.key,title:string.IsNullOrEmpty(a.title) ? a.asset.name : a.title)).ToArray() :
                     dataCatalog.Where(e=>dataField.type.IsInstanceOfType(e.source)).OrderBy(e=>e.Title,StringComparer.Ordinal).Select(e=>(id:e.id,title:e.Title)).ToArray();
                 int referencePages=Math.Max(1,(candidates.Length+5)/6);
                 referencePage=Mathf.Clamp(referencePage,0,referencePages-1);
@@ -153,16 +153,14 @@ public sealed partial class RoomWorkshopWindow
             }
             Btn("원본값으로",107,196,117,23,()=>{DraftStore.Set(paramDraft,dataField,null);dataField=null;Draw(page);});
             Btn("취소",236,196,75,23,()=>{dataField=null;Draw(page);});
-            Btn("프로젝트에 저장",455,196,165,23,SaveParameters,true);
+            HintOn(Btn("프로젝트에 저장",455,196,165,23,SaveParameters,true),SaveHint);
             return;
         }
-        var search=Input("데이터 검색",dataSearch,12,40,261,23);
-        search.onEndEdit.AddListener(value=>{if(value==dataSearch)return;dataSearch=value;dataPage=0;Draw(page);});
         string blocked=dataEntry==null ? null : paramDraft.Blocked;
         if(blocked!=null)
         {   // 이 판에 없는 키가 든 문서: 저장을 막고 정리 버튼을 같은 자리에 둔다.
             WorkshopUI.Label(content,blocked,282,40,220,23,8);
-            Btn("판 차이 정리",505,40,118,23,()=>{DraftStore.DropUnknown(paramDraft);Draw(page);},false,"이 판에 없는 항목 지우기");
+            HintOn(Btn("판 차이 정리",505,40,118,23,()=>{DraftStore.DropUnknown(paramDraft);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
         }
         else WorkshopUI.Label(content,dataEntry==null ? "에셋·영역 검색" : dataEntry.Title+"  /  속성 검색",282,40,220,23);
         if(blocked==null && dataEntry!=null && ProjectContentVariants.CanCreate(dataEntry))
@@ -187,10 +185,13 @@ public sealed partial class RoomWorkshopWindow
                 rows.Add((f.label+"   "+DisplayValue(f)+lockNote,f.path+"   "+ValueLabel(f)+lockNote,
                     ()=>{dataField=f;parameterDraft=ParameterValue(f);referencePage=0;Draw(page);}));
             }
-            Btn("프로젝트에 저장",480,299,145,23,SaveParameters,true).interactable=blocked==null;
-            Btn("프리셋",208,299,74,23,()=>{showPresets=true;presetPage=0;Draw(page);});
-            Btn("변경 취소",288,299,85,23,()=>{DraftStore.Revert(paramDraft);Draw(page);});
+            var save=Btn("프로젝트에 저장",480,299,145,23,SaveParameters,true);
+            save.interactable=blocked==null; HintOn(save,SaveHint);
+            HintOn(Btn("프리셋",208,299,74,23,()=>{showPresets=true;presetPage=0;Draw(page);}),"프리셋  ·  이름 붙여 둔 값 묶음을 고르거나 지금 값으로 만듭니다");
+            HintOn(Btn("변경 취소",288,299,85,23,()=>{DraftStore.Revert(paramDraft);Draw(page);}),RevertHint);
         }
+        // 검색칸은 건수를 알도록 행을 모은 뒤 그린다(자리는 맨 위 줄 그대로).
+        SearchBox("데이터 검색",dataSearch,12,40,261,23,value=>{dataSearch=value;dataPage=0;Draw(page);},"이름·경로",rows.Count);
         const int size=8;
         int pages=Math.Max(1,(rows.Count+size-1)/size);dataPage=Mathf.Clamp(dataPage,0,pages-1);
         for(int i=dataPage*size;i<Math.Min(rows.Count,(dataPage+1)*size);i++)
@@ -203,8 +204,12 @@ public sealed partial class RoomWorkshopWindow
     private string ValueLabel(ProjectParameters.Field field)
     {
         string value=ParameterValue(field);
-        if(field.IsAsset) return string.IsNullOrEmpty(value) ? "비어 있음" :
-            Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a.key==value)?.asset?.name ?? "기존 연결";
+        if(field.IsAsset)
+        {
+            if(string.IsNullOrEmpty(value)) return "비어 있음";
+            var found=Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a.key==value && a.asset!=null);
+            return found==null ? "기존 연결" : string.IsNullOrEmpty(found.title) ? found.asset.name : found.title;
+        }
         if(!field.IsReference)return value;
         return dataCatalog.FirstOrDefault(e=>e.id==value)?.Title ?? (string.IsNullOrEmpty(value)?"비어 있음":"기존 연결");
     }

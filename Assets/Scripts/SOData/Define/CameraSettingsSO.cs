@@ -19,11 +19,12 @@ public class CameraSettingsSO : ScriptableObject
 
     [Header("Lens (CinemachineCamera)")]
     [Tooltip("화면에 보이는 세로 절반 크기(월드 유닛). 아무 값이나 사용 가능.")]
-    [Min(0.01f)] public float orthographicSize = 5.625f;
+    // 렌즈·PPU·제외 씬은 편집 모드에서 씬에 적용하는 저작 값이라 Unity(Sunyunie 화면 탭)에서 고친다. 제작실은 읽기만 한다(이관 계획 2장 6항).
+    [WorkshopReadOnly, Min(0.01f)] public float orthographicSize = 5.625f;
 
     [Header("Pixel Art")]
     [Tooltip("아트 원본의 PPU. 이 값에 맞는 렌즈 크기는 Sunyunie Panel에서 적용할 수 있습니다.")]
-    [Min(1)] public int assetsPPU = 32;
+    [WorkshopReadOnly, Min(1)] public int assetsPPU = 32;
     [Tooltip("빌드에 포함할 정수 확대 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
     public Shader upscaleShader;
 
@@ -66,14 +67,29 @@ public class CameraSettingsSO : ScriptableObject
     [Range(.65f, 1.6f)] public float occlusionMistSize = 1;
     [Range(0, 1)] public float groundShadowStrength = .60f;
     [Range(-180, 180)] public float groundShadowAngle = -32f;
-    [Range(.1f, 1.2f)] public float groundShadowLength = .56f;
-    [Range(0, 3)] public int canopyWindPixels = 2;
+    // F8 고도 20°~90°(길이 = 1/tan(고도)). F7 [던전 조명 저장]이 그 범위를 그대로 쓴다.
+    [Range(0f, 2.75f)] public float groundShadowLength = .56f;
+    [Range(0, 4)] public int canopyWindPixels = 2;
     public PixelMotionStep enemyMotion = PixelMotionStep.Continuous;
     public PixelMotionStep summonMotion = PixelMotionStep.Continuous;
 
+    // LightingPreview(F8)가 없을 때 렌더러가 쓰는 값. 기본값은 옛 상수라 칸이 없는 에셋은 전과 같다.
+    // 마을 조명(WORLD/VILLAGES)을 저장하지 않은 씬은 모두 이 값을 쓴다. 범위는 F8 슬라이더와 같다.
+    [Header("조명 기본값 (장면 · F8 장면 기본값)")]
+    [Range(0, 2)] public float sunIntensity = 1;
+    [Range(0, 1.5f)] public float sunHighlight = LightingPreview.DefaultHighlight;
+    public Color sunColor = Color.white;
+    [Range(.05f, .95f)] public float bloomThreshold = LightingPreview.DefaultThreshold;
+    [Range(.5f, 3)] public float bloomRadius = LightingPreview.DefaultRadius;
+    [Range(0, 3)] public float shaftScale = 1;
+    [Range(0, 3)] public float mistWindScale = 1;
+    [Range(0, 1)] public float depthSuppression;
+    [Range(0, 1)] public float cloudSuppression;
+    [Range(0, 1)] public float airSuppression;
+
     [Header("제외")]
     [Tooltip("여기 적은 씬 이름에는 적용하지 않는다.")]
-    public List<string> excludedScenes = new List<string>();
+    [WorkshopReadOnly] public List<string> excludedScenes = new List<string>();
 
     /// <summary>값이 바뀌었을 때 (인스펙터 수정 등) 발생.</summary>
     public static event Action Changed;

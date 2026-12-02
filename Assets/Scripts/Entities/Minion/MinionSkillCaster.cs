@@ -35,11 +35,17 @@ public class MinionSkillCaster : MonoBehaviour
         FeedbackAnchor = visual.transform;
         _visualTransition = visual.GetComponent<VisualSquashStretch>();
         _visualSounds = visual.GetComponentInChildren<EntitySoundSet>();
+        // 그림을 만든 뒤라 '나타날 때' 소리는 프리팹 프로필로 난다(지금 데이터에는 그 조건이 없다). 우클릭·자동 공격·대쉬가 모두 지나므로 예외 없는 한 줄.
+        if (_visualSounds != null) _visualSounds.profile = ProfileFor(Data, _visualSounds.profile);
         if (_quiet) return;
         if (PolishFeedback.Enabled(FeedbackCue.MinionAppear)) _visualTransition?.Materialize();
         PolishFeedback.Play(FeedbackCue.MinionAppear, visual.transform.position, Vector2.up,
             PolishFeedback.MinionTier(Data as MainMinionDataSO))?.FollowOrigin(visual.transform);
     }
+
+    /// <summary>소환수 데이터의 소리 프로필(soundProfile)이 있으면 그것, 없으면 그림 프리팹의 프로필.</summary>
+    internal static EntitySoundProfile ProfileFor(MinionDataSO data, EntitySoundProfile prefab)
+        => data is MainMinionDataSO main && main.soundProfile != null ? main.soundProfile : prefab;
 
     public void PlayHitSound(DamageCategory category)
     {

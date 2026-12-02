@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -21,6 +23,9 @@ public class StatEffect
 
     public float Effective(int level) => value + valuePerLevel * Mathf.Max(0, level);
 
+    /// <summary>그 단계의 문구("공격 +5"). 아이템 능력치 보정과 같은 뜻이라 그 문구를 쓴다.</summary>
+    public string Describe(int level) => new ItemStatEffect { statType = statType, value = Effective(level), isPercent = isPercent }.AutoDescribe(1);
+
     public void Apply(CharacterStat stat, object source, int level)
     {
         if (stat == null) return;
@@ -39,7 +44,6 @@ public class StatEffect
 ///   · 상태이상형 (EquipmentStatusPassive)        — 특정 상태이상의 부여 확률/강도 증가. 질의형.
 ///   · 조건형버프 (EquipmentConditionBuffPassive) — 조건 성립 '중' 계속 유지되는 스탯 버프(전투 고양). 매니저가 매 프레임 토글.
 ///   · 발동형버프 (EquipmentTriggerBuffPassive)   — 이벤트로 발동해 '다음 타격'에 소비되는 1회성 버프(밀침/끌기→다음 1타 강화).
-/// (Q/E 스킬 데미지 강화는 각 스킬의 강화 커브(PlayerSkillSO.enhanceEffects)가 담당 — 장비 패시브 아님.)
 ///
 /// 강화 스케일은 각 패시브가 자기 파라미터별로 enhanceLevel 을 반영한다(전역 배수 아님).
 /// 나중에 미니언 패시브로 이관하려면 이 타입들을 그대로 재사용하면 된다(전부 CharacterStat + source 로만 동작).
@@ -57,6 +61,11 @@ public abstract class EquipmentPassive
 
     /// <summary>해제 시. 스탯 보정은 매니저의 Mods.RemoveSource(source) 가 일괄 처리하므로 대개 비워도 된다.</summary>
     public virtual void Remove(CharacterStat stat, object source) { }
+
+    /// <summary>그 강화 레벨의 문구. 제작실 장비 화면의 카드·요약이 쓴다. 기본은 메모(label).</summary>
+    public virtual string Describe(int level) => label;
+
+    protected static string Num(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 }
 
 /// <summary>스탯형: 착용 중 상시 스탯 증가.</summary>
@@ -67,12 +76,13 @@ public class EquipmentStatPassive : EquipmentPassive
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel)
         => effect?.Apply(stat, source, enhanceLevel);
+    public override string Describe(int level) => effect != null ? effect.Describe(level) : label;
     // Remove: 매니저가 Mods.RemoveSource(source) 로 처리 → 오버라이드 불필요.
 }
 
 /// <summary>
 /// 상태이상형: 특정 상태이상의 부여 확률/강도를 올린다. 질의형(착용 시 걸어둘 영구 상태 없음) —
-/// 소비처(스킬 타격이 굴릴 때, DoT/지속 계산 때)가 매니저 질의(GetStatus*)로 값을 가져간다.
+/// 플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 굴린다. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다.
 /// 확률만 / 강도만 / 둘 다 전부 가능 — 안 쓰는 건 0 으로 둔다.
 /// </summary>
 [System.Serializable]
@@ -81,7 +91,7 @@ public class EquipmentStatusPassive : EquipmentPassive
     [Tooltip("어떤 상태이상에 대한 증폭인지. (예: Freeze)")]
     public StatusType status = StatusType.None;
 
-    [Tooltip("Q/E 스킬 타격이 이 상태이상을 부여할 확률 보너스. 0.2 = +20%p.")]
+    [Tooltip("플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 이 상태이상을 부여할 확률 보너스. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다. 0.2 = +20%p.")]
     public float applyChanceBonus = 0f;
     [Tooltip("확률 보너스의 강화 레벨당 증가분.")]
     public float applyChancePerLevel = 0f;
@@ -95,6 +105,16 @@ public class EquipmentStatusPassive : EquipmentPassive
     public float EffectiveStrength(int level) => strengthBonus + strengthPerLevel * Mathf.Max(0, level);
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 질의형 — no-op
+
+    // "<상태> 부여 확률 +a%p · 강도 +b%"(0인 쪽은 뺀다)
+    public override string Describe(int level)
+    {
+        float chance = EffectiveChance(level) * 100f, strength = EffectiveStrength(level) * 100f;
+        var parts = new List<string>();
+        if (chance != 0f) parts.Add("부여 확률 " + (chance > 0f ? "+" : "") + Num(chance) + "%p");
+        if (strength != 0f) parts.Add("강도 " + (strength > 0f ? "+" : "") + Num(strength) + "%");
+        return DesignerInspectorLabels.EnumLabel(typeof(StatusType), status.ToString()) + " " + (parts.Count == 0 ? "(수치 없음)" : string.Join(" · ", parts));
+    }
 }
 
 /// <summary>
@@ -114,12 +134,14 @@ public class EquipmentConditionBuffPassive : EquipmentPassive
     [Tooltip("무피격 시간의 강화 레벨당 증가분(초). 예: -0.1 이면 레벨당 0.1초 단축(5→4.5).")]
     public float reapplyDelayPerLevel = 0f;
 
-    [Tooltip("조건 성립 중 부여할 스탯들(각자 강화 커브 가능).")]
-    public List<StatEffect> effects = new List<StatEffect>();
+    [Tooltip("조건 성립 중 부여할 스탯들(각자 강화 커브 가능). 새로 만든 패시브는 공격 +10% 하나로 시작한다.")]
+    public List<StatEffect> effects = new List<StatEffect> { new StatEffect() };
 
     public float EffectiveDelay(int level) => Mathf.Max(0f, reapplyDelay + reapplyDelayPerLevel * Mathf.Max(0, level));
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 드라이버 관리 — no-op
+    public override string Describe(int level) => "전투 중 " + Num(EffectiveDelay(level)) + "초 무피격 동안 " +
+        (effects != null && effects.Any(e => e != null) ? string.Join(", ", effects.Where(e => e != null).Select(e => e.Describe(level))) : "(능력치 없음)");
 }
 
 /// <summary>조건형 버프 발동 조건. 확장 가능(예: 나중에 Always 추가 → 항시 버프).</summary>
@@ -150,6 +172,7 @@ public class EquipmentTriggerBuffPassive : EquipmentPassive
     public float EffectiveBonus(int level) => damageBonus + damageBonusPerLevel * Mathf.Max(0, level);
 
     public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 드라이버 관리 — no-op
+    public override string Describe(int level) => "적을 밀치거나 끌면 " + Num(buffDuration) + "초 안의 다음 타격 +" + Num(EffectiveBonus(level) * 100f) + "%";
 }
 
 /// <summary>발동형 버프 트리거. 확장 가능.</summary>

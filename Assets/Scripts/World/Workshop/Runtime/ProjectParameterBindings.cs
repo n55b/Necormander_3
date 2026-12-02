@@ -46,12 +46,14 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         Rebuild();
     }
     // 바인딩된 레지스트리. 초안 적용(DraftStore)과 저장도 구조를 바꾼 뒤 이 목록을 다시 계산한다.
-    internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(s=>s is GrowthRegistrySO or ShopRegistrySO).Distinct().ToArray();
+    internal static ScriptableObject[] Registries()=>byId.Values.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).Distinct().ToArray();
     internal static void Rebuild()=>ProjectStructure.Rebuild(Registries());
     internal static ScriptableObject Source(string id)=>id!=null && byId.TryGetValue(id,out var e) ? e.source : null;
-    // 실행 중 저장 검증의 시작 아이템: 살아 있는 Growth 값(DATA 적용 뒤).
-    internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().Where(g=>g.startingItem!=null)
-        .Select(g=>Reference(g.startingItem)),StringComparer.Ordinal);
+    // 묶인 엔트리(제작실 EnsureCatalog가 묶은 색인은 시험 씬에도 남는다). 시험 중 F7이 DATA 문서가 없는 설정의 초안을 연다.
+    internal static Entry EntryOf(ScriptableObject s)=>s!=null && bySource.TryGetValue(s,out var id) && byId.TryGetValue(id,out var e) ? e : null;
+    // 실행 중 저장 검증의 시작 아이템·장비(삭제할 수 없음): 살아 있는 Growth 값(DATA 적용 뒤).
+    internal static HashSet<string> StartingItems()=>new(Registries().OfType<GrowthRegistrySO>().SelectMany(g=>new ScriptableObject[]{g.startingItem,g.startingEquipment})
+        .Where(s=>s!=null).Select(Reference),StringComparer.Ordinal);
 
     private void Awake()
     {
@@ -101,7 +103,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             "Assets/Resources/WorldAtmosphere/Particles.asset"=>"PRESENTATION/PARTICLES",
             "Assets/Resources/WorldAtmosphere/Profiles.asset" or "Assets/Resources/WorldAtmosphere/TerrainRelief.asset"=>"PRESENTATION/ATMOSPHERE",
             "Assets/Resources/UI/UISoundSettings.asset"=>"AUDIO/UI",
-            "Assets/Resources/UI/UISkinSettings.asset" or "Assets/Resources/UI/TextMotion.asset"=>"UI/STYLE",
+            "Assets/Resources/UI/CombatText.asset" or "Assets/Resources/StatusEffectPalette.asset" or "Assets/Resources/HitBoxColorConfig.asset"=>"PRESENTATION/COMBAT",
+            "Assets/Resources/UI/UISkinSettings.asset" or "Assets/Resources/UI/TextMotion.asset" or "Assets/Resources/UI/Chrome.asset"=>"UI/STYLE",
             _=>null};
     }
     internal static Entry EntryFor(string id)
@@ -121,15 +124,20 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         List<Entry> Dependencies(Entry domain,Newtonsoft.Json.Linq.JObject values)
         {
             var found=new List<Entry>{domain};
-            foreach(var field in ProjectParameters.Fields(domain.source).Where(f=>f.IsReference))
+            // 참조 목록 칸은 id마다 같다. 빌드 검증(ValidatePublished)은 참조 칸의 Parse를 건너뛰므로 같은 id 두 번은 여기서 거부한다.
+            foreach(var field in ProjectParameters.Fields(domain.source).Where(f=>f.IsReference || f.IsReferenceList))
             {
-                string id=(string)values[field.path];
-                if(string.IsNullOrEmpty(id))continue;
-                var definition=Array.Find(definitions,d=>d.id==id);
-                var target=EntryFor(definition?.template ?? id);
-                if(target==null || !field.type.IsInstanceOfType(target.source))
-                    throw new InvalidDataException(domain.Document+"/"+field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
-                found.Add(target);
+                string value=(string)values[field.path];
+                var type=field.IsReferenceList ? field.type.GetElementType() : field.type;
+                foreach(string id in field.IsReferenceList ? ProjectParameters.ReferenceIds(value) : new[]{value})
+                {
+                    if(string.IsNullOrEmpty(id))continue;
+                    var definition=Array.Find(definitions,d=>d.id==id);
+                    var target=EntryFor(definition?.template ?? id);
+                    if(target==null || !type.IsInstanceOfType(target.source))
+                        throw new InvalidDataException(domain.Document+"/"+field.path+" · 연결할 콘텐츠를 찾을 수 없습니다. "+id);
+                    found.Add(target);
+                }
             }
             return found;
         }
@@ -140,6 +148,16 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             catch(Exception error) when(!strict && ProjectContentStore.IsDataError(error))
             { Debug.LogWarning("[DATA] "+what+" · "+error.Message+" · 이 문서만 건너뜁니다."); }
         }
+        // 참조 칸은 구조를 적용한 뒤에 찾는다. LISTS로 더한 원소(군집 행의 적, 층 보스)의 참조 대상도 엔트리에 들어야 Load가 그 값을 푼다.
+        // 이미 묶은 뒤(WithPublished 안에서 다시 부를 때)는 살아 있는 SO가 구조를 들고 있다. 그때 잠시 적용하면 WithStructure 끝의 None이
+        // 그 구조(삭제 표시·가입·원소)와 값을 지운다. loaded는 플레이 종료·WithPublished 끝에 비므로 묶기 전에만 잠시 적용한다.
+        List<Entry> Structured(Entry entry,IReadOnlyDictionary<string,string> files,Func<List<Entry>> read)
+        {
+            if(loaded.Count>0) return read();
+            List<Entry> found=null;
+            WithStructure(entry,files,()=>found=read());
+            return found;
+        }
         if(definitions.Length>0)
         {
             foreach(var definition in definitions)
@@ -147,7 +165,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                     var template=EntryFor(definition.template);
                     if(template==null || !ProjectContentVariants.CanCreate(template))
                         throw new InvalidDataException("콘텐츠의 기반 원본을 확인하세요. "+definition.id);
-                    return Dependencies(template,ProjectParameters.Values(definition.files));
+                    return Structured(new Entry{id=definition.id,group=ProjectContentVariants.Folder,source=template.source,title=definition.title},definition.files,
+                        ()=>Dependencies(template,ProjectParameters.Values(definition.files)));
                 });
         }
         bool structured=false;
@@ -156,7 +175,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
                 if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
                 var files=ProjectParameters.Snapshot(document);
-                var found=Dependencies(entry,ProjectParameters.Values(files));
+                var found=Structured(entry,files,()=>Dependencies(entry,ProjectParameters.Values(files)));
                 foreach(string path in files.Keys.Where(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)))
                 {
                     var parts=path.Split('/');
@@ -166,7 +185,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 return found;
             });
         // 변형 가입과 구조 문서(삭제·가입)는 레지스트리 목록을 다시 계산한다.
-        if(definitions.Length>0 || structured) entries.AddRange(All().Where(e=>e.source is GrowthRegistrySO or ShopRegistrySO));
+        if(definitions.Length>0 || structured) entries.AddRange(All().Where(e=>ProjectContentVariants.IsRegistry(e.source)));
         return entries.GroupBy(e=>e.id).Select(g=>g.First()).ToArray();
     }
     // 원본 문서 = parameters.json·removed.json의 부모, 또는 /LISTS/·/MEMBERS/ 앞. 변형(CATALOG/VARIANTS)은 정의로 따로 읽는다.
@@ -216,10 +235,12 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     {
         var published=Published(strict:true);
         ScriptableObject Registry(string id)=>Array.Find(published,e=>e.id==id)?.source;
-        // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템은 Growth 문서 값, 없으면 에셋 값이다.
-        var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).Select(e=>
-            (string)ProjectParameters.Values(ProjectParameters.Snapshot(e.Document))["startingItem"] ??
-            (((GrowthRegistrySO)e.source).startingItem is ItemSO item ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item)) : null)),StringComparer.Ordinal);
+        // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템·장비는 Growth 문서 값, 없으면 에셋 값이다.
+        static string AssetId(UnityEngine.Object asset)=>asset!=null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(asset)) : null;
+        var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).SelectMany(e=>{
+            var values=ProjectParameters.Values(ProjectParameters.Snapshot(e.Document)); var growth=(GrowthRegistrySO)e.source;
+            return new[]{(string)values["startingItem"] ?? AssetId(growth.startingItem),(string)values["startingEquipment"] ?? AssetId(growth.startingEquipment)};
+        }).Where(id=>id!=null),StringComparer.Ordinal);
         void Check(Entry entry,Newtonsoft.Json.Linq.JObject values,Dictionary<string,string> files)
         {
             ProjectStructure.Validate(entry,files,Registry,starting);
@@ -229,7 +250,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                 foreach(var pair in values)
                 {
                     if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(entry.Document+"/"+pair.Key);
-                    if(field.readOnly || !field.IsReference)field.Parse((string)pair.Value);
+                    if(field.readOnly || !(field.IsReference || field.IsReferenceList))field.Parse((string)pair.Value);
                 }
             });
         }

@@ -25,6 +25,7 @@ public sealed partial class RoomWorkshopWindow
         unsavedButton=null;
         if(!ProjectContentStore.Authoring || page==Page.Map) return;
         unsavedButton=Btn("미저장",BackX-62,5,59,20,()=>{unsavedOpen=!unsavedOpen;Draw(page);},unsavedOpen,"미저장");
+        HintOn(unsavedButton,"저장하지 않은 문서 목록  ·  Ctrl+Shift+S 모두 저장");
         RefreshUnsaved();
     }
     private void RefreshUnsaved()

@@ -6,8 +6,8 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Entry = ProjectParameterBindings.Entry;
 
-// 문서 경로(entry.Document)마다 basis·초안·실행 취소 스택 하나. 화면을 오가거나 시험·작업 공간 전환을 다녀와도 남는다.
-// ProjectContentStore.Root는 작업 공간과 무관하므로 프로젝트 연결(체크아웃 변경) 때만 비운다.
+// 문서 경로(entry.Document)마다 basis·초안·실행 취소 스택 하나. 화면을 오가거나 시험을 다녀와도 남는다.
+// ProjectContentStore.Root가 바뀌는 프로젝트 연결(체크아웃 변경) 때만 비운다.
 // 초안 = parameters.json 값(values) + 그 밖의 파일(files: definition.json·LISTS·MEMBERS·removed.json).
 // live 초안은 바뀔 때마다 살아 있는 SO에 적용한다(구조 → 값 → 변형 이름 → 레지스트리 목록 → 필드 목록).
 internal static class DraftStore
@@ -68,6 +68,8 @@ internal static class DraftStore
     private static readonly Dictionary<string,Draft> drafts=new(StringComparer.Ordinal);
     private static readonly List<Draft> previewed=new();
     internal static bool Previewing=>previewed.Count>0;
+    // 최근에 고친 칸(문서, 경로), 맨 앞이 가장 최근, 최대 8개. 시험 중 F7 '최근' 탭이 앞 4개를 보인다(이관 계획 P6 명세 5.1·5.2).
+    internal static readonly List<(string document,string path)> Recent=new();
     internal static IEnumerable<Draft> All=>drafts.Values;
     internal static IEnumerable<Draft> Unsaved=>drafts.Values.Where(d=>d.Dirty);
 
@@ -101,8 +103,22 @@ internal static class DraftStore
     {
         if(value!=null && value!=ProjectParameters.Original(d.entry.source,f)) f.Parse(value); else value=null;
         if(d.lastPath!=f.path){ Push(d); d.lastPath=f.path; }   // Push가 lastPath를 비우므로 그 뒤에 넣는다
+        // 쓸 때마다 맨 앞으로: 다른 문서를 고친 뒤 같은 칸으로 돌아와도(lastPath는 그대로) 가장 최근이 앞이다.
+        var key=(d.entry.Document,f.path);
+        Recent.Remove(key); Recent.Insert(0,key);
+        if(Recent.Count>8) Recent.RemoveAt(8);
         if(value==null) d.values.Remove(f.path); else d.values[f.path]=value;
-        if(d.live) Apply(d);
+        if(d.live) Apply(d,valuesOnly:true);
+    }
+    // 시험 중 F7: 미저장 초안을 시험 세계에 바로 적용한다. live가 아닌 초안은 시험이 끝나면 Preview(false)가 저장값으로 되돌리고(초안 ●는 남는다),
+    // live 초안은 Set이 이미 적용했고 돌아오면 Preview(false)가 다시 적용한다.
+    // 값 한 칸이라 구조가 그대로다: Set의 live 쓰기처럼 칸 목록을 다시 만들지 않는다(연출 카탈로그 슬라이더가 끊기지 않게).
+    internal static void Tune(Draft d,ProjectParameters.Field f,string value)
+    {
+        Set(d,f,value);
+        if(d.live) return;
+        Apply(d,valuesOnly:true);
+        if(!previewed.Contains(d)) previewed.Add(d);
     }
     // 구조 편집(ProjectStructure.AddElement 등)과 여러 값을 한 번에 바꾸는 편집. 실행 취소 한 번이다.
     internal static void Edit(Draft d,Action<Dictionary<string,string>,JObject> change)
@@ -178,12 +194,14 @@ internal static class DraftStore
     internal static void Clear()
     {
         foreach(var d in drafts.Values.Where(o=>o.live).ToArray()) Unlive(d);
-        Preview(false); drafts.Clear();
+        Preview(false); drafts.Clear(); Recent.Clear();
     }
 
-    private static void Apply(Draft d)=>Apply(d,d.files,d.values);
+    private static void Apply(Draft d,bool valuesOnly=false)=>Apply(d,d.files,d.values,valuesOnly);
     // 구조 → 값 → 변형 이름 → 레지스트리 목록 → 필드 목록. 시험 씬의 바인딩이 되덮지 않게 적용됨으로 표시한다.
-    private static void Apply(Draft d,Dictionary<string,string> files,JObject values)
+    // valuesOnly: 값 한 칸 쓰기(Set). 구조 파일이 그대로라 칸 목록이 같으므로 d.byPath로 적용하고 다시 만들지 않는다(값은 칸 목록을 바꾸지 않는다).
+    // ponytail: 연출 카탈로그(칸 약 2,800)의 live 쓰기 한 번이 칸 목록을 두 번 만들어 85ms였다(P6-2 측정). 그래도 끊기면 Fields를 소스·구조 판별로 캐시한다.
+    private static void Apply(Draft d,Dictionary<string,string> files,JObject values,bool valuesOnly=false)
     {
         var source=d.entry.source;
         if(source==null) return;
@@ -193,12 +211,12 @@ internal static class DraftStore
             Debug.LogWarning("[DATA] "+d.entry.Document+" · "+e.Message+" · 구조를 적용하지 않습니다.");
             ProjectStructure.Apply(d.entry,ProjectStructure.None);
         }
-        ProjectParameters.Apply(source,values);
+        ProjectParameters.Apply(source,values,valuesOnly ? d.byPath : null);
         if(d.entry.group==ProjectContentVariants.Folder && files.TryGetValue("definition.json",out var json) &&
             (string)JObject.Parse(json)["title"] is string title) ProjectContentVariants.Name(source,title);
         ProjectParameterBindings.Rebuild();
         ProjectParameterBindings.MarkLoaded(source);
-        Refields(d);
+        if(!valuesOnly) Refields(d);
     }
     private static string Snapshot(Draft d)=>new JObject{["v"]=d.values.DeepClone(),["f"]=JObject.FromObject(d.files)}.ToString(Newtonsoft.Json.Formatting.None);
     private static void Push(Draft d){ d.undo.Push(Snapshot(d)); d.redo.Clear(); d.lastPath=null; }
@@ -218,5 +236,5 @@ internal static class DraftStore
         d.lastPath=null;
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset(){ drafts.Clear(); previewed.Clear(); }
+    private static void Reset(){ drafts.Clear(); previewed.Clear(); Recent.Clear(); }
 }

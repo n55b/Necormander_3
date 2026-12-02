@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Opens the foreground itself so the visible colors, animation and separation of both hands survive.
-[Unity.VisualScripting.RenamedFrom("PlayerOcclusionSilhouette")]
 [RequireComponent(typeof(SpriteRenderer)), DisallowMultipleComponent, DefaultExecutionOrder(9000)]
 public sealed class PlayerOcclusionMist : MonoBehaviour
 {

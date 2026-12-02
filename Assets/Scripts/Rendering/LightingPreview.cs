@@ -20,7 +20,10 @@ public sealed class LightingPreview
         elevation = Mathf.Atan2(1,settings.groundShadowLength) * Mathf.Rad2Deg,
         shadows = settings.groundShadowStrength,
         bloom = settings.bloomStrength, mist = settings.mistStrength, canopy = settings.canopyWindPixels,
-        borderOpacity = settings.edgeMistOpacity, borderWidth = settings.edgeMistWidth, borderSpeed = settings.edgeMistSpeed
+        borderOpacity = settings.edgeMistOpacity, borderWidth = settings.edgeMistWidth, borderSpeed = settings.edgeMistSpeed,
+        intensity = settings.sunIntensity, highlight = settings.sunHighlight, sun = settings.sunColor,
+        threshold = settings.bloomThreshold, radius = settings.bloomRadius, shafts = settings.shaftScale, wind = settings.mistWindScale,
+        depthSuppression = settings.depthSuppression, cloudSuppression = settings.cloudSuppression, airSuppression = settings.airSuppression
     };
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

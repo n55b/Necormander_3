@@ -99,32 +99,14 @@ public class EquipmentInventoryManager : MonoBehaviour
     }
 
     // ── 장비 강화 ─────────────────────────────────────────────────────
-    /// <summary>착용 장비를 1강 올린다(상점 강화 아이템 구매 시). 미착용이거나 최대치면 false.
-    /// 패시브를 새 강화레벨로 재적용한다(멱등).</summary>
-    public bool EnhanceEquipped()
-    {
-        if (Weapon != null && Weapon.upgradeOnly)
-            return Weapon.upgradeOptions.Length == 1 && UpgradeTo(Weapon.upgradeOptions[0]);
-        if (!CanEnhanceEquipped()) return false;
-        _equipped.enhanceLevel++;
-        ReapplyEquipmentPassives();      // 새 강화레벨로 패시브 다시 붙임(RemoveSource 후 재적용)
-        OnEquipmentUpdated?.Invoke();  // HUD 강화표시 등 갱신
-        string eqName = _equipped.baseData != null && !string.IsNullOrEmpty(_equipped.baseData.equipmentName)
-            ? _equipped.baseData.equipmentName : (_equipped.baseData != null ? _equipped.baseData.name : "?");
-        Debug.Log($"<color=cyan>[Enhance]</color> '{eqName}' 강화레벨 → {_equipped.enhanceLevel}/{(_equipped.baseData != null ? _equipped.baseData.maxEnhanceLevel : 0)}. 장비 패시브 갱신.");
-        return true;
-    }
-
-    /// <summary>강화 가능 여부: 장비를 끼고 있고 아직 최대 강화레벨(EquipmentSO.maxEnhanceLevel) 미만.</summary>
+    /// <summary>강화 가능 = 착용 장비에 다음 장비(강화 선택지)가 있다.</summary>
     public bool CanEnhanceEquipped()
-        => _equipped != null && _equipped.baseData != null
-           && (Weapon.upgradeOnly ? System.Array.Exists(Weapon.upgradeOptions, e => e != null)
-                                  : _equipped.enhanceLevel < Weapon.maxEnhanceLevel);
+        => Weapon != null && System.Array.Exists(Weapon.upgradeOptions ?? System.Array.Empty<EquipmentSO>(), e => e != null);
 
     public bool UpgradeTo(EquipmentSO next)
     {
         if (next == null || Weapon == null || !System.Array.Exists(Weapon.upgradeOptions, e => e == next)) return false;
-        EquipEquipment(new EquipmentInstance { baseData = next, enhanceLevel = next.upgradeStage });
+        EquipEquipment(EquipmentInstance.Roll(next));
         PolishFeedback.AtPlayer(FeedbackCue.Upgrade, next.upgradeStage);
         return true;
     }
@@ -365,9 +347,8 @@ public class EquipmentInventoryManager : MonoBehaviour
             so = registry.startingEquipment;
             saved = null;
         }
-        EquipEquipment(so != null ? new EquipmentInstance {
-            baseData = so, enhanceLevel = so.upgradeOnly ? so.upgradeStage : Mathf.Clamp(saved != null ? saved.enhanceLevel : 0, 0, so.maxEnhanceLevel)
-        } : null);
+        // 세이브의 enhanceLevel은 읽지 않는다: 강화 레벨은 장비의 upgradeStage다(EquipmentInstance.Roll).
+        EquipEquipment(so != null ? EquipmentInstance.Roll(so) : null);
         if (so != null && so.serendipity && saved != null)
         {
             _serendipityElapsed = Mathf.Clamp(saved.serendipityElapsed, 0f, so.guaranteedProcSeconds);

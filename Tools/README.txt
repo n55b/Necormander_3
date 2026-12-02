@@ -18,6 +18,5 @@ Localization/translate_gems.py
 
 Localization/Data
   기존 번역 입력·출력을 보존한 위치.
-  ui_translated.json은 Unity의 Tools/Localization/5. Populate UI Text Table에서 사용한다.
 
 Unity 에디터 밖에서 실행하는 개발 보조 도구다.

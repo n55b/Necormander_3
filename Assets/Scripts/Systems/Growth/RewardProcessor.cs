@@ -41,14 +41,32 @@ public static class RewardProcessor
     public static bool CanOfferItem(ItemSO item)
         => item != null && item.availableAsReward && (ItemPouch.Instance == null || ItemPouch.Instance.CanAdd(item));
 
-    /// <summary>중첩 여유가 있는 아이템 하나를 랜덤으로. 일반/엘리트/증강 보상 공용. 후보가 없으면 null.</summary>
+    /// <summary>
+    /// 중첩 여유가 있는 아이템 하나를 랜덤으로. 일반/엘리트/증강 보상 공용. 후보가 없으면 null.
+    /// 아이템마다 등급별 비중(ShopRegistrySO.itemTierRewardWeight)으로 뽑는다. 비중이 전부 같으면(기본 1)
+    /// 예전 균등 추첨과 난수 사용까지 똑같다.
+    /// </summary>
     public static ItemSO PickRandomItem(DataManager data, ItemTier maximumTier = ItemTier.Tier4,
         Dictionary<ItemSO, int> reserved = null)
     {
         var pool = new List<ItemSO>();
         CollectDropCandidates(data, maximumTier, reserved, pool);
-        return pool.Count == 0 ? null : pool[Random.Range(0, pool.Count)];
+        return PickWeighted(data, pool);
     }
+
+    private static ItemSO PickWeighted(DataManager data, List<ItemSO> pool)
+    {
+        int total = 0;
+        foreach (var it in pool) total += RewardWeight(data, it);
+        if (total <= 0) return null;
+        int roll = Random.Range(0, total);
+        foreach (var it in pool) if ((roll -= RewardWeight(data, it)) < 0) return it;
+        return null;
+    }
+
+    /// <summary>방 보상으로 뽑힐 상대 비중. 상점 데이터가 없으면 1(균등).</summary>
+    private static int RewardWeight(DataManager data, ItemSO item)
+        => data != null && data.SHOP_REGISTRY != null ? data.SHOP_REGISTRY.ItemRewardWeight(item.tier) : 1;
 
     private static void CollectDropCandidates(DataManager data, ItemTier maximumTier, Dictionary<ItemSO, int> reserved, List<ItemSO> pool)
     {
@@ -56,7 +74,7 @@ public static class RewardProcessor
         if (items == null) return;
         foreach (var it in items)
         {
-            if (it == null || !it.availableAsReward || it.tier > maximumTier) continue;
+            if (it == null || !it.availableAsReward || it.tier > maximumTier || RewardWeight(data, it) <= 0) continue;
             int pending = reserved != null && reserved.TryGetValue(it, out int amount) ? amount : 0;
             if ((ItemPouch.Instance != null ? ItemPouch.Instance.CountOf(it) : 0) + pending < it.MaxStack) pool.Add(it);
         }
@@ -66,7 +84,7 @@ public static class RewardProcessor
     {
         var items = data != null ? data.GET_GROWTH_REGISTRY()?.items : null;
         if (items == null) return false;
-        foreach (var item in items) if (CanOfferItem(item) && item.tier <= maximumTier) return true;
+        foreach (var item in items) if (CanOfferItem(item) && item.tier <= maximumTier && RewardWeight(data, item) > 0) return true;
         return false;
     }
 
@@ -80,8 +98,8 @@ public static class RewardProcessor
         int dropped = 0;
         while (dropped < count && pool.Count > 0)
         {
-            var item = pool[Random.Range(0, pool.Count)];
-            if (GroundItem.Drop(item, position) == null) break;
+            var item = PickWeighted(data, pool);
+            if (item == null || GroundItem.Drop(item, position) == null) break;
             dropped++;
             if (dropped == count) break;
             reserved.TryGetValue(item, out int pending);
@@ -192,10 +210,10 @@ public static class RewardProcessor
 
         // 상점은 아이템만 판다. 장비는 강화 상점(Room_ShopEnhance) NPC 에게 F 로 강화해서만 얻는다.
 
-        // [아이템] 주머니 아이템. 가격은 티어에서 자동으로 나온다(ItemTierRules).
+        // [아이템] 주머니 아이템. 가격은 등급에서 나온다(상점 데이터의 등급별 가격, ShopRegistrySO.ItemPrice).
         // 사면 바로 주머니에 들어간다. 중첩 한도면 골드를 내기 전에 구매 자체가 막히고(ShopNPC.TryPurchase 의 CanOfferItem),
         // 주머니가 없을 때만 바닥에 떨어진다 — RewardManager.TryGivePurchase 참조.
-        // ponytail: 티어별 등장 확률 가중치는 없다(전 티어 동일 확률). 필요해지면 여기에 가중치를 건다.
+        // ponytail: 상점 진열은 등급 비중을 안 쓴다(전 상품 동일 확률). 등급별 비중은 방 보상(PickWeighted)에만 걸려 있다.
         if (shopRegistry.itemPool != null)
         {
             foreach (var so in shopRegistry.itemPool)
@@ -206,7 +224,7 @@ public static class RewardProcessor
                     displayData = BuildItemDisplayData(so),
                     rawData = so,
                     category = RewardCategory.Item,
-                    goldAmount = so.Price
+                    goldAmount = shopRegistry.ItemPrice(so.tier)
                 });
             }
         }

@@ -449,13 +449,17 @@ public System.Action OnMapGenerated;
             : "<color=orange>[MapGenerator]</color> 엘리트 풀이 비어 있어 이 층 엘리트를 정하지 못했다.");
     }
 
-    public static List<EnemyMinionDataSO> EligibleFloorElites(DataManager data)
+    public static List<EnemyMinionDataSO> EligibleFloorElites(DataManager data) =>
+        EligibleFloorElites(data?.ELITE_MINION_DATA, data?.ENEMY_MINION_DATA);
+
+    // 제작실(WorkshopCatalog.Elites)도 같은 규칙으로 몬스터 등록부의 두 목록에서 후보를 고른다. 엘리트 목록이 먼저다.
+    public static List<EnemyMinionDataSO> EligibleFloorElites(IEnumerable<EnemyMinionDataSO> elites, IEnumerable<EnemyMinionDataSO> normals)
     {
         var pool = new List<EnemyMinionDataSO>();
-        if (data?.ELITE_MINION_DATA != null)
-            foreach (var e in data.ELITE_MINION_DATA) if (e != null && e.IsSpawnableElite) pool.Add(e);
-        if (data?.ENEMY_MINION_DATA != null)
-            foreach (var e in data.ENEMY_MINION_DATA) if (e != null && e.IsSpawnableElite && !pool.Contains(e)) pool.Add(e);
+        if (elites != null)
+            foreach (var e in elites) if (e != null && e.IsSpawnableElite) pool.Add(e);
+        if (normals != null)
+            foreach (var e in normals) if (e != null && e.IsSpawnableElite && !pool.Contains(e)) pool.Add(e);
 
         return pool;
     }

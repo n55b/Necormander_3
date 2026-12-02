@@ -15,8 +15,8 @@ internal static class ProjectContentVariants
     private static readonly Dictionary<string,Entry> live=new();
     internal static IEnumerable<Entry> Entries=>live.Values;
     internal static bool IsVariant(ScriptableObject so)=>so!=null && live.Values.Any(e=>e.source==so);
-    // 상태이상 공통 설정은 StatusRules가 하나만 읽는 싱글턴이라 복제하지 않는다.
-    internal static bool CanCreate(Entry source)=>source.group!=Folder && (source.source is ItemSO or EquipmentSO or MainMinionDataSO or TreasureSO ||
+    // 상태이상 공통 설정은 StatusRules가 하나만 읽는 싱글턴이라 복제하지 않는다. 소리 프로필은 그룹 AUDIO/CUES라 BALANCE 밖이어서 타입으로 연다.
+    internal static bool CanCreate(Entry source)=>source.group!=Folder && (source.source is ItemSO or EquipmentSO or MainMinionDataSO or TreasureSO or EntitySoundProfile ||
         source.group.StartsWith("BALANCE/",StringComparison.Ordinal) && !source.group.EndsWith("/REGISTRY",StringComparison.Ordinal)) &&
         source.source is not StatusBalanceSO;
     private static readonly HashSet<string> warned=new(StringComparer.Ordinal);
@@ -56,7 +56,8 @@ internal static class ProjectContentVariants
     internal static bool CanDuplicate(Entry source)=>CanCreate(source) || source.group==Folder && live.ContainsKey(source.id);
     // 새 정의는 autoJoin:false라 세이브 해석 목록(Growth)에만 자동 가입한다. 상점 진열은 join(MEMBERS), 보상 등장은 reward(ItemSO)로 정한다.
     // blank: 이 타입의 기본값을 모든 편집 가능 필드에 명시 키로 쓰고, 원본의 모든 목록 원소에 삭제 표시를 쓴다(빈 아이템에서 시작).
-    internal static string Create(Entry source,string title,bool blank=false,bool? reward=null,(ScriptableObject registry,string field)[] join=null)
+    // values: 만들 때의 값(몬스터 등급). 복사한 값 위에 쓰고, 이름 키는 여전히 뺀다(변형의 이름은 title).
+    internal static string Create(Entry source,string title,bool blank=false,bool? reward=null,(ScriptableObject registry,string field)[] join=null,JObject values=null)
     {
         title=title?.Trim() ?? "";
         if(!CanDuplicate(source)||title.Length is 0 or >64)throw new InvalidDataException("콘텐츠 이름을 1~64자로 입력하세요.");
@@ -65,16 +66,16 @@ internal static class ProjectContentVariants
         var files=snapshot.Where(p=>p.Key!="definition.json" && p.Key!=ProjectStructure.RemovedFile && !p.Key.StartsWith("MEMBERS/",StringComparison.Ordinal))
             .ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal);
         string name=ProjectParameters.DisplayNameField(source.source);
-        var values=ProjectParameters.Values(files);
+        var parameters=ProjectParameters.Values(files);
         if(blank)
         {
-            values=new JObject();
+            parameters=new JObject();
             var probe=ScriptableObject.CreateInstance(source.source.GetType());
             try
             {
                 foreach(var f in ProjectParameters.Fields(probe))
                     if(!f.readOnly && f.path!=name && !f.path.Split('/').Skip(1).Any(p=>p.StartsWith("@",StringComparison.Ordinal) || p.All(char.IsDigit)))
-                        values[f.path]=f.Text();
+                        parameters[f.path]=f.Text();
             }
             finally{ UnityEngine.Object.DestroyImmediate(probe); }
             foreach(string key in files.Keys.Where(k=>k.StartsWith("LISTS/",StringComparison.Ordinal)).ToArray()) files.Remove(key);
@@ -82,9 +83,10 @@ internal static class ProjectContentVariants
             var origin=ProjectParameterBindings.Source(template) ?? source.source;
             foreach(var (field,id) in ProjectStructure.Elements(origin)) files["LISTS/"+field+"/"+id+".json"]=ProjectContentStore.Json(new JObject{["removed"]=true});
         }
-        if(name!=null) values.Remove(name);   // 변형의 이름은 title
-        if(reward!=null && source.source is ItemSO) values[nameof(ItemSO.availableAsReward)]=reward.Value.ToString();
-        if(values.Count>0) files["parameters.json"]=ProjectContentStore.Json(values); else files.Remove("parameters.json");
+        foreach(var p in values?.Properties() ?? Enumerable.Empty<JProperty>()) parameters[p.Name]=p.Value;
+        if(name!=null) parameters.Remove(name);   // 변형의 이름은 title
+        if(reward!=null && source.source is ItemSO) parameters[nameof(ItemSO.availableAsReward)]=reward.Value.ToString();
+        if(parameters.Count>0) files["parameters.json"]=ProjectContentStore.Json(parameters); else files.Remove("parameters.json");
         foreach(var (registry,field) in join ?? Array.Empty<(ScriptableObject,string)>())
             files["MEMBERS/"+ProjectParameterBindings.Reference(registry)+"/"+field+".json"]=ProjectContentStore.Json(new JObject{["included"]=true});
         files["definition.json"]=ProjectContentStore.Json(new JObject{["template"]=template,["title"]=title,["autoJoin"]=false});
@@ -114,10 +116,11 @@ internal static class ProjectContentVariants
         return null;
     }
     // 폴더를 지우고 체크아웃을 다시 묶는다. 호출한 화면이 DraftStore.Forget과 카탈로그 다시 읽기를 한다(R21).
-    internal static void Purge(Entry entry)
+    // fresh: 같은 동작이 방금 만든 폴더를 되돌린다(몬스터 화면의 전용 복제 실패). Git 검사(PurgeBlocker)를 건너뛴다.
+    internal static void Purge(Entry entry,bool fresh=false)
     {
         if(entry.group!=Folder) throw new InvalidOperationException("새 콘텐츠만 파일까지 지웁니다.");
-        if(PurgeBlocker(entry.id) is string reason) throw new InvalidOperationException(reason);
+        if(!fresh && PurgeBlocker(entry.id) is string reason) throw new InvalidOperationException(reason);
         string document=Folder+"/"+entry.id;
         ProjectContentStore.Save(document,ProjectParameters.Snapshot(document),new(),_=>{});
         string folder=Path.Combine(ProjectContentStore.Root,document);
@@ -160,19 +163,29 @@ internal static class ProjectContentVariants
         {
             case ItemSO item:item.itemName=title;break;
             case EquipmentSO equipment:equipment.equipmentName=title;break;
-            case MainMinionDataSO minion:minion.minionName=title;break;
+            // 보상·마을 카드 제목은 번역 → itemName → minionName 순이다. 원본의 번역과 itemName을 비워 카드가 title을 보이게 한다(계획 4.3).
+            case MainMinionDataSO main:
+                main.minionName=title;
+                if(main.rewardItemData!=null){ main.rewardItemData.itemName=""; main.rewardItemData.localizedItemName=null; main.rewardItemData.localizedDescription=null; }
+                break;
+            case MinionDataSO minion:minion.minionName=title;break;
             case TreasureSO treasure:treasure.itemName=title;treasure.localizedItemName=null;break;
+            case EnemyClusterSO cluster:cluster.clusterName=title;break;
         }
     }
     internal static string Title(ScriptableObject source)=>source switch
-        {ItemSO i=>i.itemName, EquipmentSO e=>e.equipmentName, MinionDataSO m=>m.minionName, TreasureSO t=>t.itemName, _=>null};
+        {ItemSO i=>i.itemName, EquipmentSO e=>e.equipmentName, MinionDataSO m=>m.minionName, TreasureSO t=>t.itemName, EnemyClusterSO c=>c.clusterName, _=>null};
     // 변형이 원본을 따라 가입하는 레지스트리 목록. DATA 굽기도 같은 목록에 새 에셋을 넣는다.
     internal static (string field,IList list)[] Lists(ScriptableObject registry)=>registry switch
     {
         GrowthRegistrySO g=>new (string,IList)[]{("items",g.items),("equipments",g.equipments),("minionDatas",g.minionDatas),("treasures",g.treasures)},
         ShopRegistrySO s=>new (string,IList)[]{("itemPool",s.itemPool)},
+        MinionRegistrySO m=>new (string,IList)[]{("enemyMinionData",m.enemyMinionData),("eliteMinionData",m.eliteMinionData),("bossMinionData",m.bossMinionData)},
+        EnemyClusterRegistrySO c=>new (string,IList)[]{("enemyClusters",c.enemyClusters)},
         _=>Array.Empty<(string,IList)>()
     };
+    // 레지스트리 판정은 이것 하나다(바인딩·구조 검증·가입·굽기).
+    internal static bool IsRegistry(ScriptableObject so)=>Lists(so).Length>0;
     // 레지스트리 목록은 ProjectStructure.Restore가 먼저 원래 내용으로 돌린다.
     internal static void Release()
     {

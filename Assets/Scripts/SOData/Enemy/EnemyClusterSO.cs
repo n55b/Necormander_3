@@ -6,7 +6,7 @@ public struct EnemyCount
 {
     [HideInInspector, WorkshopKey] public string id;
     public EnemyMinionDataSO enemyData;
-    public int count;
+    [Min(0)] public int count;
 }
 
 [CreateAssetMenu(fileName = "NewEnemyCluster", menuName = "Necromancer/Data/EnemyCluster")]

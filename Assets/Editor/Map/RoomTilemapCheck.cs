@@ -43,39 +43,44 @@ public static class RoomTilemapCheck
         var preview = EditorSceneManager.NewPreviewScene();
         try
         {
-            var shop = Spawn(Rooms + "/Shop/Variants/Room_ShopEnhance.prefab", preview);
-            VerifyMerge(shop.GetComponent<RoomInstance>(), new[] { 1487, 752, 383, 0 }, preview);
-            var normal = Spawn(Rooms + "/Normal/Variants/Room_Normal.prefab", preview).GetComponent<RoomInstance>();
-            var shadows = normal.shadowTilemap;
-            var decoratedCell = OccupiedCells(shadows).First(cell => shadows.GetTile(cell) is Tile);
-            shadows.SetTile(new TileChangeData(decoratedCell, shadows.GetTile(decoratedCell), Color.magenta,
+            // Room_Shop은 타일맵 칸이 모두 비어 있어 Initialize처럼 이름으로 잇는 경로를 함께 본다.
+            var shop = Spawn(Rooms + "/Shop/Variants/Room_Shop.prefab", preview);
+            VerifyMerge(shop.GetComponent<RoomInstance>(), preview);
+            // 지금 방들은 Shadow 칸이 비어 있으므로 바닥 칸 하나에 색·뒤집기를 넣어 보존을 본다.
+            var normal = Spawn(Rooms + "/Normal/Variants/Room_Normal 1.prefab", preview).GetComponent<RoomInstance>();
+            var ground = normal.groundTilemap;
+            var decoratedCell = OccupiedCells(ground).First(cell => ground.GetTile(cell) is Tile);
+            ground.SetTile(new TileChangeData(decoratedCell, ground.GetTile(decoratedCell), Color.magenta,
                 Matrix4x4.Scale(new Vector3(-1, 1, 1))), ignoreLockFlags: true);
-            VerifyMerge(normal, null, preview, requireTint: true);
+            VerifyMerge(normal, preview, requireTint: true);
             var tutorial = Spawn(Rooms + "/Tutorial/Tutorial_04.prefab", preview);
             var room = tutorial.GetComponent<RoomInstance>();
             Check(room.shadowTilemap == null, "Tutorial_04: no Object-as-Shadow reference");
             var objectMap = tutorial.GetComponentsInChildren<Tilemap>(true).Single(t => t.name == "Object");
             Check(objectMap.gameObject.activeSelf && objectMap.GetComponent<Collider2D>() != null,
                 "Tutorial_04: Object and collider preserved");
-            VerifyMerge(room, null, preview);
+            VerifyMerge(room, preview);
             Check(objectMap.gameObject.activeSelf, "Tutorial_04: merge must not disable Object");
             VerifyDoorGraph(preview);
         }
         finally { EditorSceneManager.ClosePreviewScene(preview); }
         Debug.Log($"[RoomTilemapCheck] PASS: {rooms} room prefabs / {renderers} terrain renderers; " +
-            "ShopEnhance 1487 Ground / 752 Wall / 383 Shadow cells with persistent tiles/sprites; " +
-            "ShopEnhance, Normal and Tutorial_04 stamping and erasure; authored tint, objects and door rules preserved.");
+            "Room_Shop, Room_Normal 1 and Tutorial_04 stamping and erasure with persistent tiles/sprites; " +
+            "tint, objects and door rules preserved.");
     }
 
     private static GameObject Spawn(string path, Scene scene) =>
         (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path), scene);
 
-    private static void VerifyMerge(RoomInstance room, int[] expectedCounts, Scene preview, bool requireTint = false)
+    private static void VerifyMerge(RoomInstance room, Scene preview, bool requireTint = false)
     {
         var all = room.GetComponentsInChildren<Tilemap>(true);
         // Initialize도 null일 때만 동일 이름으로 자동 연결한다. 런타임 전투/콜라이더 초기화는 실행하지 않는다.
-        if (room.unsteppableTilemap == null)
-            room.unsteppableTilemap = all.FirstOrDefault(t => t.name == "Unsteppable");
+        Tilemap Named(Tilemap wired, string name) => wired != null ? wired : all.FirstOrDefault(t => t.name == name);
+        room.groundTilemap = Named(room.groundTilemap, "Ground");
+        room.wallTilemap = Named(room.wallTilemap, "Wall");
+        room.shadowTilemap = Named(room.shadowTilemap, "Shadow");
+        room.unsteppableTilemap = Named(room.unsteppableTilemap, "Unsteppable");
         var sources = new[] { room.groundTilemap, room.wallTilemap, room.shadowTilemap, room.unsteppableTilemap };
         var targets = new Tilemap[4];
         var positions = new Vector3Int[4][];
@@ -87,8 +92,9 @@ public static class RoomTilemapCheck
             if (source != null)
             {
                 var sourceGrid = source.layoutGrid;
-                gridRoot.transform.SetPositionAndRotation(sourceGrid.transform.position, sourceGrid.transform.rotation);
-                gridRoot.transform.localScale = sourceGrid.transform.lossyScale;
+                // Room_Shop은 0.5 배율을 Grid가 아니라 타일맵에 둔다. 셀이 그대로 겹치도록 타일맵의 월드 변환을 따른다.
+                gridRoot.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
+                gridRoot.transform.localScale = source.transform.lossyScale;
                 var grid = gridRoot.GetComponent<Grid>();
                 grid.cellSize = sourceGrid.cellSize;
                 grid.cellGap = sourceGrid.cellGap;
@@ -101,7 +107,6 @@ public static class RoomTilemapCheck
             targets[i] = target;
             positions[i] = source == null ? Array.Empty<Vector3Int>() :
                 OccupiedCells(source).ToArray();
-            if (expectedCounts != null) Check(positions[i].Length == expectedCounts[i], room.name + ": cell count " + i);
             foreach (var pos in positions[i])
             {
                 var tile = source.GetTile(pos);

@@ -7,7 +7,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // One table for every room-editor shortcut. Input, the help card and the key hints on buttons all read it,
-// so a key changes in one place. Only the map page uses it; other workshop pages keep their own keys.
+// so a key changes in one place. Only the map page runs it; other workshop pages keep their own keys, which the
+// help card (also opened off the map) lists as help lines.
 // Rows without a key (Key.None) are help lines only: mouse gestures and keys handled elsewhere (Ctrl+S, Esc).
 public sealed partial class RoomWorkshopWindow
 {
@@ -28,20 +29,37 @@ public sealed partial class RoomWorkshopWindow
         public string Keys => keys ?? (ctrl ? "Ctrl+" : "") + (shift ? "Shift+" : "") + KeyName(key);
     }
 
-    // The help card has two pages: the map's own keys in three columns, and the game's debug keys
-    // (handled outside the workshop) that are useful while test playing, in one wide column.
-    private static readonly string[][][] CardPages =
+    // The help card pages: the map's own keys in three columns, the workshop-wide keys of every other screen (handled by
+    // RoomWorkshopWindow.Update and the page keys, not by this table), and the game's debug keys (handled outside the
+    // workshop) that are useful while test playing, in one wide column. Page 0 shows only on the map, where it comes first;
+    // other screens open the card on the workshop-wide page. Each page: button name, groups per column, notes under the columns.
+    private static readonly (string name, string[][] columns, string[] notes)[] CardPages =
     {
-        new[]
+        ("편집 단축키", new[]
         {
             new[] { "도구", "배치", "도장" },
             new[] { "레이어·브러시", "보기", "마우스" },
             new[] { "편집", "시험", "기타" },
-        },
-        new[] { new[] { "시험 중 디버그" } },
+        }, null),
+        ("제작실 공통", new[]
+        {
+            new[] { "저장", "되돌리기·시험" },
+            new[] { "이동" },
+            new[] { "목록·숫자" },
+        }, new[]
+        {
+            "첫 화면·콘텐츠·게임 설정의 키입니다. 입력칸에 쓰는 동안에는 Ctrl+S·Ctrl+Shift+S만 동작합니다.",
+            "지도 편집에서는 Ctrl+F가 재료 검색, F6이 시작점에서 시험입니다. 지도 키는 편집 단축키 쪽에 있습니다.",
+        }),
+        ("시험 중 디버그", new[] { new[] { "시험 중 디버그" } }, new[]
+        {
+            // The debug page says where these keys work and where the same keys mean something else.
+            "게임에 들어 있는 개발용 키입니다. 대부분 시험 플레이 중에 동작하고, 이 표에서 바꿀 수 없습니다.",
+            "지도 편집에서는 1 ~ 4가 레이어, F가 전체 보기입니다.",
+        }),
     };
-    private static readonly string[] CardPageNames = { "편집 단축키", "시험 중 디버그" };
-    private static int helpPage;
+    // CardPages index of the page last chosen, on the map and off it apart, so a page chosen off the map never opens the map's card.
+    private static int helpPage, commonHelpPage = 1;
 
     private Shortcut[] keymap;
     private Shortcut[] Keymap => keymap ??= BuildKeymap();
@@ -131,17 +149,37 @@ public sealed partial class RoomWorkshopWindow
 
             // Other keys the help should list. Ctrl+S and Esc are handled in UpdateMap before the table.
             Note("기타", "Ctrl+S", "저장"),
+            Note("기타", "Ctrl+Shift+S", "모두 저장"),   // 창 공통 키(RoomWorkshopWindow.Update)
             Note("기타", "Esc", "닫기 · 목록으로"),
             new Shortcut { group = "기타", key = Key.Slash, keys = "?", label = "이 도움말", anyShift = true, run = () => { helpOpen = !helpOpen; Draw(page); }, stroke = true, id = "help" },
 
             // Debug keys of the game itself (DPSMeter, LightingDebugPanel, DialogueUI, StatusDebugKeys, ShopPopupUI).
             // Help lines only: those scripts handle them, mostly while test playing, not this table.
-            Note("시험 중 디버그", "F8", "조명 디버그 창 (태양·빛·그림자·구름) · 편집 화면에서도 열림"),
+            Note("시험 중 디버그", "F7", "튜닝 오버레이 · 최근 고친 칸·플레이어·조명 저장·미리보기"),
+            Note("시험 중 디버그", "F8", "조명 디버그 창 · 시험 중에는 F7 › 조명에서 던전 조명 저장"),
             Note("시험 중 디버그", "F5", "DPS·스탯 패널 보이기 · 숨기기"),
             Note("시험 중 디버그", "F4", "DPS 기록 초기화"),
             Note("시험 중 디버그", "F9", "대사 디버그 · 지정한 대사 바로 재생"),
             Note("시험 중 디버그", "1 ~ 5", "모든 적에게 상태이상 · 1 기절 · 2 빙결 · 3 출혈 · 4 중독 · 5 비폭"),
             Note("시험 중 디버그", "F", "상점 닫기 (상점이 열려 있을 때)"),
+
+            // Keys of every other workshop screen ('제작실 공통' page): RoomWorkshopWindow.Update, the status and item
+            // list keys and WorkshopUI.Stepper. Help lines only; this table runs on the map alone.
+            Note("저장", "Ctrl+S", "지금 보는 항목 저장"),
+            Note("저장", "Ctrl+Shift+S", "모두 저장"),
+            Note("되돌리기·시험", "Ctrl+Z", "되돌리기"),
+            Note("되돌리기·시험", "Ctrl+Y", "다시 실행"),
+            Note("되돌리기·시험", "F6", "시험장에서 시험"),
+            Note("이동", "Ctrl+F", "찾기 (처음 화면)"),
+            Note("이동", "Esc", "팝업 닫기 · 뒤로"),
+            Note("이동", "마우스 뒤로", "Esc와 같음"),
+            Note("이동", "← 뒤로", "직전 화면과 항목으로"),
+            Note("이동", "?", "이 도움말"),
+            Note("목록·숫자", "↑ ↓", "목록의 앞뒤 항목"),
+            Note("목록·숫자", "PgUp PgDn", "아이템 쪽 넘기기"),
+            Note("목록·숫자", "Shift+클릭", "− + 10배씩"),
+            Note("목록·숫자", "Ctrl+클릭", "− + 0.1배씩"),
+            Note("목록·숫자", "값 클릭", "직접 입력 · 계산식"),
         };
     }
 
@@ -210,15 +248,6 @@ public sealed partial class RoomWorkshopWindow
         var c = caption.color; badge.color = new Color(c.r, c.g, c.b, .55f);
     }
 
-    // Hover line in the status bar. Leaving the button puts back the notice or the tool line.
-    private void HintOn(Component target, string line)
-    {
-        if (target == null || string.IsNullOrEmpty(line)) return;
-        var hint = target.gameObject.AddComponent<WorkshopHint>();
-        hint.enter = () => { if (feedback != null) feedback.text = line; };
-        hint.exit = () => { if (feedback != null && feedback.text == line) feedback.text = !string.IsNullOrEmpty(notice) ? notice : MapHint(); };
-    }
-
     // ---------- Actions only the keys use ----------
 
     private void Overview() { preview.Overview(); Draw(page); }
@@ -253,7 +282,7 @@ public sealed partial class RoomWorkshopWindow
     // ---------- Help card ----------
 
     // The card ends above the status line at the bottom of the page, so nothing is drawn over it.
-    // The pixel fonts are static: every word on it must use glyphs they have (no 붓, 펴).
+    // The pixel fonts are static: a new character on it needs Tools > UI > Rebuild Pixel Font Atlases.
     private const int CardX = 10, CardY = 32, CardW = 620, CardH = 294, CardColumnW = 198, CardKeyW = 66, CardRow = 13;
     private static readonly Color CardKeyColor = new Color32(255, 214, 140, 255), CardNoteColor = new Color32(184, 176, 196, 255);
 
@@ -263,20 +292,20 @@ public sealed partial class RoomWorkshopWindow
         // Opaque inside, so the page underneath does not show through the lines.
         WorkshopUI.Box(content, "Help backdrop", CardX + 3, CardY + 3, CardW - 6, CardH - 6, WorkshopUI.Panel);
         WorkshopUI.Label(content, "단축키", CardX + 12, CardY + 2, 70, 18, 15);
-        for (int p = 0; p < CardPages.Length; p++)
+        // Off the map the map's own page (0) is left out: its keys work only there.
+        bool map = page == Page.Map;
+        var shown = Enumerable.Range(0, CardPages.Length).Where(p => p != 0 || map).ToArray();
+        int current = map ? helpPage : commonHelpPage;
+        for (int i = 0; i < shown.Length; i++)
         {
-            int shown = p;
-            Btn(CardPageNames[p], CardX + 78 + p * 100, CardY + 4, 96, 17, () => { helpPage = shown; Draw(page); }, helpPage == p).name = "도움말 " + CardPageNames[p];
+            int p = shown[i];
+            Btn(CardPages[p].name, CardX + 78 + i * 100, CardY + 4, 96, 17, () => { if (map) helpPage = p; else commonHelpPage = p; Draw(page); }, current == p).name = "도움말 " + CardPages[p].name;
         }
         Btn("닫기", CardX + CardW - 82, CardY + 4, 70, 17, () => { helpOpen = false; Draw(page); }, true).name = "도움말 닫기";
-        var columns = CardPages[Mathf.Clamp(helpPage, 0, CardPages.Length - 1)];
+        var (_, columns, notes) = CardPages[current];
         int columnW = columns.Length == 1 ? CardW - 20 : CardColumnW;
-        if (columns.Length == 1)
-        {
-            // The debug page says where these keys work and where the same keys mean something else.
-            WorkshopUI.Label(content, "게임에 들어 있는 개발용 키입니다. 대부분 시험 플레이 중에 동작하고, 이 표에서 바꿀 수 없습니다.", CardX + 14, CardY + 150, CardW - 28, 15).color = CardNoteColor;
-            WorkshopUI.Label(content, "지도 편집에서는 1 ~ 4가 레이어, F가 전체 보기입니다.", CardX + 14, CardY + 166, CardW - 28, 15).color = CardNoteColor;
-        }
+        for (int n = 0; n < (notes?.Length ?? 0); n++)
+            WorkshopUI.Label(content, notes[n], CardX + 14, CardY + 150 + n * 16, CardW - 28, 15).color = CardNoteColor;
         for (int c = 0; c < columns.Length; c++)
         {
             int x = CardX + 10 + c * (CardColumnW + 4), y = CardY + 21;

@@ -143,6 +143,13 @@ public static class SaveCompatibilityCheck
                 Require(asset != null && asset.name == "QA 세이브 굽기 " + n && AssetDatabase.Contains(asset)
                     && asset.GetType() == templates[n].GetType(), "content_ save key resolves to the baked asset " + n);
             }
+            // 소환수 변형의 이름은 minionName 하나다. 카드 이름(itemName)과 원본 번역을 비워 카드가 title을 보인다(DashDoll은 번역 키가 있다).
+            var minion = (MainMinionDataSO)Resolve(loaded, 3);
+            Require(minion.minionName == "QA 세이브 굽기 3" && (minion.rewardItemData == null || string.IsNullOrEmpty(minion.rewardItemData.itemName) &&
+                (minion.rewardItemData.localizedItemName == null || minion.rewardItemData.localizedItemName.IsEmpty)), "baked minion names itself by minionName only");
+            var equipment = (EquipmentSO)Resolve(loaded, 1);
+            Require(equipment.equipmentName == "QA 세이브 굽기 1" && equipment.upgradeStage == ((EquipmentSO)templates[1]).upgradeStage,
+                "baked equipment names itself by equipmentName and keeps its stage");
             var saveOnly = (ItemSO)Resolve(loaded, 4);
             Require(growth.items.Contains(saveOnly) && !shop.itemPool.Contains(saveOnly), "autoJoin:false variant baked into the save list only");
             Require(growth.ResolveSavedItem(templates[0].name) == templates[0] && growth.ResolveSavedMinion(templates[3].name) == templates[3],
@@ -217,6 +224,146 @@ public static class SaveCompatibilityCheck
             SaveSystem.DeleteSave();
         }
         Debug.Log("[SaveCompatibilityCheck] Item lifecycle PASS");
+    }
+
+    // 소환수 수명 주기(P4-4b): 원본·새 소환수의 삭제 표시는 성장 목록에서 빠지고 세이브 해석(retired)만 남는다. 새 소환수의 이름·카드 이름·빈 진화,
+    // 진화 참조 목록의 새 진화형, 대기 효과 새 행, 다시 묶어도 같은 목록, 삭제한 소환수를 든 세이브 왕복과 원래 값 복원을 본다.
+    public static void VerifyMinionLifecycle()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        const string main = "Assets/SOData/Minion/Main/";
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        var dash = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "DashDoll Minion.asset");
+        var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Fighter Minion.asset");
+        var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
+        var champion = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Champion Minion.asset");
+        Require(dash != null && fighter != null && knight != null && champion != null && knight.evolutions.SequenceEqual(new[] { champion }) &&
+            knight.standbyInfusions.Count == 1 && growth.minionDatas.Contains(dash), "original minions as expected");
+        var minions = growth.minionDatas.ToList();
+        var evolutions = knight.evolutions.ToArray();
+        var standby = knight.standbyInfusions.ToList();
+        try
+        {
+            using (var fixture = new ProjectDataBakeFixture())
+            {
+                string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+                fixture.Write(ProjectDataBakeFixture.Document(dash), "removed.json", new JObject { ["removed"] = true });
+                string v2 = fixture.Variant(knight, "QA 진화형", new JObject { ["isEvolvedForm"] = "True", ["evolutions"] = "" }, autoJoin: false);
+                string v1 = fixture.Variant(fighter, "QA 새 소환수", new JObject { ["evolutions"] = "" }, autoJoin: false);
+                fixture.Write(ProjectDataBakeFixture.Document(knight), "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
+                fixture.Parameters(knight, new JObject { ["evolutions"] = ProjectDataBakeFixture.Guid(champion) + "," + v2,
+                    ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Freeze), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
+                bool Has(string id) => growth.minionDatas.Any(m => m != null && m.name == "content_" + id);
+
+                ProjectParameterBindings.ValidatePublished();
+                ProjectParameterBindings.WithPublished(() =>
+                {
+                    Require(!growth.minionDatas.Contains(dash) && growth.ResolveSavedMinion(dash.name) == dash, "a removed original leaves the growth list and still resolves");
+                    var copy = growth.ResolveSavedMinion("content_" + v1) as MainMinionDataSO;
+                    Require(Has(v1) && copy != null && copy.name == "content_" + v1, "a new minion joins the growth list under its content_ key");
+                    Require(copy.minionName == "QA 새 소환수" && copy.rewardItemData != null && string.IsNullOrEmpty(copy.rewardItemData.itemName) &&
+                        (copy.rewardItemData.localizedItemName == null || copy.rewardItemData.localizedItemName.IsEmpty) && copy.evolutions.Length == 0,
+                        "the new minion names itself by minionName only and starts without evolutions");
+                    Require(knight.evolutions.Length == 2 && knight.evolutions[0] == champion && knight.evolutions[1] != null && knight.evolutions[1].name == "content_" + v2,
+                        "the knight's evolution list ends with the new evolved form");
+                    Require(knight.standbyInfusions.Count == 2 && knight.standbyInfusions[1].id == row && knight.standbyInfusions[1].status == StatusType.Freeze &&
+                        Mathf.Approximately(knight.standbyInfusions[1].chance, 0.25f), "the knight gets the new standby row");
+                    // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
+                    var once = growth.minionDatas.ToList();
+                    typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, new object[] { ProjectParameterBindings.Published(strict: true) });
+                    Require(growth.minionDatas.SequenceEqual(once), "a second bind gives the same list");
+                });
+                fixture.Write(ProjectDataBakeFixture.Variants + "/" + v1, "removed.json", new JObject { ["removed"] = true });
+                ProjectParameterBindings.WithPublished(() =>
+                {
+                    Require(!Has(v1) && growth.ResolveSavedMinion("content_" + v1)?.name == "content_" + v1, "a removed new minion leaves the list and still resolves");
+                    var save = new SaveData { currentFloor = 1, playerHP = 10, mainSummonEnhanceLevel = 1,
+                        slots = { new CoreSlotSaveData { equippedMinionName = "content_" + v1, quantity = 1 }, new CoreSlotSaveData { equippedMinionName = dash.name, quantity = 1 } } };
+                    Require(SaveSystem.Save(save), "write a save holding removed minions");
+                    var loaded = SaveSystem.Load();
+                    Require(loaded != null && loaded.slots.Count == 2 && loaded.mainSummonEnhanceLevel == 1 &&
+                        loaded.slots.All(s => growth.ResolveSavedMinion(s.equippedMinionName) != null), "every saved minion resolves after reload");
+                });
+            }
+            Require(growth.minionDatas.SequenceEqual(minions) && knight.evolutions.SequenceEqual(evolutions) && knight.standbyInfusions.SequenceEqual(standby) &&
+                growth.ResolveSavedMinion(dash.name) == dash, "lists, evolutions and standby rows are restored after the check");
+        }
+        finally
+        {
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Minion lifecycle PASS");
+    }
+
+    // 장비 수명 주기(P5-4): 원본·새 장비의 삭제 표시는 성장 목록에서 빠지고 세이브 해석(retired)만 남는다. 새 장비(autoJoin:false)의 이름·단계,
+    // 강화 선택지 참조 목록의 새 장비, 다시 묶어도 같은 목록, 세이브 왕복의 해석과 강화 레벨(Roll = 단계, 세이브 값과 무관), 시작 장비 삭제 거부와 원래 값 복원을 본다.
+    // 실제 불러오기 경로(LoadFromData)는 VerifyGrowth(이전 v2 세이브의 세렌디피티 단계 3)가 본다.
+    public static void VerifyEquipmentLifecycle()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        const string weapons = "Assets/SOData/Equipment/Weapons/";
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
+        var viper = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Viper.asset");
+        var viperAS = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "ViperAS.asset");
+        Require(gauntlet != null && viper != null && viperAS != null && growth.startingEquipment == gauntlet && gauntlet.upgradeOptions.SequenceEqual(new[] { viper }) &&
+            growth.equipments.Contains(viperAS) && viperAS.upgradeStage == 2, "original equipment as expected");
+        var equipments = growth.equipments.ToList();
+        var options = gauntlet.upgradeOptions.ToArray();
+        try
+        {
+            using (var fixture = new ProjectDataBakeFixture())
+            {
+                JObject Removed() => new JObject { ["removed"] = true };
+                fixture.Write(ProjectDataBakeFixture.Document(viperAS), "removed.json", Removed());
+                string v = fixture.Variant(viper, "QA 새 장비", new JObject { ["upgradeStage"] = "2" }, autoJoin: false);
+                fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = ProjectDataBakeFixture.Guid(viper) + "," + v });
+                bool Has(string id) => growth.equipments.Any(e => e != null && e.name == "content_" + id);
+
+                ProjectParameterBindings.ValidatePublished();
+                ProjectParameterBindings.WithPublished(() =>
+                {
+                    Require(!growth.equipments.Contains(viperAS) && growth.ResolveSavedEquipment(viperAS.name) == viperAS, "a removed original leaves the growth list and still resolves (retired)");
+                    var copy = growth.ResolveSavedEquipment("content_" + v);
+                    Require(Has(v) && copy != null && copy.name == "content_" + v, "a new equipment joins the growth list under its content_ key");
+                    Require(copy.equipmentName == "QA 새 장비" && copy.upgradeStage == 2, "the new equipment names itself by equipmentName and keeps its stage 2");
+                    Require(gauntlet.upgradeOptions.Length == 2 && gauntlet.upgradeOptions[0] == viper && gauntlet.upgradeOptions[1] == copy, "the gauntlet's upgrade options end with the new equipment");
+                    // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
+                    var once = growth.equipments.ToList();
+                    typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, new object[] { ProjectParameterBindings.Published(strict: true) });
+                    Require(growth.equipments.SequenceEqual(once), "a second bind gives the same list");
+                    // 세이브 왕복: 이름은 그대로 저장되고 해석은 사본·삭제한 원본(retired), 강화 레벨은 Roll이 단계로 다시 정한다(세이브의 0과 무관).
+                    foreach (var (key, level, expected) in new[] { ("content_" + v, 2, copy), (viperAS.name, 0, viperAS) })
+                    {
+                        Require(SaveSystem.Save(new SaveData { currentFloor = 1, playerHP = 10, equipment = new EquipmentSaveData { equipmentSOName = key, enhanceLevel = level } }),
+                            "write a save holding " + key);
+                        var loaded = SaveSystem.Load();
+                        var resolved = growth.ResolveSavedEquipment(loaded?.equipment?.equipmentSOName);
+                        Require(loaded?.equipment?.equipmentSOName == key && resolved == expected && EquipmentInstance.Roll(resolved).enhanceLevel == 2,
+                            key + " round-trips, resolves and rolls stage 2");
+                    }
+                });
+                fixture.Write(ProjectDataBakeFixture.Variants + "/" + v, "removed.json", Removed());
+                ProjectParameterBindings.WithPublished(() =>
+                    Require(!Has(v) && growth.ResolveSavedEquipment("content_" + v)?.name == "content_" + v, "a removed new equipment leaves the list and still resolves"));
+                fixture.Write(ProjectDataBakeFixture.Document(gauntlet), "removed.json", Removed());
+                bool refused = false;
+                try { ProjectParameterBindings.ValidatePublished(); }
+                catch (InvalidDataException e) { refused = e.Message.Contains("시작 아이템·장비"); }
+                Require(refused, "removing the starting equipment is refused");
+            }
+            Require(growth.equipments.SequenceEqual(equipments) && gauntlet.upgradeOptions.SequenceEqual(options) && growth.ResolveSavedEquipment(viperAS.name) == viperAS,
+                "the growth list and the gauntlet's upgrade options are restored after the check");
+        }
+        finally
+        {
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Equipment lifecycle PASS");
     }
 
     public static void WriteAndReload()

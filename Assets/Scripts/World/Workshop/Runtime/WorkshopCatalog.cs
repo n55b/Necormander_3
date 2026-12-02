@@ -61,9 +61,10 @@ public sealed class WorkshopCatalog : ScriptableObject
         liveFonts.Clear();
     }
 
-    // DATA의 그림 참조 후보. 키는 "<텍스처 GUID>:<조각 이름>"(주 에셋은 "<GUID>"). WorkshopBuild.Bake가 굽는다.
-    // 플레이어 빌드에는 GUID가 없으므로 DATA의 그림 값은 이 표로만 풀린다.
-    [Serializable] public sealed class AssetRef { public string key; public UnityEngine.Object asset; }
+    // DATA의 그림·손·음원 참조 후보. 키는 "<텍스처 GUID>:<조각 이름>"(주 에셋은 "<GUID>"). WorkshopBuild.Bake가 굽는다.
+    // 플레이어 빌드에는 GUID가 없으므로 DATA의 그림·음원 값은 이 표로만 풀린다.
+    // title: 손 AOC는 폴더 이름(이름이 모두 ViperHand), 음원은 Resources/Sound 아래 경로(확장자 없음). preview: 손 AOC만(Idle 클립의 손 첫 그림). 그림 줄은 비움.
+    [Serializable] public sealed class AssetRef { public string key; public UnityEngine.Object asset; public string title; public Sprite preview; }
     public AssetRef[] assets = Array.Empty<AssetRef>();
     // 아이템 화면 크게 보기의 주머니 실물(Assets/Prefabs/UI/PouchUI.prefab, Resources 밖이라 여기서 참조한다).
     public GameObject pouchPreview;
@@ -99,20 +100,72 @@ public sealed class WorkshopCatalog : ScriptableObject
     {
         IndexAssets();
         if (key != null && assetsByKey.TryGetValue(key, out var asset) && type.IsInstanceOfType(asset)) return asset;
-        throw new System.IO.InvalidDataException("그림을 찾을 수 없습니다. 원본 카탈로그를 다시 구우세요: " + key);
+        throw new System.IO.InvalidDataException("원본 카탈로그에 없는 그림·소리입니다. 원본 카탈로그를 다시 구우세요: " + key);
     }
 #if UNITY_EDITOR
     // WorkshopBuild.Bake가 부른다(ProjectParameters.Fields는 런타임 어셈블리 internal이다).
-    // SOData·Resources의 Sprite 필드가 지금 가리키는 시트의 모든 조각. 키 = 텍스처 GUID + ":" + 조각 이름.
-    public static AssetRef[] BakeAssets()
+    // SOData·Resources의 Sprite 필드가 지금 가리키는 시트의 모든 조각(키 = 텍스처 GUID + ":" + 조각 이름)과
+    // 플레이어 몸(PlayerEquipmentVisualController의 Animator)과 같은 기본 컨트롤러를 쓰는 손 AOC(키 = GUID), Resources/Sound 아래 음원(키 = GUID). 전체를 키 순으로.
+    public static AssetRef[] BakeAssets(GameObject player)
     {
         var sheets = ProjectParameterBindings.All()
             .SelectMany(e => ProjectParameters.Fields(e.source).Where(f => f.type == typeof(Sprite)).Select(f => f.read() as Sprite))
             .Where(s => s != null && s.texture != null).Select(s => UnityEditor.AssetDatabase.GetAssetPath(s.texture))
             .Where(p => !string.IsNullOrEmpty(p)).Distinct().OrderBy(p => p, StringComparer.Ordinal);
-        return sheets.SelectMany(path => UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
+        var sprites = sheets.SelectMany(path => UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
                 .Select(s => new AssetRef { key = UnityEditor.AssetDatabase.AssetPathToGUID(path) + ":" + s.name, asset = s }))
-            .GroupBy(a => a.key).Select(g => g.First()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
+            .GroupBy(a => a.key).Select(g => g.First());
+        return sprites.Concat(BakeHands(player)).Concat(BakeSounds()).OrderBy(a => a.key, StringComparer.Ordinal).ToArray();
+    }
+
+    // 음원은 모두 Resources/Sound 아래다(밖의 음원은 AssetKey가 null → "(기존 연결)"로 드러난다).
+    private static IEnumerable<AssetRef> BakeSounds() =>
+        UnityEditor.AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/Sound" })
+            .Select(guid => (guid, path: UnityEditor.AssetDatabase.GUIDToAssetPath(guid)))
+            .Select(x => new AssetRef { key = x.guid, asset = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(x.path),
+                title = System.IO.Path.ChangeExtension(x.path.Substring("Assets/Resources/Sound/".Length), null) });
+
+    // 손 후보 판정은 런타임(PlayerEquipmentVisualController.SynchronizeEquipment)과 같다: 기본 컨트롤러가 몸의 원래 컨트롤러와 같은 AOC.
+    private static IEnumerable<AssetRef> BakeHands(GameObject player)
+    {
+        var visual = player != null ? player.GetComponentInChildren<PlayerEquipmentVisualController>(true) : null;
+        var animator = visual != null ? visual.GetComponent<Animator>() : null;
+        var body = BaseOf(animator != null ? animator.runtimeAnimatorController : null);
+        if (body == null)
+        {
+            Debug.LogWarning("[Workshop] 플레이어 몸 컨트롤러를 찾지 못해 손 후보를 굽지 않았습니다");
+            return Enumerable.Empty<AssetRef>();
+        }
+        return UnityEditor.AssetDatabase.FindAssets("t:AnimatorOverrideController", new[] { "Assets" })
+            .Select(UnityEditor.AssetDatabase.GUIDToAssetPath)
+            .Select(path => (path, aoc: UnityEditor.AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path)))
+            .Where(x => x.aoc != null && BaseOf(x.aoc) == body)
+            .Select(x => new AssetRef { key = UnityEditor.AssetDatabase.AssetPathToGUID(x.path), asset = x.aoc,
+                title = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(x.path)), preview = HandPreview(x.aoc) })
+            .ToArray();
+    }
+
+    // PlayerEquipmentVisualController.GetBaseController와 같은 32단 루프(그 함수는 private다).
+    private static RuntimeAnimatorController BaseOf(RuntimeAnimatorController controller)
+    {
+        for (int depth = 0; depth < 32 && controller is AnimatorOverrideController; depth++)
+            controller = ((AnimatorOverrideController)controller).runtimeAnimatorController;
+        return controller is AnimatorOverrideController ? null : controller;
+    }
+
+    // Idle 덮어쓰기 클립(없으면 첫 덮어쓰기)의 Hand m_Sprite 첫 키. PlaytestRegressionCheck가 같은 방식으로 손 그림을 읽는다.
+    private static Sprite HandPreview(AnimatorOverrideController aoc)
+    {
+        var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        aoc.GetOverrides(pairs);
+        var clips = pairs.Select(p => p.Value).Where(c => c != null).ToArray();
+        var clip = clips.FirstOrDefault(c => c.name.Contains("Idle")) ?? clips.FirstOrDefault();
+        if (clip == null) return null;
+        var bindings = UnityEditor.AnimationUtility.GetObjectReferenceCurveBindings(clip)
+            .Where(b => b.path == "Hand" && b.propertyName == "m_Sprite").ToArray();
+        if (bindings.Length == 0) return null;
+        var keys = UnityEditor.AnimationUtility.GetObjectReferenceCurve(clip, bindings[0]);
+        return keys != null && keys.Length > 0 ? keys[0].value as Sprite : null;
     }
 #endif
 
@@ -129,7 +182,24 @@ public sealed class WorkshopCatalog : ScriptableObject
     public GameObject playerPrefab;
     public DialogueTableSO dialogueTable;
     public RoomPrefabDataSO roomPool;
-    public EnemyMinionDataSO[] elites;
+    // 층 엘리트 후보: 게임과 같은 규칙(MapGenerator.EligibleFloorElites)을 실행 중 몬스터 등록부에 적용한다.
+    // 목록은 Rebuild가 DATA 가입·변형을 반영해 둔 것이고 등급은 살아 있는 값이라 일반 ↔ 엘리트 변경과 새 몬스터가 바로 보인다.
+    // 등록부는 바인딩에서 찾는다. 편집기 플레이는 DATA에 구조 문서가 없으면 콘텐츠 화면을 열기 전까지 등록부를 묶지 않으므로
+    // 그때는 게임처럼 GameManager 프리팹의 DataManager가 가리키는 등록부(원본 그대로)를 읽는다.
+    internal EnemyMinionDataSO[] Elites
+    {
+        get
+        {
+            var registry = ProjectParameterBindings.Registries().OfType<MinionRegistrySO>().FirstOrDefault();
+            if (registry != null) return MapGenerator.EligibleFloorElites(registry.eliteMinionData, registry.enemyMinionData).ToArray();
+#if UNITY_EDITOR
+            var manager = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab")?.GetComponentInChildren<DataManager>(true);
+            return MapGenerator.EligibleFloorElites(manager).ToArray();
+#else
+            return Array.Empty<EnemyMinionDataSO>();
+#endif
+        }
+    }
     public Template DefaultRoom => rooms.FirstOrDefault(r => r.inPool && r.type == RoomType.Normal) ?? rooms[0];
     public Template FindRoom(string id) => Array.Find(rooms, r => r.id == id);
     // A template whose prefab was deleted or re-created keeps its old entry until the catalog is rebuilt.

@@ -96,9 +96,11 @@ internal static class GroundShadowRenderCheck
         {
             brain.enabled = false;
             Time.timeScale = 0;
+            // 밑단 접점은 서 있거나 뒤집힌 그림만 정의된다. 방 편집에서 비스듬히 돌린 소품(Room_Normal 6의 쓰러진 장승)은 뺀다.
             var groups = Object.FindObjectsByType<YSortableObject>(FindObjectsSortMode.None)
                 .Where(a => a.CastsGroundShadow && a.Renderer != null && a.Renderer.enabled &&
-                    !a.Renderer.forceRenderingOff && a.Renderer.sprite != null)
+                    !a.Renderer.forceRenderingOff && a.Renderer.sprite != null &&
+                    Mathf.Abs(a.Renderer.localToWorldMatrix.m10) < 1e-4f)
                 .GroupBy(a => a.Renderer.sprite).OrderBy(g => g.Key.name);
             foreach (var group in groups)
             {

@@ -198,6 +198,8 @@ public class StatusEffectPalette : ScriptableObject
     // 인스펙터에서 항목을 고치면 캐시를 버린다. 안 하면 에디터에서 색을 바꿔도 안 먹는다.
     private void OnEnable() => _byVisual = null;
     private void OnValidate() => _byVisual = null;
+    // 제작실 DATA 적용(ProjectParameters.Reflect)은 OnValidate를 부르지 않는다. 항목의 visual을 바꾸면 조회 배열을 다시 만든다.
+    internal void ClearLookup() => _byVisual = null;
 
     /// <summary>못 찾으면 null. 인스펙터에서 항목을 지웠을 때 조용히 기본값으로 폴백하기 위함이다.</summary>
     public Entry Find(StatusVisual visual)

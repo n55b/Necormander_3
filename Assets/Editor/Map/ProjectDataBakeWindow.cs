@@ -171,7 +171,422 @@ public static class ProjectDataBakeCheck
             Require(!ProjectDataBake.Plan().Any(i => documents.Contains(i.document)), "nothing left to bake");
         }
         Structure();
+        Monsters();
+        Minions();
+        Equipment();
+        Presentation();
+        Sounds();
         Debug.Log("[ProjectDataBakeCheck] PASS");
+    }
+
+    // 소리 프로필 굽기(P6 명세 11장 (b)): 전사 그림의 프로필을 복제한 변형에 새 소리(맞았을 때, 음원 A)를 LISTS로 더하고, 전사 소환수가
+    // soundProfile로 그 변형을 가리키며, UI 소리 설정에 창 원소(uiName "QA")를 더한다. 소환수만 굽기는 거부, 함께 구우면 프로필 폴더에 새 에셋이 생긴다.
+    private static void Sounds()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string profiles = "Assets/SOData/Sound/Entities/";
+        var fighter = AssetDatabase.LoadAssetAtPath<EntitySoundProfile>(profiles + "Fighter.asset");
+        var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/Warrior Minion.asset");
+        var ui = AssetDatabase.LoadAssetAtPath<UISoundSettings>("Assets/Resources/UI/UISoundSettings.asset");
+        var a = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.First(r => r.asset is AudioClip);
+        Require(fighter != null && fighter.sounds.Count == 4 && fighter.sounds.All(s => !string.IsNullOrEmpty(s.id)) && warrior != null && warrior.soundProfile == null && ui != null,
+            "the fighter profile has four keyed sounds, the warrior has no sound profile override and the UI sound settings exist");
+        fixture.Keep(fighter, warrior, ui);
+        int windows = ui.windows.Count;
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12), window = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        const string title = "QA 굽기 소리";
+        string variant = fixture.Variant(fighter, title, new JObject { ["sounds/@" + row + "/trigger"] = nameof(SoundTrigger.OnHurt), ["sounds/@" + row + "/clips"] = a.key }, autoJoin: false);
+        string variantDoc = fixture.Write(ProjectDataBakeFixture.Variants + "/" + variant, "LISTS/sounds/" + row + ".json", new JObject { ["type"] = nameof(SoundEntry), ["order"] = 9 });
+        string warriorDoc = fixture.Parameters(warrior, new JObject { ["soundProfile"] = variant });
+        string uiDoc = fixture.Write(ProjectDataBakeFixture.Document(ui), "LISTS/windows/" + window + ".json", new JObject { ["type"] = typeof(UISoundSettings.WindowSound).FullName, ["order"] = windows });
+        fixture.Parameters(ui, new JObject { ["windows/@" + window + "/uiName"] = "QA" });
+        var plan = ProjectDataBake.Plan();
+        foreach (string document in new[] { variantDoc, warriorDoc, uiDoc })
+            Require(plan.Any(i => i.document == document && i.error == null), "(b) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
+        string path = profiles + title + ".asset";
+        Require(plan.First(i => i.document == variantDoc).changes.Any(c => c.StartsWith("새 에셋 " + path, StringComparison.Ordinal)) &&
+            plan.First(i => i.document == warriorDoc).changes.Any(c => c.EndsWith("(soundProfile): (없음) → 새 콘텐츠 " + title, StringComparison.Ordinal)),
+            "(b) preview names the new profile next to the originals and the warrior's override: " + string.Join(" | ", plan.First(i => i.document == warriorDoc).changes));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { warriorDoc }, requireCleanGit: false), "함께 고르세요") && warrior.soundProfile == null,
+            "(b) the warrior alone is refused while its sound profile is an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { variantDoc, warriorDoc, uiDoc }, requireCleanGit: false));
+        var baked = AssetDatabase.LoadAssetAtPath<EntitySoundProfile>(path);
+        Require(baked != null && baked.sounds.Count == 5 && baked.sounds.Take(4).Select(s => s.id).SequenceEqual(fighter.sounds.Select(s => s.id)) &&
+            baked.sounds[4].id == row && baked.sounds[4].trigger == SoundTrigger.OnHurt && baked.sounds[4].clips.SequenceEqual(new[] { (AudioClip)a.asset }),
+            "(b) " + path + " has the fighter's four sounds and the new hurt sound");
+        Require(warrior.soundProfile == baked, "(b) the warrior's .asset sound profile is the new asset");
+        Require(ui.windows.Count == windows + 1 && ui.windows[windows].id == window && ui.windows[windows].uiName == "QA", "(b) the UI sound settings .asset has the new window");
+        foreach (string folder in new[] { variantDoc, warriorDoc, uiDoc }.Select(d => Path.Combine(ProjectContentStore.Root, d)))
+            Require(!Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed " + folder);
+        Debug.Log("[ProjectDataBakeCheck] PASS sounds (b) profile variant, minion override and UI window");
+    }
+
+    // 화면·연출 칸 굽기(P6 명세 11장 (a)): 색 한 칸 "#RRGGBBAA", 음원 "<GUID>", 음원 목록 "<GUID>,<GUID>", 실수 벡터 "<칸>/y", 정수 벡터 "<칸>/x|z".
+    // 미리보기(색의 지금 값은 에셋 값의 8비트 표기를 계산해 비교, 음원은 카탈로그 제목)와 구운 .asset 값·문서 삭제를 본다. fixture가 에셋을 되돌린다.
+    private static void Presentation()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        var charger = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>("Assets/SOData/Enemy/Enemy Minion Data/Enemy Charger Minion.asset");
+        var feedback = AssetDatabase.LoadAssetAtPath<FeedbackCatalog>("Assets/Resources/FeedbackCatalog.asset");
+        var motion = AssetDatabase.LoadAssetAtPath<TextMotionLibrary>("Assets/Resources/UI/TextMotion.asset");
+        var particles = AssetDatabase.LoadAssetAtPath<ParticleLibrary>("Assets/Resources/WorldAtmosphere/Particles.asset");
+        var camera = AssetDatabase.LoadAssetAtPath<CameraSettingsSO>("Assets/Resources/CameraSettings.asset");
+        var sounds = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.Where(r => r.asset is AudioClip).ToArray();
+        var preset = motion.presets.FirstOrDefault(p => p.swatches is { Length: > 0 });
+        Require(charger != null && charger.AttackSound == null && feedback != null && feedback.effects.Length > 0 && preset != null && particles != null &&
+            particles.decorativePixelBudget.z != 9000 && camera != null && camera.sunIntensity != 1.2f && camera.groundShadowLength != 2 && sounds.Length >= 2,
+            "the charger has no attack sound, a preset has swatches and the catalog lists sounds (re-bake it after adding sounds)");
+        fixture.Keep(charger, feedback, motion, particles, camera);
+        var (a, b) = (sounds[0], sounds[1]);
+        var effect = feedback.effects[0];
+        int swatchX = preset.swatches[0].x == 3 ? 4 : 3;
+        string clipsKey = "effects/@" + Uri.EscapeDataString(effect.id) + "/audio/clips";
+        string chargerDoc = fixture.Parameters(charger, new JObject { ["impactColor"] = "#FF336680", ["AttackSound"] = a.key });
+        string feedbackDoc = fixture.Parameters(feedback, new JObject { ["chestOpenOffset/y"] = "0.7", [clipsKey] = a.key + "," + b.key });
+        string motionDoc = fixture.Parameters(motion, new JObject { ["presets/@" + Uri.EscapeDataString(preset.id) + "/swatches/0/x"] = swatchX.ToString() });
+        string particlesDoc = fixture.Parameters(particles, new JObject { ["decorativePixelBudget/z"] = "9000" });
+        // P6-3: 장면 조명 기본값(F7 [던전 조명 저장]이 쓰는 칸)과 넓힌 그림자 길이 범위(0~2.75).
+        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF", ["sunIntensity"] = "1.2", ["groundShadowLength"] = "2" });
+        string[] documents = { chargerDoc, feedbackDoc, motionDoc, particlesDoc, cameraDoc };
+
+        var plan = ProjectDataBake.Plan();
+        foreach (string document in documents)
+            Require(plan.Any(i => i.document == document && i.error == null), "(a) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
+        var chargerChanges = plan.First(i => i.document == chargerDoc).changes;
+        Require(chargerChanges.Any(c => c.EndsWith("(impactColor): #" + ColorUtility.ToHtmlStringRGBA(charger.impactColor) + " → #FF336680", StringComparison.Ordinal)) &&
+            chargerChanges.Any(c => c.EndsWith("(AttackSound): (없음) → " + a.title, StringComparison.Ordinal)),
+            "(a) preview shows the color as #RRGGBBAA and the sound by its catalog title: " + string.Join(" | ", chargerChanges));
+        var feedbackChanges = plan.First(i => i.document == feedbackDoc).changes;
+        Require(feedbackChanges.Any(c => c.Contains("(" + clipsKey + "): ") && c.EndsWith(" → " + a.title + "," + b.title, StringComparison.Ordinal)),
+            "(a) preview names each clip of the sound list: " + string.Join(" | ", feedbackChanges));
+
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(documents, requireCleanGit: false));
+        Color32 impact = charger.impactColor, stroke = camera.vectorIndicatorStroke;
+        var clipA = (AudioClip)a.asset;
+        Require(impact.r == 255 && impact.g == 0x33 && impact.b == 0x66 && impact.a == 0x80 && charger.AttackSound == clipA &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(charger)).Contains("AttackSound: {fileID: 8300000, guid: " + a.key), "(a) the charger .asset has the color and the sound reference");
+        Require(Mathf.Approximately(feedback.chestOpenOffset.y, .7f) && feedback.effects[0].audio.clips.SequenceEqual(new[] { clipA, (AudioClip)b.asset }),
+            "(a) the feedback .asset has the chest offset and the two-clip list");
+        Require(motion.Find(preset.id).swatches[0].x == swatchX && particles.decorativePixelBudget.z == 9000 && stroke.r == 0x11 && stroke.g == 0x22 && stroke.b == 0x33 && stroke.a == 255,
+            "(a) the int vector element, the int vector field and the camera color are baked");
+        Require(Mathf.Approximately(camera.sunIntensity, 1.2f) && Mathf.Approximately(camera.groundShadowLength, 2f),
+            "(a) the camera .asset has the scene light intensity and the widened shadow length (" + camera.sunIntensity + ", " + camera.groundShadowLength + ")");
+        foreach (string document in documents)
+            Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
+        // 인스펙터 소유(P6 명세 9장 12 → 11장 (a) 검토, P6-2·P6-5): 화면·연출 설정 SO 11개·맵 생성 SO·소리 셋(UI 소리·플레이어 소리·소리 프로필)은 제작실이 맡는다.
+        // Locked는 편집 칸(그 아래 편집 칸이 있는 묶음 포함)만 회색이고 프리팹 칸·읽기 전용 칸(렌즈)은 열어 둔다.
+        Type[] owned = { typeof(CameraSettingsSO), typeof(FeedbackCatalog), typeof(AtmosphereLibrary), typeof(TerrainReliefProfile), typeof(ParticleLibrary), typeof(TextMotionLibrary),
+            typeof(CombatTextLibrary), typeof(StatusEffectPalette), typeof(HitBoxColorConfigSO), typeof(UISkinSettings), typeof(UIChrome), typeof(MapGenerationDataSO),
+            typeof(UISoundSettings), typeof(PlayerAttackSoundData), typeof(EntitySoundProfile) };
+        Require(owned.All(t => DesignerInspectorView.OwnedByWorkshop.Contains(t)), "(a) the inspector hands the presentation settings, map generation and sounds to the workshop: missing " +
+            string.Join(", ", owned.Where(t => !DesignerInspectorView.OwnedByWorkshop.Contains(t)).Select(t => t.Name)));
+        var feedbackProperties = new SerializedObject(feedback);
+        Require(DesignerInspectorView.Locked(feedbackProperties.FindProperty("effects.Array.data[0].intensity")) && !DesignerInspectorView.Locked(feedbackProperties.FindProperty("overlayPrefab")) &&
+            !DesignerInspectorView.Locked(new SerializedObject(camera).FindProperty("orthographicSize")),
+            "(a) Locked grays an effect's intensity but not the overlay prefab or the read-only camera lens");
+        Debug.Log("[ProjectDataBakeCheck] PASS presentation (a) color, sound, sound list, vectors and inspector ownership");
+    }
+
+    // 장비 굽기(P5 명세 9장). (a) 강화 선택지 참조 목록 + 장비 변형 이름: 건틀렛의 upgradeOptions(참조 목록 칸)가 굽지 않은 장비 변형을
+    // 가리키면 건틀렛만 굽기는 거부하고, 함께 구우면 새 에셋이 선택지 끝에 들어간다. 같은 id를 두 번 쓴 목록은 빌드 검증이 거부한다.
+    // (b) 패시브 LISTS(새 발동형 + 원래 행 삭제) + 손 AOC(카탈로그 키 "<GUID>") + 평타 배율 Vector 칸(comboMultipliers/z).
+    // (c) 원본 장비 삭제 표시 + 값(값만 굽고 removed.json은 DATA에 남는다).
+    private static void Equipment()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string weapons = "Assets/SOData/Equipment/Weapons/";
+        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
+        var viper = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Viper.asset");
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        Require(gauntlet != null && viper != null && gauntlet.upgradeOptions.SequenceEqual(new[] { viper }) && growth.equipments.Contains(viper),
+            "the gauntlet upgrades into the viper only, and the viper is in the growth list");
+        fixture.Keep(gauntlet, growth);
+        const string title = "QA 굽기 장비";
+        string variant = fixture.Variant(viper, title, new JObject { ["upgradeStage"] = "2" });
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string viperId = ProjectDataBakeFixture.Guid(viper);
+        string gauntletDoc = fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + viperId });
+        Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an upgrade list with the same id twice");
+        fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + variant });
+        ProjectParameterBindings.WithPublished(() => Require(gauntlet.upgradeOptions.Length == 2 && gauntlet.upgradeOptions[0] == viper &&
+            gauntlet.upgradeOptions[1] != null && gauntlet.upgradeOptions[1].name == "content_" + variant && gauntlet.upgradeOptions[1].equipmentName == title,
+            "(a) the published bindings put the variant copy at the end of the gauntlet's upgrade options"));
+        var plan = ProjectDataBake.Plan();
+        var gauntletItem = plan.FirstOrDefault(i => i.document == gauntletDoc);
+        Require(gauntletItem != null && gauntletItem.error == null && gauntletItem.changes.Any(c => c.Contains("(upgradeOptions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+            plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new upgrade option: " + (gauntletItem?.error ?? string.Join(" | ", gauntletItem?.changes ?? new List<string>())));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { gauntletDoc }, requireCleanGit: false), "함께 고르세요") && gauntlet.upgradeOptions.Length == 1,
+            "(a) the gauntlet alone is refused while its upgrade options point at an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { gauntletDoc, variantDoc }, requireCleanGit: false));
+        string path = weapons + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<EquipmentSO>(path);
+        Require(baked != null && baked.equipmentName == title && baked.upgradeStage == 2 && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
+            "(a) " + path + " carries its title as equipmentName, stage 2 and the save alias");
+        Require(growth.equipments.Contains(baked) && growth.ResolveSavedEquipment("content_" + variant) == baked, "(a) the new equipment joined the growth list and its old save key resolves");
+        Require(gauntlet.upgradeOptions.SequenceEqual(new[] { viper, baked }), "(a) the gauntlet's .asset upgrade options are the viper and the new asset");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, gauntletDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == gauntletDoc || i.document == variantDoc), "(a) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (a) upgrade reference list and equipment variant name");
+
+        // (b) 마리오네트: 발동형 패시브를 더하고 원래 둘째 행(공격 속도)을 지우며, 손을 바이퍼-SC 폴더의 AOC로, 3타 배율을 2로 바꾼다.
+        var marionette = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Marionette.asset");
+        const string keep = "43d85f25fc0a", gone = "94fbfd0ed604", hand = "38ccdd6faf1def442befdfe5bc560887";
+        var viperSC = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(AssetDatabase.GUIDToAssetPath(hand));
+        Require(marionette != null && marionette.passives.Select(p => p.id).SequenceEqual(new[] { keep, gone }) && viperSC != null &&
+            Path.GetFileName(Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(hand))) == "ViperSC" && marionette.handAnimationOverride != viperSC &&
+            Mathf.Approximately(marionette.comboMultipliers.z, 1.5f), "the marionette has two keyed passives, another hand and a 1.5 third-hit multiplier");
+        fixture.Keep(marionette);
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string marionetteDoc = ProjectDataBakeFixture.Document(marionette);
+        fixture.Write(marionetteDoc, "LISTS/passives/" + row + ".json", new JObject { ["type"] = nameof(EquipmentTriggerBuffPassive), ["order"] = 2 });
+        fixture.Write(marionetteDoc, "LISTS/passives/" + gone + ".json", new JObject { ["removed"] = true });
+        fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand, ["comboMultipliers/z"] = "2" });
+        var marionetteItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == marionetteDoc);
+        var changes = marionetteItem?.changes ?? new List<string>();
+        Require(marionetteItem != null && marionetteItem.error == null && changes.Contains("패시브 추가 1개 · " + nameof(EquipmentTriggerBuffPassive)) &&
+            changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): ViperHand → " + hand)) &&
+            changes.Any(c => c.Contains("(comboMultipliers/z): 1.5 → 2")),
+            "(b) preview shows the passive rows, the hand and the third-hit multiplier: " + (marionetteItem?.error ?? string.Join(" | ", changes)));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { marionetteDoc }, requireCleanGit: false));
+        Require(marionette.passives.Count == 2 && marionette.passives[0] is EquipmentStatPassive && marionette.passives[0].id == keep &&
+            marionette.passives[1] is EquipmentTriggerBuffPassive trigger && trigger.id == row && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row), "(b) the .asset passives are the kept stat row and the new trigger buff (+30%)");
+        Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, 2f) && Mathf.Approximately(marionette.comboMultipliers.x, 1f),
+            "(b) the .asset hand is the ViperSC override and the third-hit multiplier is 2");
+        string marionetteFolder = Path.Combine(ProjectContentStore.Root, marionetteDoc);
+        Require(!Directory.Exists(marionetteFolder) || !Directory.EnumerateFiles(marionetteFolder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (b) passive LISTS, hand override and combo multiplier");
+
+        // (c) 원본 장비 삭제 표시 + 값(장비 화면의 삭제가 남기는 DATA): 값은 굽고 removed.json은 DATA에 남는다. retired 해석과 시작 장비 거부는
+        // SaveCompatibilityCheck.VerifyEquipmentLifecycle이 본다. removed.json만 있는 문서는 미리보기 목록에 없으므로 값을 함께 쓴다(소환수 (d)와 같다).
+        var viperAS = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "ViperAS.asset");
+        Require(viperAS != null && !Mathf.Approximately(viperAS.basicDamagePerHit, 0.9f), "the viper-AS per-hit multiplier is not 0.9");
+        fixture.Keep(viperAS);
+        string asDoc = fixture.Write(ProjectDataBakeFixture.Document(viperAS), "removed.json", new JObject { ["removed"] = true });
+        fixture.Parameters(viperAS, new JObject { ["basicDamagePerHit"] = "0.9" });
+        var asItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == asDoc);
+        Require(asItem != null && asItem.error == null && asItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
+            "(c) preview says the equipment's delete mark stays: " + (asItem?.error ?? string.Join(" | ", asItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { asDoc }, requireCleanGit: false));
+        string asFolder = Path.Combine(ProjectContentStore.Root, asDoc);
+        Require(Mathf.Approximately(viperAS.basicDamagePerHit, 0.9f) && Directory.EnumerateFiles(asFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).SequenceEqual(new[] { "removed.json" }),
+            "(c) the removed equipment bakes its per-hit multiplier 0.9 and keeps only removed.json");
+        Debug.Log("[ProjectDataBakeCheck] PASS equipment (c) removed original equipment");
+    }
+
+    // 소환수 굽기(P4 명세 10장). (a) 진화 참조 목록 + 소환수 변형 이름: 전사의 evolutions(참조 목록 칸 "<id>,<id>")가 굽지 않은 진화형 변형을
+    // 가리키면 전사만 굽기는 거부하고, 함께 구우면 새 에셋이 진화 목록 끝에 들어간다. 새 에셋은 카드 이름(itemName)·번역 없이 title을 minionName으로 든다.
+    // 같은 id를 두 번 쓴 목록은 빌드 검증(바인딩 의존성)이 거부한다. (b) 스킬 변형 + 소환수 참조, (c) 대기 효과 LISTS(새 행 + 원래 행 삭제),
+    // (d) 원본 소환수 삭제 표시 + 값(값만 굽고 removed.json은 남아 성장 목록에서 빠지고 세이브 해석만 남는다).
+    private static void Minions()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string main = "Assets/SOData/Minion/Main/";
+        var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Fighter Minion.asset");
+        var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
+        var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Warrior Minion.asset");
+        var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+        Require(fighter != null && knight != null && warrior != null && fighter.evolutions.SequenceEqual(new[] { knight, warrior }) && growth.minionDatas.Contains(knight),
+            "the fighter evolves into the knight and the warrior, and the knight is in the growth list");
+        fixture.Keep(fighter, growth);
+        const string title = "QA 굽기 진화형";
+        string variant = fixture.Variant(knight, title, new JObject { ["isEvolvedForm"] = "True" });
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string knightId = ProjectDataBakeFixture.Guid(knight), warriorId = ProjectDataBakeFixture.Guid(warrior);
+        string fighterDoc = fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + knightId });
+        Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an evolution list with the same id twice");
+        fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + warriorId + "," + variant });
+        ProjectParameterBindings.WithPublished(() => Require(fighter.evolutions.Length == 3 && fighter.evolutions[0] == knight && fighter.evolutions[1] == warrior &&
+            fighter.evolutions[2] != null && fighter.evolutions[2].name == "content_" + variant && fighter.evolutions[2].minionName == title,
+            "(a) the published bindings put the variant copy at the end of the fighter's evolutions"));
+        var plan = ProjectDataBake.Plan();
+        var fighterItem = plan.FirstOrDefault(i => i.document == fighterDoc);
+        Require(fighterItem != null && fighterItem.error == null && fighterItem.changes.Any(c => c.Contains("(evolutions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+            plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new evolution: " + (fighterItem?.error ?? string.Join(" | ", fighterItem?.changes ?? new List<string>())));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { fighterDoc }, requireCleanGit: false), "함께 고르세요") && fighter.evolutions.Length == 2,
+            "(a) the fighter alone is refused while its evolutions point at an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { fighterDoc, variantDoc }, requireCleanGit: false));
+        string path = main + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(path);
+        Require(baked != null && baked.minionName == title && baked.isEvolvedForm && baked.rewardItemData != null && string.IsNullOrEmpty(baked.rewardItemData.itemName) &&
+            (baked.rewardItemData.localizedItemName == null || baked.rewardItemData.localizedItemName.IsEmpty) && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
+            "(a) " + path + " carries its title as minionName only, no card name or translation, and the save alias");
+        Require(growth.minionDatas.Contains(baked) && growth.ResolveSavedMinion("content_" + variant) == baked, "(a) the new minion joined the growth list and its old save key resolves");
+        Require(fighter.evolutions.SequenceEqual(new[] { knight, warrior, baked }), "(a) the fighter's .asset evolutions are the knight, the warrior and the new asset");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, fighterDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == fighterDoc || i.document == variantDoc), "(a) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (a) evolution reference list and minion variant name");
+
+        // (b) 스킬 변형 + 소환수 참조(스킬 탭의 '이 소환수 전용으로 분리'가 남기는 DATA): 기사 문서의 minionSkill이 굽지 않은 스킬 변형을 가리키면
+        // 기사만 굽기는 거부하고, 함께 구우면 스킬 폴더에 새 에셋을 만들고 기사만 그 스킬을 쓴다(용사는 공유하던 원래 스킬).
+        var champion = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Champion Minion.asset");
+        var breaker = knight.minionSkill;
+        Require(champion != null && breaker != null && champion.minionSkill == breaker, "the knight and the champion share a skill");
+        fixture.Keep(knight);
+        const string skillTitle = "QA 굽기 전용 스킬";
+        string skill = fixture.Variant(breaker, skillTitle, autoJoin: false);
+        string skillDoc = ProjectDataBakeFixture.Variants + "/" + skill;
+        string knightDoc = fixture.Parameters(knight, new JObject { ["minionSkill"] = skill });
+        plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == knightDoc && i.error == null) && plan.Any(i => i.document == skillDoc && i.error == null), "(b) preview lists the knight and the skill variant");
+        Require(Throws(() => ProjectDataBake.Execute(new[] { knightDoc }, requireCleanGit: false), "함께 고르세요") && knight.minionSkill == breaker,
+            "(b) the knight alone is refused while it points at an unbaked skill");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { knightDoc, skillDoc }, requireCleanGit: false));
+        string skillPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(breaker)).Replace('\\', '/') + "/" + skillTitle + ".asset";
+        var bakedSkill = AssetDatabase.LoadAssetAtPath<MinionSkillSO>(skillPath);
+        Require(bakedSkill != null && bakedSkill.GetType() == breaker.GetType() && bakedSkill.skillName == breaker.skillName, "(b) " + skillPath + " is a copy of the shared skill");
+        Require(knight.minionSkill == bakedSkill && champion.minionSkill == breaker, "(b) the knight points at the new skill and the champion keeps the shared one");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, knightDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, skillDoc)), "(b) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == knightDoc || i.document == skillDoc), "(b) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (b) skill variant and minion reference");
+
+        // (c) 대기 효과 LISTS(대기 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 원래 행을 지운다.
+        var ice = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "IceMage Minion.asset");
+        Require(ice != null && ice.standbyInfusions.Count == 1 && !string.IsNullOrEmpty(ice.standbyInfusions[0].id), "the ice mage has one keyed standby effect");
+        fixture.Keep(ice);
+        string gone = ice.standbyInfusions[0].id, row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string iceDoc = ProjectDataBakeFixture.Document(ice);
+        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
+        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + gone + ".json", new JObject { ["removed"] = true });
+        fixture.Parameters(ice, new JObject { ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Vulnerable), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
+        var iceItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == iceDoc);
+        Require(iceItem != null && iceItem.error == null && iceItem.changes.Contains("대기 효과 추가 1개 · " + nameof(MinionStandbyInfusion)) && iceItem.changes.Contains("대기 효과 삭제 " + gone),
+            "(c) preview shows the added and the removed standby row: " + (iceItem?.error ?? string.Join(" | ", iceItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { iceDoc }, requireCleanGit: false));
+        Require(ice.standbyInfusions.Count == 1 && ice.standbyInfusions[0].id == row && ice.standbyInfusions[0].status == StatusType.Vulnerable &&
+            Mathf.Approximately(ice.standbyInfusions[0].chance, 0.25f) && File.ReadAllText(AssetDatabase.GetAssetPath(ice)).Contains("id: " + row),
+            "(c) the .asset standby list is the new row (취약 25%) only");
+        string iceFolder = Path.Combine(ProjectContentStore.Root, iceDoc);
+        Require(!Directory.Exists(iceFolder) || !Directory.EnumerateFiles(iceFolder, "*", SearchOption.AllDirectories).Any(), "(c) baked document removed");
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (c) standby LISTS");
+
+        // (d) 원본 소환수 삭제 표시 + 값(소환수 화면의 삭제가 남기는 DATA): 값은 굽고 removed.json은 DATA에 남아 성장 목록에서만 빠지고 세이브 해석은 retired가 맡는다.
+        // removed.json만 있는 문서는 미리보기 목록에 없으므로 값을 함께 쓴다(몬스터 (e)와 같다).
+        var dash = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "DashDoll Minion.asset");
+        Require(dash != null && dash.finisher.hitCount != 2 && growth.minionDatas.Contains(dash), "Dash Doll is in the growth list and its auto attack is not two hits");
+        fixture.Keep(dash);
+        string dashDoc = fixture.Write(ProjectDataBakeFixture.Document(dash), "removed.json", new JObject { ["removed"] = true });
+        fixture.Parameters(dash, new JObject { ["finisher/hitCount"] = "2" });
+        var dashItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == dashDoc);
+        Require(dashItem != null && dashItem.error == null && dashItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
+            "(d) preview says the minion's delete mark stays: " + (dashItem?.error ?? string.Join(" | ", dashItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { dashDoc }, requireCleanGit: false));
+        string dashFolder = Path.Combine(ProjectContentStore.Root, dashDoc);
+        Require(dash.finisher.hitCount == 2 && Directory.EnumerateFiles(dashFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).SequenceEqual(new[] { "removed.json" }),
+            "(d) the removed minion bakes its hit count 2 and keeps only removed.json");
+        Require(growth.minionDatas.Contains(dash), "(d) baking leaves the growth list asset as it was");
+        ProjectParameterBindings.WithPublished(() => Require(!growth.minionDatas.Contains(dash) && growth.ResolveSavedMinion(dash.name) == dash,
+            "(d) the removed minion leaves the published growth list and its save key still resolves (retired)"));
+        Debug.Log("[ProjectDataBakeCheck] PASS minions (d) removed original minion");
+    }
+
+    // 몬스터 굽기(P3 명세 10장). (b) 패턴 변형 + 적의 참조: 적 문서만 구우면 거부, 함께 구우면 패턴 폴더에 새 에셋을 만들고 그 적의 aiPattern만 바꾼다.
+    // (a) 원본 등급 + 몬스터 등록부 가입(MEMBERS 두 목록), (c) 군집 변형: 군집 등록부 가입 + 새 원소. 그 원소의 적은 자기 문서가 없는 mask라
+    // 새 원소 안 참조가 일반 플레이·빌드 바인딩(Published)에 드는지도 여기서만 본다. (e) 원본 군집 삭제 표시 + 값: 값은 굽고 removed.json은 남아
+    // 군집 등록부에서만 빠진다(아이템 (e)와 같다). (d) 보스 변형 + 맵 생성 설정의 새 층 보스 원소: 맵 문서만 굽기는 거부, 함께 구우면 원소가 새 에셋을 가리킨다.
+    private static void Monsters()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string enemies = "Assets/SOData/Enemy/Enemy Minion Data/";
+        var lion = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Lion.asset");
+        var mask = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Enemy Small Mask.asset");
+        var melee = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Monster Doll Melee.asset");
+        var minions = AssetDatabase.LoadAssetAtPath<MinionRegistrySO>("Assets/SOData/Registry/Minion Registry.asset");
+        var clusterRegistry = AssetDatabase.LoadAssetAtPath<EnemyClusterRegistrySO>("Assets/SOData/Registry/EnemyClusterRegistry.asset");
+        var basic = AssetDatabase.LoadAssetAtPath<EnemyClusterSO>("Assets/SOData/Enemy/Enemy Clusters/Basic Enemy Cluster.asset");
+        var slime = AssetDatabase.LoadAssetAtPath<EnemyClusterSO>("Assets/SOData/Enemy/Enemy Clusters/Slime Enemy Cluster.asset");
+        Require(lion != null && mask != null && lion.aiPattern is DualSplitAIPatternSO && mask.aiPattern == lion.aiPattern, "small lion and small mask share a dual split pattern");
+        Require(melee != null && minions != null && clusterRegistry != null && basic != null && melee.tier == EnemyTier.Normal &&
+            minions.enemyMinionData.Contains(melee) && !minions.eliteMinionData.Contains(melee), "a normal melee enemy in the minion registry and the Basic cluster");
+        const string slimeRow = "96eec536aedb";
+        Require(slime != null && clusterRegistry.enemyClusters.Contains(slime) && slime.enemies.Any(r => r.id == slimeRow && r.count == 2), "the Slime cluster with row " + slimeRow + " ×2 in the cluster registry");
+        var pattern = lion.aiPattern;
+        fixture.Keep(lion, pattern, melee, minions, clusterRegistry, basic, slime);
+        const string title = "QA 굽기 패턴";
+        string variant = fixture.Variant(pattern, title, new JObject { ["spawnSearchRadius"] = "3" }, autoJoin: false);
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
+        string lionDoc = fixture.Parameters(lion, new JObject { ["aiPattern"] = variant });
+        var plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == lionDoc && i.error == null) && plan.Any(i => i.document == variantDoc && i.error == null), "(b) preview lists the enemy and the pattern variant");
+        Require(Throws(() => ProjectDataBake.Execute(new[] { lionDoc }, requireCleanGit: false), "함께 고르세요") && lion.aiPattern == pattern,
+            "(b) the enemy alone is refused while it points at an unbaked pattern");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { lionDoc, variantDoc }, requireCleanGit: false));
+        string path = Path.GetDirectoryName(AssetDatabase.GetAssetPath(pattern)).Replace('\\', '/') + "/" + title + ".asset";
+        var baked = AssetDatabase.LoadAssetAtPath<AIPatternSO>(path);
+        Require(baked is DualSplitAIPatternSO split && split.spawnSearchRadius == 3f, "(b) " + path + " is a dual split pattern with spawnSearchRadius 3");
+        Require(lion.aiPattern == baked && mask.aiPattern == pattern, "(b) the enemy points at the new pattern and the other user keeps the original");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, lionDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(b) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == lionDoc || i.document == variantDoc), "(b) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (b) pattern variant and enemy reference");
+
+        // (a) melee: tier Elite·maxHP 95 + 몬스터 등록부 엘리트 목록 켬·일반 목록 끔
+        string minionsGuid = ProjectDataBakeFixture.Guid(minions);
+        string meleeDoc = fixture.Parameters(melee, new JObject { ["tier"] = "Elite", ["maxHP"] = "95" });
+        fixture.Write(meleeDoc, "MEMBERS/" + minionsGuid + "/eliteMinionData.json", new JObject { ["included"] = true });
+        fixture.Write(meleeDoc, "MEMBERS/" + minionsGuid + "/enemyMinionData.json", new JObject { ["included"] = false });
+        // (c) Basic의 군집 변형: 군집 후보 켬 + 새 원소(mask 2마리, 순서 3 = 원래 3행 뒤)
+        const string clusterTitle = "QA 굽기 군집";
+        string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string cluster = fixture.Variant(basic, clusterTitle, new JObject { ["enemies/@" + row + "/enemyData"] = ProjectDataBakeFixture.Guid(mask), ["enemies/@" + row + "/count"] = "2" }, autoJoin: false);
+        string clusterDoc = ProjectDataBakeFixture.Variants + "/" + cluster;
+        fixture.Write(clusterDoc, "MEMBERS/" + ProjectDataBakeFixture.Guid(clusterRegistry) + "/enemyClusters.json", new JObject { ["included"] = true });
+        fixture.Write(clusterDoc, "LISTS/enemies/" + row + ".json", new JObject { ["type"] = nameof(EnemyCount), ["order"] = basic.enemies.Count });
+        Require(ProjectParameterBindings.Published().Any(e => e.source == mask), "(c) the published bindings include the enemy a new list element points at (mask has no document)");
+        // (e) 원본 군집 Slime: 삭제 표시 + 값 하나(그 행 2 → 3). removed.json만 있는 문서는 미리보기 목록에 없으므로 값을 함께 쓴다
+        string slimeDoc = fixture.Write(ProjectDataBakeFixture.Document(slime), "removed.json", new JObject { ["removed"] = true });
+        fixture.Parameters(slime, new JObject { ["enemies/@" + slimeRow + "/count"] = "3" });
+        plan = ProjectDataBake.Plan();
+        var meleeItem = plan.FirstOrDefault(i => i.document == meleeDoc);
+        Require(meleeItem != null && meleeItem.error == null && meleeItem.changes.Any(l => l.EndsWith("(tier): Normal → Elite", StringComparison.Ordinal)) &&
+            meleeItem.changes.Contains("목록 가입 " + minions.name + "/eliteMinionData: 켬"), "(a) preview shows the tier and the elite membership: " + string.Join(" | ", meleeItem?.changes ?? new List<string>()));
+        Require(plan.Any(i => i.document == clusterDoc && i.error == null), "(c) preview lists the cluster variant " + plan.FirstOrDefault(i => i.document == clusterDoc)?.error);
+        var slimeItem = plan.FirstOrDefault(i => i.document == slimeDoc);
+        Require(slimeItem != null && slimeItem.error == null && slimeItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
+            "(e) preview says the cluster's delete mark stays: " + (slimeItem?.error ?? string.Join(" | ", slimeItem?.changes ?? new List<string>())));
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { meleeDoc, clusterDoc, slimeDoc }, requireCleanGit: false));
+        Require(melee.tier == EnemyTier.Elite && melee.maxHP == 95f && File.ReadAllText(AssetDatabase.GetAssetPath(melee)).Contains("maxHP: 95"), "(a) tier Elite and maxHP 95 written to the .asset");
+        Require(minions.eliteMinionData.Contains(melee) && !minions.enemyMinionData.Contains(melee), "(a) melee joined eliteMinionData and left enemyMinionData");
+        string clusterPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(basic)).Replace('\\', '/') + "/" + clusterTitle + ".asset";
+        var bakedCluster = AssetDatabase.LoadAssetAtPath<EnemyClusterSO>(clusterPath);
+        Require(bakedCluster != null && bakedCluster.clusterName == clusterTitle && clusterRegistry.enemyClusters.Contains(bakedCluster), "(c) " + clusterPath + " is named and joined the cluster registry");
+        Require(bakedCluster.enemies.Count == basic.enemies.Count + 1 && bakedCluster.enemies.Last() is var added && added.id == row && added.enemyData == mask && added.count == 2 &&
+            basic.enemies.All(r => bakedCluster.enemies.Any(b => b.id == r.id && b.enemyData == r.enemyData && b.count == r.count)), "(c) the new row " + row + "/mask/2 follows Basic's rows");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, meleeDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, clusterDoc)), "(a)(c) baked documents removed");
+        string slimeFolder = Path.Combine(ProjectContentStore.Root, slimeDoc);
+        Require(Directory.EnumerateFiles(slimeFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).SequenceEqual(new[] { "removed.json" }) &&
+            slime.enemies.Single(r => r.id == slimeRow).count == 3, "(e) the removed cluster bakes its row count 3 and keeps only removed.json");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == meleeDoc || i.document == clusterDoc || i.document == slimeDoc), "(a)(c)(e) nothing left to bake");
+        ProjectParameterBindings.WithPublished(() => Require(!clusterRegistry.enemyClusters.Contains(slime), "(e) the removed cluster leaves the published cluster registry"));
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (a) tier and elite membership, (c) cluster variant with a new row and published reference, (e) removed cluster");
+
+        // (d) 보스 변형 + 층 보스: 맵 생성 설정 문서의 새 floorBosses 원소(7층)가 굽지 않은 보스 변형을 가리키면 그 문서만 굽기는 거부하고,
+        // 함께 구우면 새 보스 에셋과 그 에셋을 가리키는 원소가 들어간다. 원래 3층 원소는 그대로다.
+        var boss = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(enemies + "Boss/Bone Master Data.asset");
+        var map = AssetDatabase.LoadAssetAtPath<MapGenerationDataSO>("Assets/SOData/Map/MapGenerationData.asset");
+        var third = map != null ? map.floorBosses.SingleOrDefault(b => b != null && b.floor == 3) : null;
+        Require(boss != null && boss.tier == EnemyTier.Boss && third != null && third.boss == boss && map.GetBossForFloor(7) == null, "the bone master is the floor 3 boss and floor 7 has none");
+        string thirdId = third.id;
+        fixture.Keep(map);
+        const string bossTitle = "QA 굽기 보스";
+        string bossVariant = fixture.Variant(boss, bossTitle, autoJoin: false);
+        string bossDoc = ProjectDataBakeFixture.Variants + "/" + bossVariant;
+        string bossRow = System.Guid.NewGuid().ToString("N").Substring(0, 12);
+        string mapDoc = fixture.Parameters(map, new JObject { ["floorBosses/@" + bossRow + "/floor"] = "7", ["floorBosses/@" + bossRow + "/boss"] = bossVariant });
+        fixture.Write(mapDoc, "LISTS/floorBosses/" + bossRow + ".json", new JObject { ["type"] = typeof(MapGenerationDataSO.FloorBossEntry).FullName, ["order"] = map.floorBosses.Count });
+        plan = ProjectDataBake.Plan();
+        Require(plan.Any(i => i.document == mapDoc && i.error == null) && plan.Any(i => i.document == bossDoc && i.error == null),
+            "(d) preview lists the map document and the boss variant " + plan.FirstOrDefault(i => i.document == mapDoc)?.error);
+        Require(Throws(() => ProjectDataBake.Execute(new[] { mapDoc }, requireCleanGit: false), "함께 고르세요") && map.GetBossForFloor(7) == null,
+            "(d) the map document alone is refused while its floor boss is an unbaked variant");
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { mapDoc, bossDoc }, requireCleanGit: false));
+        string bossPath = Path.GetDirectoryName(AssetDatabase.GetAssetPath(boss)).Replace('\\', '/') + "/" + bossTitle + ".asset";
+        var bakedBoss = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(bossPath);
+        Require(bakedBoss != null && bakedBoss.minionName == bossTitle && bakedBoss.tier == EnemyTier.Boss, "(d) " + bossPath + " is the named boss copy");
+        Require(map.floorBosses.Any(b => b.id == bossRow && b.floor == 7 && b.boss == bakedBoss) && map.GetBossForFloor(7) == bakedBoss, "(d) the floor 7 element " + bossRow + " points at the baked boss");
+        Require(map.floorBosses.Any(b => b.id == thirdId && b.floor == 3 && b.boss == boss) && map.GetBossForFloor(3) == boss, "(d) the original floor 3 element is kept");
+        Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, mapDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, bossDoc)), "(d) baked documents removed");
+        Require(!ProjectDataBake.Plan().Any(i => i.document == mapDoc || i.document == bossDoc), "(d) nothing left to bake");
+        Debug.Log("[ProjectDataBakeCheck] PASS monsters (d) boss variant and a new floor boss element");
     }
 
     // 구조 문서 굽기: (a) 원본의 LISTS 새 원소·원소 삭제·MEMBERS 끔, (b)(c) autoJoin:false 변형의 가입, (d) 삭제 표시 변형은 고를 수 없음,
@@ -292,7 +707,11 @@ public static class ProjectDataBakeCheck
     private static bool Throws(Action action, string message)
     {
         try { action(); return false; }
-        catch (Exception e) { return e.Message.Contains(message); }
+        catch (Exception e)
+        {
+            if (!e.Message.Contains(message)) Debug.LogWarning("[ProjectDataBakeCheck] expected '" + message + "' but got: " + e.Message);
+            return e.Message.Contains(message);
+        }
     }
     private static void Require(bool condition, string what)
     {

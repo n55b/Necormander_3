@@ -74,16 +74,16 @@ public sealed partial class RoomWorkshopWindow
         if (!village)
         {
             if (floor>0)
-                Stepper("층", floor.ToString(),ref y,delta=>floorSettings.SelectStage(floorSettings.scenario,Mathf.Clamp(floor+delta,1,99)));
-            Stepper("배치 시드",floorSettings.seed.ToString(),ref y,delta=>floorSettings.seed=unchecked(floorSettings.seed+delta));
+                Stepper("층",floor,ref y,v=>floorSettings.SelectStage(floorSettings.scenario,Whole(v)),1,1,99);
+            Stepper("배치 시드",floorSettings.seed,ref y,v=>floorSettings.seed=Whole(v),1,int.MinValue,int.MaxValue);
             if(dungeon)
             {
                 int total = floorSettings.rooms<0 ? baseline.GetRoomCountsForFloor(floor).total : floorSettings.rooms;
-                Stepper("목표 방 수",total.ToString(),ref y,delta=>floorSettings.rooms=Mathf.Clamp(total+delta,2,40));
+                Stepper("목표 방 수",total,ref y,v=>floorSettings.rooms=Whole(v),1,2,40);
             }
             int waves=floorSettings.waves<0 ? baseline.GetWavesForFloor(floor) : floorSettings.waves;
             if(dungeon || floorSettings.scenario==WorkshopFloor.Scenario.Tutorial)
-                Stepper("일반 전투 웨이브",waves.ToString(),ref y,delta=>floorSettings.waves=Mathf.Clamp(waves+delta,1,8));
+                Stepper("일반 전투 웨이브",waves,ref y,v=>floorSettings.waves=Whole(v),1,1,8);
         }
         WorkshopUI.Frame(content,"Summary",359,103,268,151);
         WorkshopUI.Label(content,presets[(int)floorSettings.scenario],371,113,249,20,15);
@@ -138,14 +138,15 @@ public sealed partial class RoomWorkshopWindow
             },room.Cell==Vector2Int.zero).name="방 "+room.Cell.x+","+room.Cell.y;
         }
     }
-    private void Stepper(string name,string value,ref int y,Action<int> change)
+    // 이름 칸 + WorkshopUI.Stepper 한 줄(게임 설정. 플레이어 화면은 같은 계약의 BalanceRow). 행 이름과 그 아래 "−"·"값"·"+"가 고정 id다.
+    // 값을 누르면 계산식으로 직접 입력하고 Shift ×10·Ctrl ×0.1이다. 바꾸면 다시 그린다(층 요약·지도·미저장 표시가 따라온다).
+    private void Stepper(string name,double value,ref int y,Action<double> change,double step,double min,double max)
     {
         var row = WorkshopUI.Frame(content,name,12,y,334,28).rectTransform;
         WorkshopUI.Label(row,name,9,0,145,28);
-        WorkshopUI.Label(row,value,161,0,73,28,12).name = "값";
-        WorkshopUI.Button(row,"−",241,3,40,22,()=>Safe(()=>{change(-1);Draw(page);}));
-        WorkshopUI.Button(row,"+",286,3,40,22,()=>Safe(()=>{change(1);Draw(page);}));
+        WorkshopUI.Stepper(row,null,161,4,165,()=>value,v=>Safe(()=>{change(v);Draw(page);}),step,min,max);
         y+=32;
     }
+    private static int Whole(double v)=>(int)Math.Round(v);   // 정수 칸: Ctrl ×0.1은 반올림돼 그대로다
 }
 #endif

@@ -7,7 +7,16 @@ using UnityEngine;
 /// </summary>
 public class RewardManager : MonoBehaviour
 {
-    public const int NormalClearGold = 200;
+    /// <summary>일반 · 증강 방 클리어 기본 골드. 값은 상점 데이터(ShopRegistrySO.normalClearGold)에 있다. 데이터를 못 찾으면 0.</summary>
+    public static int NormalClearGold
+    {
+        get
+        {
+            var dm = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+            var shop = dm != null ? dm.SHOP_REGISTRY : null;
+            return shop != null ? shop.normalClearGold : 0;
+        }
+    }
     public static RewardManager Instance;
 
     [Header("UI 연결")]
@@ -39,7 +48,7 @@ public class RewardManager : MonoBehaviour
             if (type == RoomType.Augment && ActiveAugment.PendingRewardIsGold)
                 GameManager.Instance.inventoryManager.AddGold(goldAmount);
             else
-                GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+200G)를 플레이어 앞에 띄운다
+                GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
             Debug.Log($"<color=yellow>[Reward]</color> {type} Room Cleared! {goldAmount} Gold obtained (기본 보상).");
 
             if (type == RoomType.Augment)
@@ -172,13 +181,6 @@ public class RewardManager : MonoBehaviour
                 ProcessNextReward();
                 break;
 
-            case RewardCategory.Equipment:
-                // 장비를 착용한다(한 자루 원칙 → 기존 장비 교체). 후보는 뜰 때 이미 스킬이 굴려진 인스턴스다.
-                var equipInst = (EquipmentInstance)candidate.rawData;
-                EquipmentInventoryManager.Instance?.EquipEquipment(equipInst);
-                ProcessNextReward();
-                break;
-
             case RewardCategory.Item:
                 // [아이템] 절대 즉시 장착하지 않는다 — 플레이어 발밑 바닥에 떨어뜨린다.
                 // 거기서 F 로 습득한다(GroundItem. 길게 눌러 분해는 미니언 전용).
@@ -188,7 +190,7 @@ public class RewardManager : MonoBehaviour
                 break;
 
             // [26/08/03 폐지] EquipmentEnhance — 강화는 전용 상점 NPC(EnhanceShopNPC)가
-            // EquipmentInventoryManager.EnhanceEquipped() 를 직접 부른다. 보상 파이프라인을 안 탄다.
+            // EquipmentInventoryManager.UpgradeTo(강화 선택지 카드)를 직접 부른다. 보상 파이프라인을 안 탄다.
 
         }
 
@@ -233,10 +235,6 @@ public class RewardManager : MonoBehaviour
                 var inventory = InventoryManager.Instance;
                 if (inventory != null && inventory.EquipMinion(minion)) return true; // 빈 칸이 있고 같은 계열이 없을 때만 장착된다
                 return GroundItem.Drop(minion, dropPosition) != null;
-            case RewardCategory.Equipment:
-                if (!(candidate.rawData is EquipmentInstance equipment) || EquipmentInventoryManager.Instance == null) return false;
-                EquipmentInventoryManager.Instance.EquipEquipment(equipment);
-                return true;
             case RewardCategory.Treasure:
                 if (!(candidate.rawData is TreasureSO treasure) || InventoryManager.Instance == null) return false;
                 InventoryManager.Instance.AddTreasure(treasure);

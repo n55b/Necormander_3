@@ -5,6 +5,7 @@ using UnityEngine;
 
 // Keeps the workshop catalog in step with the room prefabs so a deleted, renamed or re-created
 // prefab never leaves a stale entry behind (the cause of the empty-room crashes in the workshop lists).
+// 그림·손·음원 후보(assets)가 바뀌어도 플레이 시작 전에 다시 굽는다.
 internal sealed class WorkshopCatalogWatcher : AssetPostprocessor
 {
     private const string Rooms = "Assets/Prefabs/Map/Room Map Prefabs";
@@ -54,7 +55,9 @@ internal sealed class WorkshopCatalogWatcher : AssetPostprocessor
             .OrderBy(guid => guid, StringComparer.Ordinal);
         var known = catalog.rooms.Where(room => room != null && room.room != null)
             .Select(room => room.id).OrderBy(guid => guid, StringComparer.Ordinal);
-        return !current.SequenceEqual(known) || catalog.rooms.Any(room => room == null || room.room == null);
+        return !current.SequenceEqual(known) || catalog.rooms.Any(room => room == null || room.room == null)
+            || catalog.assets == null || catalog.assets.Any(a => a == null || a.asset == null)
+            || !catalog.assets.Select(a => a.key).SequenceEqual(WorkshopCatalog.BakeAssets(catalog.playerPrefab).Select(a => a.key));
     }
 
     private static void Rebuild(string reason)

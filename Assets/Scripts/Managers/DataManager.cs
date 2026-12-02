@@ -21,7 +21,6 @@ public class DataManager : MonoBehaviour
     public AIPatternSO DEFAULT_AI_PATTERN => defaultAIPattern;
 
     // 데이터 게터
-    public List<MinionDataSO> ALL_MINION_DATA => minionRegistry != null ? minionRegistry.allyMinionData : null;
     public List<EnemyMinionDataSO> ENEMY_MINION_DATA => minionRegistry != null ? minionRegistry.enemyMinionData : null;
     public List<EnemyMinionDataSO> ELITE_MINION_DATA => minionRegistry != null ? minionRegistry.eliteMinionData : null; // 엘리트 데이터 접근
     public List<EnemyMinionDataSO> BOSS_MINION_DATA => minionRegistry != null ? minionRegistry.bossMinionData : null; // 보스 데이터 접근
@@ -35,31 +34,6 @@ public class DataManager : MonoBehaviour
     public void Initialize()
     {
         Debug.Log("<color=green>[DataManager]</color> Initialized.");
-    }
-
-    public MinionDataSO GetMinionData(CommandData type)
-    {
-        if (minionRegistry == null) return null;
-
-        foreach (var data in minionRegistry.allyMinionData)
-            if (data.minionType == type) return data;
-        
-        foreach (var data in minionRegistry.enemyMinionData)
-            if (data.minionType == type) return data;
-
-        if (minionRegistry.eliteMinionData != null)
-        {
-            foreach (var data in minionRegistry.eliteMinionData)
-                if (data.minionType == type) return data;
-        }
-
-        if (minionRegistry.bossMinionData != null)
-        {
-            foreach (var data in minionRegistry.bossMinionData)
-                if (data.minionType == type) return data;
-        }
-        
-        return null;
     }
 
     [Header("몬스터·등장 및 이펙트 사전 준비")]
@@ -228,8 +202,8 @@ public class DataManager : MonoBehaviour
         if (unitObj == null) unitObj = Instantiate(data.minionPrefab, position, Quaternion.identity);
         if (unitObj.TryGetComponent<BaseEntity>(out var entity)) entity.Initialize(data);
 
-        // [증강 페널티] '적 체력/공격력 +N%'. 적이 태어나는 길목이 여기 하나뿐이라
-        // 분열로 생긴 적까지 전부 걸린다. Initialize 가 Mods.Clear() 를 하므로 반드시 그 뒤여야 한다.
+        // [증강 페널티] '적 체력/공격력 +N%'. 분열체는 이 길을 안 거쳐 DualSplitAIPatternSO 가 따로 건다.
+        // Initialize 가 Mods.Clear() 를 하므로 반드시 그 뒤여야 한다.
         ActiveAugment.ApplyToSpawnedEnemy(unitObj);
         if (Application.isPlaying && entity != null && entity.team == Team.Enemy) entity.PlayArrival(data.tier);
         return unitObj;

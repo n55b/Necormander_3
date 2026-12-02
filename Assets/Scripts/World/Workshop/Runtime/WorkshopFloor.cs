@@ -72,7 +72,8 @@ internal sealed class WorkshopFloor
         elite=null;
         if (scenario==Scenario.Village) return null;
         var random=new System.Random(seed);
-        if(catalog.elites.Length>0) elite=catalog.elites[random.Next(catalog.elites.Length)];
+        var elites=catalog.Elites;
+        if(elites.Length>0) elite=elites[random.Next(elites.Length)];
         var settings=CreateSettings(catalog.generation,catalog);
         try
         {

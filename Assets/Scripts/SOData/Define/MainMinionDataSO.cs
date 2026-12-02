@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -12,6 +13,8 @@ public class MainMinionDataSO : MinionDataSO
     [Range(0,3), Tooltip("0=기본, 1=강화/첫 진화, 2=상위, 3=최종. 실제 강화 수치가 추가되며 최대 3입니다.")]
     public int feedbackTier;
     public Color feedbackColor = new Color(.45f, .85f, 1f);
+    [Tooltip("비우면 그림 프리팹의 소리 프로필을 씁니다. 새 소환수(복제)에 다른 소리를 줄 때 고릅니다.")]
+    public EntitySoundProfile soundProfile;
     [Header("우클릭 액티브")]
     [Tooltip("우클릭으로 발동하는 일회성 스킬. 쿨타임만 확인하고 조건 없이 나간다.\n" +
              "Space 스왑 때 범위 안에 적이 있는데 스왑 전 소환수가 대쉬 공격을 낼 수 없으면, 이 스킬이 쿨타임을 무시하고(돌리지도 않고) 대신 나간다.")]
@@ -22,13 +25,14 @@ public class MainMinionDataSO : MinionDataSO
     public MinionDashModifier dashModifier = new MinionDashModifier();
 
     [Tooltip("필드에 나온 이 소환수가 자기 주기로 내는 자동 공격(이름은 옛 '마무리'를 그대로 둔다 — 에셋 직렬화 호환).\n" +
-             "주기·발견 범위·공통 피해 배율은 Player Melee 프리팹의 PlayerSkillController 에 있다.")]
+             "주기·발견 범위·공통 피해 배율은 플레이어 공통 규칙이다(기본값은 Player Melee 프리팹의 PlayerSkillController, 제작실 > 게임 콘텐츠 > 플레이어가 DATA로 덮어쓴다).")]
     public MinionFinisher finisher = new MinionFinisher();
 
     [Header("대기 효과 (필드에 없을 때 플레이어 평타에 묻어남)")]
     [Tooltip("이 소환수가 대기 슬롯에 있을 때(현현하지 않았을 때) 플레이어 평타에 붙는 상태이상들.\n" +
              "효과마다 확률을 따로 추첨한다(여러 개가 동시에 붙을 수 있다).")]
-    public MinionStandbyInfusion[] standbyInfusions = new MinionStandbyInfusion[0];
+    // List: 제작실이 행을 더하고 지우는 LISTS 구조는 List<T>만 받는다. 에셋 YAML은 배열과 같다.
+    public List<MinionStandbyInfusion> standbyInfusions = new List<MinionStandbyInfusion>();
 
     public bool HasStandbyInfusion => MinionStandbyInfusion.AnyActive(standbyInfusions);
 

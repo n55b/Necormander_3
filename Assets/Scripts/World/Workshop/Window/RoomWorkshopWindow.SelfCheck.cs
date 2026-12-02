@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
@@ -13,6 +14,8 @@ using UnityEngine.UI;
 // Started from Tools/제작실/자동 점검. It builds its own throwaway room, works only inside a temporary
 // folder (drafts and stamps), restores every option it touches, and shows a pass/fail list at the end.
 // The user's rooms, drafts and stamps are never read for writing: the folders are swapped before the first step.
+// -Suite Workshop (WorkshopSelfCheckMenu.RunBatch) runs it in the isolated verification copy: after the rooms it also runs the
+// status, item, monster, minion, equipment and presentation screen checks, which save to that copy's DATA, then writes Logs/Verification/workshop-self-check.txt and exits 0 or 1.
 public sealed partial class RoomWorkshopWindow
 {
     internal WorkshopPreview CheckPreview => preview;
@@ -96,6 +99,10 @@ public sealed partial class RoomWorkshopWindow
     internal TMPro.TMP_InputField CheckNameField => nameField;
     internal RectTransform CheckPanels => mapPanels;
     internal void CheckRedraw() => Draw(page);
+    internal string CheckStatusLine => feedback != null ? feedback.text : null;
+    internal string CheckNotice => notice;   // Draw가 그리기 실패를 '화면 일부를 그리지 못했습니다 · …'로 남기는 곳
+    internal void CheckSay(string message) => Say(message);
+    internal void CheckShowContent() { CheckFinish(); Navigate(Page.Content); }   // 게임 콘텐츠 허브: 문서를 열지 않으므로 DATA·초안이 그대로다
 
     internal string[] CheckStrip => QuickStrip().Select(s => (s.favorite ? "*" : "") + s.material.Key).ToArray();
     internal void CheckRemember(char kind, string id, int layerIndex) => RememberQuick(new QuickMaterial(kind, id, layerIndex));
@@ -118,10 +125,55 @@ public sealed partial class RoomWorkshopWindow
     internal void CheckComparePan(bool left) => ComparePanBy(left ? comparison : preview, new Vector2(.5f, .5f), new Vector2(.3f, .4f));
     internal (Vector2 center, int zoom, Vector2 otherCenter, int otherZoom) CheckCompareViews =>
         (preview.Center, preview.Zoom, comparison.Center, comparison.Zoom);
+    // 연결 미리보기: 출구가 있는 첫 방향으로 연다(지도 [연결 미리보기]는 고른 방향에 출구가 있을 때만 눌린다).
+    internal bool CheckOpenPassage()
+    {
+        int door = Array.FindIndex(directions, d => preview.HasDoor(d));
+        if (door < 0) return false;
+        dir = door; OpenPassage(); return true;
+    }
+    internal void CheckClosePassage() => ClosePassage();
+    internal bool CheckOnPassage => page == Page.Passage && comparison != null;
+    internal bool CheckPassageKeys => pages[(int)Page.Passage].Keys != null;
+    internal (RectTransform before, RectTransform after) CheckPassagePanes => (passageBefore, passageAfter);
+    internal TMPro.TMP_InputField CheckInput(string name) => workspace.GetComponentsInChildren<TMPro.TMP_InputField>(false).FirstOrDefault(f => f.name == name);
+    internal string CheckText(string name) => workspace.GetComponentsInChildren<TMPro.TMP_Text>(false).FirstOrDefault(t => t.name == name)?.text;
     // "Waves" for a normal fight, "Elite"/"Boss" for the test opponent picker, "" when the panel is closed.
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
+    internal List<EnemyMinionDataSO> CheckTrialFoes(RoomType type) => TrialFoes(type);
+    internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
+    internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
+    // 영역 헤더 줄(y 0~30)의 게임 콘텐츠 탭: 허브 탭(id "게임 콘텐츠")과 전용 화면 탭("탭/…"), 왼쪽부터. 자동 점검 '헤더 · 탭 자리'와 소환수 검사 7이 읽는다.
+    // 넘침 메뉴의 행(Frame 자식, y −4·−26)은 이름이 같아도 헤더 탭이 아니다(content 직계만 센다).
+    internal Button[] CheckHeaderTabs => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => (b.name == "게임 콘텐츠" || b.name.StartsWith("탭/", StringComparison.Ordinal)) && b.transform.parent == content && ((RectTransform)b.transform).anchoredPosition.y > -30)
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).ToArray();
+    internal bool CheckTabMenu => tabMenuOpen;
+    // 묶음 화면(화면·연출, 사운드 화면이면 사운드)의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출·사운드 검사가 읽는다.
+    private GroupScreen CheckScreen => page == Page.Sound ? sound : presentation;
+    internal (string document, string key, string title, string[] paths)[] CheckGroups =>
+        CheckScreen.rows?.Select(g => (g.entry.Document, g.key, g.title, g.paths.ToArray())).ToArray() ?? Array.Empty<(string, string, string, string[])>();
+    internal string CheckGroup => CheckScreen.group?.Id;
+    internal string CheckView => CheckScreen.views[CheckScreen.view].name;
+    internal int CheckSoundClips => SoundClips().Length;   // 사운드 전체 음원 보기의 행 수(검색 반영)
+    internal string CheckSoundClip => soundClip;
+    internal bool CheckHelpOpen => helpOpen;
+    internal string CheckPage => page.ToString();
+    // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 여섯이면 숨고(DrawLocation) 켜진 탭 이름표가 같은 글을 보인다. 아이템·몬스터·소환수·장비 검사가 읽는다.
+    internal string CheckLocation => string.Join(" › ", Location());
+    // 장비 화면에서 고른 장비의 경고 제목(경고 줄은 첫 경고만 보인다). 장비 검사 7이 읽는다.
+    internal string[] CheckEquipmentWarnings => page == Page.Equipment && equipDraft != null ? EquipmentWarnings(equipDraft.entry).Select(w => w.title).ToArray() : Array.Empty<string>();
+    // The help card's page buttons ("도움말 <쪽>", not [닫기]) left to right.
+    internal string[] CheckHelpPages => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => b.name.StartsWith("도움말 ", StringComparison.Ordinal) && b.name != "도움말 닫기")
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).Select(b => b.name.Substring("도움말 ".Length)).ToArray();
+    // The material list's kind tabs ("재료 종류 <kind>") left to right, so index = paletteKind.
+    internal string[] CheckKindTabs => workspace.GetComponentsInChildren<Button>(false)
+        .Where(b => b.name.StartsWith("재료 종류 ", StringComparison.Ordinal))
+        .OrderBy(b => ((RectTransform)b.transform).anchoredPosition.x).Select(b => b.name).ToArray();
+    internal bool CheckShows(string text) => workspace.GetComponentsInChildren<TMPro.TMP_Text>(false).Any(t => t.text == text);
     internal int CheckEmptySlots => workspace.GetComponentsInChildren<RectTransform>(true).Count(r => r.name.StartsWith("빈 재료 칸"));
     internal void CheckClickSlot(int number)
     {
@@ -138,8 +190,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     private readonly List<(bool ok, string name, string detail)> results = new();
     private string root, roomId, tileId;
     private bool juice, walk, background, cleaned;
-    // Opening a real room stamps its "last opened" time (room list order); put back what was there before.
-    private readonly Dictionary<string, string> openedBefore = new();
+    // String PlayerPrefs a step changes as a side effect, such as the "last opened" time of a real room or content document,
+    // with the value before the check (null = no key). Cleanup puts them all back.
+    private readonly Dictionary<string, string> prefsBefore = new();
+    private void KeepPref(string key)
+    {
+        if (!prefsBefore.ContainsKey(key)) prefsBefore[key] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+    }
     private TileBase floorTile;
     private string userSnapshot, favorites, recent, recentWork;
     private int stripOpen = 1;
@@ -226,13 +283,20 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return RedrawChecks();
         yield return CoverageChecks();
         yield return StripChecks();
+        yield return TextChecks();
         yield return EffectChecks();
         yield return ScatterChecks();
         yield return StampChecks();
         yield return LibraryChecks();
         yield return EncounterChecks();
+        yield return LinkChecks();
         yield return ComparisonChecks();
+        yield return PassageChecks();
         yield return TrialChecks();
+        yield return HintChecks();
+        yield return HelpChecks();
+        yield return ScreenChecks();
+        if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
 
@@ -513,6 +577,48 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
     }
 
+    // ---------- text ----------
+
+    // The draw-failure notice, then glyphs missing from the pixel atlases and labels cut short with an ellipsis on the whole
+    // workshop canvas (WorkshopStatusCheck.VerifyText). ForceUpdateCanvases lays out text drawn this frame so overflow is known.
+    private static string Drawn(string where)
+    {
+        string notice = Window?.CheckNotice ?? "";
+        if (notice.StartsWith("화면 일부를 그리지 못했습니다", StringComparison.Ordinal)) return notice;
+        Canvas.ForceUpdateCanvases();
+        try { WorkshopStatusCheck.VerifyText(where); return null; }
+        catch (InvalidOperationException ex) { return ex.Message; }
+    }
+
+    // The map with the material strip, the save panel (opened with [저장] and closed with [취소], nothing is saved),
+    // then every kind of the material list. The kind the list showed before is chosen again.
+    private IEnumerator TextChecks()
+    {
+        var window = Window;
+        window.CheckRedraw();
+        yield return null;
+        Run("글자 · 지도 화면", () => Drawn("지도"));
+        window.CheckButton("저장")?.onClick.Invoke();
+        yield return null;
+        Run("글자 · 저장 창", () => window.CheckButton("저장 창 닫기") == null ? "[저장]으로 저장 창이 열리지 않았습니다." : Drawn("저장 창"));
+        window.CheckButton("저장 창 닫기")?.onClick.Invoke();
+        yield return null;
+        if (!window.CheckDrawer) window.CheckToggleList();
+        yield return null;
+        var kinds = window.CheckDrawer ? window.CheckKindTabs : Array.Empty<string>();
+        if (kinds.Length == 0) Fail("글자 · 재료 목록", "재료 목록이나 종류 탭이 열리지 않았습니다.");
+        int shown = window.CheckListKind;
+        foreach (var kind in kinds)
+        {
+            window.CheckButton(kind)?.onClick.Invoke();
+            yield return null;
+            Run("글자 · 재료 목록 " + kind.Substring("재료 종류 ".Length), () => Drawn(kind));
+        }
+        if (shown < kinds.Length) window.CheckButton(kinds[shown])?.onClick.Invoke();
+        if (window.CheckDrawer) window.CheckToggleList();
+        yield return null;
+    }
+
     // ---------- editing feedback ----------
 
     private IEnumerator EffectChecks()
@@ -547,10 +653,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             window.CheckEndStroke(); window.CheckRebuild();
             node = window.CheckPreview.Pieces.First(p => p.Key == pieceId).Value;
             scale = node.localScale;
-            window.CheckPreview.Bounce(pieceId);
             return null;
         });
-        yield return Pause(.07f);
+        // The hop lasts .16 s of frame time and the rebuild's render can take longer than that (batch editor),
+        // so the hop starts on the next frame and is watched frame by frame.
+        yield return null;
+        if (node != null) window.CheckPreview.Bounce(pieceId);
+        yield return Until(() => node == null || node.localScale != scale, .3f);
         bool moved = node != null && node.localScale != scale;
         yield return Pause(.35f);
         Run("편집 효과 · 튀어 오른 뒤 원래 크기로 복귀", () =>
@@ -823,6 +932,77 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
     }
 
+    // ---------- passage preview ----------
+
+    // [연결 미리보기] uses the comparison's wheel and drag (Comparison.cs PairKeys): a virtual mouse over each picture
+    // zooms and pans both pictures together, and [편집으로] puts back the scale and spot the author was editing at.
+    private IEnumerator PassageChecks()
+    {
+        var window = Window; var map = window.CheckPreview;
+        var editCenter = map.Center; int editZoom = map.Zoom;
+        bool Same() { var v = window.CheckCompareViews; return v.zoom == v.otherZoom && (v.center - v.otherCenter).sqrMagnitude < 1e-6f; }
+        Run("연결 미리보기 · 휠·끌기 입력 연결", () =>
+        {
+            if (!window.CheckOpenPassage()) return "출구가 있는 방향이 없어 연결 미리보기를 열지 못했습니다.";
+            if (!window.CheckOnPassage) return "연결 미리보기가 열리지 않았습니다.";
+            if (!window.CheckPassageKeys) return "연결 미리보기에 휠·끌기 입력이 연결되지 않았습니다 (Pages.cs).";
+            return Same() ? null : "두 화면이 다른 곳을 보고 있습니다.";
+        });
+        if (!window.CheckOnPassage) yield break;
+        yield return null;
+        var (before, after) = window.CheckPassagePanes;
+        int startZoom = window.CheckCompareViews.zoom;
+        yield return Pause(.1f);   // 휠은 한 칸마다 0.08초를 쉰다(zoomReady)
+        yield return Wheel(Pointer(after, .5f, .5f), 1);
+        Run("연결 미리보기 · 휠 확대·축소는 두 화면이 함께", () =>
+        {
+            if (!window.CheckOnPassage) return "연결 미리보기가 아닙니다.";
+            if (window.CheckCompareViews.otherZoom == startZoom) return "연결 후 칸에서 휠을 올렸는데 배율이 그대로입니다 (" + startZoom + "단계).";
+            return Same() ? null : "연결 후 확대를 연결 전이 따라가지 않았습니다.";
+        });
+        int zoomed = window.CheckCompareViews.zoom;
+        yield return Pause(.1f);
+        yield return Wheel(Pointer(before, .5f, .5f), -1);
+        Run("연결 미리보기 · 연결 전 칸의 휠도 두 화면이 함께", () =>
+        {
+            if (window.CheckCompareViews.zoom == zoomed) return "연결 전 칸에서 휠을 내렸는데 배율이 그대로입니다 (" + zoomed + "단계).";
+            return Same() ? null : "연결 전 축소를 연결 후가 따라가지 않았습니다.";
+        });
+        var center = window.CheckCompareViews.otherCenter;
+        var right = UnityEngine.InputSystem.LowLevel.MouseButton.Right;
+        yield return WorkshopItemCheck.Send<UnityEngine.InputSystem.Mouse, UnityEngine.InputSystem.LowLevel.MouseState>(
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .5f, .5f) }.WithButton(right),
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .3f, .4f) }.WithButton(right),
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = Pointer(after, .3f, .4f) });
+        Run("연결 미리보기 · 끌기 이동도 두 화면이 함께", () =>
+        {
+            if ((window.CheckCompareViews.otherCenter - center).sqrMagnitude < 1e-6f) return "연결 후 칸을 우클릭으로 끌었는데 화면이 움직이지 않았습니다.";
+            return Same() ? null : "연결 후를 끌었는데 연결 전이 따라가지 않았습니다.";
+        });
+        Run("연결 미리보기 · 편집으로 돌아오면 보던 배율과 위치 그대로", () =>
+        {
+            if (window.CheckOnPassage) window.CheckClosePassage();
+            if (window.CheckOnPassage) return "연결 미리보기가 닫히지 않았습니다.";
+            var p = window.CheckPreview;
+            if (p.Zoom != editZoom) return "배율이 " + editZoom + "단계에서 " + p.Zoom + "단계로 바뀌었습니다.";
+            return (p.Center - editCenter).sqrMagnitude < 1e-6f ? null : "보던 위치가 바뀌었습니다.";
+        });
+        yield return null;
+    }
+    private static IEnumerator Wheel(Vector2 at, int notch) =>
+        WorkshopItemCheck.Send<UnityEngine.InputSystem.Mouse, UnityEngine.InputSystem.LowLevel.MouseState>(
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = at, scroll = new Vector2(0, 120 * notch) },
+            new UnityEngine.InputSystem.LowLevel.MouseState { position = at });
+    // The virtual mouse position (display pixels) of (u, v) inside a canvas rect: the inverse of PixelViewport.PointerForCanvas,
+    // which only shifts by the game frame's place on the display.
+    private static Vector2 Pointer(RectTransform rect, float u, float v)
+    {
+        var canvas = rect.GetComponentInParent<Canvas>();
+        var r = rect.rect;
+        var world = rect.TransformPoint(new Vector3(Mathf.Lerp(r.xMin, r.xMax, u), Mathf.Lerp(r.yMin, r.yMax, v)));
+        return RectTransformUtility.WorldToScreenPoint(PixelViewport.CanvasCamera(canvas), world) - PixelViewport.PointerForCanvas(canvas, Vector2.zero);
+    }
+
     // ---------- fight settings ----------
 
     // Normal, elite and boss rooms all show [전투 설정]: waves for a normal room, the test opponent for elite and boss.
@@ -836,8 +1016,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             string name = "전투 설정 · " + label + "에 버튼이 있고 " + (type == RoomType.Normal ? "웨이브가" : "시험 상대가") + " 열림";
             var template = type == RoomType.Normal ? catalog.DefaultRoom : catalog.rooms.FirstOrDefault(r => r.type == type);
             if (template == null) { Fail(name, "점검할 " + label + " 원본이 없습니다."); continue; }
-            string key = "Workshop.Opened." + template.id;
-            if (!openedBefore.ContainsKey(template.id)) openedBefore[template.id] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            KeepPref("Workshop.Opened." + template.id);
             window.CheckOpen(WorkshopRoom.FromTemplate(template));
             yield return null;
             Run(name, () =>
@@ -851,8 +1030,103 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             });
             yield return null;
         }
+        // The elite room's test opponents are the floor elites the game rolls, read live from the minion registry (WorkshopCatalog.Elites).
+        // Without DATA it is the list the catalog used to bake. Only reads; no DATA or structure state is written.
+        Run("전투 설정 · 엘리트 시험 상대 = 엘리트 후보", () =>
+        {
+            var elites = catalog.Elites;
+            if (elites.Length == 0) return "엘리트 후보가 없습니다(몬스터 등록부를 찾지 못함).";
+            var foes = window.CheckTrialFoes(RoomType.Elite);
+            return foes.ToHashSet().SetEquals(elites) ? null : "시험 상대 " + string.Join(", ", foes.Select(f => f.name)) + " · 후보 " + string.Join(", ", elites.Select(e => e.name));
+        });
         window.CheckOpen(checkRoom);
         yield return null;
+    }
+
+    // ---------- links to the monster screen (menu and batch, no DATA writes) ----------
+
+    // 방 편집의 두 연결 버튼(배치물 수치 창 [몬스터 화면], 전투 설정의 군집 이름)과 ← 뒤로로 같은 방 지도에 돌아오기.
+    // 몬스터 화면은 문서를 열기만 한다. 연 문서·방의 '마지막으로 연 시각'은 Cleanup이 되돌린다. 원본 방은 저장하지 않고 더한 웨이브는 실행 취소로 되돌린다.
+    // 클릭 뒤 한 프레임을 기다려야 LateUpdate가 지도를 뒤로가기 기록에 넣는다.
+    private IEnumerator LinkChecks()
+    {
+        var window = Window; var catalog = window.CheckCatalog; var checkRoom = window.CheckDoc;
+        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
+        static string Try(Func<string> body) { try { return body(); } catch (Exception ex) { return ex.GetType().Name + ": " + ex.Message; } }
+        string Opened(string button, ScriptableObject expected)
+        {
+            var open = window.CheckButton(button);
+            if (open == null) return "[" + button + "] 버튼이 없습니다.";
+            open.onClick.Invoke();
+            if (window.CheckPage != "Monsters") return window.CheckPage + " 화면입니다 · " + window.CheckNotice;
+            return window.CheckMonsterSource == expected ? null : "다른 항목이 열렸습니다: " + (window.CheckMonsterSource != null ? window.CheckMonsterSource.name : "없음") + " (기대 " + expected.name + ")";
+        }
+        string BackToMap(string id)
+        {
+            var back = window.CheckButton("뒤로");
+            if (back == null || !back.interactable) return "[← 뒤로]를 누를 수 없습니다.";
+            back.onClick.Invoke();
+            return window.CheckPage != "Map" ? "뒤로가 " + window.CheckPage + " 화면으로 갔습니다." : window.CheckDoc?.id == id ? null : "다른 방 지도로 돌아왔습니다.";
+        }
+
+        // 점검 방에 적 하나를 놓고 고른다 → [선택한 배치물 수치] → [몬스터 화면] → 그 프리팹의 적 → ← 뒤로 → 같은 방
+        var piece = catalog.pieces.FirstOrDefault(p => p.enemy && p.prefab != null && p.prefab.GetComponentInChildren<BaseEntity>(true)?.MinionData != null);
+        string pieceId = Guid.NewGuid().ToString("N");
+        string failure = Try(() =>
+        {
+            if (piece == null) return "적 프리팹 배치물이 카탈로그에 없습니다.";
+            window.CheckTool("Select");
+            window.CheckBeginStroke();
+            window.CheckDoc.pieces.Add(new WorkshopRoom.Piece { id = pieceId, catalog = piece.id, local = Vector3.zero });
+            window.CheckEndStroke(); window.CheckRebuild();
+            window.CheckSelect(pieceId);
+            return null;
+        });
+        yield return null;
+        failure ??= Try(() =>
+        {
+            var numbers = window.CheckButton("선택한 배치물 수치");
+            if (numbers == null) return "[선택한 배치물 수치] 버튼이 없습니다.";
+            numbers.onClick.Invoke();
+            return Opened("몬스터 화면에서 열기", piece.prefab.GetComponentInChildren<BaseEntity>(true).MinionData);
+        });
+        yield return null;
+        Run("연결 · 배치한 적에서 몬스터 화면", () => failure ?? BackToMap(roomId));
+        checkRoom.pieces.RemoveAll(p => p.id == pieceId);
+        window.CheckOpen(checkRoom);
+        yield return null;
+
+        // 일반 방 원본 → [전투 설정] → [웨이브 추가] → 군집 이름 [군집 열기] → 군집 보기·그 군집 → ← 뒤로 → 같은 방.
+        // 실행 취소로 원본과 같아지면 방의 임시 저장이 지워진다. 임시 저장 폴더(점검 중에는 임시 폴더)에 새 파일이 남지 않아야 한다.
+        var template = catalog.DefaultRoom;
+        string[] Drafts() => Directory.Exists(WorkshopDrafts.Folder) ? Directory.GetFiles(WorkshopDrafts.Folder).Select(Path.GetFileName).ToArray() : Array.Empty<string>();
+        var draftsBefore = Drafts();
+        int waves = 0;
+        failure = Try(() =>
+        {
+            if (template == null) return "일반 방 원본이 없습니다.";
+            KeepPref("Workshop.Opened." + template.id);
+            window.CheckOpen(WorkshopRoom.FromTemplate(template));
+            return null;
+        });
+        yield return null;
+        failure ??= Try(() =>
+        {
+            var encounter = window.CheckButton("전투 설정");
+            if (encounter == null) return "[전투 설정] 버튼이 없습니다.";
+            encounter.onClick.Invoke();
+            var add = window.CheckButton("웨이브 추가");
+            if (add == null || !add.interactable) return "[웨이브 추가]를 누를 수 없습니다.";
+            waves = window.CheckDoc.waves.Count;
+            add.onClick.Invoke();
+            return Opened("군집 열기", catalog.FindCluster(window.CheckDoc.waves[^1])?.asset);
+        });
+        yield return null;
+        failure ??= Try(() => BackToMap(template.id));
+        failure ??= Try(() => { window.CheckUndo(); return window.CheckDoc.waves.Count == waves ? null : "실행 취소 뒤 웨이브가 " + window.CheckDoc.waves.Count + "개입니다 (" + waves + "개 기대)."; });
+        window.CheckOpen(checkRoom);
+        yield return null;
+        Run("연결 · 전투 설정 군집에서 군집 보기", () => failure ?? (Drafts().Except(draftsBefore).ToArray() is { Length: > 0 } added ? "임시 저장 파일이 새로 남았습니다: " + string.Join(", ", added) : null));
     }
 
     private static int Enemies() =>
@@ -921,6 +1195,281 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             Window?.CheckDoc?.id == roomId ? null : "편집기에 다른 방이 열렸습니다.");
     }
 
+    // ---------- status line hints ----------
+
+    // Hovering a button puts its line in the status bar; leaving puts back the line that was there (the notice, the map's tool line,
+    // or the page's own line). Runs after the trial, on the map, then on the game content hub. Pointer events are sent directly.
+    private IEnumerator HintChecks()
+    {
+        Run("상태 줄 · 지도 버튼에서 떠나면 원래 안내로", () => HoverBack("격자"));
+        // The map card is checked here while the room is still open; HelpChecks does the card off the map.
+        Run("글자 · 지도 도움말 카드 모든 쪽", () => HelpText("지도 도움말"));
+        Run("도움말 · 지도 카드는 편집 쪽부터 세 쪽", () => HelpPages("편집 단축키", "편집 단축키", "제작실 공통", "시험 중 디버그"));
+        Window?.CheckShowContent();
+        yield return null;
+        Run("상태 줄 · 콘텐츠 헤더 버튼에서 떠나면 원래 안내로", () => HoverBack("처음 화면"));
+        Run("상태 줄 · 방금 띄운 알림은 다시 그린 버튼 호버가 덮지 않는다", () => FreshNotice("처음 화면"));
+    }
+
+    // Content saves Draw and then Say; the rebuilt button under a resting pointer gets an enter on the next frame.
+    // A notice said within two frames stays (same frame here). The notice is cleared again so it does not follow to the room list.
+    private static string FreshNotice(string name)
+    {
+        var window = Window;
+        var button = window != null ? window.CheckButton(name) : null;
+        if (button == null) return "[" + name + "] 버튼을 찾지 못했습니다.";
+        const string said = "자동 점검 알림";
+        var pointer = new PointerEventData(EventSystem.current);
+        window.CheckSay(said);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        string shown = window.CheckStatusLine;
+        window.CheckSay("");
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        return shown == said ? null : "방금 띄운 알림이 '" + shown + "'(으)로 덮였습니다.";
+    }
+
+    private static string HoverBack(string name)
+    {
+        var window = Window;
+        var button = window != null ? window.CheckButton(name) : null;
+        if (button == null) return "[" + name + "] 버튼을 찾지 못했습니다.";
+        string usual = window.CheckStatusLine;
+        var pointer = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        string shown = window.CheckStatusLine;
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        string back = window.CheckStatusLine;
+        if (shown == usual) return "가리켜도 상태 줄이 그대로입니다: " + usual;
+        return back == usual ? null : "떠난 뒤 '" + back + "' · 원래 '" + usual + "'";
+    }
+
+    // ---------- help card ----------
+
+    // Opens the card with its header button (id "단축키": [단축키 ?] on the map, [?] elsewhere), reads its page buttons,
+    // optionally picks a page, and closes it with [닫기].
+    private static string HelpPages(string pick, params string[] expected)
+    {
+        var window = Window;
+        var open = window != null ? window.CheckButton("단축키") : null;
+        if (open == null) return "머리줄 단축키 버튼을 찾지 못했습니다.";
+        open.onClick.Invoke();
+        if (!window.CheckHelpOpen) return "머리줄 단축키 버튼으로 카드가 열리지 않았습니다.";
+        string[] shown = window.CheckHelpPages;
+        if (pick != null) window.CheckButton("도움말 " + pick)?.onClick.Invoke();
+        window.CheckButton("도움말 닫기")?.onClick.Invoke();
+        if (window.CheckHelpOpen) return "[닫기]로 카드가 닫히지 않았습니다.";
+        return shown.SequenceEqual(expected) ? null : "쪽이 " + string.Join(", ", shown) + "입니다.";
+    }
+
+    // Every page of the card the header button opens (Drawn). It ends on the last page; the HelpPages run after it picks the page again.
+    private static string HelpText(string where)
+    {
+        var window = Window;
+        var open = window != null ? window.CheckButton("단축키") : null;
+        if (open == null) return "머리줄 단축키 버튼을 찾지 못했습니다.";
+        open.onClick.Invoke();
+        if (!window.CheckHelpOpen) return "머리줄 단축키 버튼으로 카드가 열리지 않았습니다.";   // no pages would pass with nothing checked
+        try
+        {
+            var problems = window.CheckHelpPages.Select(p => { window.CheckButton("도움말 " + p).onClick.Invoke(); return Drawn(where + " " + p); })
+                .Where(p => p != null).ToArray();
+            return problems.Length == 0 ? null : string.Join(" / ", problems);
+        }
+        finally { window.CheckButton("도움말 닫기")?.onClick.Invoke(); }
+    }
+
+    // Off the map (the game content hub HintChecks left open): the header [?] and the ? key open the card without the map's page,
+    // starting on the workshop-wide page even though the map check last chose the map's page; Esc closes only the card.
+    // The [?] check picks the workshop-wide page, since an earlier choice off the map is remembered (commonHelpPage).
+    // Keys go through a virtual keyboard (WorkshopItemCheck.Press).
+    private IEnumerator HelpChecks()
+    {
+        var window = Window;
+        if (window == null) { Fail("도움말 · 준비", "제작실 화면을 찾지 못했습니다."); yield break; }
+        Run("글자 · 지도 밖 도움말 카드 모든 쪽", () => HelpText("도움말"));
+        Run("도움말 · 지도 밖 머리줄 [?]는 공통·디버그 두 쪽", () => HelpPages("제작실 공통", "제작실 공통", "시험 중 디버그"));
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        Run("도움말 · 지도 밖 ? 키는 제작실 공통 쪽부터", () =>
+        {
+            if (!window.CheckHelpOpen) return "? 키로 카드가 열리지 않았습니다.";
+            string missing = new[] { "Ctrl+Shift+S", "마우스 뒤로", "값 클릭" }.FirstOrDefault(t => !window.CheckShows(t));
+            return missing == null ? null : "열린 쪽에 '" + missing + "' 줄이 없습니다.";
+        });
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
+        Run("도움말 · Esc는 카드만 닫고 화면은 그대로", () =>
+            window.CheckHelpOpen ? "Esc로 카드가 닫히지 않았습니다." : window.CheckPage == "Content" ? null : "Esc가 " + window.CheckPage + " 화면으로 옮겼습니다.");
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        bool reopened = window.CheckHelpOpen;
+        yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Slash);
+        Run("도움말 · ? 키를 다시 누르면 닫힘", () => !reopened ? "? 키로 카드가 다시 열리지 않았습니다." : window.CheckHelpOpen ? "? 키로 카드가 닫히지 않았습니다." : null);
+    }
+
+    // ---------- screens (menu and batch, no DATA writes) ----------
+
+    // Opens each screen with the author's buttons, starting on the game content hub HelpChecks left open, and checks the page,
+    // the draw-failure notice and the text (Drawn). Opening only reads DATA; the "last opened" times and the recent list it
+    // touches are put back by Cleanup. A new content screen adds a row here (plan, common done condition 6).
+    private IEnumerator ScreenChecks()
+    {
+        foreach (var e in ProjectParameterBindings.All().Concat(ProjectContentVariants.Entries)) KeepPref("Workshop.Opened." + e.Document);
+        var steps = new (string name, string page, string[] clicks, string search)[]
+        {
+            ("처음 화면", "Home", new[] { "처음 화면" }, "콘텐츠 찾기"),
+            ("게임 콘텐츠 허브", "Content", new[] { "게임 콘텐츠" }, null),
+            ("상태이상", "Status", new[] { "상태이상" }, null),
+            ("아이템", "Items", new[] { "탭/아이템" }, "아이템 검색"),
+            ("몬스터", "Monsters", new[] { "탭/몬스터" }, "몬스터 검색"),
+            // 군집·패턴 보기, 그리고 적 보기로 되돌린다(보기는 탭을 다시 열어도 남으므로 다음 화면·몬스터 검사가 적 보기에서 시작하게).
+            ("몬스터 · 군집", "Monsters", new[] { "몬스터 보기/군집" }, null),
+            ("몬스터 · 패턴", "Monsters", new[] { "몬스터 보기/패턴" }, null),
+            ("몬스터 · 적 보기로", "Monsters", new[] { "몬스터 보기/적" }, null),
+            // 소환수 화면과 스킬 보기, 그리고 소환수 보기로 되돌린다(몬스터와 같은 이유).
+            ("소환수", "Minions", new[] { "탭/소환수" }, "소환수 검색"),
+            ("소환수 · 스킬", "Minions", new[] { "소환수 보기/스킬" }, "소환수 검색"),
+            ("소환수 · 소환수 보기로", "Minions", new[] { "소환수 보기/소환수" }, null),
+            ("장비", "Equipment", new[] { "탭/장비" }, "장비 검색"),
+            // 화면·연출 탭은 허브·장비 화면에서 넘침 메뉴에 있다(이관 계획 P6 명세 D3).
+            ("화면·연출", "Presentation", new[] { "탭 더 보기", "탭/화면·연출" }, "연출 검색"),
+            ("사운드", "Sound", new[] { "탭 더 보기", "탭/사운드" }, "소리 검색"),
+            ("모든 수치", "Parameters", new[] { "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
+            ("대사", "Dialogue", new[] { "게임 콘텐츠", "대사 편집" }, null),
+            ("번역", "Translations", new[] { "UI·보상 번역" }, "번역 검색"),
+            ("아트", "Art", new[] { "처음 화면", "아트" }, "아트 검색"),
+            // 게임 설정은 열면 floorSettings를 임시 개인 폴더(UseTestHome)에서 읽어 점검 뒤에도 들고 있으므로 넣지 않는다.
+            ("플레이어 수치", "Balance", new[] { "처음 화면", "게임 콘텐츠", "플레이어 수치" }, null),
+        };
+        foreach (var step in steps)
+        {
+            string missing = null;
+            foreach (var id in step.clicks)
+            {
+                var button = Window != null ? Window.CheckButton(id) : null;
+                if (button == null) { missing = id; break; }
+                button.onClick.Invoke();
+            }
+            yield return null;
+            Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
+                Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
+            if (step.page == "Content") Run("헤더 · 탭 자리", HeaderTabs);
+            // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
+            if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
+        }
+    }
+
+    // 게임 콘텐츠 헤더(허브 화면): 보이는 탭 여섯([전체] id 게임 콘텐츠 · 상태이상 · 아이템 · 몬스터 · 소환수 · 장비)이 서로 겹치지 않고,
+    // 넘는 탭은 넘침 메뉴([탭 더 보기], 마지막 탭 뒤, 이름표 = 숨은 탭 캡션 " · ")로 가며 그 오른쪽 끝이 [?](id 단축키) x−4 안에 있고,
+    // 위치 표시(이름 "위치")가 숨었으면 켜진 탭 이름표가 위치 전체(CheckLocation)다. 탭 여섯이면 위치 표시는 숨고(22px) 켜진 탭 이름표가 위치를 보인다.
+    private static string HeaderTabs()
+    {
+        var window = Window;
+        var help = window != null ? window.CheckButton("단축키") : null;
+        if (help == null) return "머리줄 [?] 버튼을 찾지 못했습니다.";
+        var tabs = window.CheckHeaderTabs;
+        string[] expected = { "게임 콘텐츠", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비" };
+        if (!tabs.Select(t => t.name).SequenceEqual(expected)) return "탭이 " + string.Join(", ", tabs.Select(t => t.name)) + "입니다.";
+        if (tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text != "전체") return "허브 탭 캡션이 '" + tabs[0].GetComponentInChildren<TMPro.TMP_Text>().text + "'입니다.";
+        float limit = ((RectTransform)help.transform).anchoredPosition.x - 4, end = 0;
+        var more = window.CheckButton("탭 더 보기");
+        foreach (var tab in tabs.Cast<Button>().Concat(more != null ? new[] { more } : Array.Empty<Button>()))
+        {
+            var r = (RectTransform)tab.transform;
+            if (r.anchoredPosition.x < end) return "[" + tab.name + "]가 앞 탭과 겹칩니다.";
+            end = r.anchoredPosition.x + r.sizeDelta.x;
+            if (end > limit) return "[" + tab.name + "] 오른쪽 끝 x" + end + "이 [?] 앞 x" + limit + "을 넘습니다.";
+        }
+        string hidden = more != null ? more.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
+        if (hidden != "화면·연출 · 사운드") return "[탭 더 보기] 이름표가 숨은 탭 '화면·연출 · 사운드'가 아니라 '" + hidden + "'입니다.";
+        var lit = tabs.FirstOrDefault(t => t.GetComponentInChildren<TMPro.TMP_Text>().color == WorkshopUI.Ink);
+        string tip = lit != null ? lit.GetComponent<WorkshopTip>()?.caption?.Invoke() : null;
+        return window.CheckText("위치") != null || tip == window.CheckLocation ? null : "위치 표시가 숨었는데 켜진 탭 이름표가 위치(" + window.CheckLocation + ")가 아닙니다: " + tip;
+    }
+
+    // 공용 검색칸(SearchBox): 맞는 것이 없는 검색어로 칸을 떠나면 칸 안에 '0개'와 ×가 보이고(글리프·넘침도 본다), ×를 누르면 빈 칸으로 돌아간다.
+    // 검색어는 화면 상태에만 있고 DATA·초안에 쓰지 않는다.
+    private IEnumerator SearchCheck(string screen, string box, string open)
+    {
+        const string Query = "zq9#";
+        if (open != null) { Window?.CheckButton(open)?.onClick.Invoke(); yield return null; }
+        // 적용하면 화면을 다시 그려 이 칸은 없어진다(Run에서는 새 칸을 찾는다).
+        var field = Window != null ? Window.CheckInput(box) : null;
+        bool found = field != null;
+        if (found) { field.text = Query; field.onEndEdit.Invoke(field.text); }
+        yield return null;
+        Run("검색칸 · " + screen, () =>
+        {
+            if (!found) return "[" + box + "] 검색칸을 찾지 못했습니다" + (open != null ? " ([" + open + "]을 누른 뒤)." : ".");
+            string count = Window.CheckText("검색 건수");
+            string failure = Window.CheckInput(box)?.text != Query ? "검색어가 칸에 남지 않았습니다."
+                : count != "0개" ? "건수가 '" + count + "'입니다 (0개여야 함)." : Drawn("검색칸 · " + screen);
+            var clear = Window.CheckButton("검색어 지우기");
+            if (clear == null) return failure ?? "검색어가 있는데 [×]가 없습니다.";
+            clear.onClick.Invoke();   // 실패해도 지워 둔다(남은 검색어가 다음 화면 버튼을 가리지 않게)
+            if (failure != null) return failure;
+            if (Window.CheckInput(box)?.text != "") return "[×]를 눌렀는데 검색어가 남았습니다.";
+            return Window.CheckButton("검색어 지우기") == null && Window.CheckText("검색 건수") == null ? null : "검색어를 지웠는데 ×·건수가 남았습니다.";
+        });
+    }
+
+    // ---------- content screens (batch only) ----------
+
+    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck, WorkshopPresentationCheck and WorkshopSoundCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // Both start from [처음 화면], which the room list header has.
+    private IEnumerator ContentChecks()
+    {
+        if (Window == null) { Fail("콘텐츠 · 준비", "시험 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
+        Window.CheckFinish();
+        Window.CheckShowList();
+        yield return null;
+        yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
+        yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
+        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(Capture("monsters")), 600);
+        yield return Stage("콘텐츠 · 플레이어·소환수 화면", WorkshopMinionCheck.Run(Capture("minions")), 600);
+        yield return Stage("콘텐츠 · 장비 화면", WorkshopEquipmentCheck.Run(Capture("equipment")), 600);
+        yield return Stage("콘텐츠 · 화면·연출 화면", WorkshopPresentationCheck.Run(Capture("presentation")), 600);
+        yield return Stage("콘텐츠 · 사운드 화면", WorkshopSoundCheck.Run(Capture("sound")), 600);
+    }
+    // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
+    // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.
+    private static Action<string> Capture(string prefix) => step => Capture(prefix, step);
+    private static void Capture(string prefix, string step)
+    {
+        var frame = PixelArtUpscaleRig.Output?.Frame;
+        if (frame == null) return;
+        var previous = RenderTexture.active;
+        RenderTexture.active = frame;
+        var image = new Texture2D(frame.width, frame.height, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+        image.Apply();
+        RenderTexture.active = previous;
+        Directory.CreateDirectory("Logs/Verification");
+        File.WriteAllBytes("Logs/Verification/" + prefix + "-" + step + ".png", image.EncodeToPNG());
+        Destroy(image);
+    }
+
+    // The content checks throw at the first broken step. Their nested waits run here, not as Unity sub-coroutines,
+    // so a throw at any depth ends only this stage; Dispose then runs the pending finally blocks (virtual input devices).
+    private IEnumerator Stage(string name, IEnumerator body, float seconds = 300)
+    {
+        var stack = new Stack<IEnumerator>();
+        stack.Push(body);
+        float end = Time.realtimeSinceStartup + seconds;
+        string failure = null;
+        while (stack.Count > 0)
+        {
+            object current;
+            try
+            {
+                if (Time.realtimeSinceStartup > end) throw new TimeoutException(seconds + "초 안에 끝나지 않았습니다.");
+                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
+                current = stack.Peek().Current;
+            }
+            catch (Exception ex) { failure = ex.GetType().Name + ": " + ex.Message; Debug.LogException(ex); break; }
+            if (current is IEnumerator nested) stack.Push(nested); else yield return current;
+        }
+        foreach (var open in stack) (open as IDisposable)?.Dispose();
+        if (failure == null) Pass(name, ""); else Fail(name, failure);
+    }
+
     // ---------- finish ----------
 
     private void Finish()
@@ -929,12 +1478,22 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         Run("안전 · 사용자 방·임시 저장·도장·설정 그대로", () => UserData() == userSnapshot ? null : "점검 전후로 사용자 데이터가 달라졌습니다.");
         int passed = results.Count(r => r.ok);
         string summary = $"[자동 점검] 통과 {passed} / 전체 {results.Count}";
+        var lines = new List<string> { summary };
         foreach (var r in results)
         {
             string line = (r.ok ? "통과 · " : "실패 · ") + r.name + (r.detail.Length > 0 ? " — " + r.detail : "");
+            lines.Add(line);
             if (r.ok) Debug.Log("[자동 점검] " + line); else Debug.LogWarning("[자동 점검] " + line);
         }
         if (passed == results.Count) Debug.Log(summary); else Debug.LogWarning(summary);
+        if (Application.isBatchMode)
+        {
+            // -Suite Workshop reads the exit code; the list sits next to the other verification logs (relative to the project root).
+            Directory.CreateDirectory("Logs/Verification");
+            File.WriteAllLines("Logs/Verification/workshop-self-check.txt", lines);
+            UnityEditor.EditorApplication.Exit(passed == results.Count ? 0 : 1);
+            return;
+        }
         ShowReport(passed);
     }
 
@@ -949,9 +1508,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         if (recentWork != null) PlayerPrefs.SetString(RoomWorkshopWindow.RecentWorkKey, recentWork);
         Application.runInBackground = background;
         if (roomId != null) PlayerPrefs.DeleteKey("Workshop.Opened." + roomId);
-        foreach (var opened in openedBefore)
-            if (opened.Value == null) PlayerPrefs.DeleteKey("Workshop.Opened." + opened.Key);
-            else PlayerPrefs.SetString("Workshop.Opened." + opened.Key, opened.Value);
+        foreach (var kept in prefsBefore)
+            if (kept.Value == null) PlayerPrefs.DeleteKey(kept.Key);
+            else PlayerPrefs.SetString(kept.Key, kept.Value);
         WorkshopDrafts.TestFolder = null;
         WorkshopWorkspace.UseDefaultHome();
         try { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -972,15 +1531,17 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         bool all = passed == results.Count;
         var head = WorkshopUI.Label(t, $"자동 점검 결과 · 통과 {passed} / 전체 {results.Count}", 54, 24, 420, 22, 14);
         head.color = all ? WorkshopUI.Mint : new Color32(255, 140, 140, 255);
-        // One line per area, then every failure with its reason, so the window alone tells the whole story.
-        int y = 52;
-        foreach (var group in results.GroupBy(r => r.name.Split(new[] { " · " }, StringSplitOptions.None)[0]))
+        // One line per area in two columns, then every failure with its reason, so the window alone tells the whole story.
+        var groups = results.GroupBy(r => r.name.Split(new[] { " · " }, StringSplitOptions.None)[0]).ToList();
+        int rows = (groups.Count + 1) / 2;
+        for (int n = 0; n < groups.Count; n++)
         {
-            int ok = group.Count(r => r.ok), total = group.Count();
-            var line = WorkshopUI.Label(t, (ok == total ? "통과  " : "실패  ") + group.Key + "  " + ok + " / " + total, 60, y, 520, 15, 11);
+            int ok = groups[n].Count(r => r.ok), total = groups[n].Count();
+            var line = WorkshopUI.Label(t, (ok == total ? "통과  " : "실패  ") + groups[n].Key + "  " + ok + " / " + total,
+                n < rows ? 60 : 320, 52 + n % rows * 17, 256, 15, 11);
             if (ok != total) line.color = new Color32(255, 140, 140, 255);
-            y += 17;
         }
+        int y = 52 + rows * 17;
         var failed = results.Where(r => !r.ok).ToList();
         y += 6;
         WorkshopUI.Label(t, failed.Count == 0 ? "모든 항목을 통과했습니다." : "실패한 항목", 60, y, 520, 14, 10).color =

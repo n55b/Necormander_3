@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Baseline', 'Assets', 'Presentation', 'World', 'Dungeon', 'Combat', 'Save', 'Windows', 'Performance', 'Typography', 'UIResolution', 'ArtDirection', 'RenderBudget', 'CombatPolish', 'ProjectContent')]
+    [ValidateSet('Baseline', 'Assets', 'Presentation', 'World', 'Dungeon', 'Combat', 'Save', 'Windows', 'Performance', 'Typography', 'UIResolution', 'ArtDirection', 'RenderBudget', 'CombatPolish', 'ProjectContent', 'Workshop')]
     [string[]] $Suite = @('Baseline'),
     [string] $UnityEditor,
     [string] $CompareTo,
@@ -168,6 +168,8 @@ if ((Want @('Baseline', 'Save'))) {
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyFileStorage'
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyBakedVariantKeys'
     Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyItemLifecycle'
+    Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyMinionLifecycle'
+    Invoke-EditorCheck 'SaveCompatibilityCheck.VerifyEquipmentLifecycle'
     Invoke-EditorCheck 'SaveCompatibilityCheck.WriteAndReload' -PlayMode
     Invoke-EditorCheck 'SaveCompatibilityCheck.ReadAfterRestart' -PlayMode
 }
@@ -195,7 +197,8 @@ if ((Want @('RenderBudget','CombatPolish'))) {
         }
     }
 }
-# 레벨 제작실은 에디터 메뉴 Tools > 제작실 > 자동 점검으로 확인한다(방 DATA·외부 QA 스위트는 Legacy/Workshop/Tools에 보관).
+# 제작실 자동 점검(Tools > 제작실 > 자동 점검)의 방 묶음 뒤에 상태이상·아이템 화면 검사를 잇는다. 이 둘은 격리 복사본의 DATA에만 쓴다.
+if ((Want @('Workshop'))) { Invoke-EditorCheck 'WorkshopSelfCheckMenu.RunBatch' -PlayMode }
 if ((Want @('ProjectContent'))) { Invoke-EditorCheck 'ProjectDataBakeCheck.Run' }
 if ((Want @('Windows')) -or $IncludeWindowsBuild) { Invoke-EditorCheck 'ProjectVerification.BuildWindows' -Build }
 $results | Set-Content -LiteralPath (Join-Path $logs 'verification-summary.txt') -Encoding utf8

@@ -70,10 +70,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
     internal int SpawnedEnemyCount => _activeEnemies.Count;
     internal int SpawnBudget => Mathf.Max(1, spawnGroupPerFrame);
 #endif
-#if LEVEL_WORKSHOP_QA
-    internal GameObject[] ActiveEnemiesForCheck => _activeEnemies.ToArray();
-    internal int CurrentWaveForCheck => _currentWave;
-#endif
 
     /// <summary>현재 층의 조절표. 없으면 null — 그 층은 전역 기본값으로 돈다.</summary>
     private MapGenerationDataSO.FloorTuningEntry Tuning =>

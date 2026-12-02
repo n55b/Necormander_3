@@ -157,11 +157,8 @@ public partial class PlayerController : MonoBehaviour
         _dashBody = GetComponent<Collider2D>();
         _dodgeController = GetComponent<MeleeDodgeController>();
         _melee = GetComponent<MeleeCombatController>();
-        ProjectContentStore.TryReadPublished(ProjectPlayerTuning.Document,()=>{
-            var tuning = new ProjectPlayerTuning();
-            ApplyProjectTuning(tuning);
-            if (_melee != null) _melee.ApplyProjectTuning(tuning);
-        });
+        // DATA BALANCE/PLAYER가 이 플레이어와 자식 컴포넌트의 프리팹 값을 덮어쓴다. stat.Setup() 전에 둔다.
+        ProjectContentStore.TryReadPublished(ProjectPlayerTuning.Document,()=>new ProjectPlayerTuning().ApplyTo(gameObject));
 
         _originalLayer = gameObject.layer;
         _dashLayer = Layers.PlayerDash;

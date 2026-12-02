@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dc001d053cc46ebb75b4278961b8bb7, type: 3}
+  m_Name: Warrior
+  m_EditorClassIdentifier: 
+  sounds:
+  - clips:
+    - {fileID: 8300000, guid: e1dfc6d17d119e04796c4480a6c44077, type: 3}
+    volume: 0.18
+    pitchMin: 0.96
+    pitchMax: 1.04
+    enabled: 1
+    volumeVariation: 0.07
+    minPlaybackInterval: 0.08
+    priority: 128
+    audibleRange: 22
+    id: 50f5c88efdaa
+    name: "\uD3C9\uD0C0 \xB7 \uD718\uB450\uB974\uAE30 (\uBE57\uB098\uAC00\uB3C4 \uC7AC\uC0DD)"
+    trigger: 2
+    animationState: Attack
+    minInterval: 0.07
+    delay: 0
+  - clips:
+    - {fileID: 8300000, guid: d11bd35608f1c6946977323013b72784, type: 3}
+    - {fileID: 8300000, guid: c61cbc7c6d1aff74f841ad40b60bbf33, type: 3}
+    volume: 0.17
+    pitchMin: 0.96
+    pitchMax: 1.03
+    enabled: 1
+    volumeVariation: 0.07
+    minPlaybackInterval: 0.08
+    priority: 112
+    audibleRange: 22
+    id: a5708f41ff70
+    name: "\uD3C9\uD0C0 \xB7 \uC2E4\uC81C \uC801\uC911"
+    trigger: 7
+    animationState: 
+    minInterval: 0.07
+    delay: 0
+  - clips:
+    - {fileID: 8300000, guid: c267767ef44174d47b236ef1109b9959, type: 3}
+    - {fileID: 8300000, guid: f35c8dc3b941eb440a1d3f309f928a69, type: 3}
+    volume: 0.24
+    pitchMin: 0.96
+    pitchMax: 1.04
+    enabled: 1
+    volumeVariation: 0.07
+    minPlaybackInterval: 0.08
+    priority: 128
+    audibleRange: 22
+    id: c827c5bd10cc
+    name: "\uC2A4\uD0AC \xB7 \uD718\uB450\uB974\uAE30 (\uBE57\uB098\uAC00\uB3C4 \uC7AC\uC0DD)"
+    trigger: 2
+    animationState: Skill
+    minInterval: 0.07
+    delay: 0
+  - clips:
+    - {fileID: 8300000, guid: a26f835137e8cb54184a4c3db261ba95, type: 3}
+    - {fileID: 8300000, guid: a0545078c73cbf14f8dd840ccdade85e, type: 3}
+    volume: 0.2
+    pitchMin: 0.96
+    pitchMax: 1.03
+    enabled: 1
+    volumeVariation: 0.07
+    minPlaybackInterval: 0.08
+    priority: 112
+    audibleRange: 22
+    id: 583340db9f36
+    name: "\uC2A4\uD0AC \xB7 \uC2E4\uC81C \uC801\uC911"
+    trigger: 8
+    animationState: 
+    minInterval: 0.07
+    delay: 0

@@ -536,7 +536,8 @@ public static class PresentationRegressionCheck
                 camera.transform.position = start + new Vector3(Mathf.Sin(frame * .051f) * 6, Mathf.Sin(frame * .069f) * 3);
                 yield return null;
                 var edge = ScreenPoint(map, map.rect.max);
-                mapError = Mathf.Max(mapError, Vector2.Distance(edge, new Vector2(632, 352)));
+                // UI 키트(UIKitApply.ApplyMiniMap)가 미니맵을 오른쪽 위에서 9px 안쪽에 둔다.
+                mapError = Mathf.Max(mapError, Vector2.Distance(edge, new Vector2(631, 351)));
                 foreach (var icon in icons)
                 {
                     var slot = (RectTransform)icon.parent;
@@ -547,7 +548,7 @@ public static class PresentationRegressionCheck
             }
         }
         finally { camera.transform.position = start; brain.enabled = following; }
-        string measurement = $"HUD camera pan: minimap 8px inset error {mapError:F3}px, shortcut idle X {iconX:F3}px Y {iconY:F3}px";
+        string measurement = $"HUD camera pan: minimap 9px inset error {mapError:F3}px, shortcut idle X {iconX:F3}px Y {iconY:F3}px";
         Require(mapError < .1f && iconX < .1f && iconY > .05f && iconY <= .82f, measurement);
         Debug.Log("[PresentationRegressionCheck] " + measurement);
     }
@@ -717,40 +718,14 @@ public static class PresentationRegressionCheck
 
         var hud = Object.FindFirstObjectByType<PlayerStateUI>();
         var fill = (Image)new SerializedObject(hud).FindProperty("hpSprite").objectReferenceValue;
-        Require(fill.GetComponent<HealthLiquidSurface>() != null && fill.material.shader.name == "Necromancer/UI/Health Liquid" &&
-            !ShaderUtil.ShaderHasError(fill.material.shader), "player health liquid material");
+        // UI 키트(68334e74, UIKitApply.ApplyPlayerState)가 채움을 9분할 판 UIKit_HpFill로 바꾸고 액체 재질을 뺐다.
+        Require(fill != null && fill.isActiveAndEnabled && fill.sprite != null && fill.sprite.name == "UIKit_HpFill",
+            "player health fill uses the UI kit plate");
         var corners=new Vector3[4];
         fill.rectTransform.GetWorldCorners(corners);
         Vector2 lower = PixelViewport.CanvasToGamePoint(fill.canvas,corners[0]);
         Vector2 upper = PixelViewport.CanvasToGamePoint(fill.canvas,corners[2]);
-        int width=Mathf.FloorToInt(upper.x)-Mathf.CeilToInt(lower.x);
-        int height=Mathf.FloorToInt(upper.y)-Mathf.CeilToInt(lower.y);
-        Require(width>12 && height>3, "visible liquid area");
-        var samples = new Texture2D(width,height,TextureFormat.RGB24,false);
-        Color32[] earlier=null;
-        int changed=0;
-        try
-        {
-            for(int sample=0;sample<12;sample++)
-            {
-                float end=Time.time+.112f;
-                while(Time.time<end) yield return null;
-                var previous=RenderTexture.active;
-                try
-                {
-                    RenderTexture.active=camera.targetTexture;
-                    samples.ReadPixels(new Rect(Mathf.CeilToInt(lower.x),Mathf.CeilToInt(lower.y),width,height),0,0);
-                    samples.Apply();
-                }
-                finally { RenderTexture.active=previous; }
-                var current=samples.GetPixels32();
-                if(earlier!=null) for(int i=0;i<current.Length;i++) if(!current[i].Equals(earlier[i])) changed++;
-                earlier=current;
-                File.WriteAllBytes(Path.Combine(ProjectVerification.Output,"HealthLiquid"+sample+".png"),samples.EncodeToPNG());
-            }
-        }
-        finally { Object.Destroy(samples); }
-        Require(changed > width/6, $"animated health liquid changed {changed} pixels in the fill");
+        Require(upper.x-lower.x>12 && upper.y-lower.y>3, "visible health fill area");
         WorldSparkField.Emit(WorldSparkField.Kind.EnemyHit,ground+Vector3.left,Vector2.left,14);
         WorldSparkField.Emit(WorldSparkField.Kind.Projectile,ground+Vector3.right,Vector2.right,6);
         yield return null;
@@ -980,8 +955,9 @@ public static class PresentationRegressionCheck
     {
         var frame = AssetDatabase.LoadAllAssetsAtPath("Assets/Resources/Sprites/UI/UI_Panel.png")
             .OfType<Sprite>().Single(sprite => sprite.name == "UI_Panel_Red_Big");
+        // The fixture only needs OptionScene's canvas. Since the UI kit (68334e74) the scene no longer shows this frame.
         var canvas = Object.FindObjectsByType<VectorUiImage>(FindObjectsSortMode.None)
-            .First(image => image.gameObject.scene.name == "OptionScene" && image.sprite == frame).canvas;
+            .First(image => image.gameObject.scene.name == "OptionScene").canvas;
         var fixture = new GameObject("Vector image layout fixture", typeof(RectTransform), typeof(VectorUiImage));
         fixture.transform.SetParent(canvas.transform, false);
         var image = fixture.GetComponent<VectorUiImage>();
@@ -1396,8 +1372,8 @@ public static class PresentationRegressionCheck
                 Canvas.ForceUpdateCanvases();
                 var labels = picker.GetComponentsInChildren<TextMeshProUGUI>();
                 var cards = picker.GetComponentsInChildren<RewardCard>();
-                Require(cards.Length == 3 && labels.Any(l => l.text == (language == "ko" ? "소환수 선택" : "Choose a companion")),
-                    language + " heading and three village choices");
+                // UI 키트(68334e74)가 선택 창의 머리글(heading)과 건너뛰기 판(RewardSkipSurface)을 뺐다. 카드 수와 글자만 본다.
+                Require(cards.Length == 3, language + " three village choices");
                 Require(labels.Any(l => l.text.Contains(language == "ko" ? "돌진 인형" : "Dash Doll")) &&
                     labels.Any(l => l.text.Contains(language == "ko" ? "회전 난타" : "Spinning Flurry")), "localized names and skill text");
                 foreach (var label in labels) VerifyPixelLabel(label);
@@ -1428,30 +1404,7 @@ public static class PresentationRegressionCheck
                 "card navigation stays inside the choice panel");
             var pointer = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(camera, skip.transform.position) };
             var hits = new System.Collections.Generic.List<RaycastResult>();
-            var plate = skip.GetComponent<RewardSkipSurface>();
-            var caption = skip.GetComponentInChildren<TextMeshProUGUI>().rectTransform;
-            var hitRect = plate.rectTransform.rect;
-            Color32[] PlateColors()
-            {
-                Canvas.ForceUpdateCanvases();
-                return plate.canvasRenderer.GetMesh().colors32;
-            }
-            var normalColors = PlateColors();
-            ExecuteEvents.Execute(skip.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
-            for (float end = Time.realtimeSinceStartup + .2f; Time.realtimeSinceStartup < end;) yield return null;
-            var hoverColors = PlateColors();
-            Require(!normalColors.SequenceEqual(hoverColors), "Skip hover lights the engraved rim");
-            ExecuteEvents.Execute(skip.gameObject, pointer, ExecuteEvents.pointerExitHandler);
-            skip.Select();
-            for (float end = Time.realtimeSinceStartup + .2f; Time.realtimeSinceStartup < end;) yield return null;
-            Require(hoverColors.SequenceEqual(PlateColors()), "keyboard focus lights the same rim as hover");
-            SaveFrame(camera.targetTexture, "CompanionSkipFocus");
-            ExecuteEvents.Execute(skip.gameObject, pointer, ExecuteEvents.pointerDownHandler);
-            yield return null;
-            Require(caption.anchoredPosition.y == -1 && hitRect == plate.rectTransform.rect, "press sinks one logical pixel inside the stationary hit area");
-            SaveFrame(camera.targetTexture, "CompanionSkipPressed");
-            ExecuteEvents.Execute(skip.gameObject, pointer, ExecuteEvents.pointerUpHandler);
-            Require(caption.anchoredPosition.y == 0, "release restores the caption baseline");
+            Require(skip.targetGraphic != null && skip.targetGraphic.name == "Kit Skip", "Skip receives the pointer on its UI kit plate");
             EventSystem.current.RaycastAll(pointer, hits);
             Require(hits.Count > 0 && ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler) == skip.gameObject,
                 "pointer hits Skip at its displayed position");
@@ -1477,8 +1430,7 @@ public static class PresentationRegressionCheck
                 Canvas.ForceUpdateCanvases();
                 var active = shop.GetComponentsInChildren<RewardCard>();
                 var scroll = active[0].GetComponentInChildren<ScrollRect>();
-                Require(active.Length == 2 && shop.GetComponentsInChildren<TextMeshProUGUI>().Any(l => l.text == "Choose an upgrade"),
-                    "equipment upgrade inherits the shared two-card layout");
+                Require(active.Length == 2, "equipment upgrade inherits the shared two-card layout");
                 Require(scroll.viewport.GetComponent<RectMask2D>() != null, "long upgrade descriptions scroll within the card");
                 var wheel = VerifyWheelStep(scroll, "upgrade description");
                 while (wheel.MoveNext()) yield return wheel.Current;
@@ -1490,8 +1442,7 @@ public static class PresentationRegressionCheck
                 var only = shop.GetComponentsInChildren<RewardCard>().Single();
                 var canvas = only.GetComponentInParent<Canvas>();
                 var point = PixelViewport.CanvasToGamePoint(canvas, only.transform.position);
-                Require(Mathf.Abs(point.x-320) <= 1 && shop.GetComponentsInChildren<TextMeshProUGUI>().Any(l => l.text == "Choose a reward"),
-                    "single regular reward is centered");
+                Require(Mathf.Abs(point.x-320) <= 1, "single regular reward is centered");
             }
             finally { shop.Hide(); Object.Destroy(shop.gameObject); }
             var inventory = InventoryManager.Instance;

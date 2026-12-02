@@ -32,6 +32,15 @@ public static class FeedbackSetup
             catalog.overlayPrefab=overlay;
             AssetDatabase.CreateAsset(catalog,CatalogPath);
         }
+        // FeedbackCue 에 새로 추가된 번호는 기본값 설정을 붙인다(기존 기획 수치는 그대로).
+        var missing=Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>().Where(c=>catalog.Find(c)==null).ToArray();
+        if(missing.Length>0)
+        {
+            catalog.effects=(catalog.effects??Array.Empty<FeedbackRecipe>()).Concat(missing.Select(c=>Default(c,burst,null))).ToArray();
+            ProjectParameters.IssueKeys(catalog, catalog.effects);
+            EditorUtility.SetDirty(catalog);
+        }
+        RequireCatalog(catalog); // 목록이 틀렸으면 프리팹을 하나도 다시 저장하지 않고 멈춘다.
         WirePrefab("Assets/Prefabs/Player Melee.prefab",go=>
         {
             var feedback=go.GetComponent<PlayerFeedback>()??go.AddComponent<PlayerFeedback>();
@@ -130,8 +139,6 @@ public static class FeedbackSetup
             case FeedbackCue.DropLand: r.shape=FeedbackShape.Ring; r.count=1; r.radius=.3f; r.duration=.25f; break;
             case FeedbackCue.RarityGlow: r.shape=FeedbackShape.Arc; r.count=1; r.radius=.4f; r.duration=.8f; r.intensity=.5f; break;
             case FeedbackCue.DropGlimmer: r.shape=FeedbackShape.Cross; r.count=2; r.radius=.14f; r.width=.03f; r.duration=.45f; r.intensity=.8f; r.color=new Color(1f,.88f,.55f,.9f); break;
-            case FeedbackCue.PerfectGuardFlash: r.title="퍼펙트 가드 섬광"; r.description="퍼펙트 가드 접촉 지점에 밝은 섬광을 표시합니다."; r.shape=FeedbackShape.Cross; r.count=2; r.radius=1.35f; r.width=.065f; r.duration=.17f; r.color=Color.white; r.interval=0; break;
-            case FeedbackCue.PerfectGuardRing: r.title="퍼펙트 가드 파동"; r.description="퍼펙트 가드 접촉 지점에 짧은 푸른 파동을 표시합니다."; r.shape=FeedbackShape.Ring; r.count=1; r.radius=.8f; r.width=.045f; r.duration=.25f; r.color=new Color(.35f,.83f,1f,.95f); r.interval=0; break;
             case FeedbackCue.Pickup: r.shape=FeedbackShape.Inward; r.count=5; r.duration=.45f; break;
             case FeedbackCue.StackUp: case FeedbackCue.StackMax: r.shape=FeedbackShape.Cross; r.count=2; break;
             case FeedbackCue.Upgrade: r.shape=FeedbackShape.Ring; r.count=1; r.radius=1.2f; r.duration=.65f; break;
@@ -224,10 +231,8 @@ public static class FeedbackSetup
     public static void Validate()
     {
         var c=AssetDatabase.LoadAssetAtPath<FeedbackCatalog>(CatalogPath);
-        var expected = Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>();
-        Require(c != null && c.effects.Select(r => r.cue).OrderBy(cue => cue).SequenceEqual(expected), "모든 연출 번호의 단일 등록");
+        RequireCatalog(c);
         Require(c.impactProfiles.Select(p => p.kind).OrderBy(kind => kind).SequenceEqual(Enum.GetValues(typeof(ImpactKind)).Cast<ImpactKind>()), "카메라 프리셋별 단일 등록");
-        foreach(var r in c.effects) Require(!string.IsNullOrEmpty(r.title)&&r.duration>0,"효과 이름/수명 "+r.cue);
         var player=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerFeedback>();
         Require(player!=null,"플레이어 관찰자");
         foreach(var field in new[]{"player","combat","dodge","skills"}) Require(new SerializedObject(player).FindProperty(field).objectReferenceValue!=null,"플레이어 참조 "+field);
@@ -238,7 +243,14 @@ public static class FeedbackSetup
         var burst=AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"/Feedback Burst.prefab");
         Require(burst.GetComponentsInChildren<LineRenderer>(true).Length==16,"선 프리팹 16개");
         Require(burst.GetComponentsInChildren<Transform>(true).All(t=>t.localScale==Vector3.one),"원본 그림 1배");
-        Debug.Log("[FeedbackSetup] PASS: 전체 효과 설정, 성장 4단계, 실제 프리팹 배선, 입력 비차단, 원본 배율 검증");
+        Debug.Log($"[FeedbackSetup] PASS: {c.effects.Length}개 설정, 성장 4단계, 실제 프리팹 배선, 입력 비차단, 원본 배율 검증");
+    }
+    // 효과 수는 FeedbackCue 에서 센다. 번호를 추가할 때마다 숫자를 고치지 않아도 된다.
+    private static void RequireCatalog(FeedbackCatalog c)
+    {
+        var expected = Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>();
+        Require(c != null && c.effects != null && c.effects.Select(r => r.cue).OrderBy(cue => cue).SequenceEqual(expected), "모든 연출 번호의 단일 등록");
+        foreach(var r in c.effects) Require(!string.IsNullOrEmpty(r.title)&&r.duration>0,"효과 이름/수명 "+r.cue);
     }
     private static void Require(bool value,string label) { if(!value) throw new Exception("[FeedbackSetup] 실패: "+label); }
 }

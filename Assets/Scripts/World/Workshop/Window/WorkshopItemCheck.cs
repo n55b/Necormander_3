@@ -12,10 +12,12 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-// 제작실 아이템 화면 검사. WorkshopPlayModeCheck(Editor 어셈블리)가 상태이상 검사 다음에 부른다.
+// 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
+// 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
-// 1~8은 목록·상세, 9~14는 생성·이름·삭제·영구 삭제·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
-// 모든 변경을 되돌리고 아이템 상세를 연 채로 끝난다(이어지는 UI 해상도 검사가 "Item detail"을 본다).
+// 1~8은 목록·상세, 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 여섯이면 숨고(켜진 탭 이름표가 위치), 넘침은 화면 묶음의 VerifyText가 본다.
+// 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
 {
     private const string Items="Assets/SOData/Items/";
@@ -33,7 +35,10 @@ public static class WorkshopItemCheck
         foreach(var row in rows)
         {
             var item=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("아이템/".Length)),true);
-            Require(row.transform.Find("Icon")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
+            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art"
+            var icon=row.transform.Find("Icon") as RectTransform;
+            Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
+            Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }
         WorkshopStatusCheck.VerifyText("items");
@@ -55,6 +60,12 @@ public static class WorkshopItemCheck
         capture?.Invoke("3");
         yield return Press(Key.LeftCtrl,Key.Z);
         Require(cloth.tier==ItemTier.Tier4,"Ctrl+Z restores the tier");
+        // 더 되돌릴 것이 없으면 상태 줄이 알리고, 다시 실행이 되면 그 안내를 걷는다
+        yield return Press(Key.LeftCtrl,Key.Z);
+        Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"Ctrl+Z with nothing left says so on the status line");
+        yield return Press(Key.LeftCtrl,Key.Y);
+        Require(cloth.tier==ItemTier.Tier2 && !Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"Ctrl+Y redoes the tier and takes the notice down");
+        yield return Press(Key.LeftCtrl,Key.Z);
         // 4. 최대 보유 → 주머니 보유 개수 상한
         Click("미리보기/주머니"); yield return Frames();
         string Count()=>GameObject.Find("보유 개수/값").GetComponentInChildren<TMP_Text>().text;
@@ -66,9 +77,14 @@ public static class WorkshopItemCheck
         GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke();
         yield return Frames();
         Require(cloth.MaxStack==max+1 && Count()==(max+1).ToString(),"raising the max stack raises the pouch count limit");
+        // 스테퍼 값 입력은 계산식이다(WorkshopMath)
+        GameObject.Find("maxStack/값").GetComponent<Button>().onClick.Invoke();
+        var typed=GameObject.Find("maxStack/값 입력").GetComponent<TMP_InputField>();
+        typed.text="2*3"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
+        Require(cloth.MaxStack==6,"typing 2*3 in the max stack box writes 6 ("+cloth.MaxStack+")");
         capture?.Invoke("4");
         Click("변경 취소"); yield return Frames();
-        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview and undo, pouch count limit");
+        Debug.Log("[Workshop items] PASS rows, field coverage, tier preview, undo and its nothing-left notice, pouch count limit, formula input");
         // 5. 효과 추가 · 순서 · 삭제 · 실행 취소 · 변경 취소
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;
@@ -149,7 +165,10 @@ public static class WorkshopItemCheck
         Require((string)JObject.Parse(File.ReadAllText(Path.Combine(folder,"definition.json")))["title"]=="QA 빈 주머니 2" && made.DisplayName=="QA 빈 주머니 2","renaming saves the title");
         Require(PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+blank.Document+"\tQA 빈 주머니 2"),"recent chip uses the saved name");
         capture?.Invoke("10");
-        Debug.Log("[Workshop items] PASS blank item creation and rename");
+        // 경고(효과 없음)가 있는 아이템의 첫 F6은 경고만 띄우고 시험하지 않는다
+        Click("시험 F6");
+        Require(!WorkshopTrial.Active && Texts().Any(t=>t.text.StartsWith("확인 · ",StringComparison.Ordinal)),"the first F6 on a warned item only warns");
+        Debug.Log("[Workshop items] PASS blank item creation, rename and the trial warning");
         // 11. 삭제 → 저장: 목록에서 빠지고 세이브 키는 풀린다. 파일까지 지우기는 Git에 올린 적 없을 때만(격리 복사본은 Git이 없어 막힘)
         Click("아이템 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
@@ -170,10 +189,16 @@ public static class WorkshopItemCheck
             capture?.Invoke("11");
             Directory.Delete(folder,true);
             ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(blank.Document);
+            // 화면 밖에서 지운 콘텐츠의 최근 작업은 누를 때 최근 목록에서 빠지고 알린다(화면의 영구 삭제는 바로 뺀다)
+            Click("처음 화면"); yield return Frames();
+            Click("최근 작업/"+blank.Document); yield return Frames();
+            Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+blank.Document)==null,
+                "a recent chip of a deleted item is dropped with a notice");
             Click("게임 콘텐츠"); yield return Frames();
             Click("아이템"); yield return Frames();
         }
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==blank.id),"the purged folder is gone");
+        Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+blank.Document+"\t"),"the purged item leaves the recent list");
         Click("아이템 필터/전체"); yield return Frames();
         Debug.Log("[Workshop items] PASS delete, deleted filter and purge ("+(blocker ?? "purged")+")");
         // 12. 원본 삭제 → 저장 → 목록에서 빠지고 세이브 이름은 풀린다 → 복원 → 저장 → 원래 순서
@@ -236,6 +261,7 @@ public static class WorkshopItemCheck
         float scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0,"item detail scrolls before the trial");
         Click("시험 F6");
+        if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 띄운다(10). 두 번째에 시험한다
         yield return WorkshopStatusCheck.Battle();
         var pouchNow=ItemPouch.Instance;
         Require(pouchNow!=null && pouchNow.CountOf(cloth)>=2,"trial gives the previewed count ("+(pouchNow!=null ? pouchNow.CountOf(cloth) : -1)+")");
@@ -247,16 +273,16 @@ public static class WorkshopItemCheck
         Click("지급/"+clothId); yield return Frames();
         Require(pouchNow.CountOf(cloth)==had+1,"toolbar panel adds one more");
         capture?.Invoke("15");
-        Click("편집으로  F6");
+        Click("편집으로");
         yield return WorkshopStatusCheck.Workshop();
         Require(GameObject.Find("Item detail")!=null && Draft(cloth).live,"returning reopens the same item");
         Require(Mathf.Abs(((RectTransform)Detail()).anchoredPosition.y-scrolled)<1,"returning restores the detail scroll");
         Require(WorkshopStatusCheck.Find("뒤로")?.interactable==true,"the back history survives the trial round trip");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS trial loadout, toolbar give and return");
-        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(상태이상·아이템)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
+        // 16. 게임 콘텐츠 헤더 탭: 전용 화면(몬스터·상태이상·소환수·아이템·장비)만 탭이고, 탭으로 도메인을 오가도 미저장 초안이 남는다
         var tabs=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("탭/",StringComparison.Ordinal)).Select(b=>b.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(tabs.SequenceEqual(new[]{"탭/상태이상","탭/아이템"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(new[]{"탭/몬스터","탭/상태이상","탭/소환수","탭/아이템","탭/장비"}),"content header tabs are the dedicated screens: "+string.Join(",",tabs));
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
         Click("탭/상태이상"); yield return Frames();
@@ -272,7 +298,8 @@ public static class WorkshopItemCheck
         DraftStore.Revert(status);
         Require(!DraftStore.Unsaved.Any() && cloth.MaxStack==stack,"tab check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS content header tabs keep drafts across domains");
-        // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다
+        // 17. 뒤로가기: [← 뒤로]·Esc·마우스 뒤로가 직전 화면의 항목·쪽·검색·스크롤을 되살린다. 모든 수치의 [에셋 목록]은 없다.
+        // 영역 거름은 모든 수치 검색칸의 'AUDIO/'다(P6-5에 사운드도 전용 화면이 생겨 영역 목록을 여는 허브 타일이 없다). 위치 표시는 그 영역의 타일 이름 '사운드'다.
         GameObject.Find("Item detail").GetComponent<ScrollRect>().verticalNormalizedPosition=.5f; yield return Frames();
         scrolled=((RectTransform)Detail()).anchoredPosition.y;
         Require(scrolled>0 && Location().Contains("아이템"),"item screen shows where it is ("+Location()+")");
@@ -286,17 +313,19 @@ public static class WorkshopItemCheck
         Require(Texts().Any(t=>t.text.StartsWith("2 / ",StringComparison.Ordinal)) && Search()=="" && AssetRows().Length>0,"back returns to the same asset list page");
         yield return Press(Key.Escape);
         Require(WorkshopStatusCheck.Find("콘텐츠 수치")?.gameObject.activeInHierarchy==true,"Esc goes back to the content hub");
-        Click("소환수"); yield return Frames();
-        Require(Search()=="BALANCE/MINION" && Location().Contains("소환수"),"domain tile opens its filtered list ("+Location()+")");
-        var minion=AssetRows()[0].name;
-        Click(minion); yield return Frames();
-        string title=minion.Substring(minion.IndexOf("   ",StringComparison.Ordinal)+3);
-        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › minion › "+title+" ("+Location()+")");
+        Click("콘텐츠 수치"); yield return Frames();
+        var filter=GameObject.Find("데이터 검색").GetComponent<TMP_InputField>();
+        filter.text="AUDIO/"; filter.onEndEdit.Invoke(filter.text); yield return Frames();
+        Require(Search()=="AUDIO/" && Location().Contains("사운드"),"the area filter lists the sound documents ("+Location()+")");
+        var asset=AssetRows()[0].name;
+        Click(asset); yield return Frames();
+        string title=asset.Substring(asset.IndexOf("   ",StringComparison.Ordinal)+3);
+        Require(Location().EndsWith(" › "+title,StringComparison.Ordinal),"header shows content › sound › "+title+" ("+Location()+")");
         capture?.Invoke("17");
         yield return MouseBack();
-        Require(Search()=="BALANCE/MINION" && AssetRows().Any(r=>r.name==minion),"mouse back restores the filtered list");
+        Require(Search()=="AUDIO/" && AssetRows().Any(r=>r.name==asset),"mouse back restores the filtered list");
         yield return MouseBack();
-        Require(WorkshopStatusCheck.Find("소환수")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
+        Require(WorkshopStatusCheck.Find("사운드")?.gameObject.activeInHierarchy==true,"mouse back reaches the hub");
         Click("뒤로"); yield return Frames();
         Require(GameObject.Find("Card")!=null,"back reaches the home screen");
         Click("뒤로"); yield return Frames();
@@ -305,7 +334,7 @@ public static class WorkshopItemCheck
         Require(!DraftStore.Unsaved.Any(),"back check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS back button, Esc, mouse back and location");
     }
-    private static string Location()=>GameObject.Find("위치")?.GetComponent<TMP_Text>().text ?? "";
+    private static string Location()=>Object.FindFirstObjectByType<RoomWorkshopWindow>()?.CheckLocation ?? "";
     private static string Search()=>GameObject.Find("데이터 검색").GetComponent<TMP_InputField>().text;
     // 모든 수치 에셋 목록의 행: 이름이 "<영역>   <제목>"이고 위에서부터 정렬한다.
     private static Button[] AssetRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
@@ -345,10 +374,10 @@ public static class WorkshopItemCheck
         Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
         return found[0];
     }
-    private static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
+    internal static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
     private static IEnumerator MouseBack()=>Send<Mouse,MouseState>(new MouseState().WithButton(MouseButton.Back),new MouseState());
-    // 가상 장치를 붙여 누름·뗌 상태를 한 번씩 보낸다.
-    private static IEnumerator Send<TDevice,TState>(TState down,TState up) where TDevice:InputDevice where TState:struct,IInputStateTypeInfo
+    // 가상 장치를 붙여 상태를 차례로 보낸다(보통 누름·뗌. 끌기는 누름·누른 채 이동·뗌). 상태마다 두 프레임을 기다린다.
+    internal static IEnumerator Send<TDevice,TState>(params TState[] states) where TDevice:InputDevice where TState:struct,IInputStateTypeInfo
     {
         var previous=InputSystem.settings;
         var settings=Object.Instantiate(previous);
@@ -358,8 +387,7 @@ public static class WorkshopItemCheck
         var device=InputSystem.AddDevice<TDevice>();
         try
         {
-            InputSystem.QueueStateEvent(device,down); yield return Frames();
-            InputSystem.QueueStateEvent(device,up); yield return Frames();
+            foreach(var state in states){ InputSystem.QueueStateEvent(device,state); yield return Frames(); }
         }
         finally { InputSystem.RemoveDevice(device); InputSystem.settings=previous; Object.Destroy(settings); }
     }

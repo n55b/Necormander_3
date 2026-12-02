@@ -86,7 +86,7 @@ public class AugmentReward
     public AugmentTier tier = AugmentTier.P1;
     public AugmentRewardKind kind = AugmentRewardKind.Gold;
 
-    [Tooltip("골드=기본 클리어 200에 추가 지급, 회복=최대 체력의 %, 최대 체력=고정 증가량. 아이템/일반 방 보상은 아래 항목을 사용합니다.")]
+    [Tooltip("골드=기본 클리어 골드(상점 데이터 Shop Registry 의 '일반 클리어 골드')에 추가 지급, 회복=최대 체력의 %, 최대 체력=고정 증가량. 아이템/일반 방 보상은 아래 항목을 사용합니다.")]
     public float value = 15f;
 
     [Min(1), InspectorName("아이템 개수")]

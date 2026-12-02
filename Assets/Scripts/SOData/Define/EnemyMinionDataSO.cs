@@ -27,8 +27,6 @@ public class EnemyMinionDataSO : MinionDataSO
     [Header("피격 재질 연출")]
     [Tooltip("금속=노랑, 뼈=흰색 등 피격 파편의 색. 실제 방어력에는 영향이 없습니다.")]
     public Color impactColor = new Color(.9f,.85f,.7f);
-    [Header("투척 효과 설정")]
-    public float baseEffectValue; // 전사: 추가 데미지, 궁수: 범위, 사제/방패/창병: 고유 효과(CC/쉴드/넉백) 수치
 
     [Header("기본 능력치")]
     [Tooltip("공격력. 소환수와 달리 적은 이 값을 CharacterStat 이 그대로 쓴다.")]
@@ -49,13 +47,14 @@ public class EnemyMinionDataSO : MinionDataSO
              "유닛 단위라 한 유닛이 물리/마법을 섞을 수는 없다 — 필요해지면 AI 패턴별 오버라이드를 열면 된다.")]
     public AttackType attackType = AttackType.Physical;
     [Tooltip("유닛 등급. 피해 갈래(EnemyMinion/EnemyElite/EnemyBoss)·엘리트 방 풀·미니맵 마커가 "
-             + "이 값 하나만 본다. 프리팹 태그나 이름은 등급 판정에 쓰이지 않는다.")]
+             + "이 값 하나만 본다. 프리팹 태그나 이름은 등급 판정에 쓰이지 않는다.\n"
+             + "일반 ↔ 엘리트는 제작실 > 게임 콘텐츠 > 몬스터 등장 탭에서 바꾼다(엘리트 후보 목록이 함께 바뀐다).")]
     public EnemyTier tier = EnemyTier.Normal;
 
     [Tooltip("페이즈 전환 전용 데이터인가. 켜면 등급은 그대로 유지되지만 스폰 풀에서만 빠진다. "
              + "체력이 바닥났을 때 스탯/AI 를 통째로 갈아끼우는 용도라(ArcherBossAIPatternSO.phase2Data, "
              + "BoneMasterController.phase2Data), 이게 층 엘리트로 뽑히면 2페이즈 몸으로 1페이즈를 시작한다.")]
-    public bool isPhaseVariant = false;
+    [WorkshopReadOnly] public bool isPhaseVariant = false;   // 2페이즈 연결은 프리팹·패턴 배선이라 Unity에서만 바꾼다
 
     /// <summary>층 엘리트/엘리트 방에 실제로 뽑혀도 되는가. 등급이 Elite 이고 페이즈 전용이 아니어야 한다.
     /// 풀을 만드는 곳이 두 군데(EliteRoomEvent, MapGenerator)라 조건을 여기 한 곳에만 둔다.</summary>
@@ -70,8 +69,8 @@ public class EnemyMinionDataSO : MinionDataSO
     [Header("프리팹 설정")]
     public GameObject minionPrefab;
 
-    [Header("엘리트/보스 전용 방")]
+    [Header("엘리트 전용 방")]
     [Tooltip("이 엘리트가 나오는 방 프리팹. 맵 생성 때 이 층의 엘리트로 뽑히면 이 방이 배치된다.\n" +
-             "비워두면 RoomPrefabData 에 등록된 일반 Elite 방으로 폴백한다. 일반 적은 안 쓰는 칸.")]
+             "비워두면 RoomPrefabData 에 등록된 일반 Elite 방으로 폴백한다. 엘리트 전용 — 일반 적·보스·페이즈 전용 데이터는 안 쓰는 칸.")]
     public GameObject dedicatedRoomPrefab;
 }

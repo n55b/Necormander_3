@@ -80,7 +80,6 @@ public static class WorkshopBuild
         var pool=AssetDatabase.LoadAssetAtPath<RoomPrefabDataSO>("Assets/SOData/Map/RoomPrefabData.asset");
         library.roomPool=pool;
         var manager=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab").GetComponentInChildren<DataManager>(true);
-        library.elites=MapGenerator.EligibleFloorElites(manager).ToArray();
         library.clusters=manager.ENEMY_CLUSTERS.Where(c=>c!=null && c.enemies!=null &&
             c.enemies.Exists(e=>e.enemyData!=null && e.count>0)).Distinct()
             .OrderBy(c=>c.name,StringComparer.Ordinal).Select(c=>new WorkshopCatalog.Cluster {
@@ -134,7 +133,7 @@ public static class WorkshopBuild
             }).Where(p=>!p.enemy || (p.prefab.name.StartsWith("Monster ") && p.prefab.GetComponentInChildren<BaseEntity>(true)!=null))
             .OrderBy(p=>p.prefab.name==WorkshopCatalog.DummyName)   // 소품 팔레트 맨 뒤: 기본 소품(props[0])과 검사 기대가 바뀌지 않게
             .ToArray();
-        library.assets=WorkshopCatalog.BakeAssets();
+        library.assets=WorkshopCatalog.BakeAssets(library.playerPrefab);
         library.pouchPreview=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/PouchUI.prefab");
         // 자동 재기준이 이 굽기를 부르므로 사용자가 저장하지 않은 다른 에셋까지 저장하지 않는다.
         EditorUtility.SetDirty(library); AssetDatabase.SaveAssetIfDirty(library);

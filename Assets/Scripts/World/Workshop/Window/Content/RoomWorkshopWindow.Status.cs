@@ -110,8 +110,8 @@ public sealed partial class RoomWorkshopWindow
     {
         WorkshopUI.Label(content,"상태이상",12,33,200,20,15);
         if(!ProjectContentStore.Authoring || statusDraft==null)
-        {   // 허브 타일이 막혀 있어 보통은 들어올 수 없다. 작업 공간을 바꾼 직후에만 여기에 온다.
-            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 기본 작업 공간에서만 됩니다.",12,62,612,22,12);
+        {   // 허브 타일·탭이 막혀 있어 보통은 들어올 수 없다(방어용).
+            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 프로젝트 DATA에서만 됩니다.",12,62,612,22,12);
             return;
         }
         var d=statusDraft;
@@ -146,17 +146,18 @@ public sealed partial class RoomWorkshopWindow
             }
         }
         statusFocus=null;
-        Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);Draw(page);});
-        Btn("원본값으로",84,ActionsY,76,22,()=>{DraftStore.ResetFields(d,row.fields.Where(d.byPath.ContainsKey).Select(p=>d.byPath[p]));Draw(page);},false,"상태이상/원본값으로")
-            .interactable=row.fields.Length>0;
-        Btn("모든 필드",164,ActionsY,72,22,()=>{OpenParameters();SelectContent(d.entry);});
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);Draw(page);}),RevertHint);
+        var original=Btn("원본값으로",84,ActionsY,76,22,()=>{DraftStore.ResetFields(d,row.fields.Where(d.byPath.ContainsKey).Select(p=>d.byPath[p]));Draw(page);},false,"상태이상/원본값으로");
+        original.interactable=row.fields.Length>0; HintOn(original,"원본값으로  ·  이 줄의 수치를 원본 값으로 되돌립니다");
+        HintOn(Btn("모든 필드",164,ActionsY,72,22,()=>{OpenParameters();SelectContent(d.entry);}),FieldsHint);
         if(d.Blocked!=null)
         {
-            Btn("판 차이 정리",240,ActionsY,96,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기");
+            HintOn(Btn("판 차이 정리",240,ActionsY,96,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
             WorkshopUI.Label(content,"판 차이 "+d.Unknown.Length+"개",340,ActionsY,76,22,8);
         }
-        Btn("시험 F6",420,ActionsY,80,22,StartContentTrial);
-        Btn("프로젝트에 저장",504,ActionsY,128,22,SaveStatus,true).interactable=d.Blocked==null;
+        HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),TrialHint);
+        var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveStatus,true);
+        save.interactable=d.Blocked==null; HintOn(save,SaveHint);
     }
     private void FocusStatus(string path,string text)
     {

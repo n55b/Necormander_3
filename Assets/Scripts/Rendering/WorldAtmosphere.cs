@@ -22,7 +22,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
     internal WorldFloorMask Floor => floor;
     private bool hasLook;
     private float windPhase;
-    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Active?.airSuppression ?? 0));
+    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Active?.airSuppression ?? (CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.airSuppression : 0f)));
     private string sceneName;
     public string ProfileSource { get; private set; }
     public static WorldAtmosphere Current { get; private set; }
@@ -137,7 +137,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
             if (diagnostics) material.EnableKeyword("ATMOS_VIEW"); else material.DisableKeyword("ATMOS_VIEW");
         }
         if (diagnostics) material.SetInt("_PreviewView",(int)Preview);
-        float depth = look.depth * (1f - Mathf.Clamp01(preview?.depthSuppression ?? 0f));
+        float depth = look.depth * (1f - Mathf.Clamp01(preview?.depthSuppression ?? settings.depthSuppression));
         Shader.SetGlobalFloat(WorldDepth, diagnostics || groundMaterial == null ? 0f : depth);
         if (groundMaterial != null)
         {
@@ -153,8 +153,8 @@ public sealed class WorldAtmosphere : MonoBehaviour
         }
         material.SetFloat("_Mist", fog * look.fog);
         material.SetFloat("_Bloom", bloom * look.glow);
-        material.SetFloat("_Shafts", look.shafts * (preview?.shafts ?? 1));
-        float windStep = Time.deltaTime * look.wind * (preview?.wind ?? 1);
+        material.SetFloat("_Shafts", look.shafts * (preview?.shafts ?? settings.shaftScale));
+        float windStep = Time.deltaTime * look.wind * (preview?.wind ?? settings.mistWindScale);
         windPhase += windStep;
         if (lastCloudFrame != Time.frameCount)
         {
@@ -163,18 +163,18 @@ public sealed class WorldAtmosphere : MonoBehaviour
             cloudTravel.y = Mathf.Repeat(cloudTravel.y + windStep * (.19f/19f),1);
             lastCloudFrame = Time.frameCount;
         }
-        float cloudStrength = depth * look.cloudShadow * (1 - Mathf.Clamp01(preview?.cloudSuppression ?? 0)) *
-            Mathf.Clamp01(preview?.intensity ?? 1) * Mathf.Clamp01((preview?.shadows ?? settings.groundShadowStrength)/.60f);
+        float cloudStrength = depth * look.cloudShadow * (1 - Mathf.Clamp01(preview?.cloudSuppression ?? settings.cloudSuppression)) *
+            Mathf.Clamp01(preview?.intensity ?? settings.sunIntensity) * Mathf.Clamp01((preview?.shadows ?? settings.groundShadowStrength)/.60f);
         Shader.SetGlobalTexture(CloudMap,cloudMap);
         Shader.SetGlobalVector(CloudProjection,new Vector4(cloudTravel.x,cloudTravel.y,
             diagnostics ? 0 : cloudStrength,cloudMap != null ? 1 : 0));
         Shader.SetGlobalFloat("_AtmosphereWindTime", windPhase);
         material.SetVector("_AirLook", new Vector4(look.airPalette.x, look.airPalette.y, Airborne, 0));
         surfaceRenderer.enabled = diagnostics || Airborne > 0 || fog > 0 || bloom > 0 ||
-            look.shafts * (preview?.shafts ?? 1) > 0 || preview is { highlight: > 0 };
+            look.shafts * (preview?.shafts ?? settings.shaftScale) > 0 || preview is { highlight: > 0 };
         Color keyColor = look.shaftColor.a > 0 ? look.shaftColor : Color.white;
         Color shadeColor = look.shadeColor.a > 0 ? look.shadeColor : look.ambient;
-        material.SetColor("_SunTint", (keyColor * (preview?.sun ?? Color.white)).linear);
+        material.SetColor("_SunTint", (keyColor * (preview?.sun ?? settings.sunColor)).linear);
         material.SetColor("_ShadeTint", shadeColor.linear);
         Shader.SetGlobalColor("_WorldShadowTint", shadeColor.linear);
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
@@ -185,9 +185,9 @@ public sealed class WorldAtmosphere : MonoBehaviour
         }
         material.SetVector("_LeftHandLight", hands != null ? hands.LightSource(true) : Vector4.zero);
         material.SetVector("_RightHandLight", hands != null ? hands.LightSource(false) : Vector4.zero);
-        material.SetVector("_BloomShape",new Vector4(preview?.threshold ?? LightingPreview.DefaultThreshold,
-            preview?.radius ?? LightingPreview.DefaultRadius,0,0));
-        float highlight = preview?.highlight ?? LightingPreview.DefaultHighlight;
+        material.SetVector("_BloomShape",new Vector4(preview?.threshold ?? settings.bloomThreshold,
+            preview?.radius ?? settings.bloomRadius,0,0));
+        float highlight = preview?.highlight ?? settings.sunHighlight;
         bool highlights = highlight > 0;
         if (material.IsKeywordEnabled("SUN_HIGHLIGHT") != highlights)
         {
@@ -196,10 +196,10 @@ public sealed class WorldAtmosphere : MonoBehaviour
         float azimuth = (preview?.azimuth ?? settings.groundShadowAngle + 180) * Mathf.Deg2Rad;
         float altitude = preview != null ? preview.elevation * Mathf.Deg2Rad : Mathf.Atan2(1, settings.groundShadowLength);
         material.SetVector("_Sun", new Vector4(Mathf.Cos(azimuth),Mathf.Sin(azimuth),Mathf.Sin(altitude),
-            highlight * (preview?.intensity ?? 1)));
+            highlight * (preview?.intensity ?? settings.sunIntensity)));
         material.SetVector("_HitLight", new Vector4(flash.x, flash.y, Mathf.Clamp01((flashUntil - Time.time) * 10), 0));
         material.SetVector("_AccentLight", new Vector4(accent.x, accent.y, Mathf.Clamp01((accentUntil - Time.time) / .18f), 0));
-        foreach (var sourceLight in GroundShadowLight.Globals) sourceLight.Tint(look.ambient * (preview?.sun ?? Color.white), look.globalIntensity * (preview?.intensity ?? 1));
+        foreach (var sourceLight in GroundShadowLight.Globals) sourceLight.Tint(look.ambient * (preview?.sun ?? settings.sunColor), look.globalIntensity * (preview?.intensity ?? settings.sunIntensity));
         Shader.SetGlobalFloat(Wind, PolishFeedback.ExistingEnabled(ExistingFeedbackCue.TreeMotion) ? preview?.canopy ?? settings.canopyWindPixels : 0);
     }
 

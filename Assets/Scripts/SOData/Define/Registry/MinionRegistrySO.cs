@@ -2,14 +2,11 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 게임의 모든 미니언 데이터를 아군과 적군으로 구분하여 관리하는 레지스트리입니다.
+/// 적 등급별 목록. 소환수 목록은 GrowthRegistrySO.minionDatas가 맡는다.
 /// </summary>
 [CreateAssetMenu(fileName = "MinionRegistry", menuName = "Necromancer/Registry/MinionRegistry")]
 public class MinionRegistrySO : ScriptableObject
 {
-    [Header("아군 미니언 데이터")]
-    public List<MinionDataSO> allyMinionData; // 소환수(메인/서브 혼재)라 공통 base 로 받는다
-
     [Header("일반 적 목록")]
     public List<EnemyMinionDataSO> enemyMinionData;
 

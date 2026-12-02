@@ -6,9 +6,10 @@ using System.Text;
 
 /// <summary>
 /// 레지스트리 정리 도구. Unity에서 새 원본 에셋을 만든 뒤 목록에 붙일 때 쓴다.
-///  · MinionRegistrySO: 아군(메인 소환수) / 일반 적 / 보스 목록을 데이터 타입과 등급(tier)으로 다시 분류한다.
+///  · MinionRegistrySO: 일반 적 / 보스 목록을 데이터 타입과 등급(tier)으로 다시 분류한다.
 ///    엘리트 목록은 손으로 고른 목록이라(910edc3a 'Elite 차저만 설정') 다시 만들지 않는다 —
-///    목록에 없는 스폰 가능 엘리트는 경고만 띄우고, 넣을지는 기획자가 정한다.
+///    목록에 없는 스폰 가능 엘리트는 경고만 띄우고, 넣을지는 기획자가 제작실 > 게임 콘텐츠 > 몬스터 등장 탭의
+///    '엘리트 후보'(MEMBERS)로 정한다. 등급을 일반 ↔ 엘리트로 바꾸는 것도 그 탭이다(일반·엘리트 목록 가입이 함께 바뀐다).
 ///  · GrowthRegistrySO.minionDatas·items·equipments: 아직 없는 에셋만 맨 뒤에 붙인다(기존 순서 유지, 지우지 않음).
 ///    마을 소환수 카드 순서와 보상 대체 경로가 소환수 순서를 쓰므로 목록을 비우고 다시 만들지 않는다.
 ///    아이템·장비는 Assets/SOData 안의 에셋만 본다.
@@ -23,7 +24,7 @@ public class RegistryMenuTools
     {
         var report = new StringBuilder();
 
-        // 1. MinionRegistrySO 검색 및 아군/적군/보스 자동 분류 갱신. 엘리트 목록은 유지한다.
+        // 1. MinionRegistrySO 검색 및 적군/보스 자동 분류 갱신. 엘리트 목록은 유지한다.
         string[] minionRegGuids = AssetDatabase.FindAssets("t:MinionRegistrySO");
         if (minionRegGuids.Length > 0)
         {
@@ -32,7 +33,9 @@ public class RegistryMenuTools
             if (minionReg != null)
             {
                 Undo.RecordObject(minionReg, "레지스트리 새로고침");
-                minionReg.allyMinionData.Clear();
+                // 일반 적 목록에 든 엘리트도 엘리트 방 풀에 들어간다 — 비우기 전에 엘리트 목록으로 옮겨 풀을 그대로 둔다.
+                foreach (var en in minionReg.enemyMinionData)
+                    if (en != null && en.IsSpawnableElite && !minionReg.eliteMinionData.Contains(en)) minionReg.eliteMinionData.Add(en);
                 minionReg.enemyMinionData.Clear();
                 minionReg.bossMinionData.Clear();
                 var missingElites = new List<string>();
@@ -45,18 +48,7 @@ public class RegistryMenuTools
                     MinionDataSO minionAsset = AssetDatabase.LoadAssetAtPath<MinionDataSO>(minionPath);
                     if (minionAsset == null) continue;
 
-                    // 분류 기준은 타입이다. 예전엔 경로 문자열("/SOData/Minion/")로 갈랐는데,
-                    // 그러면 에셋을 폴더 밖으로 옮기는 순간 적이 아군 풀에 섞인다.
-                    // 서브 소환수 삭제로 아군은 메인만 남았다.
-                    if (minionAsset is MainMinionDataSO)
-                    {
-                        if (!minionReg.allyMinionData.Contains(minionAsset))
-                        {
-                            minionReg.allyMinionData.Add(minionAsset);
-                        }
-                        continue;
-                    }
-
+                    // 분류 기준은 타입이다. 소환수(MainMinionDataSO)는 GrowthRegistrySO.minionDatas가 맡는다(아래 2번).
                     if (minionAsset is not EnemyMinionDataSO enemyAsset) continue;
 
                     // 예전엔 이름/파일명에 "Boss" 가 들어가는지로 분류했다. 그래서
@@ -90,13 +82,13 @@ public class RegistryMenuTools
 
                 EditorUtility.SetDirty(minionReg);
                 AssetDatabase.SaveAssetIfDirty(minionReg);
-                Debug.Log($"<color=green>[MinionRegistry]</color> 자동 분류 갱신 완료! 아군: {minionReg.allyMinionData.Count}, 적군: {minionReg.enemyMinionData.Count}, 엘리트(유지): {minionReg.eliteMinionData.Count}, 보스: {minionReg.bossMinionData.Count}");
+                Debug.Log($"<color=green>[MinionRegistry]</color> 자동 분류 갱신 완료! 적군: {minionReg.enemyMinionData.Count}, 엘리트(유지): {minionReg.eliteMinionData.Count}, 보스: {minionReg.bossMinionData.Count}");
                 if (missingElites.Count > 0)
                     Debug.LogWarning($"[MinionRegistry] 엘리트 목록에 없는 스폰 가능 엘리트 {missingElites.Count}개: {string.Join(", ", missingElites)}\n" +
-                                     $"층 엘리트로 나오게 하려면 {minionReg.name} 의 엘리트 목록에 직접 추가하세요. 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
+                                     $"층 엘리트로 나오게 하려면 제작실 > 게임 콘텐츠 > 몬스터의 등장 탭에서 '엘리트 후보'를 켜세요(DATA에 저장되므로 Tools > DATA 굽기 전까지는 이 경고가 남습니다). 이 메뉴는 엘리트 목록을 바꾸지 않습니다.", minionReg);
 
                 report.AppendLine($"[{minionReg.name}]");
-                report.AppendLine($"· 다시 분류: 아군 {minionReg.allyMinionData.Count} / 일반 적 {minionReg.enemyMinionData.Count} / 보스 {minionReg.bossMinionData.Count}");
+                report.AppendLine($"· 다시 분류: 일반 적 {minionReg.enemyMinionData.Count} / 보스 {minionReg.bossMinionData.Count}");
                 report.AppendLine($"· 엘리트 목록 {minionReg.eliteMinionData.Count}개는 그대로 유지(손으로 고른 목록)");
                 if (missingElites.Count > 0)
                     report.AppendLine($"· 엘리트 목록에 없는 스폰 가능 엘리트 {missingElites.Count}개 — 콘솔 경고 참고. 필요하면 직접 추가하세요.");

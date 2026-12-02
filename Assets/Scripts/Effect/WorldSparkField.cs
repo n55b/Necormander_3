@@ -12,9 +12,6 @@ public sealed class WorldSparkField : MonoBehaviour
     private struct Particle { public Vector2 point, velocity; public float birth, expires, solid, updated; }
     private readonly Particle[] initial = new Particle[Capacity];
     private ComputeBuffer particles;
-#if LEVEL_WORKSHOP_QA
-    internal bool HasParticleBuffer => particles != null && particles.IsValid();
-#endif
     private ComputeShader flow;
     private int kernel;
     private ParticleLibrary library;
@@ -23,6 +20,8 @@ public sealed class WorldSparkField : MonoBehaviour
     public int Emitted { get; private set; }
 #if NECRO_RENDER_BENCH
     internal int VisibleEnemyHits { get; private set; }
+    // Enemy hit bursts that received nothing because other bursts had already spent this frame's budget.
+    internal int BudgetStarvedEnemyHits { get; private set; }
 #endif
     public int Offscreen { get; private set; }
     public int BudgetDrops { get; private set; }
@@ -217,6 +216,7 @@ public sealed class WorldSparkField : MonoBehaviour
         Emitted += accepted;
 #if NECRO_RENDER_BENCH
         if (kind == Kind.EnemyHit && accepted > 0) VisibleEnemyHits++;
+        if (kind == Kind.EnemyHit && accepted == 0 && used >= limit) BudgetStarvedEnemyHits++;
 #endif
         used += accepted;
         if (!recipe.important) decorativeUsed += accepted;

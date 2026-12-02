@@ -149,16 +149,22 @@ public static class ArtDirectionPlayModeCheck
         var ground=field.GetComponent<UnityEngine.Tilemaps.Tilemap>();
         Vector3Int cell=default;
         bool found=false;
-        var rect=ground.cellBounds;
-        foreach(var candidate in rect.allPositionsWithin)
+        // The mask pads the tilemap bounds (a one-cell margin since 6acf96f7), so map cells through its own UV.
+        Vector2Int Texel(Vector3Int c)
+        {
+            var uv=field.WorldToUV.MultiplyPoint3x4(ground.GetCellCenterWorld(c));
+            return new Vector2Int(Mathf.FloorToInt(uv.x*field.Texture.width),Mathf.FloorToInt(uv.y*field.Texture.height));
+        }
+        foreach(var candidate in ground.cellBounds.allPositionsWithin)
         {
             if(!ground.HasTile(candidate)) continue;
-            int x=candidate.x-rect.xMin,y=candidate.y-rect.yMin;
-            if(field.Texture.GetPixel(x,y).r>.5f) {cell=candidate;found=true;break;}
+            var t=Texel(candidate);
+            if(field.Texture.GetPixel(t.x,t.y).r>.5f) {cell=candidate;found=true;break;}
         }
         Check(found,"fixture contains open ground");
         var tile=ground.GetTile(cell);
-        int sx=cell.x-rect.xMin,sy=cell.y-rect.yMin;
+        var texel=Texel(cell);
+        int sx=texel.x,sy=texel.y;
         try
         {
             ground.SetTile(cell,null);

@@ -48,12 +48,12 @@ public static class DesignerInspectorLabels
             if (Regex.IsMatch(token.Value, "[a-zA-Z]") && !Words.ContainsKey(token.Value)) yield return token.Value;
     }
     private static string Key(FieldInfo f) => f.DeclaringType.Name + "." + f.Name;
-    private static readonly HashSet<string> Unused = new HashSet<string>
+
+    // 은퇴한 우클릭 가드 연출. 재생하는 코드가 없어 연출 설정 화면에서 숨긴다(번호·에셋 데이터는 호환을 위해 보존).
+    public static readonly HashSet<FeedbackCue> RetiredCues = new HashSet<FeedbackCue>
     {
-        // 궁수 엘리트를 되살릴 때 쓸 수 있어 남긴 필드다.
-        "ArcherBossAIPatternSO.phase2HpThreshold", "ArcherBossAIPatternSO.arrowsPerDirection"
+        FeedbackCue.PerfectGuardFlash, FeedbackCue.PerfectGuardRing, FeedbackCue.GuardRaise
     };
-    public static bool ReadOnly(FieldInfo f) => f != null && Unused.Contains(Key(f));
 
     public static GUIContent Content(FieldInfo field, string fallback, string existingHelp, bool code = false)
     {
@@ -92,11 +92,6 @@ public static class DesignerInspectorLabels
         if (range != null) help += $"\n조절 범위: {range.min:g} ~ {range.max:g}.";
         var min = field.GetCustomAttribute<MinAttribute>();
         if (min != null) help += $"\n최솟값: {min.min:g}.";
-        if (ReadOnly(field))
-        {
-            if (!label.StartsWith("사용 안 함")) label = "사용 안 함: " + label;
-            help = "현재 코드에서 값을 읽는 곳이 없는 남은 설정입니다. 바꿔도 효과가 없습니다. 데이터 호환을 위해 보존했습니다.";
-        }
         help += "\n코드: " + Key(field);
         if (code) label += " · " + field.Name;
         return new GUIContent(label, help);
@@ -163,7 +158,6 @@ FeedbackCatalog.lowHealthRatio|저체력 기준 비율|이 비율 아래일 때 
 FeedbackCatalog.lowHealthInterval|저체력 호흡 주기|가장자리 밝기가 반복되는 시간입니다.
 FeedbackCatalog.ambientInterval|환경 효과 반복 간격|포탈·드롭·환경 먼지의 생성 간격입니다.
 FeedbackCatalog.trailInterval|탄환·대시 보조 잔광 간격|높이면 성기게 생성합니다.
-FeedbackCatalog.stepInterval|발걸음 간격|움직이는 동안의 발 먼지 생성 간격입니다.
 FeedbackCatalog.waterInterval|물가 파문 간격|플레이어 주변 물가만 검사합니다.
 FeedbackCatalog.dirtColor|흙 발걸음 색|기본 지면 색입니다.
 FeedbackCatalog.stoneColor|돌 발걸음 색|타일 이름에 stone/rock/brick이 있는 지면입니다.
@@ -195,7 +189,9 @@ FeedbackSurface.touchDistance|풀 반응 거리|가까이 들어올 때 한 번 
 FeedbackSurface.offset|효과 위치 보정|게임 판정 위치를 바꾸지 않고 연출 위치만 옮깁니다.
 MainMinionDataSO.feedbackTier|연출 성장 단계|미니언 강화 단계가 추가됩니다.
 MainMinionDataSO.feedbackColor|계통 연출 색|기사·무사의 적중 연출 색입니다.
+MainMinionDataSO.soundProfile|소리 프로필|비우면 그림 프리팹의 소리 프로필을 씁니다. 새 소환수(복제)에 다른 소리를 줄 때 고릅니다.
 EnemyMinionDataSO.impactColor|피격 재질 색|금속은 노랑, 뼈는 흰색 등으로 조절합니다.
+EnemyMinionDataSO.AttackSound|공격음|공격할 때 냅니다(소리 화면이 아니라 여기서 고릅니다).
 MeleeDodgeController.upwardEffectState|위쪽 대시 이펙트 상태|위쪽 대시에 재생할 Animator 상태 이름입니다. 기본은 원본 Aseprite 태그 Up입니다.
 MeleeDodgeController.downwardEffectState|아래·수평 대시 이펙트 상태|아래쪽 또는 수평 대시에 재생할 Animator 상태 이름입니다. 기본은 Down입니다. 좌우는 이동 방향에 맞춰 반전합니다.
 BaseAIPatternSO.attackRangeInset|공격 거리 안쪽 여유 (유닛)|사거리에서 이 거리만큼 더 접근한 뒤 공격합니다. 0이면 사거리 경계에서 공격합니다.
@@ -296,9 +292,83 @@ ItemRoomClearHealEffect.value|회복량|
 ItemRoomClearHealEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
 ItemRoomEntryShieldEffect.amount|보호막(1개당)|
 ItemDashChargeEffect.copiesPerCharge|몇 개마다 +1|대시 횟수가 1 늘어나는 개수입니다.|개
+MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
+EnemyMinionDataSO.maxHP|최대 체력||체력
+EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해
+EnemyMinionDataSO.attackSpeed|공격 속도|1초에 공격하는 횟수입니다. 1 = 1초에 1번.|회/초
+EnemyMinionDataSO.defense|방어력|그 자체가 피해 감소율입니다. 75%에서 잘립니다.|%
+EnemyMinionDataSO.moveSpeed|이동 속도|1초에 움직이는 거리(유닛)입니다.
+EnemyMinionDataSO.attackRange|공격 사거리|이 거리 안이면 공격합니다.|유닛
+EnemyMinionDataSO.detectRange|감지 범위|이 거리 안의 플레이어를 발견하고 쫓아옵니다.|유닛
+EnemyMinionDataSO.baseEvasion|회피율|0이면 회피하지 않습니다.|%|100
+EnemyMinionDataSO.baseAccuracy|명중률|100%면 무조건 맞힙니다.|%|100
+EnemyMinionDataSO.attackType|공격 속성|물리·마법 태그입니다. 피해는 공격력으로 계산합니다.
+EnemyMinionDataSO.tier|등급|피해 갈래·엘리트 방 추첨·미니맵 표시가 이 값으로 정해집니다.
+EnemyMinionDataSO.isPhaseVariant|2페이즈 데이터|켜져 있으면 스폰 추첨에서 빠집니다. 2페이즈 연결은 Unity에서 합니다.
+EnemyMinionDataSO.aiPattern|AI 패턴|대기·추격·공격을 정하는 행동 패턴입니다. 같은 종류의 패턴만 고를 수 있습니다.
+EnemyClusterSO.clusterName|군집 이름|제작실과 전투 설정에 보이는 이름입니다.
+EnemyCount.enemyData|적|
+EnemyCount.count|마릿수|웨이브 하나에 나오는 수입니다. 층 마릿수 배율이 곱해집니다.|마리
+FloorBossEntry.floor|층|
+FloorBossEntry.boss|보스|
 GrowthRegistrySO.startingItem|시작 아이템|새 게임과 옛 세이브에 없을 때 1개 지급합니다.
 ShopRegistrySO.itemPool|상점 아이템 후보|진열할 아이템 후보입니다. 구매하면 바로 주머니에 들어갑니다. 중첩 한도가 찬 아이템은 골드를 쓰기 전에 구매를 막고, 주머니가 없을 때만 바닥에 드롭합니다.
+ShopRegistrySO.itemTierPrice|아이템 등급별 가격 (골드)|상점 구매가입니다. 칸 0 = 1등급 … 칸 3 = 4등급. 아이템마다 적지 않고 등급으로 정합니다.
+ShopRegistrySO.itemTierRewardWeight|아이템 등급별 보상 등장 비중|방 보상으로 아이템이 떨어질 때 이 등급 아이템 한 개가 뽑힐 상대 비중입니다. 칸 0 = 1등급 … 칸 3 = 4등급. 모두 같으면 후보 아이템마다 같은 확률이고, 0 이면 그 등급은 방 보상으로 나오지 않습니다. 상점 진열에는 영향이 없습니다.
+ShopRegistrySO.normalClearGold|일반 방 클리어 골드|일반 방 · 증강 방을 깼을 때 기본으로 주는 골드입니다. 증강 '골드' 보상과 증강 카드 문구의 골드 수치도 이 값을 따릅니다.
 ShopRegistrySO.enhanceCostPerLevel|강화 단계당 추가 비용 (골드)|기본 강화 비용 + 현재 단계 × 이 값. 상점당 강화 제한은 강화 NPC/디버그 옵션에서 결정합니다.
+MainMinionDataSO.isEvolvedForm|진화로만 얻음|켜면 마을 소환수 선택과 보상 카드에서 빠지고 진화로만 얻습니다.|
+MainMinionDataSO.evolutions|진화 형태|이 소환수가 진화할 수 있는 소환수입니다. 보통 둘입니다.|
+MainMinionDataSO.evolveRequiredLevelOverride|진화 필요 강화 단계|-1이면 공통값(InventoryManager)을 씁니다.|단계
+MainMinionDataSO.minionSkill|우클릭 스킬|활성 소환수의 우클릭 스킬입니다. 여러 소환수가 함께 쓰면 고칠 때 모두 바뀝니다.|
+MinionFinisher.hitCount|타수|0이면 자동 공격을 하지 않습니다.|회
+MinionFinisher.damageMultiplier|피해 배율|1타 피해 = 플레이어 공격력 × 이 값 × 강화 × 무기 × 자동 공격 공통 배율(플레이어 화면).|배
+MinionFinisher.summonAttackDistance|공격 거리|적과 이 거리까지 다가가 공격합니다.|유닛
+MinionFinisher.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionFinisher.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionFinisher.hitBoxSize|판정 크기|자동 공격 판정 상자의 폭·높이(유닛)입니다.|유닛
+MinionFinisher.spawnOffset|조준 방향 밀기|소환수를 조준 방향으로 미는 거리입니다. 대각선 조준에서 판정을 적 높이에 맞춥니다.|유닛
+MinionFinisher.causesHitstun|경직|켜면 맞은 적이 잠깐 멈춥니다.|
+MinionFinisher.knockbackForce|넉백 세기|0이면 밀지 않습니다.|
+MinionFinisher.superArmorDamage|슈퍼아머 삭감|맞은 적의 슈퍼아머를 이만큼 깎습니다.|
+MinionDashModifier.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionDashModifier.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionDashModifier.pushesEnemies|밀침|켜면 맞은 적을 대쉬 방향으로 밀칩니다.|
+MinionDashModifier.pushForce|밀침 거리|밀침이 켜졌을 때만 씁니다.|유닛
+MinionActionSkillSO.element|속성|마법이면 플레이어의 마법 피해 증폭을 탑니다.|
+MinionActionSkillSO.onHitStatus|적중 상태이상|타격 때 거는 상태이상입니다. 없음이면 걸지 않습니다(지속은 상태이상 공통값).|
+MinionDashModifier.hitAtOrigin|출발점 판정|켜면 대쉬 경로 대신 출발 지점에 원형 판정 하나를 남깁니다.|
+MinionDashModifier.width|경로 폭|경로 판정의 폭입니다. 0이면 경로 판정이 없습니다.|유닛
+MinionDashModifier.originRadius|출발점 반지름|출발점 판정 원의 반지름입니다.|유닛
+MinionDashModifier.hitCount|타수|0이면 피해 없음(연출만)입니다.|회
+MinionDashModifier.damageMultiplier|피해 배율|타당 피해 = 플레이어 공격력 × 이 값.|배
+MainMinionDataSO.standbyInfusions|대기 효과|대기 칸에 있을 때 플레이어 평타에 붙는 상태이상들입니다. 효과마다 따로 추첨합니다.|
+MinionStandbyInfusion.status|상태이상|대기 중일 때 플레이어 평타에 거는 상태이상입니다.|
+MinionStandbyInfusion.chance|확률|휘두르기 1회마다 효과마다 따로 추첨합니다. 100%면 항상 붙습니다.|%|100
+MinionStandbyInfusion.swings|적용 타|모든 타 또는 3타만.|
+MinionStandbyInfusion.duration|지속 시간|0이면 상태이상 공통 지속시간입니다.|초
+MinionEnhanceStep.basicAttackMultiplier|자동 공격 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionEnhanceStep.dashDamageMultiplier|대쉬 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionEnhanceStep.skillDamageMultiplier|스킬 강화 배율|기본 대비 총 배율입니다. 1 = 강화 없음.|배
+MinionAnimSet.duration|시전 시간|애니메이션 전체가 이 길이에 맞춰 재생됩니다. 0이면 1초.|초
+MinionDashAnim.clipDuration|대쉬 연출 클립 시간|0이면 클립의 원래 길이입니다.|초
+SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨감 적용 전).|초
+SkillSO.skillSound|시전음|스킬을 쓸 때 냅니다.
+SkillSO.skillSoundVolume|시전음 볼륨||%|100
+PlayerAttackSoundData.attackClips|공격 소리|콤보 공격마다 이 중 하나를 냅니다(직전과 같은 파일은 피함).
+PlayerAttackSoundData.hitClips|적 피격 소리|플레이어 공격이 적에게 맞을 때 냅니다.
+PlayerAttackSoundData.playerHurtClips|플레이어 피격 소리|플레이어가 맞을 때 냅니다.
+PlayerAttackSoundData.pitchIncreasePerCombo|콤보당 음높이 상승|콤보 단계마다 공격 소리 음높이에 더합니다.
+PlayerAttackSoundData.maxPitch|최대 음높이|콤보 음높이 상승의 상한입니다.
+PlayerAttackSoundData.dodgeClips|구르기 소리|연출 '20 대시 출발'에 소리가 있으면 그것이 대신 납니다.
+PlayerAttackSoundData.dodgeVolume|구르기 볼륨|
+PlayerAttackSoundData.attackVolume|공격 볼륨|
+PlayerAttackSoundData.hitVolume|적 피격 볼륨|
+PlayerAttackSoundData.playerHurtVolume|플레이어 피격 볼륨|
+MinionActionSkillSO.hitBoxSize|판정 크기|스킬 판정 상자의 폭·높이(유닛)입니다.|유닛
+MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
+MinionActionSkillSO.hitCount|타수|구역 충격파(구역 2 이상)면 무시되고 구역마다 1타입니다.|회
+MinionActionSkillSO.zoneCount|구역 수|1이면 끔. 2 이상이면 직선 박스를 나눠 차례로 터집니다.|개
 PlayerController.movementAccelerationTime|출발 가속 시간 (초)|이동 입력 후 목표 속도에 도달하는 부드러움. 작으면 즉각 출발, 크면 천천히 출발합니다.
 PlayerController.movementSmoothTime|정지 감속 시간 (초)|입력을 놓았을 때 멈추는 부드러움. 작으면 단단하게 멈추고, 크면 미끄러지는 느낌입니다.
 PlayerController.movementTurnTime|방향 전환 시간 (초)|반대 방향 입력에 반응하는 시간. 작으면 빠르게 꺾입니다.
@@ -335,6 +405,40 @@ TextFloating.horizontalJitter|숫자 가로 흩어짐 (유닛)|생성 위치의 
 EquipmentSO.basicRepeatHitInterval|추가 타격 사이 간격 (초)|마리오네트 등 같은 공격의 반복 타격 사이 간격입니다. 늘리면 연속 타격이 더 또렷하게 분리됩니다.
 EquipmentSO.comboMultipliers|콤보별 평타 피해 배율|목록 순서가 플레이어 1타, 2타, 3타 순서입니다. 현재 3타 콤보이므로 세 항목을 유지하세요. 소환수의 평타 피해는 소환수 데이터에서 별도로 조절합니다.
 EquipmentSO.basicDamagePerHit|반복 타격의 1회 피해 배율|각 추가 타격에 곱할 배율. 마리오네트 0.6 = 원래 피해의 60%.
+EquipmentSO.equipmentName|이름|화면에 보이는 이름입니다. 세이브는 에셋 이름(새 콘텐츠는 content_<id>)으로 저장하므로 바꿔도 세이브가 깨지지 않습니다.
+EquipmentSO.description|설명|강화 상점 카드와 설명창(V)에 보입니다.
+EquipmentSO.icon|아이콘|강화 상점 카드·설명창·포탈 아이템 줄에 보입니다.
+EquipmentSO.handAnimationOverride|손 애니메이션|플레이어 손 모양 덮어쓰기입니다. 비우면 기본 손입니다. 새 손은 Unity(HandPoseImporter·Viper 손 설정)에서 만듭니다.
+EquipmentSO.passives|패시브|장비를 들고 있는 동안 주는 효과입니다.
+EquipmentSO.upgradeOptions|강화 선택지|강화 상점이 카드로 보여 줄 다음 장비입니다. 카드는 3장까지 보입니다. 비우면 최종 장비입니다.
+EquipmentSO.upgradeStage|강화 단계|착용하면 이 값이 강화 레벨입니다. 패시브의 단계당 값, 다음 강화 비용, 설명창 '강화 단계 n/3'이 씁니다.|단계
+EquipmentSO.basicHitsPerContact|접촉당 타격 횟수|평타가 한 번 닿을 때 때리는 횟수입니다. 플레이어와 소환수 평타 모두입니다.|회
+EquipmentSO.minionDashDamageMultiplier|소환수 대쉬 피해 배율|소환수 대쉬 공격 피해에 곱합니다.|배
+EquipmentSO.serendipity|세렌디피티|켜면 평타 첫 적중마다 확률로 소환수 스킬 재사용 대기를 초기화하고 이동 속도를 올립니다.
+EquipmentSO.resetChance|초기화 확률|행운만큼 더해집니다.|%|100
+EquipmentSO.guaranteedProcSeconds|확정 발동 시간|이 시간 동안 안 터지면 확정으로 발동합니다.|초
+EquipmentSO.moveBuffSeconds|이동 버프 시간||초
+EquipmentSO.moveBuffPercent|이동 속도 증가||%|100
+EquipmentPassive.label|메모|제작실 식별용. 게임에는 나오지 않습니다.
+EquipmentStatPassive.effect|능력치 보정|
+StatEffect.statType|능력치|
+StatEffect.value|수치|
+StatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
+StatEffect.valuePerLevel|단계당 증가|강화 단계마다 더하는 값(수치와 같은 단위)입니다. 0이면 단계와 무관합니다.
+EquipmentStatusPassive.status|상태이상|
+EquipmentStatusPassive.applyChanceBonus|부여 확률 보너스||%p|100
+EquipmentStatusPassive.applyChancePerLevel|단계당 확률 증가||%p|100
+EquipmentStatusPassive.strengthBonus|강도 보너스||%|100
+EquipmentStatusPassive.strengthPerLevel|단계당 강도 증가||%|100
+EquipmentConditionBuffPassive.condition|발동 조건|
+EquipmentConditionBuffPassive.reapplyDelay|필요한 무피격 시간|이 시간 동안 맞지 않으면 버프가 켜집니다.|초
+EquipmentConditionBuffPassive.reapplyDelayPerLevel|단계당 시간 변화|음수면 단계가 오를수록 짧아집니다.|초
+EquipmentConditionBuffPassive.effects|버프 능력치|
+EquipmentTriggerBuffPassive.trigger|발동 계기|
+EquipmentTriggerBuffPassive.buffDuration|유지 시간|이 안에 타격하지 않으면 사라집니다.|초
+EquipmentTriggerBuffPassive.damageBonus|다음 타격 피해 증가||%|100
+EquipmentTriggerBuffPassive.damageBonusPerLevel|단계당 증가||%|100
+GrowthRegistrySO.startingEquipment|시작 장비|새 게임의 장비이자, 세이브의 장비를 찾지 못할 때 쓰는 장비입니다.
 BoneMasterAIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 무제한. 마지막 조준 고정 구간에는 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.executionCounterAttempts|집행 카운터 시도 횟수|성공 횟수가 아니라 카운터 기회를 준 횟수입니다. 이 횟수 후 집행을 끝냅니다.
@@ -343,6 +447,16 @@ BoneMasterAIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 
 BoneMasterPhase2AIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터 확률. 0.3 = 30%. 남은 비율은 일반 패턴입니다.
 BoneMasterAIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
 BoneMasterPhase2AIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 피격 시 보스가 회복합니다.
+CameraSettingsSO.sunIntensity|빛 강도|F8 태양 › 빛 강도. 방 기본광·하이라이트·구름 그늘에 곱합니다.
+CameraSettingsSO.sunHighlight|하이라이트|F8 태양 › 하이라이트. 해를 향한 가장자리의 밝기입니다.
+CameraSettingsSO.sunColor|햇빛 색|F8 태양 › 빨강·초록·파랑. 방 기본광 색에 곱합니다.
+CameraSettingsSO.bloomThreshold|블룸 밝기 기준|이보다 밝은 픽셀이 번집니다. 낮을수록 많이 번집니다.
+CameraSettingsSO.bloomRadius|블룸 반경|빛이 번지는 거리입니다.
+CameraSettingsSO.shaftScale|빛줄기 배율|방 프로필의 빛줄기 세기에 곱합니다.
+CameraSettingsSO.mistWindScale|안개 바람 배율|안개·구름이 흐르는 속도에 곱합니다. 0이면 멈춥니다.
+CameraSettingsSO.depthSuppression|공간 깊이 줄임|1이면 원경·지면 음영·공간 시차를 끕니다. F8 공간 깊이 = 1 − 이 값.
+CameraSettingsSO.cloudSuppression|구름 그림자 줄임|1이면 바닥의 구름 그늘을 끕니다. F8 구름 그림자 = 1 − 이 값.
+CameraSettingsSO.airSuppression|환경 입자 줄임|1이면 원경·근경 환경 입자를 끕니다. F8 환경 입자량 = 1 − 이 값.
 ";
 
     private const string WordData = @"

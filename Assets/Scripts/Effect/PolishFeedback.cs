@@ -120,8 +120,6 @@ public static class PolishFeedback
         var registry = data != null ? data.GET_GROWTH_REGISTRY() : null;
         if (registry != null && registry.minionDatas != null)
             foreach (var entry in registry.minionDatas) if (entry is MainMinionDataSO main) minions.Enqueue(main);
-        if (data != null && data.ALL_MINION_DATA != null)
-            foreach (var entry in data.ALL_MINION_DATA) if (entry is MainMinionDataSO main) minions.Enqueue(main);
         while (minions.Count > 0)
         {
             var minion = minions.Dequeue();

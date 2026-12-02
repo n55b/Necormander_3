@@ -130,19 +130,18 @@ public sealed partial class RoomWorkshopWindow
     {
         WorkshopUI.Label(content,"아이템",12,33,60,20,15);
         if(!ProjectContentStore.Authoring || itemDraft==null || itemDraft.entry.source==null)
-        {   // 허브 타일이 막혀 있어 보통은 들어올 수 없다. 작업 공간을 바꾼 직후에만 여기에 온다.
-            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 기본 작업 공간에서만 됩니다.",12,62,612,22,12);
+        {   // 허브 타일·탭이 막혀 있어 보통은 들어올 수 없다(방어용).
+            WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 프로젝트 DATA에서만 됩니다.",12,62,612,22,12);
             return;
         }
         var d=itemDraft; var item=(ItemSO)d.entry.source;
-        var search=Input("아이템 검색",itemSearch,76,33,88,18);
-        search.onEndEdit.AddListener(v=>{ if(v==itemSearch) return; itemSearch=v; itemPage=0; itemRows=null; Draw(page); });
-        WorkshopUI.Choice(content,"아이템 필터",168,33,300,18,ItemFilters,()=>Array.IndexOf(ItemFilters,itemFilter),
+        itemRows ??= ItemRows();
+        SearchBox("아이템 검색",itemSearch,76,33,128,18,v=>{ itemSearch=v; itemPage=0; itemRows=null; Draw(page); },"이름·설명 검색",itemRows.Length);
+        WorkshopUI.Choice(content,"아이템 필터",208,33,300,18,ItemFilters,()=>Array.IndexOf(ItemFilters,itemFilter),
             i=>Safe(()=>{ itemFilter=ItemFilters[i]; itemPage=0; itemRows=null; Draw(page); }));
         string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
         Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"아이템/고정");
 
-        itemRows ??= ItemRows();
         int pages=Math.Max(1,(itemRows.Length+ItemsPerPage-1)/ItemsPerPage);
         itemPage=Mathf.Clamp(itemPage,0,pages-1);
         itemList=null;
@@ -160,15 +159,18 @@ public sealed partial class RoomWorkshopWindow
             }
         }
         if(itemRows.Length==0) WorkshopUI.Label(content,"맞는 아이템이 없습니다",ListX+4,BodyY+(itemTable ? 20 : 4),ListW-8,16,8);
-        Btn("새 아이템",8,280,58,16,()=>BeginNewItem(false),false,"새 아이템");
-        Btn("복제",68,280,40,16,()=>BeginNewItem(true),false,"아이템 복제");
-        Btn("◀",112,280,16,16,()=>{itemPage--;Draw(page);},false,"아이템 이전 쪽").interactable=itemPage>0;
+        HintOn(Btn("새 아이템",8,280,58,16,()=>BeginNewItem(false),false,"새 아이템"),"새 아이템  ·  DATA에 새 아이템 폴더를 만듭니다");
+        HintOn(Btn("복제",68,280,40,16,()=>BeginNewItem(true),false,"아이템 복제"),"복제  ·  고른 아이템의 저장된 값으로 새 아이템");
+        string rowKeys=itemTable ? "" : "  ·  ↑↓ 한 줄씩";   // 표 보기는 쪽만 넘긴다(ItemKeys)
+        var previous=Btn("◀",112,280,16,16,()=>{itemPage--;Draw(page);},false,"아이템 이전 쪽");
+        previous.interactable=itemPage>0; HintOn(previous,"이전 쪽  PgUp"+rowKeys);
         WorkshopUI.Label(content,(itemPage+1)+"/"+pages,128,280,20,16,8).alignment=TextAlignmentOptions.Center;
-        Btn("▶",148,280,16,16,()=>{itemPage++;Draw(page);},false,"아이템 다음 쪽").interactable=itemPage<pages-1;
+        var next=Btn("▶",148,280,16,16,()=>{itemPage++;Draw(page);},false,"아이템 다음 쪽");
+        next.interactable=itemPage<pages-1; HintOn(next,"다음 쪽  PgDn"+rowKeys);
         if(itemTable)
         {
-            Btn("상세 보기",148,ActionsY,60,22,ToggleItemTable,false,"상세 보기");
-            Btn("모두 저장",504,ActionsY,128,22,SaveAllDocuments,true,"아이템 모두 저장");
+            HintOn(Btn("상세 보기",148,ActionsY,60,22,ToggleItemTable,false,"상세 보기"),"상세 보기  ·  고른 아이템 하나를 편집");
+            HintOn(Btn("모두 저장",504,ActionsY,128,22,SaveAllDocuments,true,"아이템 모두 저장"),"모두 저장  Ctrl+Shift+S  ·  표에서 고친 아이템 전부");
             return;
         }
         if(creatingItem)
@@ -196,15 +198,16 @@ public sealed partial class RoomWorkshopWindow
         itemFocus=null;
 
         bool removed=ProjectStructure.IsRemoved(d.files);
-        Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);itemBlockers=null;Draw(page);});
-        if(removed) Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"아이템 복원");
-        else Btn("삭제",84,ActionsY,60,22,()=>DeleteItem(d),false,"아이템 삭제");
-        Btn("표 보기",148,ActionsY,60,22,ToggleItemTable,false,"표 보기");
-        Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(d.entry);});
-        Btn("크게 보기",280,ActionsY,64,22,()=>OpenItemPreview(item),false,"미리보기 크게");
-        if(d.Blocked!=null) Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기");
-        Btn("시험 F6",420,ActionsY,80,22,StartContentTrial);
-        Btn("프로젝트에 저장",504,ActionsY,128,22,SaveItem,true).interactable=d.Blocked==null;
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);itemBlockers=null;Draw(page);}),RevertHint);
+        if(removed) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"아이템 복원"),"복원  ·  삭제 표시를 걷습니다");
+        else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteItem(d),false,"아이템 삭제"),"삭제  ·  삭제 표시 · 저장하면 목록·보상·상점에서 빠집니다");
+        HintOn(Btn("표 보기",148,ActionsY,60,22,ToggleItemTable,false,"표 보기"),"표 보기  ·  아이템 전체를 한 표에서 비교·편집");
+        HintOn(Btn("모든 필드",212,ActionsY,64,22,()=>{OpenParameters();SelectContent(d.entry);}),FieldsHint);
+        HintOn(Btn("크게 보기",280,ActionsY,64,22,()=>OpenItemPreview(item),false,"미리보기 크게"),"크게 보기  ·  주머니 실물 미리보기");
+        if(d.Blocked!=null) HintOn(Btn("판 차이 정리",348,ActionsY,68,22,()=>{DraftStore.DropUnknown(d);Draw(page);},false,"이 판에 없는 항목 지우기"),DropHint);
+        HintOn(Btn("시험 F6",420,ActionsY,80,22,StartContentTrial),TrialHint);
+        var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveItem,true);
+        save.interactable=d.Blocked==null; HintOn(save,SaveHint);
     }
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작 > 꺼짐(보상·상점 모두 없음) > 새(새 콘텐츠).
     private static string ItemSummary(Entry e)
@@ -239,20 +242,28 @@ public sealed partial class RoomWorkshopWindow
     }
     // 참조 검사는 DATA로 묶인 SO만 본다. 프리팹·씬의 직접 연결(ItemPouch 디버그 지급 등)은 플레이어에서 찾을 수 없다.
     private const string UnlinkedNote="Unity 프리팹의 직접 연결은 검사하지 않습니다(그 연결은 계속 지급됨).";
-    private void DrawItemBlockers()
+    private void DrawItemBlockers()=>DrawBlockers("삭제할 수 없습니다 · 이 아이템을 쓰는 곳",itemBlockers.Select(b=>(b.owner+" · "+b.label,b.document,b.path)).ToArray());
+    // 삭제를 막은 곳을 설명 칸 자리에 보인다(아이템·몬스터·소환수·소환수 스킬·장비). document가 있으면 버튼 "참조/<문서>/<경로>": 그 문서의 화면으로 가고
+    // 모든 수치면 그 경로로 찾고, 몬스터 적 보기면 능력치 탭, 소환수 보기면 그 칸의 탭·줄이다. document가 없으면 글(방 프리팹·층 조절표처럼 Unity가 정하는 곳).
+    private void DrawBlockers(string head,(string caption,string document,string path)[] rows)
     {
         var box=WorkshopUI.Frame(content,"Help",AsideX,HelpY,AsideW,88).rectTransform;
-        var head=WorkshopUI.Label(box,"삭제할 수 없습니다 · 이 아이템을 쓰는 곳",4,3,AsideW-8,22,8);
-        head.textWrappingMode=TextWrappingModes.Normal; head.alignment=TextAlignmentOptions.TopLeft;
-        for(int k=0;k<Math.Min(3,itemBlockers.Length);k++)
+        var title=WorkshopUI.Label(box,head,4,3,AsideW-8,22,8);
+        title.textWrappingMode=TextWrappingModes.Normal; title.alignment=TextAlignmentOptions.TopLeft;
+        for(int k=0;k<Math.Min(3,rows.Length);k++)
         {
-            var (owner,label,document,path)=itemBlockers[k];
-            var button=WorkshopUI.Button(box,owner+" · "+label,4,28+k*16,AsideW-8,14,()=>Safe(()=>{
-                OpenContent(document); dataSearch=path; dataPage=0; Draw(page);
-            }),false,"참조/"+document+"/"+path);
-            var caption=button.GetComponentInChildren<TMP_Text>(); PixelText.Configure(caption,8); caption.overflowMode=TextOverflowModes.Truncate;
+            var (caption,document,path)=rows[k];
+            var text=document==null ? WorkshopUI.Label(box,caption,4,28+k*16,AsideW-8,14,8) :
+                WorkshopUI.Button(box,caption,4,28+k*16,AsideW-8,14,()=>Safe(()=>{
+                    OpenContent(document);
+                    if(page==Page.Parameters){ dataSearch=path; dataPage=0; } else if(page==Page.Monsters && monsterView==0) monsterTab=0;
+                    else if(page==Page.Minions && minionView==0){ minionTab=MinionTabOf(path); minionFocus=(path,null); }   // 소환수는 그 칸의 탭·줄
+                    else if(page==Page.Equipment) equipFocus=(path,null);   // 장비는 그 줄(강화 선택지)
+                    Draw(page);
+                }),false,"참조/"+document+"/"+path).GetComponentInChildren<TMP_Text>();
+            PixelText.Configure(text,8); text.overflowMode=TextOverflowModes.Truncate;
         }
-        if(itemBlockers.Length>3) WorkshopUI.Label(box,"외 "+(itemBlockers.Length-3)+"곳",4,76,AsideW-8,12,8);
+        if(rows.Length>3) WorkshopUI.Label(box,"외 "+(rows.Length-3)+"곳",4,76,AsideW-8,12,8);
     }
 
     // 상세 열: 기본 · 등장 · 효과 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
@@ -262,7 +273,8 @@ public sealed partial class RoomWorkshopWindow
         bool variant=IsItemVariant(e), removed=ProjectStructure.IsRemoved(d.files);
         int y=2;
         Section(detail,ref y,"기본");
-        y=variant ? ItemTitleRow(detail,y,d) : FieldRow(detail,y,d,"itemName");
+        y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,
+            "이름 · 화면에 보이는 이름입니다. 세이브는 content_"+e.id+"로 저장하므로 바꿔도 세이브가 깨지지 않습니다.") : FieldRow(detail,y,d,"itemName");
         y=FieldRow(detail,y,d,"icon");
         y=FieldRow(detail,y,d,"tier",choices:new[]{"1","2","3","4"},redraw:true);
         if(ChildNamed(detail,"tier") is RectTransform tierRow)
@@ -278,14 +290,7 @@ public sealed partial class RoomWorkshopWindow
         if(removed)
         {   // 복원은 행동 줄의 [복원] 하나다. 새 콘텐츠는 Git에 올린 적이 없을 때만 폴더까지 지운다.
             y=Note(detail,y,"삭제됨 · 목록·보상·상점에서 빠졌습니다. 기존 세이브는 이 아이템을 계속 불러옵니다. 되돌리려면 아래 [복원]을 누르세요. "+UnlinkedNote);
-            if(variant)
-            {
-                string reason=!ProjectStructure.IsRemoved(d.basis) ? "삭제를 저장한 뒤 파일까지 지울 수 있습니다." : ProjectContentVariants.PurgeBlocker(e.id);
-                bool armed=pendingPurge==e.Document;
-                WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(()=>PurgeItem(d)),armed,"아이템 영구 삭제")
-                    .interactable=reason==null;
-                y=Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. 지우면 되돌릴 수 없고 이 아이템의 세이브도 풀리지 않습니다.");
-            }
+            if(variant) y=PurgeRow(detail,y,d,pendingPurge==e.Document,"아이템 영구 삭제",()=>PurgeItem(d),"지우면 되돌릴 수 없고 이 아이템의 세이브도 풀리지 않습니다.");
         }
         else
         {
@@ -325,27 +330,6 @@ public sealed partial class RoomWorkshopWindow
         string code="문서 "+e.Document+" · "+(variant ? "세이브 키 content_"+e.id : "에셋 이름 "+item.name);
         if(item.formerAssetNames?.Length>0) code+="\n옛 세이브 이름: "+string.Join(", ",item.formerAssetNames);
         return Note(detail,y,code)+4;
-    }
-    // 새 콘텐츠의 이름(definition.json title). 입력하는 동안 초안에 넣고, 연속 입력은 실행 취소 한 번이다.
-    private int ItemTitleRow(RectTransform detail,int y,DraftStore.Draft d)
-    {
-        var row=WorkshopUI.Box(detail,"title",0,y,DetailW-6,36,Color.clear);
-        WorkshopUI.Label(row.transform,"이름",0,0,118,22,10);
-        var input=Input(row.transform,"이름",d.Title ?? d.entry.Title,120,1,176,20);
-        input.onValueChanged.AddListener(v=>Safe(()=>{ DraftStore.SetTitle(d,v); Refresh(); }));
-        var glyphs=WorkshopUI.Label(row.transform,"",120,22,176,12,8);
-        glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
-        glyphs.GetComponent<PixelText>().UseFaceResolver(catalog.FontForInput);
-        void Show()
-        {
-            string title=d.Title ?? d.entry.Title;
-            if(!input.isFocused && input.text!=title) input.SetTextWithoutNotify(title);
-            string missing=PixelText.MissingGlyphs(input.text);
-            glyphs.gameObject.SetActive(missing.Length>0); glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
-        }
-        Show(); refreshers.Add(Show);
-        WorkshopUI.Hover(row,()=>ShowHelp("이름 · 화면에 보이는 이름입니다. 세이브는 content_"+d.entry.id+"로 저장하므로 바꿔도 세이브가 깨지지 않습니다.","definition.json/title"));
-        return Note(detail,y+36,"새 콘텐츠 · 세이브 키 content_"+d.entry.id);
     }
     // 효과 카드: 배경 틀을 먼저 두고 행은 상세 열에 그린 뒤 틀 높이를 맞춘다(행 폭이 상세 열 폭이라 틀 안에 넣으면 넘친다).
     private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ItemSO item,int n)
@@ -421,15 +405,19 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Label(box,t.help,10,27+i*34,300,12,8).overflowMode=TextOverflowModes.Truncate;
         }
     }
-    // 성장 레지스트리의 시작 아이템을 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
-    private void MakeStartingItem(Entry e)
+    // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
+    private void SaveGrowthStart(string path,Entry e)
     {
         var growth=ItemGrowth;
         var entry=EnsureCatalog().FirstOrDefault(x=>x.source==growth) ?? throw new InvalidOperationException("성장 레지스트리를 찾을 수 없습니다.");
         var g=DraftStore.Open(entry);
         if(g.Dirty) throw new InvalidOperationException("성장 레지스트리에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
-        DraftStore.Set(g,g.byPath["startingItem"],e.id);
+        DraftStore.Set(g,g.byPath[path],e.id);
         DraftStore.Save(g);
+    }
+    private void MakeStartingItem(Entry e)
+    {
+        SaveGrowthStart("startingItem",e);
         itemRows=null; Draw(page);
         Say("시작 아이템을 바꿨습니다 · 다음 새 게임부터");
     }
@@ -510,13 +498,20 @@ public sealed partial class RoomWorkshopWindow
         OpenItems(ProjectContentVariants.Folder+"/"+id);
         Say("DATA에 만들었습니다 · "+newItemTitle.Trim()+(newItemReward ? " · 방 보상과 상점에 나옵니다" : " · 등장 꺼짐(초안)"));
     }
-    // 두 번 누르기. 지운 뒤 초안을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
+    // 삭제 표시한 새 콘텐츠의 [파일까지 지우기](아이템·몬스터, 두 번 누르기). 삭제를 저장하지 않았거나 Git에 올린 적 있으면 막고 이유를 보인다. 다음 y.
+    private int PurgeRow(RectTransform detail,int y,DraftStore.Draft d,bool armed,string id,Action purge,string warning)
+    {
+        string reason=!ProjectStructure.IsRemoved(d.basis) ? "삭제를 저장한 뒤 파일까지 지울 수 있습니다." : ProjectContentVariants.PurgeBlocker(d.entry.id);
+        WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(purge),armed,id).interactable=reason==null;
+        return Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. "+warning);
+    }
+    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
     private void PurgeItem(DraftStore.Draft d)
     {
         string title=d.Title ?? d.entry.Title;
         if(pendingPurge!=d.entry.Document){ pendingPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
         ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document);
+        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
         itemDraft=null; pendingPurge=null; itemFilter="전체";
         OpenItems(null);
         Say("파일까지 지웠습니다 · "+title);
@@ -551,7 +546,7 @@ public sealed partial class RoomWorkshopWindow
             var e=itemRows[n]; var item=(ItemSO)e.source; int y=BodyY+16+n%ItemsPerPage*RowH;
             var d=e.Document==selected.entry.Document ? selected : DraftStore.Find(e.Document) ?? DraftStore.Open(e);
             void Write(string path,string value)=>Safe(()=>{ DraftStore.Set(d,d.byPath[path],value); Draw(page); });
-            WorkshopUI.Picture(content,"Icon",8,y+2,16,16,item.icon);
+            WorkshopUI.FitPicture(content,"Icon",item.icon,8,y+2,16);
             var name=Btn(item.DisplayName,26,y,108,20,()=>{
                 itemTable=false; SelectItem(e); itemRows=ItemRows();
                 itemPage=Math.Max(0,Array.FindIndex(itemRows,r=>r.Document==e.Document))/ItemsPerPage; Draw(page);

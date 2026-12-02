@@ -21,6 +21,7 @@ public enum SoundTrigger
 [Serializable]
 public class SoundEntry : SoundClipGroup
 {
+    [HideInInspector, WorkshopKey] public string id;
     [KoLabel("이름"), Tooltip("애니메이션 이벤트 PlaySound(이름) 이나 코드 PlaySound(\"이름\") 으로 부를 때 쓰는 이름입니다.")]
     public string name = "새 소리";
     [KoLabel("언제 재생")]
@@ -41,15 +42,19 @@ public class SoundEntry : SoundClipGroup
 ///   Animator 가 자식에 있으면 중계 컴포넌트(SoundAnimEventRelay)를 실행 중에 자동으로 붙인다.
 /// · 그 외 원하는 순간: 애니메이션 이벤트 함수 이름 PlaySound, 문자열 인자에 소리 이름.
 /// · 재생은 SoundManager 효과음 풀을 거친다(옵션의 효과음 볼륨 반영).
+/// · 소리 목록은 프로필 SO(EntitySoundProfile)에 있다. 같은 그림의 동시 인스턴스가 프로필을 공유하므로
+///   소리 묶음의 실행 상태(묶음별 최소 간격·직전 클립 피하기)도 공유된다. 소환수는 데이터의 soundProfile이 덮어쓴다(MinionSkillCaster).
 ///
-/// 소리를 넣고 바로 들어보려면: Tools > 기획 > 사운드 테스트 툴
+/// 소리 고치기: 제작실 > 게임 콘텐츠 > 사운드 > 오브젝트(재생 기록은 그 화면 미리보기 열·시험 중 F7 › 소리)
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("사운드/사운드 세트")]
 public class EntitySoundSet : MonoBehaviour
 {
-    [KoLabel("소리 목록")]
-    public List<SoundEntry> sounds = new List<SoundEntry>();
+    [KoLabel("소리 프로필")]
+    public EntitySoundProfile profile;
+    private static readonly List<SoundEntry> NoSounds = new List<SoundEntry>();
+    private List<SoundEntry> Sounds => profile != null && profile.sounds != null ? profile.sounds : NoSounds;
 
     [KoLabel("체력 (비우면 자동으로 찾음)"), Tooltip("맞았을 때 / 회복 / 죽을 때 소리에 쓰입니다.")]
     public CharacterHealth health;
@@ -57,7 +62,7 @@ public class EntitySoundSet : MonoBehaviour
     [KoLabel("애니메이션 이벤트 받기"), Tooltip("켜면 자식 Animator 의 OnHitEvent / OnAttackEndEvent / PlaySound 이벤트로도 소리를 냅니다.")]
     public bool listenAnimationEvents = true;
 
-    /// <summary>소리가 실제로 재생될 때마다 (사운드 테스트 툴의 '재생 기록'용).</summary>
+    /// <summary>소리가 실제로 재생될 때마다 (제작실 재생 기록 SoundLog용).</summary>
     public static event Action<EntitySoundSet, SoundEntry, AudioClip> Played;
 
     // 같은 클립이 여러 오브젝트에서 동시에 터지는 것을 막는 전역 간격 기록
@@ -115,6 +120,7 @@ public class EntitySoundSet : MonoBehaviour
     /// <summary>애니메이션 이벤트 / 코드에서 이름으로 재생.</summary>
     public void PlaySound(string soundName)
     {
+        var sounds = Sounds;
         for (int i = 0; i < sounds.Count; i++)
         {
             var e = sounds[i];
@@ -126,6 +132,7 @@ public class EntitySoundSet : MonoBehaviour
     public void Play(SoundTrigger trigger, AnimationEvent evt = null)
     {
         if (!Application.isPlaying) return;
+        var sounds = Sounds;
         for (int i = 0; i < sounds.Count; i++)
         {
             var e = sounds[i];
