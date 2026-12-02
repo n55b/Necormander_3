@@ -147,6 +147,9 @@ public static class WorkshopSoundCheck
         var window1=ui.windows.LastOrDefault();
         Require(ui.windows.Count==windows+1 && window1.uiName==known && uiDraft.files.ContainsKey("LISTS/windows/"+window1.id+".json") &&
             window.CheckGroup==uiDoc+"|windows/@"+window1.id,"adding a window writes a LISTS element and opens it ("+window.CheckGroup+")");
+        // 빈 창 묶음은 기본 소리가 대신 난다(UISoundSettings.PlayWindow): 막는 까닭이 아니라 안내다.
+        var openWhy=Label("windows/@"+Uri.EscapeDataString(window1.id)+"/open/이유");
+        Require(openWhy.color!=Warn && openWhy.text.Contains("기본 열림"),"an empty window sound says the default plays: "+openWhy.text);
         capture?.Invoke("7");
         Click("창 빼기"); yield return Frames();
         Require(ui.windows.Count==windows && !uiDraft.Dirty && window.CheckGroup.StartsWith(uiDoc+"|#",StringComparison.Ordinal),"[이 창 빼기] removes it again");
@@ -261,12 +264,19 @@ public static class WorkshopSoundCheck
         Require(!File.Exists(removed) && !Draft(qa.source).Dirty,"restoring saves without the mark");
         Click("소리/삭제됨"); yield return Frames();
         Require(window.CheckGroups.Any(g=>g.document==qa.Document),"the restored profile is listed again");
+        // 이름 변경(새 프로필의 이름 칸) → 저장: definition.json title, 목록 행 이름
+        Click("소리/"+qa.Document+"|"); yield return Frames();
+        Child<TMP_InputField>("title","이름").text="QA 소리 2"; yield return Frames();
+        Click("프로젝트에 저장"); yield return Frames();
+        Require((string)JObject.Parse(File.ReadAllText(Path.Combine(qaFolder,"definition.json")))["title"]=="QA 소리 2" &&
+            window.CheckGroups.Any(g=>g.document==qa.Document && g.title=="QA 소리 2"),"renaming the profile saves its title");
         Click("소리/"+fighterDoc+"|"); yield return Frames();
         DraftStore.Forget(qa.Document); ProjectContentVariants.Purge(qa,fresh:true);
         yield return WorkshopStatusCheck.Tab("탭/아이템");
         yield return WorkshopStatusCheck.Tab("탭/사운드");
-        Require(!Directory.Exists(qaFolder) && !ProjectContentVariants.Entries.Any(e=>e.Title=="QA 소리") && !window.CheckGroups.Any(g=>g.title=="QA 소리"),"the QA profile is purged");
-        Debug.Log("[Workshop sound] PASS delete guards, removal, restore and cleanup");
+        Require(!Directory.Exists(qaFolder) && !ProjectContentVariants.Entries.Any(e=>e.Title.StartsWith("QA 소리",StringComparison.Ordinal)) &&
+            !window.CheckGroups.Any(g=>g.title.StartsWith("QA 소리",StringComparison.Ordinal)),"the QA profile is purged");
+        Debug.Log("[Workshop sound] PASS delete guards, removal, restore, rename and cleanup");
 
         // 11. 전체 음원: 행 수 = 카탈로그 음원 수(85 이상) · 검색 · [▶ 듣기] → 마지막 재생 = 고른 음원 · [■] → 재생 중 아님
         Click("소리 보기/전체 음원"); yield return Frames();

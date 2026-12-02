@@ -53,6 +53,8 @@ public sealed partial class RoomWorkshopWindow
         dataCatalog=null;
         var entry=item==null ? null : EnsureCatalog().FirstOrDefault(e=>e.Document==item.Split('|')[0]);
         if(entry?.source is EntitySoundProfile) sound.removed=Removed(entry);
+        // '삭제됨' 거름이 켜졌는데 삭제 표시한 프로필이 없으면(복원·저장 뒤) 끈다. 켜 둔 채면 오브젝트 보기 목록이 비어 화면이 열리지 않는다.
+        else if(sound.removed && !EnsureCatalog().Any(e=>e.source is EntitySoundProfile && Removed(e))) sound.removed=false;
         sound.rows=null;
         OpenGroups(sound,Page.Sound,item,listPage,view);
     }
@@ -92,8 +94,9 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Choice(content,"소리 보기",68,33,300,18,s.views.Select(v=>v.name).ToArray(),()=>s.view,i=>Safe(()=>{ if(i!=s.view) OpenSound(null,null,i); }));
         if(s.view==ClipView){ DrawSoundClips(); return; }
         if(s.group==null || s.draft?.entry.source==null){ WorkshopUI.Label(content,"이 보기에 고칠 소리가 없습니다.",12,62,612,22,12); return; }
-        // 실행 취소가 원소(창·소리)를 걷었으면 묶음 목록을 다시 만들고 같은 묶음(없으면 그 문서의 첫 묶음)을 고른다.
-        if(s.group.key.Length>0 && s.group.paths.Any(p=>!s.draft.byPath.ContainsKey(p)))
+        // 실행 취소가 원소(창·소리)를 걷었거나 뺀 창을 되살렸으면 묶음 목록을 다시 만들고 같은 묶음(없으면 그 문서의 첫 묶음)을 고른다.
+        if(s.group.key.Length>0 && (s.group.paths.Any(p=>!s.draft.byPath.ContainsKey(p)) || s.search.Length==0 && s.rows!=null &&
+            s.draft.entry.source is UISoundSettings ui && ui.windows.Count!=s.rows.Count(r=>r.key.StartsWith("windows/",StringComparison.Ordinal))))
         {
             string id=s.group.Id; s.rows=GroupRows(s);
             s.group=s.rows.FirstOrDefault(r=>r.Id==id) ?? s.rows.FirstOrDefault(r=>r.entry.Document==s.draft.entry.Document) ?? s.group;
@@ -130,11 +133,16 @@ public sealed partial class RoomWorkshopWindow
         if(ProjectStructure.IsRemoved(d.files)) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"프로필 복원"),"복원  ·  삭제 표시를 걷습니다");
         else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteProfile(d),false,"프로필 삭제"),"삭제  ·  새 프로필만 · 저장하면 소환수 선택지와 목록에서 빠집니다");
     }
-    // 상세 맨 위: 오브젝트 보기는 삭제 안내와 '쓰는 소환수', 플레이어 보기의 구르기 묶음은 연출 소리가 대신하는지.
+    // 상세 맨 위: 오브젝트 보기는 삭제 안내·(새 프로필) 이름 칸·'쓰는 소환수', 플레이어 보기의 구르기 묶음은 연출 소리가 대신하는지.
     private int SoundNote(RectTransform detail,int y,Group g)
     {
         var d=sound.draft;
-        if(d.entry.source is EntitySoundProfile profile) return ProfileUsersRow(detail,RemovedBlock(detail,y,d),profile);
+        if(d.entry.source is EntitySoundProfile profile)
+        {
+            y=RemovedBlock(detail,y,d);
+            if(IsItemVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
+            return ProfileUsersRow(detail,y,profile);
+        }
         if(d.entry.source is PlayerAttackSoundData && g.paths.Contains("dodgeClips"))
         {
             var dash=PolishFeedback.Catalog!=null ? PolishFeedback.Catalog.Find(FeedbackCue.DashStart) : null;
@@ -243,7 +251,8 @@ public sealed partial class RoomWorkshopWindow
     private static string SoundBlocked(DraftStore.Draft d,string prefix)
     {
         string V(string path)=>d.byPath.TryGetValue(path,out var f) ? d.Value(f) : null;
-        if(!(V(prefix+"/clips") ?? "").Split(',').Any(k=>k.Length>0)) return "파일이 없어 소리가 나지 않습니다";
+        // 창 하나의 열림·닫힘 묶음은 비어 있으면 기본 소리가 대신 난다(UISoundSettings.PlayWindow). 그때는 이 묶음의 칸이 아니라 UI 전체·옵션만 막는다.
+        if(!HasFiles(d,prefix)) return EmptyWindow(d,prefix) ? SharedBlock(d,prefix) : "파일이 없어 소리가 나지 않습니다";
         if(!On(V(prefix+"/enabled"))) return "꺼져 있습니다";
         if(Number(V(prefix+"/volume"))<=0) return "볼륨이 0입니다";
         return SharedBlock(d,prefix);
@@ -258,10 +267,15 @@ public sealed partial class RoomWorkshopWindow
         return null;
     }
     private static string EffectKey(string path){ var p=path.Split('/'); return p.Length>1 ? p[0]+"/"+p[1] : path; }
-    // 안내(막지 않음) 하나: 직접 호출 · 공격 조건의 상태 · 들리는 거리 · UI 로딩 · 묶음 최소 간격.
+    private static bool HasFiles(DraftStore.Draft d,string prefix)=>
+        d.byPath.TryGetValue(prefix+"/clips",out var clips) && (d.Value(clips) ?? "").Split(',').Any(k=>k.Length>0);
+    private static bool EmptyWindow(DraftStore.Draft d,string prefix)=>
+        d.entry.source is UISoundSettings && prefix.StartsWith("windows/",StringComparison.Ordinal) && !HasFiles(d,prefix);
+    // 안내(막지 않음) 하나: 빈 창 묶음(기본 소리) · 직접 호출 · 공격 조건의 상태 · 들리는 거리 · UI 로딩 · 묶음 최소 간격.
     private static string SoundHint(DraftStore.Draft d,string prefix)
     {
         string V(string leaf)=>d.byPath.TryGetValue(prefix+"/"+leaf,out var f) ? d.Value(f) : null;
+        if(EmptyWindow(d,prefix)) return "비어 있어 기본 "+(prefix.EndsWith("/open",StringComparison.Ordinal) ? "열림" : "닫힘")+" 소리가 납니다";
         string trigger=V("trigger");
         if(trigger==nameof(SoundTrigger.Manual)) return "애니메이션 이벤트 PlaySound(\""+V("name")+"\")이 있어야 납니다";
         if(trigger is nameof(SoundTrigger.OnAttackHit) or nameof(SoundTrigger.OnAttackEnd) && V("animationState") is {Length:>0} state) return "'"+state+"' 상태에서만 납니다";
@@ -395,8 +409,9 @@ public sealed partial class RoomWorkshopWindow
     {
         var have=new HashSet<string>((settings.windows ?? new List<UISoundSettings.WindowSound>()).Where(w=>w!=null).Select(w=>w.uiName ?? ""),StringComparer.OrdinalIgnoreCase);
         var known=UISoundSettings.KnownWindows.Where(k=>!have.Contains(k.name)).ToArray();
-        int rows=Math.Max(1,known.Length);
-        var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"창 추가 선택"),"창 추가",160,40,320,58+rows*22).rectTransform;
+        int rows=Math.Max(1,known.Length), height=58+rows*22;
+        // 알려진 창 12개가 모두 빠졌으면 322px이라 y40에서는 360을 넘는다(4px 여백).
+        var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"창 추가 선택"),"창 추가",160,Math.Min(40,356-height),320,height).rectTransform;
         WorkshopUI.Label(box,"게임이 열림·닫힘을 알리는 창",8,6,304,14,8);
         if(known.Length==0) WorkshopUI.Label(box,"알려진 창은 모두 목록에 있습니다",8,24,304,20,8);
         void Add(string uiName,string label)=>Safe(()=>{
