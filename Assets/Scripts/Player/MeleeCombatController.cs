@@ -52,28 +52,29 @@ public partial class MeleeCombatController : MonoBehaviour
              "차오르는 바가 '어디를 언제 치는지'를 알려주는 게 평타보다 중요합니다.")]
     [SerializeField] private bool hideFinisherTelegraph = false;
 
-    [Header("대기 소환수 효과 (평타)")]
-    [Tooltip("필드에 없는 대기 소환수의 '대기 효과'(빙결·출혈·취약 등)를 플레이어 평타에 묻힌다.\n" +
-             "확률·타수·지속시간은 소환수 에셋의 standbyInfusion 에서 정한다. 소환수가 1마리면 대기 소환수가 없어 발동하지 않는다.")]
+    [Header("현현 소환수 효과 (평타)")]
+    [Tooltip("필드에 현현해 있는(활성) 소환수의 '현현 효과'(빙결·출혈·취약 등)를 플레이어 평타에 묻힌다.\n" +
+             "확률·타수·지속시간은 소환수 에셋의 현현 효과(standbyInfusions)에서 정한다. 소환수가 1마리여도 발동한다.")]
     [SerializeField] private bool standbyInfusionEnabled = true;
 
     public bool StandbyInfusionEnabled { get => standbyInfusionEnabled; set => standbyInfusionEnabled = value; }
 
-    /// <summary>마지막으로 평타에 묻은 대기 효과(툴·점검 표시용). 묻지 않았으면 갱신하지 않는다.</summary>
+    /// <summary>마지막으로 평타에 묻은 현현 효과(툴·점검 표시용). 묻지 않았으면 갱신하지 않는다.</summary>
     public MainMinionDataSO LastInfusionMinion { get; private set; }
     public StatusType LastInfusionStatus { get; private set; } = StatusType.None;
 
-    /// <summary>지금 평타에 묻을 수 있는 대기 소환수. 꺼져 있거나 대기 소환수·효과가 없으면 null.</summary>
+    /// <summary>지금 평타에 효과를 묻힐 현현(활성) 소환수. 꺼져 있거나 현현 소환수·효과가 없으면 null.</summary>
     public MainMinionDataSO GetStandbyInfusionSource()
     {
         if (!standbyInfusionEnabled || _player == null) return null;
         var skills = _player.GetComponent<PlayerSkillController>();
-        var standby = skills != null ? skills.StandbySummon : null;
-        return standby != null && standby.HasStandbyInfusion ? standby : null;
+        var active = skills != null ? skills.MainSummon : null;
+        return active != null && active.HasStandbyInfusion ? active : null;
     }
 
+
     /// <summary>
-    /// 이번 휘두르기에 대기 효과들을 효과마다 따로 추첨한다.
+    /// 이번 휘두르기에 현현 효과들을 효과마다 따로 추첨한다.
     /// 첫 번째로 붙은 효과는 피해 정보(applyStatus)에 싣고, 두 번째부터는 적중 콜백으로 따로 건다.
     /// </summary>
     /// <returns>추가로 걸 효과가 있으면 그 적중 콜백, 없으면 null.</returns>
@@ -110,7 +111,7 @@ public partial class MeleeCombatController : MonoBehaviour
         };
     }
 
-    /// <summary>마지막 휘두르기에 붙은 대기 효과들(툴·점검용). 아무것도 안 붙었으면 비어 있다.</summary>
+    /// <summary>마지막 휘두르기에 붙은 현현 효과들(툴·점검용). 아무것도 안 붙었으면 비어 있다.</summary>
     public readonly System.Collections.Generic.List<StatusType> LastInfusionStatuses = new System.Collections.Generic.List<StatusType>();
 
     private bool _isHoldingAttack = false;

@@ -430,17 +430,24 @@ public static class SummonCombatPlaytest
             inv.EquipMinion(0, Form(name));
             yield return 0.3f;
             var dashAgent = skills.GetFieldAgent(0);
-            int castersBefore = Casters();
-            int boxesBefore = UnityEngine.Object.FindObjectsByType<BaseHitBox>(FindObjectsSortMode.None).Length;
+            var dashMinion = Form(name);
+            // 1마리만 장착해도 필드에 현현한 소환수의 대쉬 공격(판정 또는 연출)이 LShift 대쉬에 붙는다.
+            bool expectDashAttack = dashMinion.dashModifier != null
+                && (dodge.CanDealPlayerDashAttack(dashMinion) || (dashMinion.dashAnim != null && dashMinion.dashAnim.HasVisual));
             typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
             yield return 0.3f;
+            int castersBefore = Casters(dashMinion.minionName);
+            // 앞 대쉬가 물리 틱 없이 남아 있으면 정리하고 시작한다(아래 LShift 점검과 같은 처리).
+            if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
             bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
             float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
             bool invincible = player.Stat.Health.Invincible;
             yield return 0.02f;
-            Check(dashed && invincible && Casters() == castersBefore
-                  && UnityEngine.Object.FindObjectsByType<BaseHitBox>(FindObjectsSortMode.None).Length == boxesBefore && !dashAgent.IsLinking,
-                $"대쉬(1마리): {name} 무적 유지, 대기 소환수 없으니 대쉬 공격·연계 없음 (dashed={dashed}, 무적={invincible}, 시전자 {castersBefore}->{Casters()}, 판정 {boxesBefore}->{UnityEngine.Object.FindObjectsByType<BaseHitBox>(FindObjectsSortMode.None).Length}, 연계={dashAgent.IsLinking})");
+            int castersAfter = Casters(dashMinion.minionName);
+            Check(dashed && invincible && !dashAgent.IsLinking && dodge.GetPlayerDashAttackMinion() == dashMinion
+                  && castersAfter == castersBefore + (expectDashAttack ? 1 : 0)
+                  && (!expectDashAttack || dodge.LastDashAttackMinion == dashMinion),
+                $"대쉬(1마리): {name} 무적 유지, 현현 소환수 대쉬 공격 {(expectDashAttack ? "발동" : "없음(설정 없음)")}, 연계 없음 (dashed={dashed}, 무적={invincible}, 시전자 {castersBefore}->{castersAfter}, last={dodge.LastDashAttackMinion?.minionName}, 연계={dashAgent.IsLinking})");
             durations.Add(travel.ToString("F4"));
             yield return 0.5f;
             player.transform.position += Vector3.left * (travel * 15f);
@@ -448,13 +455,13 @@ public static class SummonCombatPlaytest
         }
         Check(durations.Distinct().Count() == 1, $"모든 소환수 대쉬 이동 시간 동일 ({string.Join(",", durations)})");
 
-        // ── 대기 소환수 효과 → 플레이어 평타 ──
+        // ── 현현(필드에 나온) 소환수 효과 → 플레이어 평타 ──
         {
             ClearSlots(inv);
             inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
             yield return 0.3f;
-            var standby = skills.StandbySummon; var onField = inv.MainSummon;
-            var sSaved = standby.standbyInfusions; var fSaved = onField.standbyInfusions;
+            var onField = inv.MainSummon; var benched = skills.StandbySummon;
+            var fSaved = onField.standbyInfusions; var bSaved = benched.standbyInfusions;
             var apply = typeof(MeleeCombatController).GetMethod("ApplyStandbyInfusion", Any);
             List<StatusType> Roll(int swing)
             {
@@ -466,37 +473,42 @@ public static class SummonCombatPlaytest
                 { status = s, chance = c, swings = finalOnly ? MinionStandbyInfusion.SwingFilter.FinalSwingOnly : MinionStandbyInfusion.SwingFilter.AllSwings };
             try
             {
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
-                onField.standbyInfusions = new[] { E(StatusType.Bleed, 1f) };
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
+                benched.standbyInfusions = new[] { E(StatusType.Bleed, 1f) };
                 var hit = Roll(0);
-                Check(hit.Count == 1 && hit[0] == StatusType.Freeze && melee.LastInfusionMinion == standby,
-                    $"대기 효과: 필드가 아닌 대기 소환수({standby.minionName}) 효과가 평타에 묻음 ({string.Join(",", hit)})");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f, finalOnly: true) };
-                Check(Roll(0).Count == 0 && Roll(2).Contains(StatusType.Freeze), "대기 효과: '3타만' 설정이 1타에는 안 붙고 3타에 붙음");
+                Check(hit.Count == 1 && hit[0] == StatusType.Freeze && melee.LastInfusionMinion == onField,
+                    $"현현 효과: 대기 소환수가 아닌 현현 소환수({onField.minionName}) 효과가 평타에 묻음 ({string.Join(",", hit)})");
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 1f, finalOnly: true) };
+                Check(Roll(0).Count == 0 && Roll(2).Contains(StatusType.Freeze), "현현 효과: '3타만' 설정이 1타에는 안 붙고 3타에 붙음");
                 // 효과마다 다른 확률: 100% 와 0% 를 같이 둔다 → 100% 효과만 붙는다.
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 0f), E(StatusType.Vulnerable, 1f) };
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 0f), E(StatusType.Vulnerable, 1f) };
                 var mixed = Roll(0);
-                Check(mixed.Count == 1 && mixed[0] == StatusType.Vulnerable, $"대기 효과: 효과마다 확률을 따로 추첨 (0% 빙결·100% 취약 → {string.Join(",", mixed)})");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f), E(StatusType.Vulnerable, 1f) };
+                Check(mixed.Count == 1 && mixed[0] == StatusType.Vulnerable, $"현현 효과: 효과마다 확률을 따로 추첨 (0% 빙결·100% 취약 → {string.Join(",", mixed)})");
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 1f), E(StatusType.Vulnerable, 1f) };
                 var both = Roll(0);
-                Check(both.Count == 2 && both.Contains(StatusType.Freeze) && both.Contains(StatusType.Vulnerable), "대기 효과: 여러 효과가 동시에 붙을 수 있음");
+                Check(both.Count == 2 && both.Contains(StatusType.Freeze) && both.Contains(StatusType.Vulnerable), "현현 효과: 여러 효과가 동시에 붙을 수 있음");
                 // 50% 는 대략 절반만 붙는다(400회 추첨).
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 0.5f) };
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 0.5f) };
                 int procs = 0;
                 for (int i = 0; i < 400; i++) if (Roll(0).Count > 0) procs++;
-                Check(procs > 140 && procs < 260, $"대기 효과: 50% 확률 (400회 중 {procs}회)");
-                standby.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
+                Check(procs > 140 && procs < 260, $"현현 효과: 50% 확률 (400회 중 {procs}회)");
+                onField.standbyInfusions = new[] { E(StatusType.Freeze, 1f) };
                 melee.StandbyInfusionEnabled = false;
-                Check(Roll(2).Count == 0, "대기 효과: 꺼짐 설정이면 안 붙음");
+                Check(Roll(2).Count == 0, "현현 효과: 꺼짐 설정이면 안 붙음");
                 melee.StandbyInfusionEnabled = true;
                 inv.SetActiveSummonSlot(1 - inv.ActiveSummonSlot);
-                Check(Roll(0).Contains(StatusType.Bleed), "대기 효과: 스왑하면 묻는 효과도 바뀜");
+                var swappedHit = Roll(0);
+                Check(swappedHit.Count == 1 && swappedHit[0] == StatusType.Bleed && melee.LastInfusionMinion == benched,
+                    $"현현 효과: 스왑하면 새로 현현한 소환수({benched.minionName}) 효과로 바뀜 ({string.Join(",", swappedHit)})");
                 inv.EquipMinion(0, null); inv.EquipMinion(1, null); inv.EquipMinion(0, fighter);
-                Check(Roll(0).Count == 0, "대기 효과: 소환수 1마리면 없음(현현 중인 소환수 효과는 안 붙음)");
+                fighter.standbyInfusions = new[] { E(StatusType.Vulnerable, 1f) };
+                var single = Roll(0);
+                Check(inv.EquippedSummonCount == 1 && single.Count == 1 && single[0] == StatusType.Vulnerable && melee.LastInfusionMinion == fighter,
+                    $"현현 효과: 소환수 1마리만 장착해도 현현 소환수 효과가 붙음 ({string.Join(",", single)})");
             }
             finally
             {
-                standby.standbyInfusions = sSaved; onField.standbyInfusions = fSaved;
+                onField.standbyInfusions = fSaved; benched.standbyInfusions = bSaved;
                 melee.StandbyInfusionEnabled = true;
             }
             yield return 0.2f;
@@ -528,29 +540,33 @@ public static class SummonCombatPlaytest
             Check(gap < 0.6f && outAgent.IsBenched && inAgent.IsVisualVisible, $"적 없음: 새 소환수가 스왑 전 소환수 자리에 나타남 (거리 {gap:F2}, 이전 {oldPos}, 새 {(Vector2)inAgent.transform.position}, 플레이어 {(Vector2)player.transform.position})");
         }
 
-        // ── LShift 대쉬 공격 = 대기(필드에 없는) 소환수 ──
+        // ── LShift 대쉬 공격 = 현현(필드에 있는) 소환수 ──
         {
+            var prefabDodge = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<MeleeDodgeController>();
+            Check(prefabDodge != null && prefabDodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon
+                  && dodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon,
+                $"LShift 대쉬 공격 기본값 = 현현 소환수 (프리팹 {prefabDodge?.DashAttackSource}, 플레이 중 {dodge.DashAttackSource})");
             var prevSource = dodge.DashAttackSource;
-            dodge.DashAttackSource = MeleeDodgeController.PlayerDashAttackSource.StandbySummon;
+            dodge.DashAttackSource = MeleeDodgeController.PlayerDashAttackSource.ActiveSummon;
             ClearSlots(inv);
             inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
             yield return 0.3f;
             for (int round = 0; round < 2; round++)
             {
                 var fieldMinion = inv.MainSummon;
-                var standby = inv.GetSummonAt(1 - inv.ActiveSummonSlot) as MainMinionDataSO;
-                Check(standby != null && standby != fieldMinion && dodge.GetPlayerDashAttackMinion() == standby,
-                    $"LShift 대쉬 공격 대상 = 대기 소환수 ({standby?.minionName}, 필드 {fieldMinion?.minionName})");
+                var benched = inv.GetSummonAt(1 - inv.ActiveSummonSlot) as MainMinionDataSO;
+                Check(fieldMinion != null && benched != null && benched != fieldMinion && dodge.GetPlayerDashAttackMinion() == fieldMinion,
+                    $"LShift 대쉬 공격 대상 = 현현 소환수 ({fieldMinion?.minionName}, 대기 {benched?.minionName})");
                 // 앞 대쉬가 물리 틱 없이 남아 있으면(일시정지 등) 정리하고 시작한다.
                 if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
                 Out($"INFO timeScale={Time.timeScale} 일시정지={PlayerController.IsGameplayPaused}");
-                int fieldBefore = Casters(fieldMinion.minionName), standbyBefore = Casters(standby.minionName);
+                int fieldBefore = Casters(fieldMinion.minionName), benchBefore = Casters(benched.minionName);
                 typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
                 bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
                 float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
                 yield return 0.02f;
-                Check(dashed && Casters(standby.minionName) > standbyBefore && Casters(fieldMinion.minionName) == fieldBefore
-                      && dodge.LastDashAttackMinion == standby, $"대쉬: 대기 소환수({standby.minionName}) 대쉬 공격만 발동 (dashed={dashed}, 대기 {standbyBefore}->{Casters(standby.minionName)}, 필드 {fieldBefore}->{Casters(fieldMinion.minionName)}, last={dodge.LastDashAttackMinion?.minionName})");
+                Check(dashed && Casters(fieldMinion.minionName) > fieldBefore && Casters(benched.minionName) == benchBefore
+                      && dodge.LastDashAttackMinion == fieldMinion, $"대쉬: 현현 소환수({fieldMinion.minionName}) 대쉬 공격만 발동 (dashed={dashed}, 현현 {fieldBefore}->{Casters(fieldMinion.minionName)}, 대기 {benchBefore}->{Casters(benched.minionName)}, last={dodge.LastDashAttackMinion?.minionName})");
                 Check(durations.Count > 0 && travel.ToString("F4") == durations[0], $"대쉬 공격이 붙어도 대쉬 거리 동일 ({travel:F4})");
                 yield return 0.6f;
                 player.transform.position += Vector3.left * (travel * 15f);

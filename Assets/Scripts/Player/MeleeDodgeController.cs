@@ -14,14 +14,14 @@ public class MeleeDodgeController : MonoBehaviour
     {
         [InspectorName("끔")] Off = 0,
         [InspectorName("대기 소환수 (필드에 없는 쪽)")] StandbySummon = 1,
-        [InspectorName("활성 소환수 (필드에 있는 쪽)")] ActiveSummon = 2,
+        [InspectorName("현현 소환수 (필드에 있는 쪽)")] ActiveSummon = 2,
     }
 
     [Header("플레이어 대쉬 공격 (LShift)")]
     [SerializeField, Tooltip("LShift 대쉬 때 어느 소환수의 대쉬 공격(dashModifier)을 대쉬 경로에 붙일지.\n" +
-        "기본은 필드에 나와 있지 않은 '대기 소환수'. 소환수가 1마리뿐이면 대기 소환수가 없어 발동하지 않는다.\n" +
+        "기본은 필드에 현현해 있는 '현현 소환수'. 소환수가 1마리여도 발동한다.\n" +
         "대쉬 거리는 소환수와 무관하게 항상 같다(dashModifier.lengthMultiplier 는 쓰지 않는다).")]
-    private PlayerDashAttackSource playerDashAttackSource = PlayerDashAttackSource.StandbySummon;
+    private PlayerDashAttackSource playerDashAttackSource = PlayerDashAttackSource.ActiveSummon;
 
     public PlayerDashAttackSource DashAttackSource
     {
@@ -182,7 +182,7 @@ public class MeleeDodgeController : MonoBehaviour
         _afterimage?.BeginDash(_dashTimeLeft);
 
         // 대쉬 공격: 플레이어 대쉬 경로(실제 이동 거리 그대로)에 소환수의 대쉬 판정·연출을 깐다.
-        // 기본은 필드에 없는 대기 소환수의 대쉬 공격이다. 거리 배율은 쓰지 않는다.
+        // 기본은 필드에 현현한 소환수의 대쉬 공격이다. 거리 배율은 쓰지 않는다.
         CastPlayerDashAttack(GetPlayerDashAttackMinion(), start, _dashDir, actualDist);
 
         if (_player.Stat != null && _player.Stat.Health != null)
@@ -203,7 +203,7 @@ public class MeleeDodgeController : MonoBehaviour
     // ─── 플레이어 대쉬 공격 (LShift) ───────────────────────────────
     /// <summary>
     /// 지금 LShift 대쉬를 하면 대쉬 공격을 낼 소환수. 없으면 null.
-    /// 대기 소환수 모드는 소환수 2마리를 장착했을 때만 동작한다(1마리면 '다른 소환수'가 없다).
+    /// 현현 소환수 모드(기본)는 1마리만 장착해도 동작한다. 대기 소환수 모드는 2마리를 장착했을 때만 동작한다.
     /// </summary>
     public MainMinionDataSO GetPlayerDashAttackMinion()
     {

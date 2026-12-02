@@ -14,7 +14,7 @@ using UnityEngine;
 ///             이펙트 겹침)으로 재생하고, 타격 이벤트 시점을 타임라인에 표시한다.
 ///
 /// 편집은 전부 SerializedObject 를 거치므로 Undo 가 된다. 소환수/스킬 에셋(ScriptableObject) 수정은
-/// Ctrl+S(Save Project) 때 디스크에 저장되고, 대쉬 공격·대기 효과 탭의 플레이어 프리팹 값은 고치는 즉시 저장된다.
+/// Ctrl+S(Save Project) 때 디스크에 저장되고, 대쉬 공격·현현 효과 탭의 플레이어 프리팹 값은 고치는 즉시 저장된다.
 /// 같은 스킬 에셋을 여러 소환수가 공유하면(예: 기사·용사) 경고를 띄운다 — 하나를 고치면 같이 바뀐다.
 /// </summary>
 public class MinionManagerWindow : EditorWindow
@@ -28,7 +28,7 @@ public class MinionManagerWindow : EditorWindow
     }
 
     private enum Tab { Table, Detail, DashAttack, Standby }
-    private static readonly string[] TabLabels = { "수치 비교표", "상세 편집 · 미리보기", "대쉬 공격", "대기 효과(평타)" };
+    private static readonly string[] TabLabels = { "수치 비교표", "상세 편집 · 미리보기", "대쉬 공격", "현현 효과(평타)" };
 
     private class Row
     {
@@ -206,7 +206,7 @@ public class MinionManagerWindow : EditorWindow
                                        "autoAttackInterval 초마다 나갑니다(대쉬 공격 탭의 '자동 공격'에서 조정)."),
         new Col("타수", 40f),
         new Col("자동 공격 상태", 82f),
-        new Col("대쉬 배율", 60f, "대쉬 공격 타당 피해 = 플레이어 ATK x 배율. LShift 대쉬에서는 '대기 소환수'의 값이 쓰입니다(대쉬 공격 탭 참고)."),
+        new Col("대쉬 배율", 60f, "대쉬 공격 타당 피해 = 플레이어 ATK x 배율. LShift 대쉬에서는 필드에 현현한 소환수의 값이 쓰입니다(대쉬 공격 탭 참고)."),
         new Col("타수", 40f),
         new Col("대쉬 상태", 82f),
         new Col("강화 배율(자/대/스)", 150f, "보상방 강화 1단계 배율: 자동 공격/대쉬/스킬"),
@@ -365,7 +365,7 @@ public class MinionManagerWindow : EditorWindow
             using (new EditorGUILayout.VerticalScope("box"))
             {
                 EditorGUILayout.PropertyField(so.FindProperty("playerDashAttackSource"), new GUIContent("대쉬 공격을 내는 소환수",
-                    "기본값: 대기 소환수(필드에 없는 쪽). 플레이어 프리팹(Player Melee)에 저장됩니다."));
+                    "기본값: 현현 소환수(필드에 있는 쪽). 플레이어 프리팹(Player Melee)에 저장됩니다."));
                 EditorGUILayout.PropertyField(so.FindProperty("dashHitBoxPrefab"), new GUIContent("기본 경로 히트박스", "소환수에 전용 히트박스가 없을 때 쓰는 경로형 히트박스"));
                 EditorGUILayout.PropertyField(so.FindProperty("originHitBoxPrefab"), new GUIContent("기본 출발점 히트박스", "소환수에 전용 히트박스가 없을 때 쓰는 출발점(원형) 히트박스"));
                 if (so.ApplyModifiedProperties())
@@ -381,11 +381,12 @@ public class MinionManagerWindow : EditorWindow
             switch (dodgeAsset.DashAttackSource)
             {
                 case MeleeDodgeController.PlayerDashAttackSource.StandbySummon:
-                    rule = "LShift 대쉬 → 필드에 나와 있지 않은 '대기 소환수'의 대쉬 공격이 대쉬 경로에 나갑니다.\n" +
+                    rule = "(옵션) LShift 대쉬 → 필드에 나와 있지 않은 '대기 소환수'의 대쉬 공격이 대쉬 경로에 나갑니다.\n" +
                            "소환수가 1마리뿐이면 대기 소환수가 없어 대쉬 공격이 나가지 않습니다. Space 로 스왑하면 대쉬 공격을 내는 소환수도 바뀝니다.";
                     break;
                 case MeleeDodgeController.PlayerDashAttackSource.ActiveSummon:
-                    rule = "LShift 대쉬 → 필드에 나와 있는 '활성 소환수'의 대쉬 공격이 나갑니다(예전 방식).";
+                    rule = "LShift 대쉬 → 필드에 현현해 있는 소환수의 대쉬 공격이 대쉬 경로에 나갑니다(기본). 소환수가 1마리여도 나갑니다.\n" +
+                           "Space 로 스왑하면 대쉬 공격을 내는 소환수도 바뀝니다.";
                     break;
                 default:
                     rule = "LShift 대쉬에 소환수 대쉬 공격이 붙지 않습니다(순수 이동).";
@@ -462,7 +463,7 @@ public class MinionManagerWindow : EditorWindow
                 for (int i = 0; i < InventoryManager.SLOT_COUNT; i++)
                 {
                     bool onField = i == inv.ActiveSummonSlot;
-                    EditorGUILayout.LabelField($"슬롯 {i + 1}", $"{MinionLabel(inv.GetSummonAt(i))}   {(onField ? "[필드 · 활성]" : "[대기]")}");
+                    EditorGUILayout.LabelField($"슬롯 {i + 1}", $"{MinionLabel(inv.GetSummonAt(i))}   {(onField ? "[필드 · 현현]" : "[대기]")}");
                 }
                 next = live.GetPlayerDashAttackMinion();
                 string nextText;
@@ -586,14 +587,14 @@ public class MinionManagerWindow : EditorWindow
         }
     }
 
-    // ── 대기 효과(평타) ───────────────────────────────────────────
+    // ── 현현 효과(평타) ───────────────────────────────────────────
     private Vector2 _standbyScroll;
     private float _bulkChance = 0.5f;
 
     private static readonly Col[] StandbyCols =
     {
         new Col("소환수 / 효과", 140f),
-        new Col("상태이상", 100f, "대기 중일 때 플레이어 평타에 거는 상태이상"),
+        new Col("상태이상", 100f, "현현 중일 때 플레이어 평타에 거는 상태이상"),
         new Col("확률", 140f, "이 효과만의 확률. 휘두르기 1회마다 효과별로 따로 추첨합니다. 1 = 항상"),
         new Col("적용 타", 80f, "모든 타 / 3타만"),
         new Col("지속(초)", 60f, "0 이면 상태이상 공통 수치의 기본 지속시간"),
@@ -605,7 +606,7 @@ public class MinionManagerWindow : EditorWindow
         _standbyScroll = EditorGUILayout.BeginScrollView(_standbyScroll);
 
         // 1) 규칙
-        EditorGUILayout.LabelField("대기 소환수 효과 → 플레이어 평타", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("현현 소환수 효과 → 플레이어 평타", EditorStyles.boldLabel);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
         var meleeAsset = prefab != null ? prefab.GetComponent<MeleeCombatController>() : null;
         if (meleeAsset == null)
@@ -616,7 +617,7 @@ public class MinionManagerWindow : EditorWindow
             so.Update();
             using (new EditorGUILayout.VerticalScope("box"))
             {
-                EditorGUILayout.PropertyField(so.FindProperty("standbyInfusionEnabled"), new GUIContent("대기 효과 사용", "끄면 대기 소환수 효과가 평타에 묻지 않습니다. 플레이어 프리팹에 저장됩니다."));
+                EditorGUILayout.PropertyField(so.FindProperty("standbyInfusionEnabled"), new GUIContent("현현 효과 사용", "끄면 현현 소환수 효과가 평타에 묻지 않습니다. 플레이어 프리팹에 저장됩니다."));
                 if (so.ApplyModifiedProperties())
                 {
                     AssetDatabase.SaveAssetIfDirty(prefab);
@@ -624,7 +625,7 @@ public class MinionManagerWindow : EditorWindow
                 }
             }
         }
-        EditorGUILayout.HelpBox("소환수 2마리를 장착하면, 필드에 나오지 않은(현현되지 않은) 대기 소환수의 효과가 플레이어 평타에 붙습니다.\n" +
+        EditorGUILayout.HelpBox("필드에 현현해 있는(활성) 소환수의 효과가 플레이어 평타에 붙습니다. 소환수를 1마리만 장착해도 붙습니다.\n" +
                                 "소환수마다 효과를 여러 개 넣을 수 있고, 효과마다 확률을 따로 추첨합니다(동시에 여러 개가 붙을 수 있음).\n" +
                                 "붙으면 그 휘두르기에 맞은 적 모두에게 걸립니다. Space 로 스왑하면 효과도 바뀝니다.\n" +
                                 "빙결 시간·출혈 피해·취약 배율 같은 상태이상 자체 수치는 제작실 > 게임 콘텐츠 > 상태이상에서 고칩니다.", MessageType.Info);
@@ -639,11 +640,11 @@ public class MinionManagerWindow : EditorWindow
             else if (live == null || liveSkill == null) EditorGUILayout.LabelField("플레이어를 찾는 중...", EditorStyles.miniLabel);
             else
             {
-                var standby = liveSkill.StandbySummon;
+                var active = liveSkill.MainSummon;
                 source = live.GetStandbyInfusionSource();
-                EditorGUILayout.LabelField("대기 소환수", standby != null ? MinionLabel(standby) : "없음 (소환수 1마리 이하)");
+                EditorGUILayout.LabelField("현현 소환수", active != null ? MinionLabel(active) : "없음 (장착한 소환수 없음)");
                 string now = source != null ? MinionStandbyInfusion.DescribeAll(source.standbyInfusions)
-                    : !live.StandbyInfusionEnabled ? "꺼짐" : standby != null ? "이 소환수는 대기 효과가 없음" : "없음";
+                    : !live.StandbyInfusionEnabled ? "꺼짐" : active != null ? "이 소환수는 현현 효과가 없음" : "없음";
                 EditorGUILayout.LabelField("지금 평타에 묻는 효과", now, EditorStyles.boldLabel);
                 string last = live.LastInfusionStatuses.Count > 0
                     ? string.Join(", ", live.LastInfusionStatuses.Select(MinionStandbyInfusion.StatusLabel)) : "없음";
@@ -655,12 +656,12 @@ public class MinionManagerWindow : EditorWindow
         EditorGUILayout.Space(6f);
         using (new EditorGUILayout.HorizontalScope())
         {
-            EditorGUILayout.LabelField("소환수별 대기 효과", EditorStyles.boldLabel, GUILayout.Width(140f));
+            EditorGUILayout.LabelField("소환수별 현현 효과", EditorStyles.boldLabel, GUILayout.Width(140f));
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("모든 효과 확률", GUILayout.Width(90f));
             _bulkChance = EditorGUILayout.Slider(_bulkChance, 0f, 1f, GUILayout.Width(160f));
             if (GUILayout.Button("일괄 적용", GUILayout.Width(70f))
-                && EditorUtility.DisplayDialog("확률 일괄 적용", $"모든 소환수의 모든 대기 효과 확률을 {_bulkChance:P0}(으)로 바꾸고 저장합니다.", "적용", "취소"))
+                && EditorUtility.DisplayDialog("확률 일괄 적용", $"모든 소환수의 모든 현현 효과 확률을 {_bulkChance:P0}(으)로 바꾸고 저장합니다.", "적용", "취소"))
                 SetAllStandbyChance(_bulkChance);
         }
         float total = StandbyCols.Sum(c => c.width) + StandbyCols.Length * 4f + 320f;
@@ -672,7 +673,7 @@ public class MinionManagerWindow : EditorWindow
             GUI.Label(new Rect(hx + 2f, head.y + 2f, c.width, 16f), new GUIContent(c.title, c.tip), EditorStyles.miniBoldLabel);
             hx += c.width + 4f;
         }
-        GUI.Label(new Rect(hx + 2f, head.y + 2f, 320f, 16f), new GUIContent("설명", "스킬 설명창(V)의 대기 소환수 칸에 나오는 문구"), EditorStyles.miniBoldLabel);
+        GUI.Label(new Rect(hx + 2f, head.y + 2f, 320f, 16f), new GUIContent("설명", "스킬 설명창(V)의 현현 소환수 칸에 나오는 문구"), EditorStyles.miniBoldLabel);
 
         foreach (var r in _rows)
         {
@@ -729,7 +730,7 @@ public class MinionManagerWindow : EditorWindow
         }
 
         EditorGUILayout.Space(4f);
-        EditorGUILayout.HelpBox("초록 줄 = 플레이 중 지금 평타에 효과를 묻히는 대기 소환수.\n값은 각 소환수 에셋(standbyInfusions)에 바로 반영되고, Ctrl+S(Save Project) 때 디스크에 저장됩니다(Ctrl+Z 가능).", MessageType.None);
+        EditorGUILayout.HelpBox("초록 줄 = 플레이 중 지금 평타에 효과를 묻히는 현현 소환수.\n값은 각 소환수 에셋(standbyInfusions)에 바로 반영되고, Ctrl+S(Save Project) 때 디스크에 저장됩니다(Ctrl+Z 가능).", MessageType.None);
         EditorGUILayout.EndScrollView();
     }
 
@@ -758,7 +759,7 @@ public class MinionManagerWindow : EditorWindow
             .Select(g => AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(AssetDatabase.GUIDToAssetPath(g)))
             .Where(m => m != null);
 
-    /// <summary>모든 소환수의 모든 대기 효과 확률을 한 값으로 맞춘다.</summary>
+    /// <summary>모든 소환수의 모든 현현 효과 확률을 한 값으로 맞춘다.</summary>
     private static void SetAllStandbyChance(float chance)
     {
         foreach (var m in AllMainMinions())

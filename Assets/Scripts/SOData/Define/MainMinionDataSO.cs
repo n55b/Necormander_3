@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 메인 소환수. 우클릭 액티브(minionSkill), 필드 자동 공격(finisher), 스왑/대쉬 공격(dashModifier),
-/// 대기 효과(standbyInfusions)를 정한다. 슬롯은 InventoryManager.SLOT_COUNT 칸이고, 필드에는 활성 소환수만
+/// 현현 효과(standbyInfusions)를 정한다. 슬롯은 InventoryManager.SLOT_COUNT 칸이고, 필드에는 활성 소환수만
 /// 나와(SummonFieldAgent) 자동 공격한다.
 /// </summary>
 [CreateAssetMenu(fileName = "NewMainMinion", menuName = "Necromancer/Data/Main Minion")]
@@ -25,9 +25,9 @@ public class MainMinionDataSO : MinionDataSO
              "주기·발견 범위·공통 피해 배율은 Player Melee 프리팹의 PlayerSkillController 에 있다.")]
     public MinionFinisher finisher = new MinionFinisher();
 
-    [Header("대기 효과 (필드에 없을 때 플레이어 평타에 묻어남)")]
-    [Tooltip("이 소환수가 대기 슬롯에 있을 때(현현하지 않았을 때) 플레이어 평타에 붙는 상태이상들.\n" +
-             "효과마다 확률을 따로 추첨한다(여러 개가 동시에 붙을 수 있다).")]
+    [Header("현현 효과 (필드에 현현해 있을 때 플레이어 평타에 묻어남)")]
+    [Tooltip("이 소환수가 활성 슬롯에서 필드에 현현해 있을 때 플레이어 평타에 붙는 상태이상들(1마리만 장착해도 발동).\n" +
+             "효과마다 확률을 따로 추첨한다(여러 개가 동시에 붙을 수 있다). 필드명은 에셋 직렬화 호환을 위해 standbyInfusions 를 유지한다.")]
     public MinionStandbyInfusion[] standbyInfusions = new MinionStandbyInfusion[0];
 
     public bool HasStandbyInfusion => MinionStandbyInfusion.AnyActive(standbyInfusions);

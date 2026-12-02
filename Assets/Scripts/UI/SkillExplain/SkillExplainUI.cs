@@ -178,14 +178,18 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
         RefreshEquipmentSlots();
         RefreshPlayerStats();
         RefreshLinkedSkillSlots(skillController);
-        // 옛 가드 칸은 대기 중인 소환수 칸으로 쓴다.
+        // 옛 가드 칸은 대기 중인(필드에 없는) 소환수 칸으로 쓴다. 현현 효과는 교대해 현현해야 발동한다.
         var inventory = InventoryManager.Instance;
         var main = inventory != null ? inventory.MainSummon : null;
         var standby = inventory != null ? inventory.GetSummonAt(1 - inventory.ActiveSummonSlot) : null;
+        string swapPresence = PresenceLine(standby);
         standbySummonSlot?.SetData(standby != null ? standby.minionIcon : null, standby != null ? standby.minionName : "대기 소환수 없음",
-            standby != null ? MainMinionSelectionUI.Describe(standby) + StandbyInfusionLine(standby) : "Space 로 교대할 소환수가 없습니다.");
+            standby != null
+                ? MainMinionSelectionUI.Describe(standby) + (swapPresence.Length > 0 ? "\n[교대 후] " + swapPresence : "")
+                : "Space 로 교대할 소환수가 없습니다.");
+        // 현현 효과는 필드에 나와 있는 소환수 제목 칸에 띄운다(설명 글자가 없으면 자동 공격 칸에 붙는다).
         minionHeader?.SetData(main != null ? main.minionIcon : null,
-            main != null ? main.minionName : "미니언 없음", "");
+            main != null ? main.minionName : "미니언 없음", ApplyKeywordHighlighting(PresenceLine(main)));
         var equipment = EquipmentInventoryManager.Instance != null ? EquipmentInventoryManager.Instance.EquippedEquipment?.baseData : null;
         SetSummaryIcon(0, equipment != null ? equipment.icon : null);
         SetSummaryIcon(1, standby != null ? standby.minionIcon : null);
@@ -224,11 +228,11 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
         }
     }
 
-    /// <summary>대기 소환수가 평타에 묻히는 효과 한 줄. 없으면 빈 문자열.</summary>
-    private static string StandbyInfusionLine(UnityEngine.Object standby)
+    /// <summary>소환수가 필드에 현현해 있을 때 평타에 묻히는 효과 한 줄. 없으면 빈 문자열.</summary>
+    private static string PresenceLine(UnityEngine.Object minion)
     {
-        var main = standby as MainMinionDataSO;
-        return main != null && main.HasStandbyInfusion ? "\n" + MinionStandbyInfusion.DescribeAll(main.standbyInfusions) : "";
+        var main = minion as MainMinionDataSO;
+        return main != null && main.HasStandbyInfusion ? MinionStandbyInfusion.DescribeAll(main.standbyInfusions) : "";
     }
 
     private static string FormatStat(StatKind kind, CharacterStat stat, MeleeDodgeController dodge)
@@ -283,7 +287,7 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
     private void RefreshLinkedSkillSlots(PlayerSkillController skillController)
     {
         // 오른쪽 패널 = 장착 중인 메인 소환수의 3가지 공격 설명.
-        //   [0] 자동 공격(finisher)  [1] 스왑 대쉬 공격(dashModifier)  [2] 우클릭 스킬(minionSkill)
+        //   [0] 자동 공격(finisher)  [1] 대쉬 공격(dashModifier, LShift·스왑)  [2] 우클릭 스킬(minionSkill)
         MainMinionDataSO main = skillController != null ? skillController.MainSummon : null;
 
         if (main == null)
@@ -293,7 +297,10 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
             return;
         }
 
-        FillLinkedSlot(0, main.finisher.uiIcon,     Fallback(main.finisher.uiTitle, "자동 공격"),     main.finisher.Describe());
+        // 제목 칸에 설명 글자가 없으면 현현 효과를 자동 공격 설명 뒤에 붙여 보이게 한다.
+        string presence = minionHeader != null && minionHeader.HasDescription ? "" : PresenceLine(main);
+        FillLinkedSlot(0, main.finisher.uiIcon,     Fallback(main.finisher.uiTitle, "자동 공격"),
+            main.finisher.Describe() + (presence.Length > 0 ? "\n" + presence : ""));
         FillLinkedSlot(1, main.dashModifier.uiIcon, Fallback(main.dashModifier.uiTitle, "대쉬 공격"), main.dashModifier.Describe());
 
         var sk = main.minionSkill;

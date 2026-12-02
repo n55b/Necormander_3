@@ -7,7 +7,7 @@ using UnityEngine;
 /// 히트박스도 데미지도 '폭'이라는 개념도 원래 없었고, 여기 있는 것이 전부 신규다.
 /// 모든 값이 1/0 이면 기본 대쉬와 완전히 동일하게 동작한다 (메인 소환수가 없을 때의 상태).
 ///
-/// LShift 대쉬에는 기본적으로 '필드에 없는 대기 소환수'의 대쉬 공격이 붙는다(MeleeDodgeController.playerDashAttackSource).
+/// LShift 대쉬에는 기본적으로 '필드에 현현한 소환수'의 대쉬 공격이 붙는다(MeleeDodgeController.playerDashAttackSource).
 /// 이때 대쉬 거리는 바뀌지 않고, 판정은 플레이어가 실제로 이동한 경로를 덮는다.
 /// </summary>
 [System.Serializable]
