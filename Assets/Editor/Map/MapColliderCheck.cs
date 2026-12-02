@@ -113,10 +113,15 @@ public static class MapColliderCheck
     private static CompositeCollider2D BuildNew(MapGenerator generator, Tilemap map)
     {
         typeof(MapGenerator).GetField("globalWallTilemap", Private).SetValue(generator, map);
-        var build = (System.Collections.IEnumerator)typeof(MapGenerator).GetMethod("SetupFinalColliders", Private).Invoke(generator, null);
-        while (build.MoveNext()) { }
-
+        Drain((System.Collections.IEnumerator)typeof(MapGenerator).GetMethod("SetupFinalColliders", Private).Invoke(generator, null));
         return map.GetComponent<CompositeCollider2D>();
+    }
+
+    // SetupFinalColliders는 벽·물 합치기를 중첩 코루틴으로 yield한다. StartCoroutine처럼 안쪽까지 끝까지 돌린다.
+    private static void Drain(System.Collections.IEnumerator routine)
+    {
+        while (routine.MoveNext())
+            if (routine.Current is System.Collections.IEnumerator inner) Drain(inner);
     }
 
     private static CompositeCollider2D BuildOld(Tilemap map)
