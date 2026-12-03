@@ -141,6 +141,15 @@ public sealed partial class RoomWorkshopWindow
     // "Waves" for a normal fight, "Elite"/"Boss" for the test opponent picker, "" when the panel is closed.
     internal string CheckEncounter => !encounterOpen ? "" : FoeRoomType?.ToString() ?? "Waves";
     internal void CheckCloseEncounter() { encounterOpen = false; Draw(page); }
+    internal bool CheckCameraOpen => cameraOpen;
+    // One map drag in the camera panel, from press to release, as UpdateMap runs it.
+    internal void CheckCameraDrag(Vector2 from, Vector2 to)
+    {
+        before = Doc.Serialize();
+        CameraPointer(preview.World(from), true);
+        CameraPointer(preview.World(to), false);
+        EndStroke(); FinishCameraDrag();
+    }
     internal List<EnemyMinionDataSO> CheckTrialFoes(RoomType type) => TrialFoes(type);
     internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
     internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
@@ -292,6 +301,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return StampChecks();
         yield return LibraryChecks();
         yield return EncounterChecks();
+        yield return CameraChecks();
         yield return LinkChecks();
         yield return ComparisonChecks();
         yield return PassageChecks();
@@ -1045,6 +1055,101 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         window.CheckOpen(checkRoom);
         yield return null;
     }
+
+    // ---------- camera bounds (방별 카메라 범위) ----------
+
+    // [카메라 범위] swaps the toolbox for the camera panel and shows the range on the map. 박스 지정 starts from the default
+    // range widened to whole tiles; map drags move and resize it on whole tiles, one undo step per drag. The box reaches
+    // the game room through WorkshopGeometry.ApplyCamera. Only the throwaway check room is edited.
+    private IEnumerator CameraChecks()
+    {
+        var window = Window;
+        float cell = window.CheckCell;
+        Run("카메라 범위 · 버튼이 도구 상자를 카메라 칸으로 바꿈", () =>
+        {
+            var button = window.CheckButton("카메라 범위");
+            if (button == null) return "[카메라 범위] 버튼이 없습니다.";
+            button.onClick.Invoke();
+            if (!window.CheckCameraOpen) return "카메라 칸이 열리지 않았습니다.";
+            if (window.CheckButton("카메라 기본값") == null || window.CheckButton("카메라 박스") == null) return "기본값·박스 지정 버튼이 없습니다.";
+            if (window.CheckButton("자동 타일") != null) return "도구 상자가 그대로 남아 있습니다.";
+            var preview = window.CheckPreview;
+            if (!preview.CameraShown || !preview.CameraDefault.HasValue) return "지도에 기본 범위가 보이지 않습니다.";
+            return preview.CameraBox.HasValue ? "박스를 지정하지 않았는데 박스가 보입니다." : null;
+        });
+        yield return null;
+        Run("카메라 범위 · 박스 지정은 기본 범위를 칸에 맞춰 덮음", () =>
+        {
+            window.CheckButton("카메라 박스").onClick.Invoke();
+            var doc = window.CheckDoc;
+            if (!doc.cameraEdited || !doc.cameraUseBox) return "문서에 박스 지정이 기록되지 않았습니다.";
+            var range = window.CheckPreview.CameraDefault;
+            if (!range.HasValue) return "기본 범위가 없습니다.";
+            var d = range.Value; var box = doc.cameraBox;
+            if (!(box.xMin <= d.xMin + .001f && box.yMin <= d.yMin + .001f && box.xMax >= d.xMax - .001f && box.yMax >= d.yMax - .001f))
+                return "박스 " + box + "가 기본 범위 " + d + "를 덮지 않습니다.";
+            if (window.CheckPreview.CameraBox != box) return "지도의 박스가 문서와 다릅니다.";
+            return window.CheckInput("카메라 너비") != null ? null : "숫자 칸이 없습니다.";
+        });
+        yield return null;
+        Run("카메라 범위 · 안쪽 끌기는 칸 단위로 옮김", () =>
+        {
+            var box = window.CheckDoc.cameraBox;
+            window.CheckCameraDrag(box.center, box.center + new Vector2(cell * 2.2f, -cell * .9f));
+            var moved = window.CheckDoc.cameraBox;
+            var want = new Rect(box.position + new Vector2(cell * 2, -cell), box.size);
+            return SameRect(moved, want) ? null : "옮긴 박스 " + moved + " · 기대 " + want;
+        });
+        Run("카메라 범위 · 가장자리 끌기는 크기만 바꾸고 실행 취소 한 번에 돌아감", () =>
+        {
+            var box = window.CheckDoc.cameraBox;
+            window.CheckCameraDrag(new Vector2(box.xMax, box.center.y), new Vector2(box.xMax + cell * 3.1f, box.center.y));
+            var grown = window.CheckDoc.cameraBox;
+            var want = new Rect(box.position, box.size + new Vector2(cell * 3, 0));
+            if (!SameRect(grown, want)) return "넓힌 박스 " + grown + " · 기대 " + want;
+            window.CheckUndo();
+            var back = window.CheckDoc.cameraBox;
+            return SameRect(back, box) ? null : "실행 취소 뒤 " + back + " · 기대 " + box;
+        });
+        yield return null;
+        Run("카메라 범위 · 숫자 칸(칸 단위) 적용", () =>
+        {
+            var w = window.CheckInput("카메라 너비"); var h = window.CheckInput("카메라 높이");
+            if (w == null || h == null) return "숫자 칸이 없습니다.";
+            w.text = "30"; h.text = "20";
+            window.CheckButton("카메라 박스 적용").onClick.Invoke();
+            var box = window.CheckDoc.cameraBox;
+            return Mathf.Abs(box.width - 30 * cell) < .001f && Mathf.Abs(box.height - 20 * cell) < .001f ? null : "적용한 박스 " + box;
+        });
+        yield return null;
+        Run("카메라 범위 · 게임 방에 박스가 들어가고 폭 0 박스는 거부", () =>
+        {
+            var doc = window.CheckDoc;
+            var go = new GameObject("Camera check room");
+            try
+            {
+                var room = go.AddComponent<RoomInstance>();
+                WorkshopGeometry.ApplyCamera(doc, room);
+                if (!room.useCameraBox || room.cameraBox != doc.cameraBox) return "방에 들어간 값 " + room.useCameraBox + " " + room.cameraBox;
+                var bad = JsonUtility.FromJson<WorkshopRoom>(doc.Serialize());
+                bad.cameraBox = new Rect(bad.cameraBox.position, new Vector2(0, bad.cameraBox.height));
+                try { bad.Validate(window.CheckCatalog); return "폭 0인 박스를 받아들였습니다."; }
+                catch (InvalidDataException) { return null; }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        });
+        Run("카메라 범위 · 기본값으로 돌리고 닫으면 도구 상자가 돌아옴", () =>
+        {
+            window.CheckButton("카메라 기본값").onClick.Invoke();
+            if (window.CheckDoc.cameraUseBox) return "기본값으로 돌아가지 않았습니다.";
+            if (window.CheckPreview.CameraBox.HasValue) return "기본값인데 박스가 보입니다.";
+            window.CheckButton("카메라 범위 닫기").onClick.Invoke();
+            if (window.CheckCameraOpen || window.CheckPreview.CameraShown) return "닫았는데 범위가 남았습니다.";
+            return window.CheckButton("자동 타일") != null ? null : "도구 상자가 돌아오지 않았습니다.";
+        });
+        yield return null;
+    }
+    private static bool SameRect(Rect a, Rect b) => (a.min - b.min).sqrMagnitude < 1e-6f && (a.max - b.max).sqrMagnitude < 1e-6f;
 
     // ---------- links to the monster screen (menu and batch, no DATA writes) ----------
 

@@ -210,6 +210,7 @@ public static class WorkshopPrefabs
         var room = root.GetComponent<RoomInstance>();
         var origin = root.transform;
         WorkshopGeometry.ApplyTiles(doc, origin, catalog);
+        WorkshopGeometry.ApplyCamera(doc, room);
         foreach (var exit in doc.exits)
         {
             var anchor = root.GetComponentsInChildren<RoomAnchor>().FirstOrDefault(a => a.direction == exit.direction);

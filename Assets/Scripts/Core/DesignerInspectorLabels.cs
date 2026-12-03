@@ -458,6 +458,13 @@ CameraSettingsSO.mistWindScale|안개 바람 배율|안개·구름이 흐르는 
 CameraSettingsSO.depthSuppression|공간 깊이 줄임|1이면 원경·지면 음영·공간 시차를 끕니다. F8 공간 깊이 = 1 − 이 값.
 CameraSettingsSO.cloudSuppression|구름 그림자 줄임|1이면 바닥의 구름 그늘을 끕니다. F8 구름 그림자 = 1 − 이 값.
 CameraSettingsSO.airSuppression|환경 입자 줄임|1이면 원경·근경 환경 입자를 끕니다. F8 환경 입자량 = 1 − 이 값.
+CameraSettingsSO.roomBoundsEnabled|방 카메라 범위 사용|켜면 카메라가 지금 있는 방의 범위 밖을 비추지 않습니다. 방이 화면보다 작은 쪽은 방 가운데에 고정됩니다.
+CameraSettingsSO.roomBoundsBasis|기본 범위 기준|방 그림 전체 = 벽 타일 끝까지, 바닥 끝 = 걸을 수 있는 바닥 타일 끝까지. 아래 여백은 이 선에서 더하거나 뺍니다.
+CameraSettingsSO.roomBoundsMarginLeft|기본 여백 · 왼쪽|기준선에서 왼쪽으로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다. 1칸 = 타일 한 칸.|칸
+CameraSettingsSO.roomBoundsMarginRight|기본 여백 · 오른쪽|기준선에서 오른쪽으로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다.|칸
+CameraSettingsSO.roomBoundsMarginBottom|기본 여백 · 아래|기준선에서 아래로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다.|칸
+CameraSettingsSO.roomBoundsMarginTop|기본 여백 · 위|기준선에서 위로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다.|칸
+CameraSettingsSO.roomBoundsShakeOverflowPixels|흔들림 허용 넘침|화면 흔들림·타격 반동이 범위 밖으로 나갈 수 있는 최대 픽셀(640×360 기준). 0이면 범위 끝에서 흔들림이 막힙니다.|px
 ";
 
     private const string WordData = @"

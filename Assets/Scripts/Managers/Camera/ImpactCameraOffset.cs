@@ -8,6 +8,8 @@ public sealed class ImpactCameraOffset : CinemachineExtension
     internal float pixels, duration, decay, started;
     internal int priority;
     private Vector3 appliedOffset;
+    // 이번 프레임 흔들림·반동으로 더한 이동. CameraRoomBounds가 범위 보정에서 뺀다.
+    internal Vector3 AppliedOffset => appliedOffset;
     private float zoomCharge, visibleZoom, zoomVelocity;
     private float pendingZoomWeight;
     private int sampledFrame = -1;
@@ -62,20 +64,36 @@ public sealed class ImpactCameraOffset : CinemachineExtension
         ref CameraState state, float deltaTime)
     {
         if (stage != CinemachineCore.Stage.Finalize || appliedOffset == Vector3.zero) return;
-        var room = MapGenerator.Instance != null ? MapGenerator.Instance.CurrentRoom : null;
-        var ground = room != null ? room.groundTilemap : PixelArtUpscaleRig.SceneGround;
-        if (ground == null) return;
-        var bounds = ground.localBounds;
-        var min = ground.transform.TransformPoint(bounds.min);
-        var max = ground.transform.TransformPoint(bounds.max);
-        Vector3 center = state.GetCorrectedPosition() - appliedOffset;
         float halfHeight = state.Lens.OrthographicSize;
         float halfWidth = halfHeight * PixelViewport.Width / PixelViewport.Height;
+        Vector3 min, max;
+        float slack = 0;
+        if (CameraRoomBounds.TryCurrent(out var rect))
+        {
+            // 방 카메라 범위가 있으면 그 범위 + 허용 넘침(픽셀)까지만 흔든다.
+            slack = CameraSettingsSO.Instance.roomBoundsShakeOverflowPixels * 2f * halfHeight / PixelViewport.Height;
+            min = new Vector3(rect.xMin - slack, rect.yMin - slack);
+            max = new Vector3(rect.xMax + slack, rect.yMax + slack);
+        }
+        else
+        {
+            var room = MapGenerator.Instance != null ? MapGenerator.Instance.CurrentRoom : null;
+            var ground = room != null ? room.groundTilemap : PixelArtUpscaleRig.SceneGround;
+            if (ground == null) return;
+            var bounds = ground.localBounds;
+            min = ground.transform.TransformPoint(bounds.min);
+            max = ground.transform.TransformPoint(bounds.max);
+        }
+        Vector3 center = state.GetCorrectedPosition() - appliedOffset;
         Vector3 allowed = appliedOffset;
-        allowed.x = LimitTravel(allowed.x, center.x, min.x + halfWidth, max.x - halfWidth);
-        allowed.y = LimitTravel(allowed.y, center.y, min.y + halfHeight, max.y - halfHeight);
+        allowed.x = Limit(allowed.x, center.x, min.x + halfWidth, max.x - halfWidth, slack);
+        allowed.y = Limit(allowed.y, center.y, min.y + halfHeight, max.y - halfHeight, slack);
         state.PositionCorrection += allowed - appliedOffset;
     }
+
+    // 범위가 화면보다 좁은 축(카메라가 가운데 고정)은 허용 넘침만큼만 흔든다.
+    private static float Limit(float offset, float center, float min, float max, float slack)
+        => min > max ? Mathf.Clamp(offset, -slack, slack) : LimitTravel(offset, center, min, max);
 
     // Small rooms can already be visible in their entirety. Only limit added travel.
     internal static float LimitTravel(float offset, float center, float min, float max)

@@ -42,10 +42,19 @@ public static class WorkshopGeometry
         }
     }
 
+    // 방별 카메라 범위. 문서가 고치지 않았으면 프리팹 값을 그대로 둔다(시험 플레이와 프리팹 저장이 같이 쓴다).
+    public static void ApplyCamera(WorkshopRoom doc, RoomInstance room)
+    {
+        if (doc == null || room == null || !doc.cameraEdited) return;
+        room.useCameraBox = doc.cameraUseBox;
+        room.cameraBox = doc.cameraUseBox ? doc.cameraBox : default;
+    }
+
     public static void ApplyToGame(WorkshopRoom doc, RoomInstance room, WorkshopCatalog library,
         System.Func<GameObject,Transform,GameObject> createPiece=null)
     {
         ApplyTiles(doc,room.transform,library);
+        ApplyCamera(doc,room);
         foreach (var e in doc.exits)
         {
             var anchor = room.GetComponentsInChildren<RoomAnchor>().FirstOrDefault(a => a.direction == e.direction);

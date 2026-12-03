@@ -80,6 +80,8 @@ public class CameraManager : MonoBehaviour
         history.Enqueue(initial);
         history.Dequeue();
         if (!TryGetComponent(out offset)) offset = gameObject.AddComponent<ImpactCameraOffset>();
+        if (!TryGetComponent<CameraRoomBounds>(out _)) gameObject.AddComponent<CameraRoomBounds>();
+
         defaultLens = CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.orthographicSize : rig.Lens.OrthographicSize;
         if (!TryGetComponent<HitStopManager>(out _)) gameObject.AddComponent<HitStopManager>();
     }
