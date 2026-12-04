@@ -34,11 +34,17 @@ public static class WorkshopItemCheck
         Require(rows.Length==Math.Min(10,AssetDatabase.FindAssets("t:ItemSO",new[]{"Assets/SOData/Items"}).Length) && rows.Length>=10,"first page lists ten item rows ("+rows.Length+")");
         foreach(var row in rows)
         {
-            var item=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("아이템/".Length)),true);
+            // 행 이름은 원본 에셋이면 에셋 GUID, DATA 새 콘텐츠(CATALOG/VARIANTS)면 변형 id다. 새 콘텐츠는 아이콘 그림이 아직 없을 수 있다(예: 식권).
+            string rowId=row.name.Substring("아이템/".Length);
+            var variant=ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==rowId)?.source as ItemSO;
+            var item=Resolve(rowId);
             // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art"
             var icon=row.transform.Find("Icon") as RectTransform;
-            Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
-            Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
+            if(variant==null || item.icon!=null)
+            {
+                Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
+                Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
+            }
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }
         WorkshopStatusCheck.VerifyText("items");
@@ -225,14 +231,14 @@ public static class WorkshopItemCheck
         Click("표 보기"); yield return Frames();   // 고른 항목의 쪽으로 열린다. 정렬은 첫 쪽으로 돌아간다
         Click("정렬/등급"); yield return Frames();
         Require(TableRows().Length==9,"table shows nine rows ("+TableRows().Length+")");
-        var ascending=TableRows().Select(b=>Load(AssetDatabase.GUIDToAssetPath(b.name.Substring(2)),true)).ToArray();
+        var ascending=TableRows().Select(b=>Resolve(b.name.Substring(2))).ToArray();
         Require(ascending.Zip(ascending.Skip(1),(a,b)=>a.tier<b.tier || a.tier==b.tier && string.CompareOrdinal(a.DisplayName,b.DisplayName)<=0).All(x=>x),"tier sort is ascending, then by name");
         Click("정렬/등급"); yield return Frames();
-        var descending=TableRows().Select(b=>Load(AssetDatabase.GUIDToAssetPath(b.name.Substring(2)),true)).ToArray();
+        var descending=TableRows().Select(b=>Resolve(b.name.Substring(2))).ToArray();
         Require(descending.Zip(descending.Skip(1),(a,b)=>a.tier>=b.tier).All(x=>x),"the same header again sorts descending");
         WorkshopStatusCheck.VerifyText("item table");
         string first=TableRows()[0].name.Substring(2);
-        var firstItem=Load(AssetDatabase.GUIDToAssetPath(first),true);
+        var firstItem=Resolve(first);
         Child<Button>("표/"+first+"/maxStack","+").onClick.Invoke(); yield return Frames();
         Require(TableRows()[0].transform.Find("●").gameObject.activeSelf && Draft(firstItem).Dirty,"a table edit marks that row unsaved");
         capture?.Invoke("13");
@@ -354,6 +360,8 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
 
+    // 목록·표의 행 id: 원본 에셋이면 에셋 GUID, DATA 새 콘텐츠(CATALOG/VARIANTS)면 변형 id.
+    private static ItemSO Resolve(string id)=>(ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO) ?? Load(AssetDatabase.GUIDToAssetPath(id),true);
     private static ItemSO Load(string name,bool path=false)
     {
         var item=AssetDatabase.LoadAssetAtPath<ItemSO>(path ? name : Items+name+".asset");
@@ -370,7 +378,9 @@ public static class WorkshopItemCheck
     // 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다.
     private static IEnumerator Select(string id)
     {
-        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id);n++){ Click("아이템 다음 쪽"); yield return Frames(); }
+        // 목록이 두 쪽 이상이면(새 콘텐츠가 늘어난 경우) 앞 쪽도 찾는다. 다른 화면 검사의 Shown 패턴과 같다.
+        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 이전 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 이전 쪽"); yield return Frames(); }
+        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 다음 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 다음 쪽"); yield return Frames(); }
         Click("아이템/"+id); yield return Frames();
     }
     // 이름에 '/'가 든 행(효과 경로)의 자식은 GameObject.Find로 찾지 못하고, "값"·"+"는 행마다 겹친다(R4).

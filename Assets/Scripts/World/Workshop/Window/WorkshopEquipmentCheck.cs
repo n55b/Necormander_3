@@ -309,8 +309,10 @@ public static class WorkshopEquipmentCheck
             (string)values["handAnimationOverride"]=="" && (string)values["icon"]=="" && !values.ContainsKey("equipmentName"),
             "the blank values start from the defaults without null: "+values.ToString(Newtonsoft.Json.Formatting.None));
         var rowFiles=Directory.GetFiles(Path.Combine(blankFolder,"LISTS","passives")).Select(f=>JObject.Parse(File.ReadAllText(f))).ToArray();
-        Require(rowFiles.Length==3 && rowFiles.Count(j=>j["removed"]?.Type==JTokenType.Boolean && (bool)j["removed"])==2 && rowFiles.Count(j=>(string)j["type"]==nameof(EquipmentStatPassive))==1,
-            "LISTS marks the marionette's two passives removed and adds one stat passive");
+        // 마리오네트의 패시브 수는 장비 데이터에 따라 바뀐다(4d9e6d69에서 2 → 3). 원본 패시브 전부 삭제 표시 + 스탯 패시브 하나.
+        int marionettePassives=marionette.passives.Count;
+        Require(rowFiles.Length==marionettePassives+1 && rowFiles.Count(j=>j["removed"]?.Type==JTokenType.Boolean && (bool)j["removed"])==marionettePassives && rowFiles.Count(j=>(string)j["type"]==nameof(EquipmentStatPassive))==1,
+            "LISTS marks the marionette's "+marionettePassives+" passives removed and adds one stat passive ("+rowFiles.Length+" files)");
         Require(!DraftStore.Unsaved.Any() && Live()==copy && copy.passives.Count==1 && copy.passives[0] is EquipmentStatPassive && copy.equipmentName=="QA 빈 장비" && Listed(blank.id),
             "the blank is saved, live with one stat passive, named by its title and in the bound growth list");
         var last=ListRows().Last();
