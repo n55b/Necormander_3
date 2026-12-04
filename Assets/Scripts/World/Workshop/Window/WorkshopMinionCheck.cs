@@ -24,7 +24,7 @@ using Object = UnityEngine.Object;
 // P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, [시험 짝] 창과 F6 시험장의 두 칸·도구막대 소환수 실황,
 // [활성 칸 바꾸기]는 스왑 경로가 아님, 시험 중 칸 고르기·같은 계열 맞바꾸기, 편집으로 복귀).
 // 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형·새 소환수는 지운다.
-// 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 새 파일 두 개(dash.json·summons.json)가 없고 미저장이 없다.
+// 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 dash.json은 없고 summons.json은 시작할 때와 같으며(기획 값이 있으면 그대로) 미저장이 없다.
 public static class WorkshopMinionCheck
 {
     private static readonly string[] OldTitles={"클리어 방 질주 배율","피격 밀림 거리","조준 보정 각도","거리 보정 한도","공격 중 걷기 배율"};
@@ -42,7 +42,11 @@ public static class WorkshopMinionCheck
         string FileOf(string name)=>Path.Combine(folder,name);
         string Read(string name)=>File.Exists(FileOf(name)) ? File.ReadAllText(FileOf(name)) : null;
         string movement=Read("movement.json"), melee=Read("melee.json");
-        Require(Read("dash.json")==null && Read("summons.json")==null,"starts without the new player files");
+        // summons.json은 기획 값(예: 12/04 교대 쿨 8초)이 있을 수 있다. 시작 내용을 기억해 두고 끝에 같은지 본다.
+        string summonsBefore=Read("summons.json");
+        var summonsBase=JObject.Parse(summonsBefore ?? "{}");
+        Require(Read("dash.json")==null && !summonsBase.ContainsKey("playerDashAttackSource") && !summonsBase.ContainsKey("swapTriggersSkill"),
+            "starts without dash.json and without the two summon keys this check writes ("+summonsBase.ToString(Newtonsoft.Json.Formatting.None)+")");
         // 1. 처음 화면 → 게임 콘텐츠 → 허브 타일 '플레이어': 플레이어 화면, 켜진 탭은 허브, 위치 "게임 콘텐츠 › 플레이어"
         Click("처음 화면"); yield return Frames();
         yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
@@ -63,7 +67,7 @@ public static class WorkshopMinionCheck
         Require(knobs.Select(n=>n.key).Distinct().Count()==knobs.Length,"knob keys are unique");
         Require(knobs.Take(5).Select(n=>n.title).SequenceEqual(OldTitles) && knobs.Take(5).Select(n=>n.file+"/"+n.key).SequenceEqual(OldKeys),
             "the first five rows keep the old files, keys and titles");
-        int[] counts={5,4,8,5};
+        int[] counts={5,4,10,5};
         for(int g=0;g<ProjectPlayerTuning.Groups.Length;g++)
         {
             string group=ProjectPlayerTuning.Groups[g];
@@ -108,7 +112,7 @@ public static class WorkshopMinionCheck
         Require(dash.Count==1 && dash["dashSpeed"]?.Type is JTokenType.Float or JTokenType.Integer && Math.Abs((double)dash["dashSpeed"]-(prefabSpeed+.5))<1e-4,
             "dash.json holds the dash speed only ("+dash.ToString(Newtonsoft.Json.Formatting.None)+")");
         var summons=JObject.Parse(Read("summons.json") ?? "{}");
-        Require(summons.Count==2 && (string)summons["playerDashAttackSource"]=="StandbySummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
+        Require(summons.Count==summonsBase.Count+2 && (string)summons["playerDashAttackSource"]=="StandbySummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
             !(bool)summons["swapTriggersSkill"],"summons.json holds the picked source by name and the toggle as a bool ("+summons.ToString(Newtonsoft.Json.Formatting.None)+")");
         Require(Read("movement.json")==movement && Read("melee.json")==melee,"saving leaves movement.json and melee.json as they were");
         Require(window.CheckNotice.Contains("다음 플레이어 생성부터") && window.CheckButton("미저장")==null,"the status line says when it applies ("+window.CheckNotice+")");
@@ -149,7 +153,8 @@ public static class WorkshopMinionCheck
         Child<Button>("대쉬 공격을 내는 소환수","원본").onClick.Invoke(); yield return Frames();
         Child<Button>("스왑 때 대쉬 공격","원본").onClick.Invoke(); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        Require(Read("dash.json")==null && Read("summons.json")==null,"resetting the three values and saving removes both new files");
+        Require(Read("dash.json")==null && JToken.DeepEquals(JObject.Parse(Read("summons.json") ?? "{}"),summonsBase),
+            "resetting the three values and saving removes dash.json and returns summons.json to its start");
         Require(Read("movement.json")==movement && Read("melee.json")==melee && window.CheckButton("미저장")==null,"the old files stay and nothing is unsaved");
         Click("플레이어 묶음/이동·공격"); yield return Frames();   // 다음 검사·화면 묶음이 첫 묶음에서 시작하게
         Debug.Log("[Workshop minions] PASS ApplyTo, lenient read and strict validation");

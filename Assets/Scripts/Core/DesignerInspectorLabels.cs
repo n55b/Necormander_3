@@ -254,6 +254,12 @@ StatusBalanceSO.bloodPopRadius|비폭 폭발 반지름|비폭의 폭발 반지�
 StatusBalanceSO.bloodPopFuse|비폭 폭발 예고|비폭 폭발 전에 표시하는 예고 시간(초)입니다. 0이면 즉시 타격합니다.|초
 StatusBalanceSO.bloodPopHitDuration|비폭 판정 유지 시간|비폭 폭발의 타격 판정이 남는 시간(초)입니다.
 StatusBalanceSO.vulnerableDamageBonus|취약 추가 물리 피해 비율|취약 상태에서 받는 물리 피해의 추가 비율입니다. 0.2는 +20%입니다. 다른 피해 유형에는 적용하지 않습니다.|%|100
+StatusBalanceSO.reactiveStackCap|반응형 스택 상한|출혈·취약이 쌓을 수 있는 최대 스택입니다. 지속시간이 끝나면 스택은 전부 사라집니다.|스택
+StatusBalanceSO.reactiveStacksPerAction|동작 1회 스택|평타 1타(현현)·LShift 대시 1회·교대 때 나가는 대시 1회·진입 일격이 쌓는 스택입니다. 여러 번 맞아도 대상마다 한 번입니다.|스택
+StatusBalanceSO.reactiveStacksPerSkill|우클릭 스킬 1회 스택|우클릭 스킬 1회가 쌓는 스택입니다. 다단히트도 대상마다 한 번입니다.|스택
+StatusBalanceSO.bleedBurstAtkRatio|출혈 터짐 계수|교대 진입 일격으로 터질 때 피해 = 스택 × 공격력 × 이 값입니다. 방어 무시·치명타 없음·취약 보너스 없음.|%|100
+StatusBalanceSO.exposeDuration|약점 노출 시간|취약이 터진 뒤 약점 노출이 유지되는 시간(초)입니다. 약점 노출은 다시 터지지 않습니다.|초
+StatusBalanceSO.exposeBonusPerStack|약점 노출 스택당 피해 증가|약점 노출 중 받는 모든 피해 증가 = 터진 취약 스택 × 이 값입니다. 0.04는 스택당 +4%입니다.|%|100
 *.closeRange|근거리 구간 (유닛)|이 거리 이내를 근거리로 봅니다. 보스의 근거리 후보는 휩쓸기/찌르기입니다.
 *.midRange|중거리 구간 끝 (유닛)|근거리 밖부터 이 거리까지는 중거리(찌르기/도약), 더 멀면 원거리(도약)입니다.
 *.engageRange|공격 개시 거리 (유닛)|이 거리 안에 들어오면 공격 후보를 고릅니다. 밖에 있으면 추격하되 추격 제한 시간을 따릅니다.
@@ -342,6 +348,11 @@ MinionDashModifier.width|경로 폭|경로 판정의 폭입니다. 0이면 경�
 MinionDashModifier.originRadius|출발점 반지름|출발점 판정 원의 반지름입니다.|유닛
 MinionDashModifier.hitCount|타수|0이면 피해 없음(연출만)입니다.|회
 MinionDashModifier.damageMultiplier|피해 배율|타당 피해 = 플레이어 공격력 × 이 값.|배
+MainMinionDataSO.entryStrike|교대 진입 일격|Space 교대 때 이 소환수가 들어오면서 내는 일격입니다. 다른 반응형 상태이상을 터뜨리고 이 소환수의 상태이상을 겁니다.|
+MinionEntryStrike.damageMultiplier|진입 일격 피해 배율|피해 = 플레이어 공격력 × 이 값. 0이면 진입 일격을 내지 않습니다(터짐·부여도 없음).|배
+MinionEntryStrike.radius|진입 일격 반지름|고른 적을 중심으로 한 원형 판정의 반지름입니다.|유닛
+MinionEntryStrike.causesHitstun|진입 일격 경직|켜면 맞은 적이 잠깐 멈춥니다.|
+MinionEntryStrike.hitBoxPrefab|진입 일격 히트박스|비우면 플레이어 프리팹의 출발점 원형 히트박스를 씁니다.|
 MainMinionDataSO.standbyInfusions|현현 효과|필드에 현현해 있을 때(활성 칸) 플레이어 평타에 붙는 상태이상들입니다. 효과마다 따로 추첨합니다.|
 MinionStandbyInfusion.status|상태이상|현현 중일 때 플레이어 평타에 거는 상태이상입니다.|
 MinionStandbyInfusion.chance|확률|휘두르기 1회마다 효과마다 따로 추첨합니다. 100%면 항상 붙습니다.|%|100

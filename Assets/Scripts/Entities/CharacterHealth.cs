@@ -294,6 +294,13 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         // 깨버린다(적용 히트가 자기 빙결을 산산조각). 여기 오면: 이전 타격의 빙결은 위에서 정상 shatter 되고,
         // 이번에 새로 거는 빙결만 남는다. 슈퍼아머는 이동방해 CC(기절/빙결) 차단, 출혈/중독은 통과.
         // curHP>0: 이 타격에 죽은 대상은 안 건다. 내성 중이면 ApplyStatus 내부에서 씹힌다.
+        // [반응] 교대 진입 일격: 피해 → 다른 반응형 전부 터짐 → 아래에서 진입 소환수의 상태이상 부여(26/12/04). 전사(상태이상 없음)는 아무것도 안 터뜨린다.
+        if (info.triggersReaction && _status != null && curHP > 0f)
+        {
+            float reactionPower = attackStat != null ? attackStat.ATK * (1f + attackStat.PHYS_AMP) : 0f;
+            _status.TriggerReaction(info.applyStatus ?? StatusType.None, reactionPower, info.attacker);
+        }
+
         if (info.applyStatus.HasValue && _status != null && curHP > 0f)
         {
             StatusType st = info.applyStatus.Value;

@@ -647,9 +647,22 @@ public static class SummonCombatPlaytest
         UnityEngine.Object.Destroy(enemy);
     }
 
-    // 스왑 쿨타임 기준값은 Player Melee 프리팹의 PlayerSkillController 인스펙터 값 하나뿐이다. 여기에 숫자를 따로 적지 않는다.
-    private static float PrefabSwapCooldown() =>
-        AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerSkillController>().SwapCooldownDuration;
+    // 스왑 쿨타임 기준값은 Player Melee 프리팹의 PlayerSkillController 값이고, 제작실 DATA(BALANCE/PLAYER/summons.json)가 있으면 그 값이 덮어쓴다.
+    // 여기에 숫자를 따로 적지 않는다. 실제 쿨 = max(하한, 기본값) — PlayerSkillController.SwapCooldownDuration과 같은 식.
+    private static float PrefabSwapCooldown()
+    {
+        var skills = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerSkillController>();
+        var so = new SerializedObject(skills);
+        float cd = so.FindProperty("swapCooldown").floatValue, floor = so.FindProperty("swapCooldownMin").floatValue;
+        string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "DATA", "BALANCE", "PLAYER", "summons.json");
+        if (System.IO.File.Exists(file))
+        {
+            var data = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(file));
+            if (data["swapCooldown"] != null) cd = (float)data["swapCooldown"];
+            if (data["swapCooldownMin"] != null) floor = (float)data["swapCooldownMin"];
+        }
+        return Mathf.Max(floor, cd);
+    }
 
     
 private static void ClearSwap(PlayerSkillController skills) =>

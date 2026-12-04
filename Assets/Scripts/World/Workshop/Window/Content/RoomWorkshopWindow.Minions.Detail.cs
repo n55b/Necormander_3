@@ -116,11 +116,30 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,"dashModifier/onHitStatus");
         y=MinionRow(detail,y,d,"dashModifier/pushesEnemies");
         y=MinionRow(detail,y,d,"dashModifier/pushForce");
+        // 교대 진입 일격(26/12/04): 이 소환수가 Space 교대로 '들어올 때' 내는 일격. 상태이상은 따로 두지 않고 위 '적중 상태이상'을 쓴다.
+        Section(detail,ref y,"교대 진입 일격 (들어올 때)");
+        y=MinionRow(detail,y,d,"entryStrike/damageMultiplier",note:"0이면 진입 일격 없음");
+        y=MinionRow(detail,y,d,"entryStrike/radius");
+        y=MinionRow(detail,y,d,"entryStrike/causesHitstun");
+        y=LiveNote(detail,y,()=>"건다: "+EntryStatusText(d)+" · 터뜨린다: 그와 다른 반응형(출혈·취약)");
+        y=Note(detail,y,"스왑 탐지 범위 안에서 터뜨릴 적(없으면 가장 가까운 적) 옆에 나타나 원형으로 칩니다. 범위·지연은 플레이어 화면.");
         Section(detail,ref y,"연출");
         y=MinionRow(detail,y,d,"dashAnim/clipDuration");
         y=Explanation(detail,y,d,"dashModifier/");
         y=Note(detail,y+4,"전용 히트박스(hitBoxPrefab)는 Unity 인스펙터. 비우면 플레이어 프리팹 기본 히트박스\n누가 대쉬 공격을 내는지는 플레이어 화면(기본은 현현 소환수)");
         return PlayerRulesButton(detail,y);
+    }
+    // 진입 일격이 거는 상태이상(MainMinionDataSO.ReactionStatus와 같은 순서): 대쉬 적중 상태이상 → 첫 현현 효과 → 없음(아무것도 안 터뜨림).
+    private static string EntryStatusText(DraftStore.Draft d)
+    {
+        if(d.byPath.TryGetValue("dashModifier/onHitStatus",out var f) && f.type.IsEnum)
+        {
+            string v=d.Value(f)?.ToString();
+            if(!string.IsNullOrEmpty(v) && v!=nameof(StatusType.None)) return DesignerInspectorLabels.EnumLabel(f.type,v)+"(대쉬)";
+        }
+        var main=d.entry.source as MainMinionDataSO;
+        var status=main!=null ? main.ReactionStatus : StatusType.None;
+        return status==StatusType.None ? "없음 → 아무것도 터뜨리지 않음" : MinionStandbyInfusion.StatusLabel(status)+"(현현 효과)";
     }
     // 설명창(V)에 보이는 이름·설명·아이콘.
     private int Explanation(RectTransform detail,int y,DraftStore.Draft d,string prefix)

@@ -292,6 +292,42 @@ public class MeleeDodgeController : MonoBehaviour
         return caster;
     }
 
+    // ─── 교대 진입 일격 (Space 교대 때 들어오는 소환수) ──────────────
+    /// <summary>진입 일격을 낼 수 있는가(피해 설정 + 원형 히트박스).</summary>
+    public bool CanCastSummonEntryStrike(MainMinionDataSO main)
+    {
+        var es = main != null ? main.entryStrike : null;
+        return es != null && es.DealsDamage && (es.hitBoxPrefab != null || originHitBoxPrefab != null);
+    }
+
+    /// <summary>
+    /// 들어오는 소환수의 진입 일격: at 을 중심으로 원형 판정 1발. 맞은 적은 피해 → 다른 반응형 터짐 → 이 소환수의 상태이상 부여(CharacterHealth).
+    /// 상태이상은 소환수 단위 상태이상(ReactionStatus), 스택은 동작 1회(REACTIVE_STACKS_PER_ACTION).
+    /// </summary>
+    public bool CastSummonEntryStrike(MainMinionDataSO main, Vector2 at)
+    {
+        if (!CanCastSummonEntryStrike(main) || _player == null || _player.Stat == null) return false;
+        var es = main.entryStrike;
+        StatusType status = main.ReactionStatus;
+        var element = main.dashModifier != null ? main.dashModifier.element : DamageType.Physical;
+        var info = new DamageInfo(_player.Stat.ATK * es.damageMultiplier, element, _player.gameObject, 1f, "진입 일격",
+            causesHitstun: es.causesHitstun, category: DamageCategory.DashAttack,
+            applyStatus: status == StatusType.None ? (StatusType?)null : status);
+        info.statusActionId = DamageInfo.NewStatusAction();
+        info.triggersReaction = true;
+
+        var prefab = es.hitBoxPrefab != null ? es.hitBoxPrefab : originHitBoxPrefab;
+        var box = Instantiate(prefab, at, Quaternion.identity);
+        box.transform.localScale = new Vector3(es.radius * 2f, es.radius * 2f, 1f);
+        main.ApplyHitEffect(box);
+        box.Init(info, Layers.EnemyMask, 0.15f, 0f, true, null);
+        LastEntryStrikeMinion = main;
+        return true;
+    }
+
+    /// <summary>마지막으로 진입 일격을 낸 소환수(툴·점검 표시용).</summary>
+    public MainMinionDataSO LastEntryStrikeMinion { get; private set; }
+
     private float SpawnSummonDashHitBox(MainMinionDataSO main, MinionDashModifier mod, MinionSkillCaster caster, Vector2 origin, Vector2 dir, float dist)
     {
         float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;

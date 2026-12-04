@@ -24,6 +24,10 @@ public class MainMinionDataSO : MinionDataSO
     [Tooltip("이 소환수가 플레이어의 대쉬를 어떻게 바꾸는지.")]
     public MinionDashModifier dashModifier = new MinionDashModifier();
 
+    [Tooltip("Space 교대 때 이 소환수가 '들어오면서' 내는 진입 일격. 맞은 적의 다른 반응형 상태이상(출혈·취약)을 전부 터뜨린 뒤 이 소환수의 상태이상을 건다.\n" +
+             "이 소환수의 상태이상은 대쉬 공격의 적중 상태이상(없으면 첫 현현 효과)을 쓴다.")]
+    public MinionEntryStrike entryStrike = new MinionEntryStrike();
+
     [Tooltip("필드에 나온 이 소환수가 자기 주기로 내는 자동 공격(이름은 옛 '마무리'를 그대로 둔다 — 에셋 직렬화 호환).\n" +
              "주기·발견 범위·공통 피해 배율은 플레이어 공통 규칙이다(기본값은 Player Melee 프리팹의 PlayerSkillController, 제작실 > 게임 콘텐츠 > 플레이어가 DATA로 덮어쓴다).")]
     public MinionFinisher finisher = new MinionFinisher();
@@ -35,6 +39,22 @@ public class MainMinionDataSO : MinionDataSO
     public List<MinionStandbyInfusion> standbyInfusions = new List<MinionStandbyInfusion>();
 
     public bool HasStandbyInfusion => MinionStandbyInfusion.AnyActive(standbyInfusions);
+
+    /// <summary>
+    /// 소환수 단위 상태이상(04 문서 A안: 대쉬·자동 공격·우클릭이 같은 상태이상을 공유). 교대 진입 일격이 터뜨리지 않고 거는 상태이상이다.
+    /// 대쉬 공격의 적중 상태이상 → 없으면 첫 현현 효과의 상태이상 → 없으면 None(전사: 아무것도 터뜨리지 않음).
+    /// </summary>
+    public StatusType ReactionStatus
+    {
+        get
+        {
+            if (dashModifier != null && dashModifier.onHitStatus != StatusType.None) return dashModifier.onHitStatus;
+            if (standbyInfusions != null)
+                foreach (var inf in standbyInfusions)
+                    if (inf != null && inf.IsActive) return inf.status;
+            return StatusType.None;
+        }
+    }
 
     [Header("적중 연출")]
     [Tooltip("피격 대상에게 재생할 완성 이펙트 프리팹. 비우면 히트박스의 기존 연출을 사용한다. 자동 공격·우클릭 스킬·대쉬에 공통 적용.")]

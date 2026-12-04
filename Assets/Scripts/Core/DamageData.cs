@@ -86,6 +86,8 @@ public struct DamageInfo
     [System.NonSerialized] public long statusActionId;
     // 이 동작이 쌓는 반응형 스택. null 이면 StatusRules.REACTIVE_STACKS_PER_ACTION. 우클릭 스킬은 REACTIVE_STACKS_PER_SKILL 을 싣는다.
     [System.NonSerialized] public int? statusStacks;
+    // 교대 진입 일격. 맞은 대상의 반응형 상태이상 중 applyStatus 와 다른 것을 전부 터뜨린 뒤 applyStatus 를 건다(CharacterHealth).
+    [System.NonSerialized] public bool triggersReaction;
 
     private static long nextStatusActionId;
     /// <summary>새 동작 번호. 동작(휘두르기·대시·스킬 시전) 하나에 한 번 받는다.</summary>
@@ -147,6 +149,7 @@ public struct DamageInfo
         this.statusDuration = statusDuration;
         statusActionId = 0;
         statusStacks = null;
+        triggersReaction = false;
     }
 }
 
