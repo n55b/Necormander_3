@@ -74,7 +74,8 @@ public static class RewardProcessor
         if (items == null) return;
         foreach (var it in items)
         {
-            if (it == null || !it.availableAsReward || it.tier > maximumTier || RewardWeight(data, it) <= 0) continue;
+            // 소모품(식권)은 등급 추첨에서 빼고 따로 확률로 굴린다(RestaurantDrops.TryDropTicket).
+            if (it == null || !it.availableAsReward || it.consumable || it.tier > maximumTier || RewardWeight(data, it) <= 0) continue;
             int pending = reserved != null && reserved.TryGetValue(it, out int amount) ? amount : 0;
             if ((ItemPouch.Instance != null ? ItemPouch.Instance.CountOf(it) : 0) + pending < it.MaxStack) pool.Add(it);
         }
@@ -84,7 +85,7 @@ public static class RewardProcessor
     {
         var items = data != null ? data.GET_GROWTH_REGISTRY()?.items : null;
         if (items == null) return false;
-        foreach (var item in items) if (CanOfferItem(item) && item.tier <= maximumTier && RewardWeight(data, item) > 0) return true;
+        foreach (var item in items) if (CanOfferItem(item) && !item.consumable && item.tier <= maximumTier && RewardWeight(data, item) > 0) return true;
         return false;
     }
 
@@ -224,7 +225,7 @@ public static class RewardProcessor
                     displayData = BuildItemDisplayData(so),
                     rawData = so,
                     category = RewardCategory.Item,
-                    goldAmount = shopRegistry.ItemPrice(so.tier)
+                    goldAmount = ShopPrice(shopRegistry, so)
                 });
             }
         }
@@ -241,6 +242,15 @@ public static class RewardProcessor
         }
 
         return results;
+    }
+
+    /// <summary>상점 가격: 아이템의 '가격 직접 지정' → 식권이면 식당 규칙(-1 = 일반 요리 가격) → 등급 가격.</summary>
+    public static int ShopPrice(ShopRegistrySO shop, ItemSO so)
+    {
+        if (so.priceOverride >= 0) return so.priceOverride;
+        var rules = RestaurantData.Rules;
+        if (rules != null && rules.mealTicket == so) return rules.TicketPrice;
+        return shop != null ? shop.ItemPrice(so.tier) : so.Price;
     }
 
     // --- 세부 필터링 로직 ---

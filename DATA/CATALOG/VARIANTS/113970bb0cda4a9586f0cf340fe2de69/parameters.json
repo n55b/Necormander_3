@@ -1,0 +1,10 @@
+{
+  "description": "야전식당에서 일반 메뉴 하나를 골드 없이 주문하고, 이번 층 식사를 한 번 더 합니다. 방문당 1장, 특산 요리는 안 됩니다.",
+  "shopDescription": "식당에서 한 끼 더(일반 메뉴 무료).",
+  "icon": "",
+  "tier": "Tier4",
+  "maxStack": "3",
+  "availableAsReward": "True",
+  "consumable": "True",
+  "priceOverride": "-1"
+}

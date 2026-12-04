@@ -282,6 +282,7 @@ public sealed partial class RoomWorkshopWindow
             var price=WorkshopUI.Label(tierRow,item.Price+" G",212,0,26,22,8);
             price.color=item.TierColor; price.overflowMode=TextOverflowModes.Overflow;
         }
+        y=FieldRow(detail,y,d,"priceOverride",note:item.priceOverride>=0 ? null : "등급 가격 "+item.Price+" G");
         y=FieldRow(detail,y,d,"maxStack");
         y=FieldRow(detail,y,d,"description",lines:3);
         y=FieldRow(detail,y,d,"shopDescription",lines:2);
@@ -297,6 +298,7 @@ public sealed partial class RoomWorkshopWindow
             bool InShop()=>shop!=null && shop.itemPool.Contains(item);
             string result=!item.availableAsReward ? "보상·상점에 나오지 않습니다(등장 꺼짐)" : InShop() ? "방 보상과 상점에 나옵니다" : "방 보상에 나옵니다";
             y=FieldRow(detail,y,d,"availableAsReward",note:result,redraw:true);
+            y=FieldRow(detail,y,d,"consumable",note:item.consumable ? "방 보상 등급 추첨에서 빠집니다(식권은 식당 규칙 확률)" : null,redraw:true);
             if(shop!=null)
             {
                 var row=WorkshopUI.Box(detail,"상점 진열",0,y,DetailW-6,24,Color.clear);
