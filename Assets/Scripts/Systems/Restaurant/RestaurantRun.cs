@@ -249,6 +249,67 @@ public static class RestaurantRun
         return null;
     }
 
+    // ── 특산 메뉴·해금·태그 ───────────────────────────────────────────
+    /// <summary>음식이 더하는 태그 수(버프 요리의 태그면 그 요리의 태그 보너스, 식당 규칙 상한까지). 지금 버프 요리만 센다.</summary>
+    public static int TagBonus(BuildTag tag)
+    {
+        if (BuffFood == null || tag == BuildTag.None || BuffFood.tag != tag) return 0;
+        int cap = RestaurantData.Rules != null ? RestaurantData.Rules.maxTagBonus : 2;
+        return Mathf.Clamp(BuffFood.tagBonus, 0, cap);
+    }
+
+    /// <summary>
+    /// 이번 층 특산 메뉴: 해금했고 재료를 가진 특산 요리 중 가중치(기본 + 태그당 × 그 태그 수) 추첨. 층마다 한 번 굴려 다시 들어와도 같다.
+    /// 재료가 없어 고를 것이 없으면 굴리지 않는다(나중에 재료를 얻으면 그때 굴린다).
+    /// </summary>
+    public static List<FoodSO> SpecialMenu()
+    {
+        var rules = RestaurantData.Rules;
+        if (rules == null) return new List<FoodSO>();
+        var menu = specialMenu.Select(RestaurantData.FindFood).Where(f => f != null && !f.onHold && RestaurantMeta.IsRecipeUnlocked(f)).ToList();
+        if (menu.Count > 0) return menu;
+        specialMenu.Clear();
+        var pool = RestaurantData.Foods().Where(f => f.kind == FoodKind.Special && !f.onHold && RestaurantMeta.IsRecipeUnlocked(f) && IngredientCount(f.ingredient) > 0).ToList();
+        for (int i = 0; i < rules.specialSlots && pool.Count > 0; i++)
+        {
+            float total = pool.Sum(f => Weight(rules, f));
+            float roll = UnityEngine.Random.value * total;
+            int pick = pool.Count - 1;
+            for (int k = 0; k < pool.Count; k++) { roll -= Weight(rules, pool[k]); if (roll < 0f) { pick = k; break; } }
+            menu.Add(pool[pick]); pool.RemoveAt(pick);
+        }
+        specialMenu.AddRange(menu.Select(f => f.name));
+        return menu;
+    }
+    private static float Weight(RestaurantRulesSO rules, FoodSO food) => Mathf.Max(0.0001f, rules.specialWeightBase + rules.specialWeightPerTag * BuildTags.Count(food.tag));
+
+    /// <summary>방금 해금한 특산 레시피를 이번 방문 메뉴에 바로 올린다(칸이 차 있으면 맨 뒤를 밀어낸다).</summary>
+    public static void AddToSpecialMenu(FoodSO special)
+    {
+        var rules = RestaurantData.Rules;
+        if (special == null || rules == null) return;
+        SpecialMenu();
+        specialMenu.Remove(special.name);
+        specialMenu.Insert(0, special.name);
+        while (specialMenu.Count > Mathf.Max(1, rules.specialSlots)) specialMenu.RemoveAt(specialMenu.Count - 1);
+        Changed?.Invoke();
+    }
+
+    /// <summary>재료를 들고 요리사에게 말을 걸면 해금되는 특산 레시피(힌트 공개 + 재료 보유 + 아직 해금 안 함, 보류 제외).</summary>
+    public static IEnumerable<FoodSO> PendingUnlocks()
+        => RestaurantData.Foods().Where(f => f.kind == FoodKind.Special && !f.onHold && !RestaurantMeta.IsRecipeUnlocked(f)
+            && RestaurantMeta.IsHintRevealed(f) && IngredientCount(f.ingredient) > 0);
+
+    /// <summary>재료가 없을 때 특산 칸의 실루엣: 이 층 스테이지 재료를 쓰는 특산 요리 중 해금했거나 힌트가 공개된 것.</summary>
+    public static List<FoodSO> SpecialSilhouettes()
+    {
+        var rules = RestaurantData.Rules;
+        var stage = RestaurantData.IngredientForStage(RestaurantData.StageOf(Floor));
+        return RestaurantData.Foods().Where(f => f.kind == FoodKind.Special && !f.onHold && (stage == null || f.ingredient == stage)
+                && (RestaurantMeta.IsRecipeUnlocked(f) || RestaurantMeta.IsHintRevealed(f)))
+            .Take(rules != null ? rules.specialSlots : 3).ToList();
+    }
+
     // ── 특산 재료 ─────────────────────────────────────────────────────
     public static int IngredientCount(SpecialIngredientSO ingredient)
         => ingredient != null && ingredients.TryGetValue(ingredient.name, out int n) ? n : 0;
