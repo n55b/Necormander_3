@@ -3,7 +3,7 @@ using UnityEngine;
 
 // RoomPrefabDataSO와 방 프리팹은 enum의 정수값을 저장한다. 새 값은 끝에 추가한다.
 // 증강 방의 보상은 전투 전에 고른 카드가 정한다. 강화 상점은 일반 상점과 층당 수를 따로 관리한다.
-public enum RoomType { [UnityEngine.InspectorName("생성")] Spawn, [UnityEngine.InspectorName("일반")] Normal, [UnityEngine.InspectorName("엘리트")] Elite, [UnityEngine.InspectorName("보상")] Reward, [UnityEngine.InspectorName("상점")] Shop, [UnityEngine.InspectorName("보스")] Boss, [UnityEngine.InspectorName("증강")] Augment, [UnityEngine.InspectorName("강화 상점")] EnhanceShop }
+public enum RoomType { [UnityEngine.InspectorName("생성")] Spawn, [UnityEngine.InspectorName("일반")] Normal, [UnityEngine.InspectorName("엘리트")] Elite, [UnityEngine.InspectorName("보상")] Reward, [UnityEngine.InspectorName("상점")] Shop, [UnityEngine.InspectorName("보스")] Boss, [UnityEngine.InspectorName("증강")] Augment, [UnityEngine.InspectorName("강화 상점")] EnhanceShop, [UnityEngine.InspectorName("식당")] Restaurant }
 // Item은 주머니 아이템이다. MinionEnhance와 MinionEvolve는 rawData에 대상 MainMinionDataSO를 담는다.
 public enum RewardCategory { [UnityEngine.InspectorName("소환수")] Minion, [UnityEngine.InspectorName("변이")] Metamorphosis, [UnityEngine.InspectorName("보물")] Treasure, [UnityEngine.InspectorName("골드")] Gold, [UnityEngine.InspectorName("장비")] Equipment = 5, [UnityEngine.InspectorName("아이템")] Item, [UnityEngine.InspectorName("소환수 강화")] MinionEnhance, [UnityEngine.InspectorName("소환수 진화")] MinionEvolve }
 

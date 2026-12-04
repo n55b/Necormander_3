@@ -332,21 +332,24 @@ public sealed partial class RoomWorkshopWindow
         return Note(detail,y,code)+4;
     }
     // 효과 카드: 배경 틀을 먼저 두고 행은 상세 열에 그린 뒤 틀 높이를 맞춘다(행 폭이 상세 열 폭이라 틀 안에 넣으면 넘친다).
-    private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ItemSO item,int n)
+    private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ItemSO item,int n)=>EffectCard(detail,y,d,item,"effects",()=>item.effects,n);
+    // 효과 카드 일반판: owner의 최상위 목록 list(ItemEffect 원소, LISTS/<list>). 요리 버프(FoodSO.buffEffects)도 같은 카드를 쓴다.
+    // effects는 매번 다시 읽는다(값을 적용할 때마다 새 원소가 다시 만들어진다).
+    private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ScriptableObject owner,string list,Func<List<ItemEffect>> effects,int n)
     {
-        var effect=item.effects[n];
+        var effect=effects()[n];
         if(effect==null) return Note(detail,y,(n+1)+". 빈 효과 칸 · 게임에서 무시됩니다(Unity에서 정리)");
-        string id=effect.id, prefix=ItemAuthoring.EffectPath(effect);
-        ItemEffect Live()=>item.effects?.FirstOrDefault(x=>x!=null && x.id==id);   // 값을 적용할 때마다 새 원소는 다시 만들어진다
+        string id=effect.id, prefix=list+"/@"+Uri.EscapeDataString(effect.id ?? "");
+        ItemEffect Live()=>effects()?.FirstOrDefault(x=>x!=null && x.id==id);
         string V(string leaf)=>d.byPath.TryGetValue(prefix+"/"+leaf,out var f) ? d.Value(f) : null;
         var info=ItemAuthoring.EffectTypes.FirstOrDefault(t=>t.type==effect.GetType());
         int top=y;
         var card=WorkshopUI.Frame(detail,"효과/"+id,0,y,DetailW-6,20).rectTransform;
         WorkshopUI.Label(card,(n+1)+". "+(info.name ?? effect.GetType().Name),4,2,234,16,10);
         void Structure(Action<Dictionary<string,string>,JObject> change)=>Safe(()=>{ DraftStore.Edit(d,change); Draw(page); });
-        WorkshopUI.Button(card,"▲",244,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,item,"effects",id,-1)),false,"효과/"+id+"/위").interactable=n>0;
-        WorkshopUI.Button(card,"▼",262,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,item,"effects",id,1)),false,"효과/"+id+"/아래").interactable=n<item.effects.Count-1;
-        WorkshopUI.Button(card,"×",280,2,16,16,()=>Structure((f,v)=>ProjectStructure.RemoveElement(f,v,item,"effects",id)),false,"효과/"+id+"/삭제");
+        WorkshopUI.Button(card,"▲",244,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,owner,list,id,-1)),false,"효과/"+id+"/위").interactable=n>0;
+        WorkshopUI.Button(card,"▼",262,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,owner,list,id,1)),false,"효과/"+id+"/아래").interactable=n<effects().Count-1;
+        WorkshopUI.Button(card,"×",280,2,16,16,()=>Structure((f,v)=>ProjectStructure.RemoveElement(f,v,owner,list,id)),false,"효과/"+id+"/삭제");
         y+=22;
         if(!string.IsNullOrEmpty(info.help)) y=Note(detail,y,info.help.Split(new[]{". "},StringSplitOptions.None)[0].TrimEnd('.')+".");
         static string Short(string label)=>label.Contains(" · ") ? label.Substring(label.LastIndexOf(" · ",StringComparison.Ordinal)+3) : label;
@@ -390,16 +393,18 @@ public sealed partial class RoomWorkshopWindow
         card.sizeDelta=new Vector2(DetailW-6,y-top+2);
         return y+6;
     }
-    private void OpenEffectTypes(DraftStore.Draft d,ItemSO item)
+    private void OpenEffectTypes(DraftStore.Draft d,ItemSO item)=>OpenEffectTypes(d,item,"effects",null);
+    // allow: 고를 수 있는 효과 종류(null = 전부). 요리 버프는 게임이 적용하는 종류(능력치 보정·방 입장 보호막)만 보인다.
+    private void OpenEffectTypes(DraftStore.Draft d,ScriptableObject owner,string list,Func<Type,bool> allow)
     {
-        var types=ItemAuthoring.EffectTypes;
+        var types=ItemAuthoring.EffectTypes.Where(t=>allow==null || allow(t.type)).ToList();
         var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"효과 종류 선택"),"효과 종류",160,40,320,12+types.Count*34).rectTransform;
         for(int i=0;i<types.Count;i++)
         {
             var t=types[i];
             WorkshopUI.Button(box,t.name,8,8+i*34,304,18,()=>Safe(()=>{
                 WorkshopUI.CloseOverlay();
-                DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,item,"effects",t.type));
+                DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,owner,list,t.type));
                 Draw(page);
             }),false,"효과 종류/"+t.name);
             WorkshopUI.Label(box,t.help,10,27+i*34,300,12,8).overflowMode=TextOverflowModes.Truncate;

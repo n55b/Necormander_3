@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9faa404ed913bc41a06b095a84addd4, type: 3}
+  m_Name: MinionFoodPreferences
+  m_EditorClassIdentifier: 
+  preferences:
+  - id: 6ac6f9c0cfb5
+    minion: {fileID: 11400000, guid: 1249b3e99bee40e1a4fa574ab04a2b28, type: 2}
+    style: 3
+    damageBonus: 0.3
+    infusionChanceBonus: 0
+    bleedDurationBonus: 0
+    bleedBurstRatioBonus: 0
+    exposeBonusPerStackBonus: 0
+    reactionText: "\uAD6C\uC774\uB2E4! \u2665"
+  - id: 8421fcaac9a7
+    minion: {fileID: 11400000, guid: 185591aae855e5148a38b28828bc411e, type: 2}
+    style: 1
+    damageBonus: 0.2
+    infusionChanceBonus: 0.2
+    bleedDurationBonus: 0
+    bleedBurstRatioBonus: 0
+    exposeBonusPerStackBonus: 0.01
+    reactionText: "\uC774 \uB9DB\uC774\uC9C0 \u2665"
+  - id: e65dc3ed971c
+    minion: {fileID: 11400000, guid: aba98b29fd979f046bbee72340bf136f, type: 2}
+    style: 1
+    damageBonus: 0.2
+    infusionChanceBonus: 0.2
+    bleedDurationBonus: 0
+    bleedBurstRatioBonus: 0
+    exposeBonusPerStackBonus: 0.01
+    reactionText: "\uC774 \uB9DB\uC774\uC9C0 \u2665"
+  - id: b698249b7fea
+    minion: {fileID: 11400000, guid: fbe2e70e9e4c55f4e84795ef45124169, type: 2}
+    style: 2
+    damageBonus: 0.2
+    infusionChanceBonus: 0.2
+    bleedDurationBonus: 2
+    bleedBurstRatioBonus: 0.06
+    exposeBonusPerStackBonus: 0
+    reactionText: "\uB728\uB048\uD558\uAD70 \u2665"
+  - id: f97c67728d17
+    minion: {fileID: 11400000, guid: 7750a5a0d601700409f162632b1b2244, type: 2}
+    style: 2
+    damageBonus: 0.2
+    infusionChanceBonus: 0.2
+    bleedDurationBonus: 2
+    bleedBurstRatioBonus: 0.06
+    exposeBonusPerStackBonus: 0
+    reactionText: "\uB728\uB048\uD558\uAD70 \u2665"

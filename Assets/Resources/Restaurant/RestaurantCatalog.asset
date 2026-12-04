@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3a58becc3176a449a46f2e2a2229b63, type: 3}
+  m_Name: RestaurantCatalog
+  m_EditorClassIdentifier: 
+  rules: {fileID: 11400000, guid: 56300e94be7229d4181b8a0d3e11c2eb, type: 2}
+  preferences: {fileID: 11400000, guid: ec20ff99af8907f43b72a2d936439d3f, type: 2}
+  kitchen: {fileID: 11400000, guid: fbb9dbcddd727f64abc20b3a82ef5e4a, type: 2}

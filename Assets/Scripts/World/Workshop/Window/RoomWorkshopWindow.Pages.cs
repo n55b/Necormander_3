@@ -63,6 +63,9 @@ public sealed partial class RoomWorkshopWindow
         // 사운드(묶음 화면 + 전체 음원, Sound.cs). F6은 오브젝트 보기면 그 프로필을 쓰는 첫 소환수를 칸 1에 장착한다.
         pages[(int)Page.Sound]       =new PageEntry{Draw=DrawSound,Save=SaveSound,Draft=()=>SoundDraft,Trial=StartContentTrial,Keys=SoundKeys,Reset=ResetSound,
             Area=Area.Content,Tab=("사운드",44,"탭/사운드"),Open=()=>OpenSound(null)};
+        // 식당(묶음 화면, Restaurant.cs): 요리·특산 재료·선호 음식·식당 규칙·마을 성장·방 배치. F6은 빈 시험장이다.
+        pages[(int)Page.Restaurant]  =new PageEntry{Draw=DrawRestaurant,Save=()=>SaveGroup(restaurant),Draft=()=>restaurant.draft,Trial=StartContentTrial,
+            Keys=()=>GroupKeys(restaurant),Reset=()=>ResetGroups(restaurant),Area=Area.Content,Tab=("식당",32,"탭/식당"),Open=()=>OpenRestaurant(null)};
     }
     private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }

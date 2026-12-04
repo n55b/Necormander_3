@@ -17,7 +17,7 @@ public sealed partial class RoomWorkshopWindow
         ("플레이어","플레이어 수치",null,Page.Balance),("소환수","소환수","BALANCE/MINION",Page.Minions),
         ("몬스터","몬스터","BALANCE/ENEMY",Page.Monsters),("아이템","아이템","BALANCE/ITEMS",Page.Items),
         ("장비","장비","BALANCE/EQUIPMENT",Page.Equipment),("상태이상","상태이상","BALANCE/STATUS",Page.Status),
-        ("화면·연출","화면·연출","PRESENTATION/",Page.Presentation),("사운드","사운드","AUDIO/",Page.Sound),
+        ("화면·연출","화면·연출","PRESENTATION/",Page.Presentation),("사운드","사운드","AUDIO/",Page.Sound),("식당","식당","BALANCE/RESTAURANT",Page.Restaurant),
         ("대사","대사 편집",null,Page.Dialogue),("번역","UI·보상 번역",null,Page.Translations),("아트","아트 원본",null,Page.Art),
         ("플레이테스트","플레이테스트",null,Page.Content),("모든 수치","콘텐츠 수치",null,Page.Parameters),
     };
@@ -39,13 +39,16 @@ public sealed partial class RoomWorkshopWindow
     // 원본 소환수 스킬은 skillName(비면 에셋 이름), 새 콘텐츠 스킬은 title. 장비는 equipmentName(새 장비는 변형 이름이 그 칸에 들어간다). 설정 SO는 SettingTitles.
     // UI 소리·플레이어 소리·소리 프로필은 원본 = 에셋 이름(프로필은 그림 프리팹 이름), 새 프로필 = title이다(e.Title, 명세 7.1).
     internal static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source!=null && SettingTitles.TryGetValue(e.source.GetType(),out var setting) ? setting :
+        e.source!=null && RestaurantTitles.TryGetValue(e.source.GetType(),out var restaurantTitle) ? restaurantTitle :
+        e.source is FoodSO food && !string.IsNullOrWhiteSpace(food.foodName) ? food.foodName :
+        e.source is SpecialIngredientSO ingredient && !string.IsNullOrWhiteSpace(ingredient.ingredientName) ? ingredient.ingredientName :
         e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? MonsterName(e) :
         e.source is MinionSkillSO skill && !IsItemVariant(e) && !string.IsNullOrWhiteSpace(skill.skillName) ? skill.skillName :
         e.source is EquipmentSO eq && !string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.equipmentName : e.Title;
     // 몬스터 타일은 적·군집·AI 패턴(Minion 폴더 패턴과 새 콘텐츠 포함)을, 소환수 타일은 메인 소환수와 소환수 스킬을 센다(Minion 폴더 패턴은 몬스터가 먼저).
     // 사운드 타일은 UI 소리·플레이어 소리·소리 프로필(새 프로필 포함). 연출 카탈로그는 화면·연출 소속이다(소리 칸도 같은 문서).
     private static string TileOf(Entry e)=>e.source is ItemSO ? "아이템" : e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO ? "몬스터" :
-        e.source is MainMinionDataSO or MinionSkillSO ? "소환수" : e.source is EquipmentSO ? "장비" : IsSetting(e) ? "화면·연출" : IsSound(e) ? "사운드" :
+        e.source is MainMinionDataSO or MinionSkillSO ? "소환수" : e.source is EquipmentSO ? "장비" : IsSetting(e) ? "화면·연출" : IsSound(e) ? "사운드" : IsRestaurant(e) ? "식당" :
         contentTiles.FirstOrDefault(t=>t.group!=null && e.group.StartsWith(t.group,StringComparison.Ordinal)).id ?? "콘텐츠 수치";
     private void OpenTile((string caption,string id,string group,Page open) tile)
     {
@@ -61,6 +64,7 @@ public sealed partial class RoomWorkshopWindow
     {
         if(EnsureCatalog().Any(e=>e.Document==document && IsSetting(e))){ OpenPresentation(document); return; }
         if(dataCatalog.Any(e=>e.Document==document && IsSound(e))){ OpenSound(document); return; }
+        if(dataCatalog.Any(e=>e.Document==document && IsRestaurant(e))){ OpenRestaurant(document); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is ItemSO)){ OpenItems(document); return; }
         if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO)){ OpenMonsters(document); return; }
@@ -87,8 +91,9 @@ public sealed partial class RoomWorkshopWindow
         for(int i=0;i<contentTiles.Length;i++)
         {
             var tile=contentTiles[i];
+            // 6×2 격자 뒤의 타일(플레이테스트·모든 수치)은 마지막 줄이다. 모든 수치는 늘 맨 왼쪽(12,152), 나머지는 그 오른쪽부터.
             bool last=i==contentTiles.Length-1;
-            int x=last ? 12 : 12+i%6*103, y=last ? 152 : 62+i/6*44;
+            int x=last ? 12 : i<12 ? 12+i%6*103 : 12+(i-11)*103, y=last || i>=12 ? 152 : 62+i/6*44;
             var button=Btn(tile.caption,x,y,98,40,()=>OpenTile(tile),false,tile.id);
             button.interactable=authoring || tile.id==PlaytestTile;
             int unsaved=authoring ? UnsavedIn(tile.id) : 0;
@@ -101,10 +106,11 @@ public sealed partial class RoomWorkshopWindow
         }
         if(authoring)
         {
-            WorkshopUI.Label(content,"최근",118,152,34,24);
-            WorkshopUI.Label(content,"고정",118,180,34,24);
-            int k=0; foreach(var e in RecentContent()) ContentChip("최근",e,154+k++*118,152,114,24);
-            k=0; foreach(var e in PinnedContent()) ContentChip("고정",e,154+k++*118,180,114,24);
+            int chips=12+(Math.Max(1,contentTiles.Length-12))*103-1;   // 마지막 줄 타일 오른쪽(타일 2개면 x220)
+            WorkshopUI.Label(content,"최근",chips,152,34,24);
+            WorkshopUI.Label(content,"고정",chips,180,34,24);
+            int k=0; foreach(var e in RecentContent()) ContentChip("최근",e,chips+36+k++*118,152,114,24);
+            k=0; foreach(var e in PinnedContent()) ContentChip("고정",e,chips+36+k++*118,180,114,24);
             return;
         }
         WorkshopUI.Label(content,"프로젝트 연결 필요 · 저장은 체크아웃에 연결한 프로젝트 DATA에서만 됩니다.",12,214,612,22,12);

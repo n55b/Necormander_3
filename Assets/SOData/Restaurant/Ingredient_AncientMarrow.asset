@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 552d2b0dac5ebc643aa504a558e9b75a, type: 3}
+  m_Name: Ingredient_AncientMarrow
+  m_EditorClassIdentifier: 
+  ingredientName: "\uACE0\uB300 \uACE8\uC218"
+  description: "\uC720\uC801 \uAE4A\uC740 \uACF3 \uD574\uACE8\uC758 \uBF08\uC5D0
+    \uAF49 \uCC2C \uACE8\uC218. 1\uC2A4\uD14C\uC774\uC9C0 \uD2B9\uC0B0 \uC7AC\uB8CC."
+  icon: {fileID: 0}
+  onHold: 0
+  stage: 1
+  dropFromElite: 1
+  dropFromBoss: 1
+  dropCount: 1
+  sellRatio: -1

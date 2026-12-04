@@ -165,7 +165,7 @@ public sealed partial class RoomWorkshopWindow
     internal string[] CheckScreenMenu => workspace.GetComponentsInChildren<Button>(false).Where(b => b.transform.parent.name == "Tab menu")
         .OrderByDescending(b => ((RectTransform)b.transform).anchoredPosition.y).Select(b => b.name).ToArray();
     // 묶음 화면(화면·연출, 사운드 화면이면 사운드)의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출·사운드 검사가 읽는다.
-    private GroupScreen CheckScreen => page == Page.Sound ? sound : presentation;
+    private GroupScreen CheckScreen => page == Page.Sound ? sound : page == Page.Restaurant ? restaurant : presentation;
     internal (string document, string key, string title, string[] paths)[] CheckGroups =>
         CheckScreen.rows?.Select(g => (g.entry.Document, g.key, g.title, g.paths.ToArray())).ToArray() ?? Array.Empty<(string, string, string, string[])>();
     internal string CheckGroup => CheckScreen.group?.Id;
@@ -1444,6 +1444,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("장비", "Equipment", new[] { RoomWorkshopWindow.ScreenPick, "탭/장비" }, "장비 검색"),
             ("화면·연출", "Presentation", new[] { RoomWorkshopWindow.ScreenPick, "탭/화면·연출" }, "연출 검색"),
             ("사운드", "Sound", new[] { RoomWorkshopWindow.ScreenPick, "탭/사운드" }, "소리 검색"),
+            ("식당", "Restaurant", new[] { RoomWorkshopWindow.ScreenPick, "탭/식당" }, "식당 검색"),
             ("플레이어", "Balance", new[] { RoomWorkshopWindow.ScreenPick, "탭/플레이어" }, null),
             ("모든 수치", "Parameters", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
             ("대사", "Dialogue", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "대사 편집" }, null),
@@ -1488,7 +1489,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         pick.onClick.Invoke();
         var rows = window.CheckScreenMenu;
         window.CheckButton(RoomWorkshopWindow.ScreenPick)?.onClick.Invoke();
-        string[] expected = { "게임 콘텐츠", "탭/플레이어", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비", "탭/화면·연출", "탭/사운드" };
+        string[] expected = { "게임 콘텐츠", "탭/플레이어", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비", "탭/화면·연출", "탭/사운드", "탭/식당" };
         if (!rows.SequenceEqual(expected)) return "목록 행이 " + string.Join(", ", rows) + "입니다.";
         return window.CheckTabMenu ? "다시 눌러도 목록이 닫히지 않았습니다." : null;
     }
@@ -1536,6 +1537,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("콘텐츠 · 장비 화면", WorkshopEquipmentCheck.Run(Capture("equipment")), 600);
         yield return Stage("콘텐츠 · 화면·연출 화면", WorkshopPresentationCheck.Run(Capture("presentation")), 600);
         yield return Stage("콘텐츠 · 사운드 화면", WorkshopSoundCheck.Run(Capture("sound")), 600);
+        yield return Stage("콘텐츠 · 식당 화면", WorkshopRestaurantCheck.Run(Capture("restaurant")), 600);
     }
     // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
     // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.

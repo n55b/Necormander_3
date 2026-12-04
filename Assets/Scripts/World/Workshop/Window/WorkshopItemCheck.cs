@@ -288,7 +288,7 @@ public static class WorkshopItemCheck
         // 16. 게임 콘텐츠 [화면 고르기]: 허브와 전용 화면 여덟이 목록 행이고, 목록으로 도메인을 오가도 미저장 초안이 남는다
         Click(RoomWorkshopWindow.ScreenPick); yield return Frames();
         var tabs=Object.FindObjectsByType<RoomWorkshopWindow>(FindObjectsSortMode.None).Single().CheckScreenMenu;
-        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드","탭/식당"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
         yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();

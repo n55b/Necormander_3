@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Special_MarrowCharcoalGrill
+  m_EditorClassIdentifier: 
+  foodName: "\uACE8\uC218 \uC22F\uBD88\uAD6C\uC774"
+  description: "\uACE0\uB300 \uACE8\uC218\uB97C \uC22F\uBD88\uC5D0 \uAD6C\uC6E0\uB2E4."
+  icon: {fileID: 0}
+  kind: 2
+  style: 0
+  onHold: 0
+  startsUnlocked: 0
+  healRatio: 0.3
+  price: -1
+  buffEffects:
+  - rid: 7996499667414679649
+  - rid: 7996499667414679650
+  tag: 1
+  tagBonus: 2
+  linkedRecipe: {fileID: 11400000, guid: 9bdd9db5f9b33f749839c2c55ad8c55e, type: 2}
+  ingredient: {fileID: 11400000, guid: 148685696360b344fa71471a5667414d, type: 2}
+  hintDialogue: 
+  unlockDialogue: chef_unlock_marrow_grill
+  references:
+    version: 2
+    RefIds:
+    - rid: 7996499667414679649
+      type: {class: ItemStatEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: 6ba6d647ae91
+        label: 
+        displayText: 
+        statType: 13
+        value: 8
+        isPercent: 0
+    - rid: 7996499667414679650
+      type: {class: ItemStatEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: 18b422e324dd
+        label: 
+        displayText: 
+        statType: 14
+        value: 15
+        isPercent: 0
