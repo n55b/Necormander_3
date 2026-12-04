@@ -534,15 +534,15 @@ RestaurantRulesSO.ingredientSellRatio|재료 매입 비율|요리사가 사 주�
 RestaurantRulesSO.maxTagBonus|음식 태그 상한|음식으로 늘어나는 태그의 상한입니다.|개
 RestaurantRulesSO.cookName|요리사 이름|메뉴 창 제목과 대사 화자 이름입니다.
 VillageKitchenSO.expandCandidates|메뉴 늘리기 후보 수|요리사가 보여 주는 후보 수입니다. 남은 레시피가 적으면 그만큼만 나옵니다.|개
-VillageKitchenSO.expandBaseCost|메뉴 늘리기 기본 비용|첫 메뉴 늘리기 비용입니다.|금화
+VillageKitchenSO.expandBaseCost|메뉴 늘리기 기본 비용|첫 메뉴 늘리기 비용입니다.|페소
 VillageKitchenSO.expandCostGrowth|메뉴 늘리기 비용 증가|늘릴 때마다 비용에 곱하는 값입니다.|배
-VillageKitchenSO.researchBaseCost|연구 기본 비용|★1 → ★2 연구 비용입니다.|금화
+VillageKitchenSO.researchBaseCost|연구 기본 비용|★1 → ★2 연구 비용입니다.|페소
 VillageKitchenSO.researchCostGrowth|연구 비용 증가|★가 오를 때마다 비용에 곱하는 값입니다.|배
 VillageKitchenSO.maxStars|최대 ★|해금하면 ★1입니다.|★
 VillageKitchenSO.buffBonusPerStar|★당 버프 증가|★가 하나 오를 때마다 버프 수치에 더하는 비율입니다. 연결된 특산 요리에도 적용됩니다.|%|100
-VillageKitchenSO.goldToCoinRatio|골드 → 금화 비율|런이 끝날 때 남은 골드를 금화로 바꾸는 비율입니다.|%|100
-VillageKitchenSO.eliteCoins|엘리트 금화|엘리트 1마리 처치당 금화입니다.|금화
-VillageKitchenSO.bossCoins|보스 금화|스테이지 보스 처치당 금화입니다.|금화
+VillageKitchenSO.goldToCoinRatio|골드 → 페소 비율|런이 끝날 때 남은 골드를 페소로 바꾸는 비율입니다.|%|100
+VillageKitchenSO.eliteCoins|엘리트 페소|엘리트 1마리 처치당 페소입니다.|페소
+VillageKitchenSO.bossCoins|보스 페소|스테이지 보스 처치당 페소입니다.|페소
 VillageKitchenSO.settleOnDeath|죽어도 정산|끄면 보스를 잡고 끝난 런만 정산합니다.
 ItemSO.priceOverride|가격 직접 지정|-1이면 등급 가격입니다. 0 이상이면 상점에서 이 가격에 팝니다.|G
 ItemSO.consumable|소모품|켜면 다른 시스템이 써서 없애는 아이템입니다(식권). 능력치 효과·태그 집계에 들지 않습니다.

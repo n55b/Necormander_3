@@ -5,7 +5,7 @@ using UnityEngine;
 
 /// <summary>
 /// 야전식당 런 상태(노션 「야전식당」 2·3·4·5번): 이번 층 식사 횟수·식권 사용, 지금 버프 요리(다음 식사 전까지), 이번 층 메뉴 추첨,
-/// 특산 재료, 엘리트·보스 처치 수(금화 정산). 정적 상태이고, 층을 옮길 때는 씬이 다시 로드되므로 SaveData.restaurant로 넘긴다
+/// 특산 재료, 엘리트·보스 처치 수(페소 정산). 정적 상태이고, 층을 옮길 때는 씬이 다시 로드되므로 SaveData.restaurant로 넘긴다
 /// (GameManager.RunProgress). 플레이어가 새로 생기면 Refresh가 버프를 다시 건다(ItemPouch와 같은 출처 하나 방식).
 /// </summary>
 public static class RestaurantRun
@@ -336,7 +336,7 @@ public static class RestaurantRun
         return true;
     }
 
-    // ── 처치 기록(금화 정산·재료 드랍) ─────────────────────────────────
+    // ── 처치 기록(페소 정산·재료 드랍) ─────────────────────────────────
     public static void OnEliteDefeated(int floor)
     {
         ElitesKilled++;
@@ -350,13 +350,13 @@ public static class RestaurantRun
         if (RestaurantData.Rules != null && RestaurantData.Rules.clearBuffOnStageBoss && BuffFood != null) ClearBuff();
     }
 
-    // ── 금화 정산(런 종료) ─────────────────────────────────────────────
+    // ── 페소 정산(런 종료) ─────────────────────────────────────────────
     private static bool _settled;
-    /// <summary>방금 정산한 금화(게임 오버·클리어 화면 문구). 정산 전이면 -1.</summary>
+    /// <summary>방금 정산한 페소(게임 오버·클리어 화면 문구). 정산 전이면 -1.</summary>
     public static int LastSettledCoins { get; private set; } = -1;
 
     /// <summary>
-    /// 런이 끝났다(사망 또는 스테이지 보스 클리어): 남은 골드 × 비율 + 엘리트·보스 처치 수로 금화를 정산해 메타 저장에 더한다. 한 런에 한 번.
+    /// 런이 끝났다(사망 또는 스테이지 보스 클리어): 남은 골드 × 비율 + 엘리트·보스 처치 수로 페소를 정산해 메타 저장에 더한다. 한 런에 한 번.
     /// 마을 성장의 '죽어도 정산'을 끄면 사망한 런은 0이다.
     /// </summary>
     public static int SettleRun(bool died)
@@ -369,7 +369,7 @@ public static class RestaurantRun
         int coins = Mathf.FloorToInt(gold * kitchen.goldToCoinRatio) + ElitesKilled * kitchen.eliteCoins + BossesKilled * kitchen.bossCoins;
         LastSettledCoins = Mathf.Max(0, coins);
         RestaurantMeta.AddCoins(LastSettledCoins);
-        Debug.Log($"[Restaurant] 금화 정산 +{LastSettledCoins} (골드 {gold} × {kitchen.goldToCoinRatio}, 엘리트 {ElitesKilled}, 보스 {BossesKilled}, 사망 {died})");
+        Debug.Log($"[Restaurant] 페소 정산 +{LastSettledCoins} (골드 {gold} × {kitchen.goldToCoinRatio}, 엘리트 {ElitesKilled}, 보스 {BossesKilled}, 사망 {died})");
         return LastSettledCoins;
     }
 

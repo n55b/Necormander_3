@@ -8,7 +8,7 @@ public static class DemoDataReset
     private static void ResetOnLaunch()
     {
         SaveSystem.DeleteSave();
-        RestaurantMeta.DeleteFile();   // 야전식당 금화·레시피(런 사이 저장)
+        RestaurantMeta.DeleteFile();   // 야전식당 페소·레시피(런 사이 저장)
         PlayerPrefs.DeleteAll();
         PlayerPrefs.Save();
         Debug.Log("[DemoDataReset] 데모 실행 시작 — 저장 데이터와 PlayerPrefs를 초기화했습니다.");

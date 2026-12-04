@@ -3,7 +3,7 @@ using System.Linq;
 using UnityEngine;
 
 /// <summary>
-/// 마을 요리사(노션 6번). 금화로 메뉴 늘리기(후보 N개 중 하나 → 일반 레시피 해금 + 연결 특산 힌트 공개 + 힌트 대사)와
+/// 마을 요리사(노션 6번). 페소로 메뉴 늘리기(후보 N개 중 하나 → 일반 레시피 해금 + 연결 특산 힌트 공개 + 힌트 대사)와
 /// 연구(일반 레시피 ★, 연결된 특산 요리에도 적용), 레시피북(해금·힌트·선호 발견 기록)을 상점 창(IShopVendor)으로 보인다.
 /// 마을 편집기(제작실 레벨 › 게임 설정 › 마을)가 workshopId로 위치·인사말·표시를 DATA WORLD/VILLAGES/main에 저장한다.
 /// </summary>
@@ -22,7 +22,7 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
     public IReadOnlyList<ShopOffer> Stock { get { Rebuild(); return _stock; } }
     public string Title => "마을 요리사 · " + (_page == Page.Expand ? "메뉴 늘리기" : _page == Page.Research ? "연구" : _page == Page.Book ? "레시피북" : "야전식당 준비");
     public int Balance => RestaurantMeta.Coins;
-    public string BalanceText(int balance) => $"보유 금화  <color=#{ColorUtility.ToHtmlStringRGB(CoinColor)}>{balance:N0}</color>";
+    public string BalanceText(int balance) => $"보유 페소  <color=#{ColorUtility.ToHtmlStringRGB(CoinColor)}>{balance:N0}</color>";
     public Component Owner => this;
 
     public override bool Interact(GameObject interactor)
@@ -85,7 +85,7 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
     private void BuildHome(VillageKitchenSO kitchen)
     {
         int locked = NormalRecipes().Count(f => !RestaurantMeta.IsRecipeUnlocked(f));
-        _stock.Add(Nav("메뉴 늘리기", locked > 0 ? $"요리사가 후보 {Mathf.Min(kitchen.expandCandidates, locked)}개 중 하나를 배웁니다.\n다음 비용 {kitchen.ExpandCost(RestaurantMeta.ExpandCount)} 금화. 배우면 연결된 특산 레시피의 힌트가 공개됩니다." : "배울 수 있는 레시피를 모두 배웠습니다.", Page.Expand, 0));
+        _stock.Add(Nav("메뉴 늘리기", locked > 0 ? $"요리사가 후보 {Mathf.Min(kitchen.expandCandidates, locked)}개 중 하나를 배웁니다.\n다음 비용 {kitchen.ExpandCost(RestaurantMeta.ExpandCount)} 페소. 배우면 연결된 특산 레시피의 힌트가 공개됩니다." : "배울 수 있는 레시피를 모두 배웠습니다.", Page.Expand, 0));
         _stock.Add(Nav("연구", $"해금한 일반 레시피의 ★를 올립니다(최대 ★{kitchen.maxStars}). ★마다 버프 +{kitchen.buffBonusPerStar * 100f:0}%, 연결된 특산 요리에도 적용됩니다.", Page.Research, 0));
         _stock.Add(Nav("레시피북", "해금한 레시피, 공개된 특산 레시피 힌트, 소환수가 좋아하는 음식을 봅니다.", Page.Book, 0));
     }
@@ -104,7 +104,7 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
         {
             var linked = RestaurantData.Foods().Where(f => f.kind == FoodKind.Special && f.linkedRecipe == recipe && !f.onHold).ToList();
             string body = RestaurantText.Describe(recipe, 1, RestaurantPreference.IsDiscovered) + (linked.Count > 0 ? "\n배우면 특산 레시피 힌트 " + linked.Count + "개 공개" : "");
-            _stock.Add(new ShopOffer(recipe.DisplayName, body, recipe.icon, cost, new ExpandChoice { recipe = recipe }) { priceText = cost + " 금화", buyText = "배우기", poorText = "금화 부족" });
+            _stock.Add(new ShopOffer(recipe.DisplayName, body, recipe.icon, cost, new ExpandChoice { recipe = recipe }) { priceText = cost + " 페소", buyText = "배우기", poorText = "페소 부족" });
         }
         if (candidates.Count == 0) _stock.Add(Info("더 배울 레시피가 없습니다", "마을에서 배울 수 있는 일반 레시피를 모두 배웠습니다."));
         _stock.Add(Nav("◀ 처음으로", "요리사의 첫 화면으로 돌아갑니다.", Page.Home, 0));
@@ -122,7 +122,7 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
             string body = RestaurantText.Describe(recipe, stars, RestaurantPreference.IsDiscovered) + (specials.Count > 0 ? "\n함께 오름: " + string.Join(", ", specials) : "");
             if (stars >= kitchen.maxStars) { _stock.Add(new ShopOffer(recipe.DisplayName + " " + new string('★', stars), body, recipe.icon, 0, null) { priceText = "", locked = true, lockedText = "최대 ★" }); continue; }
             int cost = kitchen.ResearchCost(stars);
-            _stock.Add(new ShopOffer(recipe.DisplayName + " ★" + stars + " → ★" + (stars + 1), body, recipe.icon, cost, new ResearchChoice { recipe = recipe }) { priceText = cost + " 금화", buyText = "연구", poorText = "금화 부족" });
+            _stock.Add(new ShopOffer(recipe.DisplayName + " ★" + stars + " → ★" + (stars + 1), body, recipe.icon, cost, new ResearchChoice { recipe = recipe }) { priceText = cost + " 페소", buyText = "연구", poorText = "페소 부족" });
         }
         _stock.Add(sheets > 1 && _sheet < sheets - 1 ? Nav("다음 쪽 ▶", "다음 레시피를 봅니다.", Page.Research, _sheet + 1) : Nav("◀ 처음으로", "요리사의 첫 화면으로 돌아갑니다.", Page.Home, 0));
     }

@@ -121,7 +121,7 @@ public partial class GameManager : MonoBehaviour
 
         // 게임 오버 시 세이브 데이터를 삭제하여 이전 층에서 이어서 하기 방지
         SaveSystem.DeleteSave();
-        RestaurantRun.SettleRun(died: true);   // 야전식당 금화(런 사이에 남는 재화) 정산
+        RestaurantRun.SettleRun(died: true);   // 야전식당 페소(런 사이에 남는 재화) 정산
 
         GameOverManager.Instance.TriggerGameOver();
     }

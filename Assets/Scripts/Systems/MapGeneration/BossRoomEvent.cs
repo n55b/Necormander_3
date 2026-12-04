@@ -172,7 +172,7 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated!");
 
         // 보스를 잡으면 게임 클리어로 처리한다 (엘리트가 아닌 보스 처치가 클리어 조건)
-        if (!WorkshopTrial.Active) RestaurantRun.SettleRun(died: false);   // 야전식당 금화 정산(시험장 보스는 정산하지 않는다)
+        if (!WorkshopTrial.Active) RestaurantRun.SettleRun(died: false);   // 야전식당 페소 정산(시험장 보스는 정산하지 않는다)
         GameOverManager.Instance?.TriggerGameClear();
     }
 

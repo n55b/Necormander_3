@@ -19,7 +19,7 @@ public class ShopOffer
     public string priceText;
     /// <summary>살 수 있을 때 버튼 문구. null이면 "구매".</summary>
     public string buyText;
-    /// <summary>잔액이 모자랄 때 버튼 문구. null이면 '골드 부족'(마을 요리사는 금화).</summary>
+    /// <summary>잔액이 모자랄 때 버튼 문구. null이면 '골드 부족'(마을 요리사는 페소).</summary>
     public string poorText;
     /// <summary>잠긴 카드(누를 수 없음)와 그 버튼 문구.</summary>
     public bool locked;
