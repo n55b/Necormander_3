@@ -126,8 +126,21 @@ public static class StatusRules
     public static bool PreventsAction(StatusType t)
         => t == StatusType.Stun || t == StatusType.Freeze || t == StatusType.Hitstun;
 
-    /// <summary>스택을 쌓는 상태이상인가.</summary>
+    /// <summary>스택을 쌓는 상태이상인가(비폭: 임계치에서 자동 폭발). 반응형 스택은 IsReactive 가 따로 다룬다.</summary>
     public static bool IsStacking(StatusType t) => t == StatusType.BloodPop;
+
+    /// <summary>
+    /// 반응형 상태이상인가(26/12/04 회의). 교대 진입 일격으로만 터지고, 깔기 경로(평타 현현·대시·우클릭)에서는 공존하며 스택만 쌓는다.
+    /// 지금은 출혈·취약 두 가지다. 기절·경직·빙결·비폭·중독은 반응에 참여하지 않는다.
+    /// </summary>
+    public static bool IsReactive(StatusType t) => t == StatusType.Bleed || t == StatusType.Vulnerable;
+
+    /// <summary>반응형 스택 상한. 지속시간이 끝나면 스택은 전부 사라진다.</summary>
+    public static int REACTIVE_STACK_CAP => Mathf.Max(1, Balance != null ? Balance.reactiveStackCap : 10);
+    /// <summary>반응형 상태이상을 거는 동작 1회의 스택(평타 1타·대시 1회·진입 일격).</summary>
+    public static int REACTIVE_STACKS_PER_ACTION => Mathf.Max(0, Balance != null ? Balance.reactiveStacksPerAction : 1);
+    /// <summary>우클릭 스킬 1회의 스택.</summary>
+    public static int REACTIVE_STACKS_PER_SKILL => Mathf.Max(0, Balance != null ? Balance.reactiveStacksPerSkill : 2);
     /// <summary>
     /// 걸리는 '순간' 팝업 텍스트를 띄우는 상태이상인가.
     ///

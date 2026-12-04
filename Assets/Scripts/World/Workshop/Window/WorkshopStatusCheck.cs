@@ -41,7 +41,7 @@ public static class WorkshopStatusCheck
         var actual=ProjectParameters.Fields(balance).Select(f=>f.path).ToHashSet();
         Require(shown.SetEquals(actual),"status rows cover every StatusBalanceSO field; hidden: "+string.Join(",",actual.Except(shown))+
             " missing: "+string.Join(",",shown.Except(actual)));
-        // 3. 아홉 행: 글리프와 넘침
+        // 3. 열 행(반응 규칙 포함): 글리프와 넘침
         Click("상태이상"); yield return Frames();
         foreach(var row in RoomWorkshopWindow.StatusRows)
         {
@@ -50,7 +50,9 @@ public static class WorkshopStatusCheck
             VerifyText(row.key);
             capture?.Invoke(row.key);
         }
-        Debug.Log("[Workshop status] PASS hub, field coverage, glyphs and fitting labels on nine rows");
+        Require(RoomWorkshopWindow.StatusRows.Length<=10,"status list fits the 220px list (10 rows of 22px): "+RoomWorkshopWindow.StatusRows.Length);
+        Require(RoomWorkshopWindow.StatusRows.Any(r=>r.key=="reactive" && r.fields.Contains("reactiveStackCap")),"reactive row owns the stack rules");
+        Debug.Log("[Workshop status] PASS hub, field coverage, glyphs and fitting labels on "+RoomWorkshopWindow.StatusRows.Length+" rows");
         // 4. 휠 한 칸 = 한 줄(22px), 정수 위치
         Click("상태이상/bloodpop"); yield return Frames();
         var view=Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None).Single(s=>s.name=="Status detail");

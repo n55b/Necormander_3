@@ -57,7 +57,8 @@ public class CharacterStatus : MonoBehaviour
     private class StatusInstance
     {
         public float EndTime;       // 만료 시각. 재적중하면 갱신된다.
-        public int Stacks;          // 비폭만 쓴다.
+        public int Stacks;          // 비폭(자동 폭발)과 반응형(출혈·취약, 교대 진입 일격으로 터짐)이 쓴다.
+        public long LastActionId;   // 반응형 전용. 같은 동작(대시 2타·스킬 다단히트)이 스택을 두 번 쌓지 않게 마지막 동작 번호를 기억한다.
         public float NextTickTime;  // 틱형(중독/출혈) 전용. '절대 격자' — 아래 UpdateStatuses 주석 참조.
         public float TickDamage;    // 출혈 전용. 걸린 순간 공격자 공격력에서 뽑은 틱 피해(재적중 시 큰 값 유지).
     }
@@ -288,7 +289,11 @@ public class CharacterStatus : MonoBehaviour
     /// 출혈 전용: 건 공격자의 공격력(물리 증폭 포함). 틱 피해 = power x StatusRules.BLEED_ATK_RATIO.
     /// 0 이하면(공격력을 모르는 출처) StatusRules.BLEED_FALLBACK_TICK_DAMAGE 를 쓴다.
     /// </param>
-    public void ApplyStatus(StatusType type, float duration = 0f, int stacks = 1, bool bypassSuperArmor = false, bool bypassLimits = false, float power = 0f)
+    /// <param name="actionId">
+    /// 반응형(출혈·취약) 전용 동작 번호(DamageInfo.statusActionId). 같은 번호로 다시 걸리면 지속시간만 갱신하고 스택은 쌓지 않는다.
+    /// 0 이면 호출 하나가 동작 하나다. stacks 는 반응형이면 이 동작이 쌓을 스택이고, 상한은 StatusRules.REACTIVE_STACK_CAP 이다.
+    /// </param>
+    public void ApplyStatus(StatusType type, float duration = 0f, int stacks = 1, bool bypassSuperArmor = false, bool bypassLimits = false, float power = 0f, long actionId = 0)
     {
         if (_stat != null && _stat.IsDead) return;
         if (!bypassSuperArmor && _hasSuperArmor && StatusRules.BlockedBySuperArmor(type)) return;
@@ -327,6 +332,13 @@ if (isNewlyApplied)
         }
 
         inst.EndTime = Time.time + duration; // 재적중 = 지속시간만 갱신
+
+        // 반응형 스택: 동작당 한 번, 상한까지. 지속시간이 끝나면 인스턴스째 사라지므로 스택도 함께 소멸한다.
+        if (StatusRules.IsReactive(type) && (actionId == 0 || inst.LastActionId != actionId))
+        {
+            inst.LastActionId = actionId;
+            inst.Stacks = Mathf.Min(StatusRules.REACTIVE_STACK_CAP, inst.Stacks + Mathf.Max(0, stacks));
+        }
 
         if (StatusRules.IsStacking(type))
         {

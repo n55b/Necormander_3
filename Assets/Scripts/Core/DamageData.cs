@@ -80,6 +80,19 @@ public struct DamageInfo
     public StatusType? applyStatus;
     public float statusDuration;   // 0 이면 StatusRules.DefaultDuration 을 쓴다.
 
+    // 반응형 스택(출혈·취약)의 '동작' 묶음. 같은 번호의 타격은 대상마다 스택을 한 번만 쌓는다(대시 2타·스킬 다단히트·추가 타격).
+    // 0 이면 타격 하나가 동작 하나다. 번호는 NewStatusAction() 으로 받는다.
+    [System.NonSerialized] public long statusActionId;
+    // 이 동작이 쌓는 반응형 스택. null 이면 StatusRules.REACTIVE_STACKS_PER_ACTION. 우클릭 스킬은 REACTIVE_STACKS_PER_SKILL 을 싣는다.
+    [System.NonSerialized] public int? statusStacks;
+
+    private static long nextStatusActionId;
+    /// <summary>새 동작 번호. 동작(휘두르기·대시·스킬 시전) 하나에 한 번 받는다.</summary>
+    public static long NewStatusAction() => ++nextStatusActionId;
+
+    /// <summary>이 피해가 반응형 상태이상에 쌓을 스택.</summary>
+    public int ReactiveStacks => statusStacks ?? StatusRules.REACTIVE_STACKS_PER_ACTION;
+
     /// <summary>
     /// [축3 = 사거리] 원거리(투사체)에서 온 피해인가. 기본 false = 근접.
     ///
@@ -131,6 +144,8 @@ public struct DamageInfo
         this.superArmorDamage = superArmorDamage;
         this.applyStatus = applyStatus;
         this.statusDuration = statusDuration;
+        statusActionId = 0;
+        statusStacks = null;
     }
 }
 

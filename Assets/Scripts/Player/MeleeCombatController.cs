@@ -99,6 +99,9 @@ public partial class MeleeCombatController : MonoBehaviour
             else (extras ??= new System.Collections.Generic.List<MinionStandbyInfusion>()).Add(inf);
         }
         if (LastInfusionStatuses.Count == 0) return null;
+        // 평타 1타 = 반응형 스택 1회. 접촉당 여러 타(마리오네트)·여러 효과도 같은 동작 번호를 쓴다.
+        long action = DamageInfo.NewStatusAction();
+        info.statusActionId = action;
         LastInfusionMinion = source;
         LastInfusionStatus = LastInfusionStatuses[0];
         if (extras == null) return null;
@@ -110,7 +113,8 @@ public partial class MeleeCombatController : MonoBehaviour
             var status = health.GetComponent<CharacterStatus>();
             if (status == null) status = health.GetComponentInParent<CharacterStatus>();
             if (status == null) return;
-            foreach (var e in extras) status.ApplyStatus(e.status, e.duration, power: power);
+            foreach (var e in extras)
+                status.ApplyStatus(e.status, e.duration, StatusRules.IsReactive(e.status) ? StatusRules.REACTIVE_STACKS_PER_ACTION : 1, power: power, actionId: action);
         };
     }
 

@@ -301,7 +301,9 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             {
                 // 출혈은 공격자의 공격력(물리 증폭 포함)을 기억한다. 미니언 스킬은 플레이어 스탯을 빌린다(ResolveAttackerStat).
                 float power = attackStat != null ? attackStat.ATK * (1f + attackStat.PHYS_AMP) : 0f;
-                _status.ApplyStatus(st, info.statusDuration, power: power);
+                // 반응형(출혈·취약)은 동작 번호로 묶어 스택을 쌓는다. 비폭 등 다른 상태이상은 예전처럼 1씩.
+                int stacks = StatusRules.IsReactive(st) ? info.ReactiveStacks : 1;
+                _status.ApplyStatus(st, info.statusDuration, stacks, power: power, actionId: info.statusActionId);
             }
         }
 

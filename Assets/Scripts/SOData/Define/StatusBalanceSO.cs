@@ -56,4 +56,12 @@ public sealed class StatusBalanceSO : ScriptableObject
     [Header("취약")]
     [Min(0f), Tooltip("취약 상태에서 받는 물리 피해의 추가 비율입니다. 0.2는 +20%입니다. 다른 피해 유형에는 적용하지 않습니다.")]
     public float vulnerableDamageBonus = 0.2f;
+
+    [Header("반응형 공통 (출혈·취약)")]
+    [Min(1), Tooltip("반응형 상태이상(출혈·취약)이 쌓을 수 있는 최대 스택입니다. 지속시간이 끝나면 스택은 전부 사라집니다.")]
+    public int reactiveStackCap = 10;
+    [Min(0), Tooltip("반응형 상태이상을 거는 동작 1회(평타 1타·LShift 대시 1회·교대 때 나가는 대시 1회·진입 일격)가 쌓는 스택입니다. 한 동작이 여러 번 맞아도 대상마다 한 번만 쌓입니다.")]
+    public int reactiveStacksPerAction = 1;
+    [Min(0), Tooltip("우클릭 스킬 1회가 쌓는 스택입니다. 여러 번 때리는 스킬도 대상마다 한 번만 쌓입니다.")]
+    public int reactiveStacksPerSkill = 2;
 }

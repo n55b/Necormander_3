@@ -303,6 +303,8 @@ public class MeleeDodgeController : MonoBehaviour
             causesHitstun: true, knockbackForce: mod.pushesEnemies ? mod.pushForce : 0f,
             category: DamageCategory.DashAttack, applyStatus: status);
         info.minionSource = caster;
+        // 대시 1회 = 반응형 스택 1회(2타여도 대상마다 한 번).
+        info.statusActionId = DamageInfo.NewStatusAction();
 
         System.Action<CharacterHealth> onHit = null;
         if (mod.pushesEnemies)

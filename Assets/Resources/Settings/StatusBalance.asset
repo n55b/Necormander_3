@@ -20,7 +20,9 @@ MonoBehaviour:
   freezeDuration: 2.5
   freezeImmunityDuration: 1
   freezeBreakDamage: 20
-  bleedHitDamage: 2
+  bleedAtkRatio: 0.1
+  bleedTickInterval: 0.5
+  bleedFallbackTickDamage: 2
   poisonTickDamage: 5
   poisonTickInterval: 1
   bloodPopThreshold: 10
@@ -29,3 +31,6 @@ MonoBehaviour:
   bloodPopFuse: 0.5
   bloodPopHitDuration: 0.2
   vulnerableDamageBonus: 0.2
+  reactiveStackCap: 10
+  reactiveStacksPerAction: 1
+  reactiveStacksPerSkill: 2
