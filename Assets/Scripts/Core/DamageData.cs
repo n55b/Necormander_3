@@ -87,6 +87,7 @@ public struct DamageInfo
     // 이 동작이 쌓는 반응형 스택. null 이면 StatusRules.REACTIVE_STACKS_PER_ACTION. 우클릭 스킬은 REACTIVE_STACKS_PER_SKILL 을 싣는다.
     [System.NonSerialized] public int? statusStacks;
     // 교대 진입 일격. 맞은 대상의 반응형 상태이상 중 applyStatus 와 다른 것을 전부 터뜨린 뒤 applyStatus 를 건다(CharacterHealth).
+    // 진입 일격에는 시전자(minionSource)가 없어 아이템 역병 운반자(ItemReactionDriver)가 이 표식을 소환수 타격으로 센다. 소환수가 아닌 타격에는 켜지 않는다.
     [System.NonSerialized] public bool triggersReaction;
     // 원래 치명타가 없는 피해(상태이상·터짐)도 치명타 판정을 한다. 아이템 '터짐 치명타 허용'(타오르는 심장)이 출혈 터짐에 켠다.
     [System.NonSerialized] public bool allowCrit;

@@ -452,6 +452,8 @@ public static class PresentationRegressionCheck
                 while (atmosphere.MoveNext()) yield return atmosphere.Current;
                 var hit = VerifyDamageText(camera);
                 while (hit.MoveNext()) yield return hit.Current;
+                var spread = VerifyEntryStrikeSpread();
+                while (spread.MoveNext()) yield return spread.Current;
                 var controls = PlayerControlPlayModeCheck.Run(camera);
                 while (controls.MoveNext()) yield return controls.Current;
                 var dodge = VerifyProjectileDodge(GameManager.Instance.PLAYERCONTROLLER);
@@ -1149,6 +1151,9 @@ public static class PresentationRegressionCheck
         var brain = camera.GetComponent<CinemachineBrain>();
         var settings = CameraSettingsSO.Instance;
         var authoredStep = settings.cameraMotion;
+        // 이동 단계만 본다: 방 카메라 범위는 화면보다 작은 방(스폰 방 14×13.5)에서 카메라를 가운데에 고정해 움직이지 않는다.
+        bool authoredBounds = settings.roomBoundsEnabled;
+        settings.roomBoundsEnabled = false;
         bool sawFractional = false;
         try {
         for (int step = 0; step < 15; step++)
@@ -1163,7 +1168,7 @@ public static class PresentationRegressionCheck
             Require((step < 8 || IsWhole(cell.x) && IsWhole(cell.y)) && Mathf.Abs(adjacent.x - cell.x - 16f) < .01f,
                 scene + " tile alignment during camera movement");
         }
-        } finally { settings.cameraMotion = authoredStep; }
+        } finally { settings.cameraMotion = authoredStep; settings.roomBoundsEnabled = authoredBounds; }
         Require(sawFractional, scene + " continuous camera preserves fractional positions");
         Require((initialCamera - camera.transform.position).sqrMagnitude > .002f, scene + " camera followed the player");
     }
@@ -1172,7 +1177,8 @@ public static class PresentationRegressionCheck
     {
         var target = GameObject.Find("Enemy Scarecrow");
         Require(target != null, "Village scarecrow");
-        var anchor = target.GetComponentInChildren<FloatingTextSpawner>().FloatPoint;
+        var spawner = target.GetComponentInChildren<FloatingTextSpawner>();
+        var anchor = spawner.FloatPoint;
         var player = GameManager.Instance.PLAYERCONTROLLER;
         player.transform.position = target.transform.position + Vector3.left * 2f;
         for (int frame = 0; frame < 12; frame++) yield return null;
@@ -1206,7 +1212,10 @@ public static class PresentationRegressionCheck
         target.GetComponentInChildren<CharacterHealth>().TakeDamage(new DamageInfo(15, DamageType.Physical, player.gameObject));
         var actual = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).First(text => !previous.Contains(text));
         var normal = actual.GetComponent<TextMeshProUGUI>();
-        var expected = camera.WorldToScreenPoint(anchor.position);
+        // 피해 숫자는 DamagePoint(fallFromCenter면 몸 그림 중심, 아니면 머리 위 FloatPoint)에서 시작한다.
+        var expected = camera.WorldToScreenPoint(spawner.DamagePoint);
+        if (FloatingTextManager.Instance.DamageFallsFromCenter)
+            Require(((Vector2)(spawner.DamagePoint - scarecrowSort.Renderer.bounds.center)).sqrMagnitude < 1e-4f, "damage anchor is the scarecrow body centre");
         var displayed = PixelViewport.CanvasToGamePoint(normal.canvas, actual.transform.position);
         Require(normal.enabled && !normal.raycastTarget && Mathf.Abs(displayed.x - expected.x) < 17f &&
             Mathf.Abs(displayed.y - expected.y) < 1.1f, "Damage number starts at the damage anchor");
@@ -1231,6 +1240,7 @@ public static class PresentationRegressionCheck
         var critical = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None)
             .Single(text => !previous.Contains(text)).GetComponent<TextMeshProUGUI>();
         var criticalPoint = PixelViewport.CanvasToGamePoint(critical.canvas, critical.transform.position);
+        expected = camera.WorldToScreenPoint(spawner.DamagePoint);
         Require(Mathf.Abs(criticalPoint.x - expected.x) < 17f && Mathf.Abs(criticalPoint.y - expected.y) < 1.1f,
             "critical damage uses the struck target's anchor");
         for (int frame = 0; frame < 12; frame++)
@@ -1250,6 +1260,54 @@ public static class PresentationRegressionCheck
         }
         var burstCheck = VerifyCombatTextBurst(camera, anchor);
         while (burstCheck.MoveNext()) yield return burstCheck.Current;
+    }
+
+    // 역병 운반자(ItemReactiveSpreadEffect)는 교대 진입 일격도 소환수 타격으로 센다. 일격에는 minionSource 가 없고 triggersReaction 만 있다.
+    private static IEnumerator VerifyEntryStrikeSpread()
+    {
+        var scarecrow = GameObject.Find("Enemy Scarecrow");
+        var pouch = ItemPouch.Instance;
+        var dodge = GameManager.Instance.PLAYERCONTROLLER.GetComponent<MeleeDodgeController>();
+        Require(scarecrow != null && pouch != null && dodge != null, "Village scarecrow, item pouch and summon strike");
+        var target = scarecrow.GetComponentInChildren<CharacterStatus>();
+        var health = scarecrow.GetComponentInChildren<CharacterHealth>();
+        var plague = ScriptableObject.CreateInstance<ItemSO>();
+        plague.effects.Add(new ItemReactiveSpreadEffect { chance = 1f, radius = 6f, stacks = 1 });
+        var incoming = ScriptableObject.CreateInstance<MainMinionDataSO>();
+        incoming.entryStrike.causesHitstun = false;
+        var neighbour = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemy/Enemy Scarecrow.prefab"),
+            scarecrow.transform.position + Vector3.right * 4f, Quaternion.identity);
+        var other = neighbour.GetComponentInChildren<CharacterStatus>();
+        int slot = -1;
+        bool spread = false;
+        // Read after ItemReactionDriver, which subscribed first, handles the same strike.
+        void OnHit(CharacterHealth struck, CharacterStat attacker, DamageInfo info, bool critical)
+        {
+            if (info.triggersReaction && struck == health) spread |= other.HasStatus(StatusType.Vulnerable);
+        }
+        try
+        {
+            for (int frame = 0; frame < 4; frame++) yield return null;
+            slot = pouch.FirstEmptySlot();
+            if (slot < 0) slot = pouch.SlotCount;
+            Require(pouch.TryAdd(plague) && CharacterStatus.ActiveEnemies.Contains(other) &&
+                !other.HasStatus(StatusType.Vulnerable), "a second scarecrow stands clean beside the plague item");
+            target.ApplyStatus(StatusType.Vulnerable);
+            DamageEventBus.OnAttackHitResolved += OnHit;
+            Require(dodge.CastSummonEntryStrike(incoming, target.transform.position), "entry strike casts on the scarecrow");
+            float until = Time.realtimeSinceStartup + 1f;
+            while (!spread && Time.realtimeSinceStartup < until) yield return null;
+            Require(spread, "swap entry strike spreads a carried reactive status to nearby enemies (plague item)");
+        }
+        finally
+        {
+            DamageEventBus.OnAttackHitResolved -= OnHit;
+            pouch.RemoveAt(slot);
+            target.RemoveStatus(StatusType.Vulnerable);
+            Object.Destroy(neighbour);
+            Object.Destroy(plague);
+            Object.Destroy(incoming);
+        }
     }
 
     private static IEnumerator VerifyCombatTextBurst(Camera camera, Transform anchor)
