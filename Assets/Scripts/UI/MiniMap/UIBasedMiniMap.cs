@@ -41,6 +41,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
     [SerializeField] private Sprite customEliteRoomSprite;    // 엘리트 방 전용 오버라이드 스킨
     [Tooltip("증강 선택 방 전용 스킨. 비워두면 일반 방과 같은 네모 위에 빨간 아이콘만 얹힌다.")]
     [SerializeField] private Sprite customAugmentRoomSprite;
+    [SerializeField] private Sprite customRestaurantRoomSprite;  // 야전식당 방 스킨(비우면 상점 스킨)
 
     [Header("🌟 2. 지형 도트 커스텀 연출")]
     [SerializeField] private Sprite customTerrainDotSprite;   // 지형 도트용 스프라이트 (비워두면 사각형)
@@ -545,6 +546,8 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             case RoomType.Shop: return customShopRoomSprite;
             // 강화 상점은 지형도 상점과 같아서 스킨을 공유한다. 따로 뜯고 싶으면 필드를 하나 더 만들면 됨.
             case RoomType.EnhanceShop: return customShopRoomSprite;
+            // 야전식당: 전용 스킨이 없으면 상점 스킨을 빌린다.
+            case RoomType.Restaurant: return customRestaurantRoomSprite != null ? customRestaurantRoomSprite : customShopRoomSprite;
             case RoomType.Reward: return customRewardRoomSprite;
             case RoomType.Boss: return customBossRoomSprite;
             case RoomType.Elite: return customEliteRoomSprite;

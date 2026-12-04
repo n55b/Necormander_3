@@ -282,6 +282,7 @@ public partial class GameManager : MonoBehaviour
             InitializationError = "플레이어 생성에 실패해 씬 입장을 중단합니다.";
             yield break;
         }
+        RestaurantRun.Refresh();   // 새 플레이어에 음식 버프를 다시 건다(층 이동·이어하기)
         _loadingProgress = 0.85f;
 
         RestoreRunHealth();

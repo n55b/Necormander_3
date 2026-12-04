@@ -5,7 +5,7 @@ using UnityEngine;
 /// 던전 내 상점 NPC. F 로 말을 걸면 ShopPopupUI(상점 창)가 열린다.
 /// 진열 재고(ShopOffer)를 들고 있고, 구매 처리도 여기서 한다.
 /// </summary>
-public class ShopNPC : NPCBase
+public class ShopNPC : NPCBase, IShopVendor
 {
     [Header("재고")]
     [Tooltip("상점 창에 진열할 상품 개수")]
@@ -19,6 +19,11 @@ public class ShopNPC : NPCBase
     // ─── 공개 API ────────────────────────────────────────────────────
     public IReadOnlyList<ShopOffer> Stock => _stock;
     public override string InteractionPrompt => "F : 진열된 상품을 확인하세요";
+    // IShopVendor: 프리팹 제목·보유 골드 그대로.
+    public string Title => null;
+    public int Balance => InventoryManager.Instance != null ? InventoryManager.Instance.GOLD : 0;
+    public string BalanceText(int balance) => null;
+    public Component Owner => this;
 
     /// <summary>F 입력 시 호출. 재고를 준비하고 상점 창을 연다.</summary>
     public override bool Interact(GameObject interactor)

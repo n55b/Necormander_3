@@ -19,6 +19,7 @@ public partial class GameManager
 
         itemPouch?.Initialize(hasSave, registry);
         if (hasSave) itemPouch?.LoadFromData(_loadedSaveData, registry);
+        RestaurantRun.Initialize(_loadedSaveData, currentFloor);
     }
 
     private void RestoreRunHealth()
@@ -43,6 +44,7 @@ public partial class GameManager
         inventoryManager?.SaveToData(data);
         playerSkillInventoryManager?.SaveToData(data);
         itemPouch?.SaveToData(data);
+        RestaurantRun.SaveToData(data);
         return SaveSystem.Save(data);
     }
 }

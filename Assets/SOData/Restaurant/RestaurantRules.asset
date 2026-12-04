@@ -31,7 +31,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 775f3a406d38b5b4da685a758a98f15e, type: 2}
   - {fileID: 11400000, guid: 070d86f664d14674bbd30a0101698333, type: 2}
   mealTicket: {fileID: 0}
-  cookPrefab: {fileID: 0}
+  cookPrefab: {fileID: 5882078026793205762, guid: 2b435beb9b573234cb627f984e5ea3ac, type: 3}
   normalSlots: 3
   specialSlots: 3
   fixedPrice: 30

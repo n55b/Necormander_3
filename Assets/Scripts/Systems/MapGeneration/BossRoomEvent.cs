@@ -167,6 +167,8 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnBossCombatClear?.Invoke();
+        // 야전식당: 스테이지 보스 처치 → 특산 재료·처치 기록, 음식 버프 해제(엘리트는 풀지 않는다).
+        RestaurantRun.OnStageBossDefeated(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
         Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated!");
 
         // 보스를 잡으면 게임 클리어로 처리한다 (엘리트가 아닌 보스 처치가 클리어 조건)

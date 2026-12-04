@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// 상점 창. 상점 주인(ShopNPC)에게 F 로 말을 걸면 열린다. 진열 상품 카드 + 보유 골드를 보여준다.
+/// 상점 창. 판매자(IShopVendor: 상점 주인 ShopNPC, 야전식당 요리사, 마을 요리사)에게 F 로 말을 걸면 열린다. 카드 + 잔액을 보여준다.
 /// UIPopUpManager 의 Window 레이어로 열려서 ESC 로 닫히고, 열려 있는 동안 게임플레이 입력이 막힌다.
 /// CanvasCameraBinder가 상점 캔버스를 게임 프레임에 연결한다. CanvasScaler는 저작 좌표를 논리 해상도에 맞춘다.
 /// 프리팹: Resources/UI/ShopPopupUI.prefab (손으로 꾸민 프리팹 — 직접 편집한다)
@@ -29,7 +29,9 @@ public class ShopPopupUI : MonoBehaviour
     public static readonly Color SoldColor = new Color(0.55f, 0.55f, 0.55f, 1f);
 
     private readonly List<ShopPopupSlot> _slots = new List<ShopPopupSlot>();
-    private ShopNPC _npc;
+    private IShopVendor _vendor;
+    private TMP_Text _titleText;   // Window/Title. 판매자가 제목을 주면 바꾸고, 아니면 프리팹 제목
+    private string _defaultTitle;
     private int _shownGold = int.MinValue;
     private int _openedFrame = -1;
     private int _closedFrame = -1;
@@ -51,11 +53,11 @@ public class ShopPopupUI : MonoBehaviour
         return _instance; // Awake 에서 등록됨
     }
 
-    /// <summary>해당 NPC 의 재고로 상점 창을 연다. 규칙상 못 열면 false.</summary>
-    public static bool Open(ShopNPC npc)
+    /// <summary>해당 판매자의 카드로 상점 창을 연다. 규칙상 못 열면 false.</summary>
+    public static bool Open(IShopVendor vendor)
     {
         var ui = Ensure();
-        return ui != null && npc != null && ui.OpenInternal(npc);
+        return ui != null && vendor != null && ui.OpenInternal(vendor);
     }
 
     /// <summary>상점 창을 닫는다. (X 버튼, F 키)</summary>
@@ -69,9 +71,10 @@ public class ShopPopupUI : MonoBehaviour
     /// <summary>카드의 구매 버튼에서 호출. 성공/실패 소리를 내고, 실패하면 카드를 흔든다.</summary>
     internal void Purchase(ShopPopupSlot slot, ShopOffer offer)
     {
-        if (_npc != null && _npc.TryPurchase(offer))
+        if (_vendor != null && _vendor.TryPurchase(offer))
         {
-            slot.Refresh(CurrentGold());
+            // 사고 나서 카드가 바뀌는 판매자(식사·쪽 넘김)가 있어 카드를 다시 읽는다. 상점은 같은 카드라 판매 완료만 바뀐다.
+            Rebuild();
             UISoundSettings.PlayCue(UISoundSettings.Cue.PurchaseSuccess);
         }
         else
@@ -92,6 +95,8 @@ public class ShopPopupUI : MonoBehaviour
         if (slotTemplate != null) slotTemplate.gameObject.SetActive(false);
         if (panel != null) panel.SetActive(false);
         if (closeButton != null) closeButton.onClick.AddListener(Close);
+        _titleText = panel != null ? panel.transform.Find("Window/Title")?.GetComponent<TMP_Text>() : null;
+        _defaultTitle = _titleText != null ? _titleText.text : null;
     }
 
     // 씬이 내려갈 때 UIPopUpManager 목록에 남지 않도록 빼둔다.
@@ -114,7 +119,7 @@ public class ShopPopupUI : MonoBehaviour
     }
 
     // Window 레이어로 연다. 닫는 F 와 같은 프레임에 다시 열리는 것을 막는다.
-    private bool OpenInternal(ShopNPC npc)
+    private bool OpenInternal(IShopVendor vendor)
     {
         if (Time.frameCount == _closedFrame) return false;
         if (IsOpen) return true;
@@ -124,7 +129,8 @@ public class ShopPopupUI : MonoBehaviour
         else { panel.SetActive(true); opened = true; }
         if (!opened) return false;
 
-        _npc = npc;
+        _vendor = vendor;
+        if (_titleText != null) _titleText.text = vendor.Title ?? _defaultTitle;
         _openedFrame = Time.frameCount;
         UIEventBus.NotifyOpen(UIName);
         Rebuild();
@@ -135,15 +141,16 @@ public class ShopPopupUI : MonoBehaviour
     private void OnClosed()
     {
         _closedFrame = Time.frameCount;
-        if (_npc != null) _npc.GetComponentInParent<RoomInstance>()?.FinishShopVisit();
-        _npc = null;
+        var owner = _vendor?.Owner;
+        if (owner != null) owner.GetComponentInParent<RoomInstance>()?.FinishShopVisit();
+        _vendor = null;
         UIEventBus.NotifyClose(UIName);
     }
 
     // 재고 수만큼 카드를 맞추고(모자라면 템플릿에서 복제) 내용을 채운다.
     private void Rebuild()
     {
-        var stock = _npc != null ? _npc.Stock : null;
+        var stock = _vendor != null ? _vendor.Stock : null;
         int count = stock != null ? stock.Count : 0;
 
         while (_slots.Count < count) _slots.Add(Instantiate(slotTemplate, slotContainer));
@@ -166,9 +173,9 @@ public class ShopPopupUI : MonoBehaviour
         if (!force && gold == _shownGold) return;
         _shownGold = gold;
 
-        if (goldText != null) goldText.text = $"보유 골드  <color=#{ColorUtility.ToHtmlStringRGB(GoldColor)}>{gold:N0} G</color>";
+        if (goldText != null) goldText.text = _vendor?.BalanceText(gold) ?? $"보유 골드  <color=#{ColorUtility.ToHtmlStringRGB(GoldColor)}>{gold:N0} G</color>";
         foreach (var s in _slots) if (s.gameObject.activeSelf) s.Refresh(gold);
     }
 
-    private static int CurrentGold() => InventoryManager.Instance != null ? InventoryManager.Instance.GOLD : 0;
+    private int CurrentGold() => _vendor != null ? _vendor.Balance : InventoryManager.Instance != null ? InventoryManager.Instance.GOLD : 0;
 }

@@ -35,7 +35,7 @@ public class ShopPopupSlot : MonoBehaviour
         if (descText != null) descText.text = offer.GetDescription();
         SmoothWheelScroll.Attach(descriptionScroll);
         if (descriptionScroll != null) descriptionScroll.verticalNormalizedPosition = 1f;
-        if (priceText != null) priceText.text = $"{offer.Price:N0} G";
+        if (priceText != null) priceText.text = offer.priceText ?? $"{offer.Price:N0} G";
 
         if (buyButton != null)
         {
@@ -49,11 +49,11 @@ public class ShopPopupSlot : MonoBehaviour
     {
         if (_offer == null) return;
 
-        if (_offer.Purchased)
+        if (_offer.Purchased || _offer.locked)
         {
             if (priceText != null) priceText.color = ShopPopupUI.SoldColor;
             if (buyButton != null) buyButton.interactable = false;
-            if (buyLabel != null) buyLabel.text = "판매 완료";
+            if (buyLabel != null) buyLabel.text = _offer.locked ? _offer.lockedText ?? "선택 불가" : "판매 완료";
             if (canvasGroup != null) canvasGroup.alpha = 0.5f;
             return;
         }
@@ -62,7 +62,7 @@ public class ShopPopupSlot : MonoBehaviour
         if (priceText != null) priceText.color = affordable ? ShopPopupUI.GoldColor : ShopPopupUI.PoorColor;
         // 골드가 모자라도 버튼은 눌리게 둔다 — 눌렀을 때 '구매 실패' 소리와 흔들림으로 알려준다.
         if (buyButton != null) buyButton.interactable = true;
-        if (buyLabel != null) buyLabel.text = affordable ? "구매" : "골드 부족";
+        if (buyLabel != null) buyLabel.text = affordable ? _offer.buyText ?? "구매" : _offer.poorText ?? "골드 부족";
         if (canvasGroup != null) canvasGroup.alpha = 1f;
     }
 
