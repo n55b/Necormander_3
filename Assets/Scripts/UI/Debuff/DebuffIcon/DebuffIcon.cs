@@ -15,12 +15,10 @@ public class DebuffIcon : MonoBehaviour
     [Header("반응형 강조 (26/12/04)")]
     [SerializeField, ColorUsage(true), Tooltip("반응형 상태이상(출혈·취약)이 스택 상한에 닿았을 때 외곽선 색입니다.")]
     private Color stackMaxOutlineColor = new Color(1f, 0.85f, 0.2f, 1f);
-    [SerializeField, ColorUsage(true), Tooltip("교대 준비 중 들어올 소환수가 이 상태이상을 터뜨릴 수 있을 때 깜빡이는 외곽선 색입니다.")]
-    private Color burstTargetOutlineColor = Color.white;
-    [SerializeField, Min(0f), Tooltip("교대 예고 깜빡임 속도(초당 횟수)입니다.")]
-    private float burstPulseRate = 3f;
-    [SerializeField, Min(0f), Tooltip("교대 예고 깜빡임의 크기 변화(배율)입니다. 0.15면 ±15%입니다.")]
-    private float burstPulseScale = 0.15f;
+
+    [Header("스택 숫자")]
+    [SerializeField, Min(0), Tooltip("스택 숫자의 글자 크기(화면 논리 픽셀). 비트맵 크기 8·10·12… 중 가까운 값으로 맞춥니다. 아이콘이 약 11픽셀이라 8이 가장 작은 크기입니다. 0이면 프리팹에 적힌 크기.")]
+    private int stackTextPixels = 8;
 
     [SerializeField] Image iconImage;
     [SerializeField] TextMeshProUGUI stackText;
@@ -28,7 +26,7 @@ public class DebuffIcon : MonoBehaviour
     public void Initialize(Sprite sprite, int initialStack)
     {
         iconImage.sprite = sprite;
-        _stackMax = _burstTarget = false;
+        _stackMax = false;
         UpdateStack(initialStack);
         // 상태이상 효과는 적용 즉시 시작되므로 풀에서 꺼낸 아이콘도 발동 상태로 표시한다.
         SetTriggeredState(true);
@@ -48,24 +46,21 @@ public class DebuffIcon : MonoBehaviour
         }
     }
 
-    private bool _stackMax, _burstTarget;
+    private bool _stackMax;
 
-    /// <summary>반응형 강조. stackMax = 상한 스택(빛남), burstTarget = 교대하면 터짐(깜빡임). 둘 다 false 면 기본 발동 표시로 돌아간다.</summary>
-    public void SetEmphasis(bool stackMax, bool burstTarget)
+    // 스택 숫자는 월드 캔버스 1유닛 글자라 아이콘(0.45유닛 ≈ 11픽셀)보다 컸다. 논리 픽셀 크기로 고정한다(26/12/04 피드백).
+    private void Awake()
     {
-        if (_stackMax == stackMax && _burstTarget == burstTarget) return;
-        _stackMax = stackMax; _burstTarget = burstTarget;
-        SetTriggeredState(true);
-        if (!stackMax && !burstTarget) return;
-        var outline = GetComponent<Outline>();
-        outline.effectColor = burstTarget ? burstTargetOutlineColor : stackMaxOutlineColor;
+        if (stackText != null && stackTextPixels > 0) PixelText.Configure(stackText, stackTextPixels);
     }
 
-    private void Update()
+    /// <summary>반응형 상태이상이 스택 상한이면 금색 외곽선. false 면 기본 발동 표시로 돌아간다.</summary>
+    public void SetStackMax(bool stackMax)
     {
-        if (!_burstTarget) return;
-        float s = triggeredScale * (1f + burstPulseScale * Mathf.Sin(Time.unscaledTime * burstPulseRate * Mathf.PI * 2f));
-        transform.localScale = Vector3.one * s;
+        if (_stackMax == stackMax) return;
+        _stackMax = stackMax;
+        SetTriggeredState(true);
+        if (stackMax) GetComponent<Outline>().effectColor = stackMaxOutlineColor;
     }
 
     public void SetTriggeredState(bool isTriggered)

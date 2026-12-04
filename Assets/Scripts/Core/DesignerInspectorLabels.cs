@@ -259,6 +259,7 @@ StatusBalanceSO.reactiveStacksPerAction|동작 1회 스택|평타 1타(현현)·
 StatusBalanceSO.reactiveStacksPerSkill|우클릭 스킬 1회 스택|우클릭 스킬 1회가 쌓는 스택입니다. 다단히트도 대상마다 한 번입니다.|스택
 StatusBalanceSO.bleedBurstAtkRatio|출혈 터짐 계수|교대 진입 일격으로 터질 때 피해 = 스택 × 공격력 × 이 값입니다. 방어 무시·치명타 없음·취약 보너스 없음.|%|100
 StatusBalanceSO.exposeDuration|약점 노출 시간|취약이 터진 뒤 약점 노출이 유지되는 시간(초)입니다. 약점 노출은 다시 터지지 않습니다.|초
+StatusBalanceSO.exposeMinStacks|약점 노출 최소 스택|취약이 이 스택 이상일 때 터져야 약점 노출이 걸립니다. 0이면 반응형 스택 상한(가득 찼을 때만)입니다. 모자라면 취약은 사라지기만 합니다.|스택
 StatusBalanceSO.exposeBonusPerStack|약점 노출 스택당 피해 증가|약점 노출 중 받는 모든 피해 증가 = 터진 취약 스택 × 이 값입니다. 0.04는 스택당 +4%입니다.|%|100
 *.closeRange|근거리 구간 (유닛)|이 거리 이내를 근거리로 봅니다. 보스의 근거리 후보는 휩쓸기/찌르기입니다.
 *.midRange|중거리 구간 끝 (유닛)|근거리 밖부터 이 거리까지는 중거리(찌르기/도약), 더 멀면 원거리(도약)입니다.

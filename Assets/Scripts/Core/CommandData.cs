@@ -95,6 +95,15 @@ public static class StatusRules
     public static float EXPOSE_DURATION => Mathf.Max(0.01f, Balance != null ? Balance.exposeDuration : 3f);
     /// <summary>약점 노출 스택 1개당 받는 모든 피해 증가 비율.</summary>
     public static float EXPOSE_BONUS_PER_STACK => Mathf.Max(0f, Balance != null ? Balance.exposeBonusPerStack : 0.04f);
+    /// <summary>약점 노출이 걸리는 최소 취약 스택. 설정 0 = 반응형 스택 상한(가득 찼을 때만).</summary>
+    public static int EXPOSE_MIN_STACKS
+    {
+        get
+        {
+            int min = Balance != null ? Balance.exposeMinStacks : 0;
+            return min > 0 ? Mathf.Min(min, REACTIVE_STACK_CAP) : REACTIVE_STACK_CAP;
+        }
+    }
 
     /// <summary>빙결이 깨질 때 터지는 고정 피해.</summary>
     public static float FREEZE_BREAK_DAMAGE => Mathf.Max(0f, Balance != null ? Balance.freezeBreakDamage : 20f);

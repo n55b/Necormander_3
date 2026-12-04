@@ -226,6 +226,18 @@ public class PlayerSkillController : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// 지금 교대하면 이 적에게 약점 노출이 걸리는가: 들어올 소환수가 취약이 아닌 상태이상을 갖고, 적의 취약 스택이 약점 노출 기준(기본: 가득 참) 이상.
+    /// 스왑 게이지 테두리 빛남(PlayerStateUI)이 쓴다.
+    /// </summary>
+    public static bool CanExpose(CharacterStatus target, MainMinionDataSO incoming)
+    {
+        if (target == null || incoming == null) return false;
+        var status = incoming.ReactionStatus;
+        if (status == StatusType.None || status == StatusType.Vulnerable) return false;
+        return target.HasStatus(StatusType.Vulnerable) && target.GetStacks(StatusType.Vulnerable) >= StatusRules.EXPOSE_MIN_STACKS;
+    }
+
     /// <summary>스왑 탐지 범위 안의 살아 있는 적. 터뜨릴 수 있는 적이 있으면 그중 가장 가까운 적, 없으면 가장 가까운 적. 없으면 null.</summary>
     public CharacterStatus FindEntryStrikeTarget(MainMinionDataSO incoming)
     {

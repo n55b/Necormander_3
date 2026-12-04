@@ -23,11 +23,6 @@ public class EnemyDebuffTerminal : Base_DebuffUITerminal
         debuffUI.RemoveDebuff(type);
     }
 
-    public override void SetBurstHighlight(StatusType incoming, bool on)
-    {
-        if (debuffUI != null) debuffUI.SetBurstHighlight(incoming, on);
-    }
-
     public override void RemoveAll()
     {
         debuffUI.ClearAllDebuffs();
