@@ -395,6 +395,9 @@ if (isNewlyApplied)
             RemoveStatus(type);   // 먼저 지운다: 터짐 피해가 같은 상태이상을 다시 건드리지 않게
             Burst(type, stacks, power, attacker);
             bursts++;
+            // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용).
+            OnDebuffPopped?.Invoke(type == StatusType.Bleed ? StatusVisual.BleedBurst : StatusVisual.Exposed);
+            if (Application.isPlaying) PolishFeedback.Play(FeedbackCue.StackMax, transform.position, Vector2.up, 1, transform);
             ReactionBurst?.Invoke(this, type, stacks);
             if (_stat != null && _stat.IsDead) break;
         }
@@ -427,6 +430,9 @@ if (isNewlyApplied)
 
     public int GetStacks(StatusType type)
         => _statuses.TryGetValue(type, out var inst) ? inst.Stacks : 0;
+
+    /// <summary>교대 진입 일격 예고: 들어올 소환수(incoming)가 터뜨릴 반응형 아이콘을 강조하거나(on) 끈다.</summary>
+    public void SetBurstHighlight(StatusType incoming, bool on) => debuffTerminal?.SetBurstHighlight(incoming, on);
 
     public void RemoveStatus(StatusType type)
     {

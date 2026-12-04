@@ -12,12 +12,23 @@ public class DebuffIcon : MonoBehaviour
     [SerializeField, ColorUsage(true), Tooltip("상태이상이 활성화되었을 때 아이콘에 표시할 외곽선 색입니다.")]
     private Color triggeredOutlineColor = Color.red;
 
+    [Header("반응형 강조 (26/12/04)")]
+    [SerializeField, ColorUsage(true), Tooltip("반응형 상태이상(출혈·취약)이 스택 상한에 닿았을 때 외곽선 색입니다.")]
+    private Color stackMaxOutlineColor = new Color(1f, 0.85f, 0.2f, 1f);
+    [SerializeField, ColorUsage(true), Tooltip("교대 준비 중 들어올 소환수가 이 상태이상을 터뜨릴 수 있을 때 깜빡이는 외곽선 색입니다.")]
+    private Color burstTargetOutlineColor = Color.white;
+    [SerializeField, Min(0f), Tooltip("교대 예고 깜빡임 속도(초당 횟수)입니다.")]
+    private float burstPulseRate = 3f;
+    [SerializeField, Min(0f), Tooltip("교대 예고 깜빡임의 크기 변화(배율)입니다. 0.15면 ±15%입니다.")]
+    private float burstPulseScale = 0.15f;
+
     [SerializeField] Image iconImage;
     [SerializeField] TextMeshProUGUI stackText;
 
     public void Initialize(Sprite sprite, int initialStack)
     {
         iconImage.sprite = sprite;
+        _stackMax = _burstTarget = false;
         UpdateStack(initialStack);
         // 상태이상 효과는 적용 즉시 시작되므로 풀에서 꺼낸 아이콘도 발동 상태로 표시한다.
         SetTriggeredState(true);
@@ -35,6 +46,26 @@ public class DebuffIcon : MonoBehaviour
         {
             stackText.gameObject.SetActive(false);
         }
+    }
+
+    private bool _stackMax, _burstTarget;
+
+    /// <summary>반응형 강조. stackMax = 상한 스택(빛남), burstTarget = 교대하면 터짐(깜빡임). 둘 다 false 면 기본 발동 표시로 돌아간다.</summary>
+    public void SetEmphasis(bool stackMax, bool burstTarget)
+    {
+        if (_stackMax == stackMax && _burstTarget == burstTarget) return;
+        _stackMax = stackMax; _burstTarget = burstTarget;
+        SetTriggeredState(true);
+        if (!stackMax && !burstTarget) return;
+        var outline = GetComponent<Outline>();
+        outline.effectColor = burstTarget ? burstTargetOutlineColor : stackMaxOutlineColor;
+    }
+
+    private void Update()
+    {
+        if (!_burstTarget) return;
+        float s = triggeredScale * (1f + burstPulseScale * Mathf.Sin(Time.unscaledTime * burstPulseRate * Mathf.PI * 2f));
+        transform.localScale = Vector3.one * s;
     }
 
     public void SetTriggeredState(bool isTriggered)

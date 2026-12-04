@@ -53,6 +53,16 @@ MonoBehaviour:
     textColor: {r: 1, g: 0.55, b: 0.2, a: 1}
     tintColor: {r: 1, g: 1, b: 1, a: 0}
     emphasize: 0
+  - visual: 8
+    label: "\uCD9C\uD608 \uD130\uC9D0!"
+    textColor: {r: 1, g: 0.3, b: 0.3, a: 1}
+    tintColor: {r: 1, g: 1, b: 1, a: 0}
+    emphasize: 1
+  - visual: 9
+    label: "\uC57D\uC810 \uB178\uCD9C!"
+    textColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+    tintColor: {r: 1, g: 1, b: 1, a: 0}
+    emphasize: 1
   fallbackStatusColor: {r: 1, g: 1, b: 1, a: 1}
   popScale: 1.4
   physicalColor: {r: 1, g: 1, b: 1, a: 1}
