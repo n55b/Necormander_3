@@ -44,7 +44,7 @@ public static class RestaurantRun
     {
         BuffFood = null; BuffStars = 1; Floor = 0; MealsEaten = 0; TicketsUsed = 0; ElitesKilled = 0; BossesKilled = 0;
         normalMenu.Clear(); specialMenu.Clear(); ingredients.Clear(); boosted.Clear();
-        _boundStat = null; _shieldRoom = null;
+        _boundStat = null; _shieldRoom = null; _settled = false; LastSettledCoins = -1;
         RunFoodModifiers.Clear();
     }
 
@@ -348,6 +348,29 @@ public static class RestaurantRun
         BossesKilled++;
         RestaurantDrops.Drop(RoomType.Boss, floor);
         if (RestaurantData.Rules != null && RestaurantData.Rules.clearBuffOnStageBoss && BuffFood != null) ClearBuff();
+    }
+
+    // ── 금화 정산(런 종료) ─────────────────────────────────────────────
+    private static bool _settled;
+    /// <summary>방금 정산한 금화(게임 오버·클리어 화면 문구). 정산 전이면 -1.</summary>
+    public static int LastSettledCoins { get; private set; } = -1;
+
+    /// <summary>
+    /// 런이 끝났다(사망 또는 스테이지 보스 클리어): 남은 골드 × 비율 + 엘리트·보스 처치 수로 금화를 정산해 메타 저장에 더한다. 한 런에 한 번.
+    /// 마을 성장의 '죽어도 정산'을 끄면 사망한 런은 0이다.
+    /// </summary>
+    public static int SettleRun(bool died)
+    {
+        if (_settled) return 0;
+        _settled = true;
+        var kitchen = RestaurantData.Kitchen;
+        if (kitchen == null || died && !kitchen.settleOnDeath) { LastSettledCoins = 0; return 0; }
+        int gold = InventoryManager.Instance != null ? InventoryManager.Instance.GOLD : 0;
+        int coins = Mathf.FloorToInt(gold * kitchen.goldToCoinRatio) + ElitesKilled * kitchen.eliteCoins + BossesKilled * kitchen.bossCoins;
+        LastSettledCoins = Mathf.Max(0, coins);
+        RestaurantMeta.AddCoins(LastSettledCoins);
+        Debug.Log($"[Restaurant] 금화 정산 +{LastSettledCoins} (골드 {gold} × {kitchen.goldToCoinRatio}, 엘리트 {ElitesKilled}, 보스 {BossesKilled}, 사망 {died})");
+        return LastSettledCoins;
     }
 
     /// <summary>선호 강화가 걸린 소환수 형태(표시용).</summary>
