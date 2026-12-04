@@ -34,7 +34,6 @@ MonoBehaviour:
   vulnerableDamageBonus: 0.2
   exposeDuration: 3
   exposeBonusPerStack: 0.04
-  exposeMinStacks: 0
   reactiveStackCap: 10
   reactiveStacksPerAction: 1
   reactiveStacksPerSkill: 2

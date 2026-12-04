@@ -227,15 +227,17 @@ public class PlayerSkillController : MonoBehaviour
     }
 
     /// <summary>
-    /// 지금 교대하면 이 적에게 약점 노출이 걸리는가: 들어올 소환수가 취약이 아닌 상태이상을 갖고, 적의 취약 스택이 약점 노출 기준(기본: 가득 참) 이상.
-    /// 스왑 게이지 테두리 빛남(PlayerStateUI)이 쓴다.
+    /// 지금 교대하면 이 적의 가득 찬(스택 상한) 반응형 상태이상(출혈·취약)을 터뜨리는가. 터짐 규칙(CanBurst)은 그대로고 이 판정은 표시용이다.
+    /// 스왑 게이지 색·테두리 빛남(PlayerStateUI)이 쓴다(26/12/04 피드백: 적 아이콘 효과 대신).
     /// </summary>
-    public static bool CanExpose(CharacterStatus target, MainMinionDataSO incoming)
+    public static bool CanBurstFull(CharacterStatus target, MainMinionDataSO incoming)
     {
         if (target == null || incoming == null) return false;
         var status = incoming.ReactionStatus;
-        if (status == StatusType.None || status == StatusType.Vulnerable) return false;
-        return target.HasStatus(StatusType.Vulnerable) && target.GetStacks(StatusType.Vulnerable) >= StatusRules.EXPOSE_MIN_STACKS;
+        if (status == StatusType.None) return false;
+        foreach (var type in StatusRules.ReactiveTypes)
+            if (type != status && target.HasStatus(type) && target.GetStacks(type) >= StatusRules.REACTIVE_STACK_CAP) return true;
+        return false;
     }
 
     /// <summary>스왑 탐지 범위 안의 살아 있는 적. 터뜨릴 수 있는 적이 있으면 그중 가장 가까운 적, 없으면 가장 가까운 적. 없으면 null.</summary>

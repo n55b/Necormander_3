@@ -12,10 +12,6 @@ public class DebuffIcon : MonoBehaviour
     [SerializeField, ColorUsage(true), Tooltip("상태이상이 활성화되었을 때 아이콘에 표시할 외곽선 색입니다.")]
     private Color triggeredOutlineColor = Color.red;
 
-    [Header("반응형 강조 (26/12/04)")]
-    [SerializeField, ColorUsage(true), Tooltip("반응형 상태이상(출혈·취약)이 스택 상한에 닿았을 때 외곽선 색입니다.")]
-    private Color stackMaxOutlineColor = new Color(1f, 0.85f, 0.2f, 1f);
-
     [Header("스택 숫자")]
     [SerializeField, Min(0), Tooltip("스택 숫자의 글자 크기(화면 논리 픽셀). 비트맵 크기 8·10·12… 중 가까운 값으로 맞춥니다. 아이콘이 약 11픽셀이라 8이 가장 작은 크기입니다. 0이면 프리팹에 적힌 크기.")]
     private int stackTextPixels = 8;
@@ -26,7 +22,6 @@ public class DebuffIcon : MonoBehaviour
     public void Initialize(Sprite sprite, int initialStack)
     {
         iconImage.sprite = sprite;
-        _stackMax = false;
         UpdateStack(initialStack);
         // 상태이상 효과는 적용 즉시 시작되므로 풀에서 꺼낸 아이콘도 발동 상태로 표시한다.
         SetTriggeredState(true);
@@ -46,21 +41,10 @@ public class DebuffIcon : MonoBehaviour
         }
     }
 
-    private bool _stackMax;
-
     // 스택 숫자는 월드 캔버스 1유닛 글자라 아이콘(0.45유닛 ≈ 11픽셀)보다 컸다. 논리 픽셀 크기로 고정한다(26/12/04 피드백).
     private void Awake()
     {
         if (stackText != null && stackTextPixels > 0) PixelText.Configure(stackText, stackTextPixels);
-    }
-
-    /// <summary>반응형 상태이상이 스택 상한이면 금색 외곽선. false 면 기본 발동 표시로 돌아간다.</summary>
-    public void SetStackMax(bool stackMax)
-    {
-        if (_stackMax == stackMax) return;
-        _stackMax = stackMax;
-        SetTriggeredState(true);
-        if (stackMax) GetComponent<Outline>().effectColor = stackMaxOutlineColor;
     }
 
     public void SetTriggeredState(bool isTriggered)

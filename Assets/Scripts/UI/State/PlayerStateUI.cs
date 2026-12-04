@@ -68,7 +68,7 @@ public class PlayerStateUI : MonoBehaviour
     [SerializeField] private Color swapReadyColor = new Color(0.2f, 0.6f, 1f, 1f);
     [UnityEngine.Serialization.FormerlySerializedAs("guardBrokenColor")]
     [SerializeField] private Color swapUnavailableColor = new Color(0.5f, 0.5f, 0.5f, 1f);
-    [SerializeField, Tooltip("교대 준비 + 스왑 탐지 범위 안에 약점 노출이 걸릴 적(취약 스택이 가득 참)이 있을 때 스왑 게이지 테두리가 빛나는 색입니다. 켜진 버프 줄 글자색도 이 색입니다(26/12/04).")]
+    [SerializeField, Tooltip("교대 준비 + 스왑 탐지 범위 안에 반응형 상태이상(출혈·취약)이 가득 찬 적이 있을 때 스왑 게이지 채움 색이 이 색으로 바뀌고 테두리가 이 색으로 빛납니다. 켜진 버프 줄 글자색도 이 색입니다(26/12/04).")]
     private Color swapBurstColor = new Color(1f, 0.85f, 0.2f, 1f);
     [SerializeField, Min(0f), Tooltip("스왑 게이지 테두리 빛남의 깜빡임 속도(초당 횟수)입니다. 0이면 깜빡이지 않고 켜져 있습니다.")]
     private float swapBurstPulseRate = 2.5f;
@@ -411,21 +411,21 @@ public class PlayerStateUI : MonoBehaviour
         RefreshSwapBuffs();
         float ready = !canSwap ? 0f : (duration > 0f ? 1f - Mathf.Clamp01(remaining / duration) : 1f);
         // 교대 준비 + 반경 안에 들어올 소환수가 터뜨릴 적이 있으면 스왑 바 반짝임 + 그 적의 아이콘 강조(26/12/04).
-        // 교대 준비 + 범위 안에 약점 노출이 걸릴 적(취약 가득 참)이 있으면 스왑 게이지 테두리가 빛난다(26/12/04 피드백: 적 아이콘 효과 대신).
-        bool exposeReady = ExposeReady(canSwap && remaining <= 0f);
-        RefreshSwapGlow(exposeReady);
+        // 교대 준비 + 범위 안에 반응형 스택이 가득 찬 적이 있으면 스왑 게이지 색이 바뀌고 테두리가 빛난다(26/12/04 피드백: 적 아이콘 효과 대신).
+        bool fullReady = FullBurstReady(canSwap && remaining <= 0f);
+        RefreshSwapGlow(fullReady);
         if (swapCooldownFill != null)
         {
             SetFill(swapCooldownFill, ready);
-            swapCooldownFill.color = canSwap && remaining <= 0f ? swapReadyColor : swapUnavailableColor;
+            swapCooldownFill.color = fullReady ? swapBurstColor : canSwap && remaining <= 0f ? swapReadyColor : swapUnavailableColor;
         }
         if (swapCooldownText == null) return;
-        int tenths = !canSwap ? -2 : remaining > 0 ? Mathf.RoundToInt(remaining*10) : exposeReady ? -3 : -1;
+        int tenths = !canSwap ? -2 : remaining > 0 ? Mathf.RoundToInt(remaining*10) : fullReady ? -3 : -1;
         if (tenths == shownSwapTenths) return;
         shownSwapTenths = tenths;
         if (!canSwap) swapCooldownText.SetText("스왑 불가");
         else if (remaining > 0f) swapCooldownText.SetText("스왑 {0:1}", remaining);
-        else if (exposeReady) swapCooldownText.SetText("약점 노출 [Space]");
+        else if (fullReady) swapCooldownText.SetText("터뜨리기 [Space]");
         else swapCooldownText.SetText("스왑 가능 [Space]");
     }
 
@@ -462,15 +462,15 @@ public class PlayerStateUI : MonoBehaviour
         _swapBuffText.SetText(text);
     }
 
-    /// <summary>교대 준비(swapReady)이고 스왑 탐지 범위 안에 지금 교대하면 약점 노출이 걸릴 적이 있는가(PlayerSkillController.CanExpose).</summary>
-    private bool ExposeReady(bool swapReady)
+    /// <summary>교대 준비(swapReady)이고 스왑 탐지 범위 안에 지금 교대하면 가득 찬 반응형 상태이상을 터뜨릴 적이 있는가(PlayerSkillController.CanBurstFull).</summary>
+    private bool FullBurstReady(bool swapReady)
     {
         var incoming = swapReady ? _skillCtrl.StandbySummon : null;
         if (incoming == null) return false;
         Vector2 me = _skillCtrl.transform.position;
         float sqr = _skillCtrl.SwapAttackRange * _skillCtrl.SwapAttackRange;
         foreach (var enemy in CharacterStatus.ActiveEnemies)
-            if (enemy != null && ((Vector2)enemy.transform.position - me).sqrMagnitude <= sqr && PlayerSkillController.CanExpose(enemy, incoming))
+            if (enemy != null && ((Vector2)enemy.transform.position - me).sqrMagnitude <= sqr && PlayerSkillController.CanBurstFull(enemy, incoming))
                 return true;
         return false;
     }

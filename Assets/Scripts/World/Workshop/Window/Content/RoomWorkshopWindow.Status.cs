@@ -29,7 +29,7 @@ public sealed partial class RoomWorkshopWindow
         ("bleed","출혈",new Color(1f,.35f,.35f),new[]{"bleedAtkRatio","bleedTickInterval","bleedFallbackTickDamage","bleedBurstAtkRatio"},true),
         ("poison","중독",new Color(.5f,.9f,.4f),new[]{"poisonTickDamage","poisonTickInterval"},true),
         ("bloodpop","비폭",new Color(.85f,.35f,.75f),new[]{"bloodPopThreshold","bloodPopDamage","bloodPopRadius","bloodPopFuse","bloodPopHitDuration"},true),
-        ("vulnerable","취약",new Color(1f,.6f,.25f),new[]{"vulnerableDamageBonus","exposeDuration","exposeBonusPerStack","exposeMinStacks"},true),
+        ("vulnerable","취약",new Color(1f,.6f,.25f),new[]{"vulnerableDamageBonus","exposeDuration","exposeBonusPerStack"},true),
         ("reactive","반응 규칙",new Color(.95f,.75f,.95f),new[]{"reactiveStackCap","reactiveStacksPerAction","reactiveStacksPerSkill"},false),
         ("hitstun","경직",new Color(.6f,.6f,.65f),new string[0],false),
     };
@@ -246,9 +246,8 @@ public sealed partial class RoomWorkshopWindow
                 break;
             case "vulnerable":
                 Fields("효과","vulnerableDamageBonus");
-                Fields("터질 때 · 약점 노출","exposeDuration","exposeBonusPerStack","exposeMinStacks");
-                y=LiveNote(detail,y,()=>ExposeMin(V)+"스택 이상에서 터지면 → "+N(V("exposeDuration"))+"초 동안 받는 모든 피해 +"+N(V("reactiveStackCap")*V("exposeBonusPerStack")*100f)+"%(상한)");
-                y=LiveNote(detail,y,()=>"모자라면 취약은 터져서 사라지기만 합니다 · 0 = 상한(가득 찼을 때만)");
+                Fields("터질 때 · 약점 노출","exposeDuration","exposeBonusPerStack");
+                y=LiveNote(detail,y,()=>"상한 "+N(V("reactiveStackCap"))+"스택 터짐 → "+N(V("exposeDuration"))+"초 동안 받는 모든 피해 +"+N(V("reactiveStackCap")*V("exposeBonusPerStack")*100f)+"%");
                 Shared();
                 Guide("물리 피해(출혈 포함)에만 적용됩니다. 중독·비폭·빙결 깨짐에는 적용되지 않습니다. 기사·용사 계열이 겁니다. 스택 규칙은 '반응 규칙' 행에 있습니다.");
                 break;
@@ -272,9 +271,6 @@ public sealed partial class RoomWorkshopWindow
         }
         return y+4;
     }
-
-    // 약점 노출이 걸리는 최소 취약 스택(StatusRules.EXPOSE_MIN_STACKS와 같은 식): 0이면 상한.
-    private static string ExposeMin(Func<string,float> V){ float min=V("exposeMinStacks"), cap=V("reactiveStackCap"); return N(min>0 ? Mathf.Min(min,cap) : cap); }
 
     // 값에 따라 바뀌는 안내 한 줄(8px). 스테퍼로 값을 바꾸면 refresher가 글만 다시 쓴다. 다음 y.
     private int LiveNote(RectTransform parent,int y,Func<string> text)

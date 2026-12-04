@@ -248,7 +248,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
                 var body=Player();
                 if(body==null || FloatingTextManager.Instance==null){ Say("플레이어·피해 숫자가 아직 준비되지 않았습니다"); return; }
                 var anchor=body.GetComponentInChildren<FloatingTextSpawner>();
-                var point=anchor!=null ? anchor.FloatPoint.position : body.transform.position;
+                var point=anchor!=null ? anchor.DamagePoint : body.transform.position;
                 FloatingTextManager.Instance.ShowDamage(style=="Miss" ? "MISS" : "128",Color.white,point,style=="Critical",style);   // 옛 Sunyunie 피해 숫자 미리보기와 같은 호출
                 Say("피해 숫자: "+style);
             }),false,"튜닝/피해 숫자 재생");

@@ -402,13 +402,9 @@ if (isNewlyApplied)
             RemoveStatus(type);   // 먼저 지운다: 터짐 피해가 같은 상태이상을 다시 건드리지 않게
             Burst(type, stacks, power, attacker);
             bursts++;
-            // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용). 약점 노출이 안 걸린 취약 터짐은 글자·연출 없음.
-            bool shown = type == StatusType.Bleed || stacks > 0 && stacks >= StatusRules.EXPOSE_MIN_STACKS;
-            if (shown)
-            {
-                OnDebuffPopped?.Invoke(type == StatusType.Bleed ? StatusVisual.BleedBurst : StatusVisual.Exposed);
-                if (Application.isPlaying) PolishFeedback.Play(FeedbackCue.StackMax, transform.position, Vector2.up, 1, transform);
-            }
+            // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용).
+            OnDebuffPopped?.Invoke(type == StatusType.Bleed ? StatusVisual.BleedBurst : StatusVisual.Exposed);
+            if (Application.isPlaying) PolishFeedback.Play(FeedbackCue.StackMax, transform.position, Vector2.up, 1, transform);
             ReactionBurst?.Invoke(this, type, stacks);
             if (_stat != null && _stat.IsDead) break;
         }
@@ -428,8 +424,7 @@ if (isNewlyApplied)
                 break;
             case StatusType.Vulnerable:
                 // 사라지면서 약점 노출(받는 모든 피해 +스택 x 비율). 반응형이 아니라 다시 터지지 않는다.
-                // 스택이 EXPOSE_MIN_STACKS(기본: 상한 = 가득 참) 이상일 때만 걸린다. 모자라면 취약은 사라지기만 한다.
-                if (stacks > 0 && stacks >= StatusRules.EXPOSE_MIN_STACKS) ApplyStatus(StatusType.Exposed, StatusRules.EXPOSE_DURATION, stacks, bypassLimits: true);
+                if (stacks > 0) ApplyStatus(StatusType.Exposed, StatusRules.EXPOSE_DURATION, stacks, bypassLimits: true);
                 break;
         }
     }

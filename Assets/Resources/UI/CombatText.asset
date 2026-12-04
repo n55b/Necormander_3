@@ -11,10 +11,13 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b4041c52a95547ae9f472bf820b450ef, type: 3}
   m_Name: CombatText
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
+  fallFromCenter: 1
+  fallScale: 1.5
   styles:
   - id: Hit
     glyphMotion: Hit
+    mark: 0
     fontPixels: 10
     lifetime: 1.03
     fadeFrom: 0.62
@@ -26,8 +29,8 @@ MonoBehaviour:
     priority: 0
     swatch: {x: 5, y: 2}
   - id: Critical
-    mark: 1
     glyphMotion: Critical
+    mark: 1
     fontPixels: 15
     lifetime: 1.28
     fadeFrom: 0.69
@@ -39,8 +42,8 @@ MonoBehaviour:
     priority: 2
     swatch: {x: 8, y: 2}
   - id: Combo
-    mark: 2
     glyphMotion: Combo
+    mark: 2
     fontPixels: 15
     lifetime: 1.17
     fadeFrom: 0.67
@@ -52,8 +55,8 @@ MonoBehaviour:
     priority: 1
     swatch: {x: 7, y: 5}
   - id: Finisher
-    mark: 3
     glyphMotion: FinishingBlow
+    mark: 3
     fontPixels: 20
     lifetime: 1.48
     fadeFrom: 0.72
@@ -65,8 +68,8 @@ MonoBehaviour:
     priority: 4
     swatch: {x: 8, y: 4}
   - id: Shield
-    mark: 4
     glyphMotion: GuardChime
+    mark: 4
     fontPixels: 10
     lifetime: 0.98
     fadeFrom: 0.62
@@ -79,6 +82,7 @@ MonoBehaviour:
     swatch: {x: 8, y: 7}
   - id: Miss
     glyphMotion: Sidestep
+    mark: 0
     fontPixels: 10
     lifetime: 0.89
     fadeFrom: 0.63

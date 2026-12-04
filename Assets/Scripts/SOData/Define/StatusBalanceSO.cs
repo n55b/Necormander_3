@@ -65,9 +65,6 @@ public sealed class StatusBalanceSO : ScriptableObject
     public float exposeDuration = 3f;
     [Min(0f), Tooltip("약점 노출 중 받는 모든 피해의 증가 비율 = 터진 취약 스택 x 이 값입니다. 0.04면 10스택에 +40%입니다.")]
     public float exposeBonusPerStack = 0.04f;
-    [Min(0), Tooltip("취약이 이 스택 이상일 때 터져야 약점 노출이 걸립니다. 0이면 '반응형 스택 상한'(가득 찼을 때만)입니다.\n" +
-                    "모자라면 취약은 터져서 사라지기만 하고 약점 노출은 없습니다(26/12/04 피드백: 가득 찼을 때만).")]
-    public int exposeMinStacks = 0;
 
     [Header("반응형 공통 (출혈·취약)")]
     [Min(1), Tooltip("반응형 상태이상(출혈·취약)이 쌓을 수 있는 최대 스택입니다. 지속시간이 끝나면 스택은 전부 사라집니다.")]
