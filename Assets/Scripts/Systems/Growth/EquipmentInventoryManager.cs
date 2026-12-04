@@ -26,6 +26,16 @@ public class EquipmentInventoryManager : MonoBehaviour
     private class TriggerState { public EquipmentTriggerBuffPassive passive; public float timer; public bool active; }
     private readonly List<TriggerState> _triggers = new List<TriggerState>();
 
+    // [이벤트 버프] 교대·반응 터짐 → N초 능력치(교대 템포·반응 추격, 26/12/04). 스탯 출처 = 패시브 인스턴스.
+    private class EventBuffState { public EquipmentEventBuffPassive passive; public float remaining; }
+    private readonly List<EventBuffState> _eventBuffs = new List<EventBuffState>();
+
+    /// <summary>지금 켜진 이벤트 버프와 남은 시간(교대 UI 옆 버프 표시용).</summary>
+    public IEnumerable<(EquipmentEventBuffPassive passive, float remaining)> ActiveEventBuffs
+    {
+        get { foreach (var s in _eventBuffs) if (s.remaining > 0f) yield return (s.passive, s.remaining); }
+    }
+
     /// <summary>
     /// GameManager 초기화 순서에서 InventoryManager와 함께 등록한다.
     /// </summary>
@@ -156,6 +166,8 @@ public class EquipmentInventoryManager : MonoBehaviour
         if (_equipped == null) return;
         TickSerendipity(Time.deltaTime);
 
+        TickEventBuffs(Time.deltaTime);
+
         // 발동형 버프 타이머(스탯 불필요 — 이벤트로 켜지고 다음 타격 or 만료로 꺼진다).
         for (int i = 0; i < _triggers.Count; i++)
         {
@@ -212,12 +224,16 @@ public class EquipmentInventoryManager : MonoBehaviour
             if (b.active && stat != null) stat.Mods.RemoveSource(b.passive);
         _buffs.Clear();
         _triggers.Clear(); // 발동형은 스탯 모드가 아니라(데미지 소비형) 그냥 리셋
+        foreach (var s in _eventBuffs)
+            if (s.remaining > 0f && stat != null) stat.Mods.RemoveSource(s.passive);
+        _eventBuffs.Clear();
 
         if (_equipped == null || _equipped.baseData == null || _equipped.baseData.passives == null) return;
         foreach (var p in _equipped.baseData.passives)
         {
             if (p is EquipmentConditionBuffPassive bp) _buffs.Add(new BuffState { passive = bp });
             else if (p is EquipmentTriggerBuffPassive tp) _triggers.Add(new TriggerState { passive = tp });
+            else if (p is EquipmentEventBuffPassive ep) _eventBuffs.Add(new EventBuffState { passive = ep });
         }
     }
 
@@ -238,7 +254,11 @@ public class EquipmentInventoryManager : MonoBehaviour
         SkillCombatUtil.OnEnemyDisplaced -= OnEnemyDisplaced;
         DamageEventBus.OnBeforeDamageCalculated -= HandleTriggerBeforeDamage;
         DamageEventBus.OnAttackHitResolved -= OnBasicHit;
-        PlayerStat()?.Mods.RemoveSource(_moveBuffSource);
+        PlayerSkillController.Swapped -= OnSwapped;
+        CharacterStatus.ReactionBurst -= OnReactionBurst;
+        var stat = PlayerStat();
+        stat?.Mods.RemoveSource(_moveBuffSource);
+        foreach (var s in _eventBuffs) { if (s.remaining > 0f) stat?.Mods.RemoveSource(s.passive); s.remaining = 0f; }
     }
 
     /// <summary>"전투 중" 판정 = 살아있는 적이 하나라도 있는가(방에 적 있으면).</summary>
@@ -256,6 +276,41 @@ public class EquipmentInventoryManager : MonoBehaviour
         SkillCombatUtil.OnEnemyDisplaced += OnEnemyDisplaced;
         DamageEventBus.OnBeforeDamageCalculated += HandleTriggerBeforeDamage;
         DamageEventBus.OnAttackHitResolved += OnBasicHit;
+        PlayerSkillController.Swapped += OnSwapped;
+        CharacterStatus.ReactionBurst += OnReactionBurst;
+    }
+
+    // ── 이벤트 버프(교대 템포·반응 추격) ───────────────────────────────
+    private void OnSwapped(PlayerSkillController _) => FireEventBuffs(EquipmentEvent.Swap);
+    // 한 번의 진입 일격으로 여러 적·여러 상태이상이 터져도 시간만 새로 잡는다(중첩 없음).
+    private void OnReactionBurst(CharacterStatus target, StatusType type, int stacks) => FireEventBuffs(EquipmentEvent.ReactionBurst);
+
+    private void FireEventBuffs(EquipmentEvent ev)
+    {
+        if (_eventBuffs.Count == 0 || _equipped == null) return;
+        var stat = PlayerStat();
+        if (stat == null || stat.IsDead) return;
+        int level = _equipped.enhanceLevel;
+        foreach (var s in _eventBuffs)
+        {
+            if (s.passive == null || s.passive.Trigger != ev || s.passive.buffDuration <= 0f) continue;
+            stat.Mods.RemoveSource(s.passive);
+            if (s.passive.effects != null)
+                foreach (var e in s.passive.effects) e?.Apply(stat, s.passive, level);
+            s.remaining = s.passive.buffDuration;
+        }
+    }
+
+    private void TickEventBuffs(float delta)
+    {
+        if (_eventBuffs.Count == 0) return;
+        var stat = PlayerStat();
+        foreach (var s in _eventBuffs)
+        {
+            if (s.remaining <= 0f) continue;
+            s.remaining -= delta;
+            if (s.remaining <= 0f) { s.remaining = 0f; stat?.Mods.RemoveSource(s.passive); }
+        }
     }
 
     private static bool IsPlayerObject(GameObject go)

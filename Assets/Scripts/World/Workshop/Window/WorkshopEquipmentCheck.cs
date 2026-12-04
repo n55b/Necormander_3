@@ -157,15 +157,21 @@ public static class WorkshopEquipmentCheck
         for(int i=0;i<4;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(gauntlet.passives.Count==1 && gauntlet.passives[0].id==statId && !draft.files.Keys.Any(k=>k.StartsWith("LISTS/",StringComparison.Ordinal)) && !draft.Dirty,
             "four Ctrl+Z restore the original passive");
+        // 상태이상형은 원칙(장비는 적에게 걸지 않음, 12/04)이라 메뉴에 없고, 교대 템포·반응 추격이 있다. 교대 템포 카드: 유지 시간·능력치 칸과 문구.
         Click("패시브 추가"); yield return Frames();
-        Click("패시브 종류/상태이상형"); yield return Frames();
-        var warnings=window.CheckEquipmentWarnings;
-        Require(Texts().Any(t=>t.text.StartsWith("지금은 발동하지 않습니다",StringComparison.Ordinal)) &&
-            warnings.Contains("상태이상형이 발동하지 않음") && warnings.Contains("상태이상 없음"),"the status passive card warns it never fires: "+string.Join(",",warnings));
+        bool Offered(string kind)=>WorkshopStatusCheck.Find("패시브 종류/"+kind)?.gameObject.activeInHierarchy==true;
+        Require(!Offered("상태이상형") && Offered("교대 템포") && Offered("반응 추격"),
+            "the add menu offers 교대 템포·반응 추격 and no status passive");
+        Click("패시브 종류/교대 템포"); yield return Frames();
+        var tempo=gauntlet.passives.Last();
+        Require(tempo is EquipmentSwapTempoPassive t0 && t0.buffDuration==3f && t0.effects.Count==1 && t0.effects[0].statType==StatType.BasicAttackMultiplier,"the swap tempo passive starts at 3s, basic attack +0.2");
+        Named("passives/@"+tempo.id+"/buffDuration"); Named("passives/@"+tempo.id+"/effects/0/value");
+        Require(Text("패시브/"+tempo.id+"/문구").Contains("교대 후 3초 동안"),"the card says when it fires: "+Text("패시브/"+tempo.id+"/문구"));
+        Require(!window.CheckEquipmentWarnings.Any(w=>w.Contains("이벤트 버프")),"a filled swap tempo passive has no warning: "+string.Join(",",window.CheckEquipmentWarnings));
         WorkshopStatusCheck.VerifyText("equipment passives");
         Click("변경 취소"); yield return Frames();
         Require(!DraftStore.Unsaved.Any() && gauntlet.passives.Count==1,"revert leaves nothing unsaved");
-        Debug.Log("[Workshop equipment] PASS passive cards, LISTS add·move·remove, undo and the status passive note");
+        Debug.Log("[Workshop equipment] PASS passive cards, LISTS add·move·remove, undo, event buff kinds and no status passive");
 
         // 8. 저장: 접촉당 타격 2 → parameters.json에 그 키 하나·상태 줄 반영 시점 → 원본으로 저장 → 키 없음. 이름 "건틀렛Q" → 위치·행 글 → 되돌림.
         // 탭/아이템 → 탭/장비가 건틀렛을 되살리고 ← 뒤로가 아이템으로

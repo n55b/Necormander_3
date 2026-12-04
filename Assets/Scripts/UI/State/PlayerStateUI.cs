@@ -404,6 +404,7 @@ public class PlayerStateUI : MonoBehaviour
         bool canSwap = inventory.EquippedSummonCount >= InventoryManager.SLOT_COUNT;
         float remaining = _skillCtrl.SwapCooldownRemaining;
         float duration = _skillCtrl.SwapCooldownDuration;
+        RefreshSwapBuffs();
         float ready = !canSwap ? 0f : (duration > 0f ? 1f - Mathf.Clamp01(remaining / duration) : 1f);
         // 교대 준비 + 반경 안에 들어올 소환수가 터뜨릴 적이 있으면 스왑 바 반짝임 + 그 적의 아이콘 강조(26/12/04).
         bool burstReady = RefreshBurstTargets(canSwap && remaining <= 0f);
@@ -422,6 +423,39 @@ public class PlayerStateUI : MonoBehaviour
         else if (remaining > 0f) swapCooldownText.SetText("스왑 {0:1}", remaining);
         else if (burstReady) swapCooldownText.SetText("터뜨리기 [Space]");
         else swapCooldownText.SetText("스왑 가능 [Space]");
+    }
+
+    // 교대 UI 옆 내 버프(교대 템포·반응 추격, 26/12/04). 전용 아이콘 전까지 스왑 글자 아래 줄에 이름과 남은 시간을 쓴다.
+    // 줄은 스왑 글자를 복제해 만든다(HUD 프리팹을 건드리지 않음). 아이콘 아트가 나오면 이 줄을 아이콘 칸으로 바꾼다.
+    private TextMeshProUGUI _swapBuffText;
+    private string _shownSwapBuffs;
+    private readonly System.Text.StringBuilder _swapBuffBuilder = new System.Text.StringBuilder();
+
+    private void RefreshSwapBuffs()
+    {
+        var equipment = EquipmentInventoryManager.Instance;
+        if (swapCooldownText == null || equipment == null) return;
+        _swapBuffBuilder.Clear();
+        foreach (var (passive, remaining) in equipment.ActiveEventBuffs)
+        {
+            if (_swapBuffBuilder.Length > 0) _swapBuffBuilder.Append("  ");
+            string name = passive is EquipmentSwapTempoPassive ? "교대 템포" : passive is EquipmentReactionChasePassive ? "반응 추격"
+                : !string.IsNullOrEmpty(passive.label) ? passive.label : "버프";
+            _swapBuffBuilder.Append(name).Append(' ').Append(Mathf.CeilToInt(remaining));
+        }
+        string text = _swapBuffBuilder.ToString();
+        if (text == _shownSwapBuffs) return;
+        _shownSwapBuffs = text;
+        if (_swapBuffText == null)
+        {
+            if (text.Length == 0) return;
+            _swapBuffText = Instantiate(swapCooldownText, swapCooldownText.transform.parent);
+            _swapBuffText.name = "Swap buffs";
+            var rect = _swapBuffText.rectTransform;
+            rect.anchoredPosition -= new Vector2(0f, Mathf.Max(8f, swapCooldownText.rectTransform.rect.height));
+            _swapBuffText.color = swapBurstColor;
+        }
+        _swapBuffText.SetText(text);
     }
 
     // 지금 강조 중인 적. 조건이 풀리거나 범위를 벗어나면 끈다.
