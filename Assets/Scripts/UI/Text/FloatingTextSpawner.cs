@@ -11,6 +11,26 @@ public class FloatingTextSpawner : MonoBehaviour
     /// <summary>머리 위 텍스트 지점. 알림 텍스트가 같은 대상을 써야 회복·상태이상 텍스트와 함께 줄이 쌓인다.</summary>
     public Transform FloatPoint => vec_float != null ? vec_float : transform;
 
+    private SpriteRenderer body;
+    /// <summary>
+    /// 피해 숫자가 시작하는 지점. 피해 숫자 설정(CombatTextLibrary.fallFromCenter)이 켜져 있으면 몸 그림의 중심, 아니면 머리 위 지점.
+    /// 그림이 없으면 이 오브젝트 위치를 쓴다.
+    /// </summary>
+    public Vector3 DamagePoint
+    {
+        get
+        {
+            var manager = FloatingTextManager.Instance;
+            if (manager == null || !manager.DamageFallsFromCenter) return FloatPoint.position;
+            if (body == null) body = GetComponentInParent<SpriteRenderer>();
+            if (body == null) body = GetComponentInChildren<SpriteRenderer>();
+            if (body == null || body.sprite == null) return transform.position;
+            var center = body.bounds.center;
+            center.z = transform.position.z;
+            return center;
+        }
+    }
+
 
     [Header("색상 설정 (공용)")]
     [Tooltip("상태이상/데미지 텍스트 색을 모아둔 팔레트(StatusEffectPalette). 데미지 숫자는 비워두면 코드 내장 기본값으로 폴백하지만, 상태이상 텍스트는 비우면 아예 뜨지 않습니다.")]
@@ -78,7 +98,7 @@ public class FloatingTextSpawner : MonoBehaviour
             "Combo" => "Combo",
             _ => "Hit"
         };
-        manager.ShowDamage(text, color, FloatPoint.position, isCritical, style);
+        manager.ShowDamage(text, color, DamagePoint, isCritical, style);
     }
 
     /// <summary>

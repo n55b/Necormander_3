@@ -15,6 +15,10 @@ public class PlayerSkillController : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("스왑 공격을 낼지 정하는 적 탐지 범위(플레이어 기준, 유닛). 이 안에 적이 없으면 공격 없이, 스왑 전 소환수가 있던 자리에서 새 소환수가 나타난다.")]
     private float swapAttackRange = 6f;
     public float SwapAttackRange => swapAttackRange;
+    [SerializeField, Min(0f), Tooltip("스왑 재사용 대기의 하한(초). 어떤 효과로도 이보다 짧아지지 않는다(26/12/04 회의: 5초).")]
+    private float swapCooldownMin = 5f;
+    [SerializeField, Min(0f), Tooltip("스왑 때 들어오는 소환수의 진입 일격이 나가기까지의 지연(초). 나가는 소환수의 대쉬 공격(마지막 장전)이 먼저 맞도록 둔다.")]
+    private float entryStrikeDelay = 0.25f;
 
     [Header("필드 소환수 AI (임시값)")]
     [SerializeField, Min(0.05f), Tooltip("소환수 기본 공격 주기(초). 필드에는 활성(장착) 소환수만 나와 공격하고, 비활성 소환수는 숨어 있는다.")]
@@ -110,7 +114,9 @@ public class PlayerSkillController : MonoBehaviour
         }
     }
 
-    public float SwapCooldownDuration => swapCooldown;
+    /// <summary>실제 스왑 재사용 대기 = 기본값(swapCooldown, 쿨 감소 효과가 생기면 여기서 줄인다)을 하한(swapCooldownMin)으로 막은 값.</summary>
+    public float SwapCooldownDuration => Mathf.Max(swapCooldownMin, swapCooldown);
+    public float SwapCooldownFloor => swapCooldownMin;
     public float SwapCooldownRemaining => Mathf.Max(0f, _swapReadyTime - Time.time);
     public SummonFieldAgent GetFieldAgent(int slot) => IsValidSlot(slot) ? _fieldAgents[slot] : null;
 
@@ -175,16 +181,90 @@ public class PlayerSkillController : MonoBehaviour
         var melee = GetComponent<MeleeCombatController>();
         if (melee != null && melee.IsAttacking) melee.CancelPlayerAttack();
 
-        _swapReadyTime = Time.time + swapCooldown;
+        _swapReadyTime = Time.time + SwapCooldownDuration;
         int fromSlot = inventory.ActiveSummonSlot;
         // 활성 소환수를 바꾸기 전에 시전해야 스왑 전 소환수의 공격이 나간다.
         bool attacked = swapTriggersSkill && CastSwapAttack();
-        // 공격이 없으면(범위 안에 적이 없음 등) 스왑 전 소환수가 있던 자리에서 그대로 교대한다.
         var outgoing = GetFieldAgent(fromSlot);
         var incoming = GetFieldAgent(1 - fromSlot);
-        if (!attacked && outgoing != null && incoming != null) incoming.AppearAtOnNextUnbench(outgoing.transform.position);
+        // 들어오는 소환수의 진입 일격(26/12/04): 터뜨릴 적(없으면 가장 가까운 적) 옆에 나타나, 나가는 대쉬가 맞은 뒤 친다.
+        var incomingData = inventory.GetSummonAt(1 - fromSlot) as MainMinionDataSO;
+        var dodge = GetComponent<MeleeDodgeController>();
+        var strikeTarget = dodge != null && dodge.CanCastSummonEntryStrike(incomingData) ? FindEntryStrikeTarget(incomingData) : null;
+        if (strikeTarget != null && incoming != null) incoming.AppearAtOnNextUnbench(EntryStandPoint(strikeTarget.transform.position));
+        // 공격이 없으면(범위 안에 적이 없음 등) 스왑 전 소환수가 있던 자리에서 그대로 교대한다.
+        else if (!attacked && outgoing != null && incoming != null) incoming.AppearAtOnNextUnbench(outgoing.transform.position);
         inventory.SetActiveSummonSlot(1 - fromSlot);
+        if (strikeTarget != null) StartCoroutine(EntryStrikeAfterDelay(dodge, incomingData, strikeTarget));
+        Swapped?.Invoke(this);
         return true;
+    }
+
+    /// <summary>Space 교대가 일어났다(장비 '교대 템포' 등이 듣는다).</summary>
+    public static event System.Action<PlayerSkillController> Swapped;
+
+    private System.Collections.IEnumerator EntryStrikeAfterDelay(MeleeDodgeController dodge, MainMinionDataSO data, CharacterStatus target)
+    {
+        Vector2 fallback = target.transform.position;
+        if (entryStrikeDelay > 0f) yield return new WaitForSeconds(entryStrikeDelay);
+        // 그 사이 대상이 죽거나 사라졌으면 처음 고른 자리를 친다.
+        Vector2 at = target != null && target.isActiveAndEnabled ? (Vector2)target.transform.position : fallback;
+        if (dodge != null) dodge.CastSummonEntryStrike(data, at);
+    }
+
+    /// <summary>
+    /// 진입 일격을 맞으면 무엇인가 터지는가: 들어오는 소환수에게 상태이상이 있고, 대상에 그와 다른 반응형 상태이상이 걸려 있다.
+    /// 교대 UI 반짝임·적 아이콘 강조(4단계)도 같은 판정을 쓴다.
+    /// </summary>
+    public static bool CanBurst(CharacterStatus target, MainMinionDataSO incoming)
+    {
+        if (target == null || incoming == null) return false;
+        var status = incoming.ReactionStatus;
+        if (status == StatusType.None) return false;
+        foreach (var type in StatusRules.ReactiveTypes)
+            if (type != status && target.HasStatus(type)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// 지금 교대하면 이 적의 가득 찬(스택 상한) 반응형 상태이상(출혈·취약)을 터뜨리는가. 터짐 규칙(CanBurst)은 그대로고 이 판정은 표시용이다.
+    /// 스왑 게이지 색·테두리 빛남(PlayerStateUI)이 쓴다(26/12/04 피드백: 적 아이콘 효과 대신).
+    /// </summary>
+    public static bool CanBurstFull(CharacterStatus target, MainMinionDataSO incoming)
+    {
+        if (target == null || incoming == null) return false;
+        var status = incoming.ReactionStatus;
+        if (status == StatusType.None) return false;
+        foreach (var type in StatusRules.ReactiveTypes)
+            if (type != status && target.HasStatus(type) && target.GetStacks(type) >= StatusRules.REACTIVE_STACK_CAP) return true;
+        return false;
+    }
+
+    /// <summary>스왑 탐지 범위 안의 살아 있는 적. 터뜨릴 수 있는 적이 있으면 그중 가장 가까운 적, 없으면 가장 가까운 적. 없으면 null.</summary>
+    public CharacterStatus FindEntryStrikeTarget(MainMinionDataSO incoming)
+    {
+        Vector2 me = transform.position;
+        float sqr = swapAttackRange * swapAttackRange;
+        CharacterStatus best = null, bestBurst = null;
+        float bestD = float.MaxValue, bestBurstD = float.MaxValue;
+        foreach (var enemy in CharacterStatus.ActiveEnemies)
+        {
+            if (enemy == null) continue;
+            var health = enemy.GetComponent<CharacterHealth>() ?? enemy.GetComponentInParent<CharacterHealth>();
+            if (health != null && health.IsDead) continue;
+            float d = ((Vector2)enemy.transform.position - me).sqrMagnitude;
+            if (d > sqr) continue;
+            if (d < bestD) { bestD = d; best = enemy; }
+            if (d < bestBurstD && CanBurst(enemy, incoming)) { bestBurstD = d; bestBurst = enemy; }
+        }
+        return bestBurst != null ? bestBurst : best;
+    }
+
+    /// <summary>들어오는 소환수가 설 자리: 대상에서 플레이어 쪽으로 1유닛(겹치지 않게).</summary>
+    private Vector2 EntryStandPoint(Vector2 target)
+    {
+        Vector2 toPlayer = (Vector2)transform.position - target;
+        return toPlayer.sqrMagnitude > 0.0001f ? target + toPlayer.normalized * Mathf.Min(1f, toPlayer.magnitude) : target;
     }
 
     /// <summary>

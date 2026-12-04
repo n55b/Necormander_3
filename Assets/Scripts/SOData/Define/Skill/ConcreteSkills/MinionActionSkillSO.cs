@@ -179,6 +179,9 @@ public class MinionActionSkillSO : MinionSkillSO
             !string.IsNullOrEmpty(skillName) ? skillName : $"Action {actionType}", category: DamageCategory.Skill,
             applyStatus: onHitStatus == StatusType.None ? (StatusType?)null : onHitStatus);
         info.minionSource = caster;
+        // 우클릭 스킬 1회 = 반응형 스택 REACTIVE_STACKS_PER_SKILL(기본 2). 다단히트·구역 충격파도 대상마다 한 번.
+        info.statusActionId = DamageInfo.NewStatusAction();
+        info.statusStacks = StatusRules.REACTIVE_STACKS_PER_SKILL;
         info.impactStopSeconds = hitStopDuration;
         info.impactStrength = shakeForce;
 

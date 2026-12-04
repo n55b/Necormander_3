@@ -175,6 +175,64 @@ public class EquipmentTriggerBuffPassive : EquipmentPassive
     public override string Describe(int level) => "적을 밀치거나 끌면 " + Num(buffDuration) + "초 안의 다음 타격 +" + Num(EffectiveBonus(level) * 100f) + "%";
 }
 
+/// <summary>
+/// 이벤트 버프의 계기(26/12/04). 장비는 적의 상태를 특정 상태이상 이름이 아니라 '교대'·'반응 터짐' 같은 공통 이벤트로만 읽는다.
+/// </summary>
+public enum EquipmentEvent
+{
+    [UnityEngine.InspectorName("교대")] Swap,                 // Space 교대(PlayerSkillController.Swapped)
+    [UnityEngine.InspectorName("반응 터짐")] ReactionBurst,   // 교대 진입 일격으로 반응형이 터짐(CharacterStatus.ReactionBurst)
+}
+
+/// <summary>
+/// 이벤트 버프: 계기(교대·반응 터짐)가 일어나면 buffDuration 초 동안 effects 를 플레이어에게 준다(아군 강화).
+/// 다시 일어나면 시간만 새로 잡는다(중첩 없음). 매니저(EquipmentInventoryManager)가 이벤트를 듣고 켜고 끈다 — Apply 는 no-op.
+/// </summary>
+[System.Serializable]
+public abstract class EquipmentEventBuffPassive : EquipmentPassive
+{
+    [Tooltip("계기가 일어난 뒤 버프가 유지되는 시간(초). 다시 일어나면 시간만 새로 잡는다(중첩 없음).")]
+    [Min(0f)] public float buffDuration = 3f;
+
+    [Tooltip("유지되는 동안 줄 능력치(각자 강화 커브 가능).")]
+    public List<StatEffect> effects = new List<StatEffect>();
+
+    /// <summary>이 패시브를 켜는 계기.</summary>
+    public abstract EquipmentEvent Trigger { get; }
+    /// <summary>문구 앞머리("교대 후" 등).</summary>
+    protected abstract string When { get; }
+
+    public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 드라이버 관리 — no-op
+    public override string Describe(int level) => When + " " + Num(buffDuration) + "초 동안 " +
+        (effects != null && effects.Any(e => e != null) ? string.Join(", ", effects.Where(e => e != null).Select(e => e.Describe(level))) : "(능력치 없음)");
+}
+
+/// <summary>교대 템포(26/12/04): 교대 후 N초 동안 평타 피해 +X(기본 3초, 평타 배율 +0.2 = +20%). AS 갈래는 유지 시간을 늘린다.</summary>
+[System.Serializable]
+public class EquipmentSwapTempoPassive : EquipmentEventBuffPassive
+{
+    public EquipmentSwapTempoPassive()
+    {
+        buffDuration = 3f;
+        effects = new List<StatEffect> { new StatEffect { statType = StatType.BasicAttackMultiplier, value = 0.2f, isPercent = false } };
+    }
+    public override EquipmentEvent Trigger => EquipmentEvent.Swap;
+    protected override string When => "교대 후";
+}
+
+/// <summary>반응 추격(26/12/04): 교대 진입 일격으로 반응형이 터지면 N초 동안 공격력 +X(기본 4초, +3).</summary>
+[System.Serializable]
+public class EquipmentReactionChasePassive : EquipmentEventBuffPassive
+{
+    public EquipmentReactionChasePassive()
+    {
+        buffDuration = 4f;
+        effects = new List<StatEffect> { new StatEffect { statType = StatType.Attack, value = 3f, isPercent = false } };
+    }
+    public override EquipmentEvent Trigger => EquipmentEvent.ReactionBurst;
+    protected override string When => "반응 터짐 후";
+}
+
 /// <summary>발동형 버프 트리거. 확장 가능.</summary>
 public enum BuffTrigger
 {

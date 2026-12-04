@@ -29,6 +29,8 @@ public class DebuffDataSO : ScriptableObject
     public Sprite hitstunIcon;
     [Tooltip("취약 — 받는 물리 피해(출혈 포함) +20%. 용사 계열 전용. 전용 이미지가 없으면 기본 사각형으로 표시.")]
     public Sprite vulnerableIcon;
+    [Tooltip("약점 노출 — 취약이 터진 뒤 3초, 받는 모든 피해 +스택 x 비율. 전용 이미지가 나오기 전에는 취약 아이콘을 임시로 쓴다.")]
+    public Sprite exposedIcon;
 
     /// <summary>
     /// 비어 있으면 그냥 null 을 준다 — 경고를 찍지 않는다.
@@ -44,6 +46,7 @@ public class DebuffDataSO : ScriptableObject
         StatusType.BloodPop => bloodPopIcon,
         StatusType.Hitstun => hitstunIcon,
         StatusType.Vulnerable => vulnerableIcon,
+        StatusType.Exposed => exposedIcon != null ? exposedIcon : vulnerableIcon,
         _ => null
     };
 }

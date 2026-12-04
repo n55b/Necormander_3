@@ -23,7 +23,8 @@ public enum DamageType
     [UnityEngine.InspectorName("중독")] Poison,     // 중독 틱
     [UnityEngine.InspectorName("출혈")] Bleed,      // 출혈 틱 피해(공격력 비례, 취약 적용)
     [UnityEngine.InspectorName("혈액 튀어오름")] BloodPop,   // 비폭 10스택 폭발
-    [UnityEngine.InspectorName("고정")] Fixed       // 어느 상태이상에도 속하지 않는 고정 피해
+    [UnityEngine.InspectorName("고정")] Fixed,      // 어느 상태이상에도 속하지 않는 고정 피해
+    [UnityEngine.InspectorName("터짐")] Burst       // 반응형 상태이상이 교대 진입 일격으로 터지는 피해(출혈 터짐). 취약 보너스 없음, 약점 노출은 받음
 }
 
 /// <summary>
@@ -80,6 +81,23 @@ public struct DamageInfo
     public StatusType? applyStatus;
     public float statusDuration;   // 0 이면 StatusRules.DefaultDuration 을 쓴다.
 
+    // 반응형 스택(출혈·취약)의 '동작' 묶음. 같은 번호의 타격은 대상마다 스택을 한 번만 쌓는다(대시 2타·스킬 다단히트·추가 타격).
+    // 0 이면 타격 하나가 동작 하나다. 번호는 NewStatusAction() 으로 받는다.
+    [System.NonSerialized] public long statusActionId;
+    // 이 동작이 쌓는 반응형 스택. null 이면 StatusRules.REACTIVE_STACKS_PER_ACTION. 우클릭 스킬은 REACTIVE_STACKS_PER_SKILL 을 싣는다.
+    [System.NonSerialized] public int? statusStacks;
+    // 교대 진입 일격. 맞은 대상의 반응형 상태이상 중 applyStatus 와 다른 것을 전부 터뜨린 뒤 applyStatus 를 건다(CharacterHealth).
+    [System.NonSerialized] public bool triggersReaction;
+    // 원래 치명타가 없는 피해(상태이상·터짐)도 치명타 판정을 한다. 아이템 '터짐 치명타 허용'(타오르는 심장)이 출혈 터짐에 켠다.
+    [System.NonSerialized] public bool allowCrit;
+
+    private static long nextStatusActionId;
+    /// <summary>새 동작 번호. 동작(휘두르기·대시·스킬 시전) 하나에 한 번 받는다.</summary>
+    public static long NewStatusAction() => ++nextStatusActionId;
+
+    /// <summary>이 피해가 반응형 상태이상에 쌓을 스택.</summary>
+    public int ReactiveStacks => statusStacks ?? StatusRules.REACTIVE_STACKS_PER_ACTION;
+
     /// <summary>
     /// [축3 = 사거리] 원거리(투사체)에서 온 피해인가. 기본 false = 근접.
     ///
@@ -131,6 +149,10 @@ public struct DamageInfo
         this.superArmorDamage = superArmorDamage;
         this.applyStatus = applyStatus;
         this.statusDuration = statusDuration;
+        statusActionId = 0;
+        statusStacks = null;
+        triggersReaction = false;
+        allowCrit = false;
     }
 }
 

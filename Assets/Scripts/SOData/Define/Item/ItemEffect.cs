@@ -247,3 +247,65 @@ public class ItemRoomClearHealEffect : ItemEffect
 
     public override string TokenHelp => "{값} 개수 반영 회복량 · {1개값} 1개당 회복량 · " + base.TokenHelp;
 }
+
+// ── 반응형 상태이상 아이템 효과(26/12/04 회의) ─────────────────────────────
+// 아이템은 반응형 상태이상을 새로 만들지 못한다. 소환수가 건 것을 늘리거나(스택), 퍼뜨리거나(전이), 공통 조건(터짐)으로 읽기만 한다.
+// 실행은 ItemReactionDriver 가 맡는다(피해 이벤트·처치 이벤트를 듣고 주머니의 효과를 센다).
+
+[ItemEffectInfo("치명타 시 반응형 스택", "플레이어 평타가 치명타로 맞으면, 그 적에게 이미 걸린 반응형 상태이상(출혈·취약)의 스택을 늘린다. 새로 걸지는 않는다.")]
+[System.Serializable]
+public class ItemCritReactiveStackEffect : ItemEffect
+{
+    [Tooltip("평타 치명타 1번에 늘리는 스택(1개당). 상한은 상태이상 공통 '반응형 스택 상한'.")]
+    [Min(1)] public int stacks = 1;
+
+    protected override string AutoText(int count) => $"평타 치명타 시 대상의 반응형 상태이상 스택 +{stacks * count}";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) => tokens["값"] = (stacks * count).ToString();
+    public override string TokenHelp => "{값} 늘리는 스택 · " + base.TokenHelp;
+}
+
+[ItemEffectInfo("반응형 상태이상 퍼뜨리기", "소환수가 반응형 상태이상(출혈·취약)이 걸린 적을 때리면, 확률로 주변 적에게 같은 상태이상을 정해진 스택만큼 건다.")]
+[System.Serializable]
+public class ItemReactiveSpreadEffect : ItemEffect
+{
+    [Tooltip("소환수 타격 1번에 퍼질 확률(1개당). 개수만큼 합산하고 100%에서 멈춘다.")]
+    [Range(0f, 1f)] public float chance = 0.2f;
+    [Tooltip("맞은 적 중심, 퍼질 범위(유닛).")]
+    [Min(0f)] public float radius = 3f;
+    [Tooltip("퍼질 때 거는 스택.")]
+    [Min(1)] public int stacks = 1;
+
+    public float Chance(int count) => Mathf.Clamp01(chance * count);
+    protected override string AutoText(int count) => $"소환수 적중 시 {Num(Chance(count) * 100f)}% 확률로 주변 적에게 같은 상태이상 {stacks}스택";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) => tokens["값"] = Num(Chance(count) * 100f);
+    public override string TokenHelp => "{값} 확률(%) · " + base.TokenHelp;
+}
+
+[ItemEffectInfo("터짐 치명타 허용", "교대 진입 일격으로 터지는 피해(출혈 터짐)도 플레이어의 치명타 확률·치명타 피해로 치명타가 날 수 있다. 여러 개 가져도 1번만 적용된다.")]
+[System.Serializable]
+public class ItemBurstCritEffect : ItemEffect
+{
+    protected override string AutoText(int count) => "교대 진입 터짐도 치명타가 터질 수 있음";
+}
+
+[ItemEffectInfo("처치 시 상태이상 전이", "상태이상이 걸린 적을 처치하면 가까운 적에게 같은 상태이상을 정해진 스택·짧은 지속시간으로 옮긴다.")]
+[System.Serializable]
+public class ItemStatusContagionEffect : ItemEffect
+{
+    [Tooltip("옮겨 갈 가까운 적 수.")]
+    [Min(1)] public int targets = 1;
+    [Tooltip("처치한 적 중심, 옮겨 갈 범위(유닛).")]
+    [Min(0f)] public float radius = 5f;
+    [Tooltip("옮긴 상태이상의 지속시간 = 그 상태이상 기본 지속 x 이 값(1개일 때).")]
+    [Range(0f, 2f)] public float durationRatio = 0.5f;
+    [Tooltip("2개째부터 1개당 더하는 지속 비율.")]
+    [Range(0f, 1f)] public float durationRatioPerExtra = 0.15f;
+    [Tooltip("옮길 때 거는 스택(반응형·비폭).")]
+    [Min(1)] public int stacks = 1;
+
+    public float Ratio(int count) => durationRatio + durationRatioPerExtra * Mathf.Max(0, count - 1);
+    protected override string AutoText(int count)
+        => $"상태이상 걸린 적 처치 시 가까운 적 {targets}명에게 같은 상태이상 {stacks}스택 전이(지속 {Num(Ratio(count) * 100f)}%)";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) => tokens["값"] = Num(Ratio(count) * 100f);
+    public override string TokenHelp => "{값} 지속 비율(%) · " + base.TokenHelp;
+}

@@ -119,6 +119,16 @@ public class ItemPouch : MonoBehaviour
 
     public bool CanAdd(ItemSO item) => item != null && CountOf(item) < item.MaxStack;
 
+    /// <summary>주머니 칸마다(같은 아이템 여러 개면 여러 번) 효과 T 를 into 에 모은다. 개수 비례 효과가 Count 로 센다.</summary>
+    public void CollectEffects<T>(List<T> into) where T : ItemEffect
+    {
+        into.Clear();
+        foreach (var so in _slots)
+            if (so != null && so.effects != null)
+                foreach (var e in so.effects)
+                    if (e is T t) into.Add(t);
+    }
+
     public void GetUniqueItems(List<ItemSO> result)
     {
         result.Clear();

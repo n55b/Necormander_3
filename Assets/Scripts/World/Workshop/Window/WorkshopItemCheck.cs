@@ -89,6 +89,11 @@ public static class WorkshopItemCheck
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;
         Click("효과 추가"); yield return Frames();
+        // 12/04 반응형 효과 네 종류(늘리기·퍼뜨리기·공통 조건)가 메뉴에 있고 상자가 화면(360) 안에 든다.
+        foreach(string kind in new[]{"치명타 시 반응형 스택","반응형 상태이상 퍼뜨리기","터짐 치명타 허용","처치 시 상태이상 전이"})
+            Require(WorkshopStatusCheck.Find("효과 종류/"+kind)?.gameObject.activeInHierarchy==true,"the effect menu offers "+kind);
+        var kindBox=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Single(t=>t.name=="효과 종류" && t.gameObject.activeInHierarchy);
+        Require(-kindBox.anchoredPosition.y+kindBox.rect.height<=360,"the effect menu fits the 360px frame ("+(-kindBox.anchoredPosition.y)+"+"+kindBox.rect.height+")");
         Click("효과 종류/방 입장 시 보호막"); yield return Frames();
         var added=Draft(cloth).files.Where(p=>p.Key.StartsWith("LISTS/effects/",StringComparison.Ordinal) && p.Value.Contains("\"type\"")).ToArray();
         Require(added.Length==1 && Draft(cloth).files.Keys.Count(k=>k.StartsWith("LISTS/",StringComparison.Ordinal))==1,"adding an effect writes one LISTS draft file");

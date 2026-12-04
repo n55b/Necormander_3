@@ -63,6 +63,9 @@ public class FloatingTextManager : Singleton<FloatingTextManager>
     internal int DamageLabelsShown { get; private set; }
 #endif
 
+    /// <summary>피해 숫자가 대상 몸 중심에서 아래로 떨어지는가(CombatTextLibrary.fallFromCenter). 끄면 머리 위 지점에서 떠오른다.</summary>
+    public bool DamageFallsFromCenter => library != null && library.fallFromCenter;
+
     public void ReserveForEncounter(int enemies)
     {
         if (showDamageNumbers) reserveCount = Mathf.Max(reserveCount, Mathf.Min(128, enemies));
@@ -114,7 +117,7 @@ public class FloatingTextManager : Singleton<FloatingTextManager>
         var style = library != null ? library.Find(label.preset ?? defaultId) : null;
         string glyph = style != null ? style.glyphMotion : label.preset ?? defaultId;
         if (style == null && library != null) style = library.Find(defaultId);
-        GetFromPool().SetUpAt(label.text, label.color, label.position, label.critical, 1f, glyph, style, sequence, true);
+        GetFromPool().SetUpAt(label.text, label.color, label.position, label.critical, 1f, glyph, style, sequence, true, library);
         if (style != null && burstField != null) burstField.Emit(style, label.position, label.color, sequence);
         sequence = (sequence + 1) % 3600;
 #if NECRO_RENDER_BENCH

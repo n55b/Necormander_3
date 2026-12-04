@@ -31,6 +31,8 @@ internal sealed class ProjectPlayerTuning
         ("소환수 규칙","summons.json","swapTriggersSkill","스왑 때 대쉬 공격",typeof(PlayerSkillController),Kind.Toggle,0,0,0,null),
         ("소환수 규칙","summons.json","swapAttackRange","스왑 공격 적 탐지 범위",typeof(PlayerSkillController),Kind.Number,0,20,.5f,"유닛"),
         ("소환수 규칙","summons.json","swapCooldown","스왑 재사용 대기",typeof(PlayerSkillController),Kind.Number,0,60,1,"초"),
+        ("소환수 규칙","summons.json","swapCooldownMin","스왑 재사용 대기 하한",typeof(PlayerSkillController),Kind.Number,0,60,.5f,"초"),
+        ("소환수 규칙","summons.json","entryStrikeDelay","진입 일격 지연",typeof(PlayerSkillController),Kind.Number,0,2,.05f,"초"),
         ("소환수 규칙","summons.json","autoAttackInterval","자동 공격 주기",typeof(PlayerSkillController),Kind.Number,.05f,10,.1f,"초"),
         ("소환수 규칙","summons.json","autoAttackRange","자동 공격 발견 범위",typeof(PlayerSkillController),Kind.Number,0,20,.5f,"유닛"),
         ("소환수 규칙","summons.json","autoAttackDamageMultiplier","자동 공격 공통 배율",typeof(PlayerSkillController),Kind.Number,0,5,.05f,"배"),

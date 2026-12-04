@@ -68,6 +68,14 @@ public class PlayerStateUI : MonoBehaviour
     [SerializeField] private Color swapReadyColor = new Color(0.2f, 0.6f, 1f, 1f);
     [UnityEngine.Serialization.FormerlySerializedAs("guardBrokenColor")]
     [SerializeField] private Color swapUnavailableColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+    [SerializeField, Tooltip("교대 준비 + 스왑 탐지 범위 안에 반응형 상태이상(출혈·취약)이 가득 찬 적이 있을 때 스왑 게이지 채움 색이 이 색으로 바뀌고 테두리가 이 색으로 빛납니다. 켜진 버프 줄 글자색도 이 색입니다(26/12/04).")]
+    private Color swapBurstColor = new Color(1f, 0.85f, 0.2f, 1f);
+    [SerializeField, Min(0f), Tooltip("스왑 게이지 테두리 빛남의 깜빡임 속도(초당 횟수)입니다. 0이면 깜빡이지 않고 켜져 있습니다.")]
+    private float swapBurstPulseRate = 2.5f;
+    [SerializeField, Min(0f), Tooltip("스왑 게이지 테두리 빛남의 두께(UI 픽셀)입니다.")]
+    private float swapGlowWidth = 1f;
+    [SerializeField, Tooltip("빛낼 테두리. 비우면 스왑 글자의 부모(스왑 게이지 틀 BG_SwapCooldown)를 쓴다.")]
+    private Graphic swapGlowFrame;
 
     [Header("소환수 스킬 칸 활성 표시 (임시값)")]
     [SerializeField, Min(0.1f), Tooltip("활성 소환수 칸의 크기 배율.")] private float activeSlotScale = 1.15f;
@@ -400,19 +408,91 @@ public class PlayerStateUI : MonoBehaviour
         bool canSwap = inventory.EquippedSummonCount >= InventoryManager.SLOT_COUNT;
         float remaining = _skillCtrl.SwapCooldownRemaining;
         float duration = _skillCtrl.SwapCooldownDuration;
+        RefreshSwapBuffs();
         float ready = !canSwap ? 0f : (duration > 0f ? 1f - Mathf.Clamp01(remaining / duration) : 1f);
+        // 교대 준비 + 반경 안에 들어올 소환수가 터뜨릴 적이 있으면 스왑 바 반짝임 + 그 적의 아이콘 강조(26/12/04).
+        // 교대 준비 + 범위 안에 반응형 스택이 가득 찬 적이 있으면 스왑 게이지 색이 바뀌고 테두리가 빛난다(26/12/04 피드백: 적 아이콘 효과 대신).
+        bool fullReady = FullBurstReady(canSwap && remaining <= 0f);
+        RefreshSwapGlow(fullReady);
         if (swapCooldownFill != null)
         {
             SetFill(swapCooldownFill, ready);
-            swapCooldownFill.color = canSwap && remaining <= 0f ? swapReadyColor : swapUnavailableColor;
+            swapCooldownFill.color = fullReady ? swapBurstColor : canSwap && remaining <= 0f ? swapReadyColor : swapUnavailableColor;
         }
         if (swapCooldownText == null) return;
-        int tenths = !canSwap ? -2 : remaining > 0 ? Mathf.RoundToInt(remaining*10) : -1;
+        int tenths = !canSwap ? -2 : remaining > 0 ? Mathf.RoundToInt(remaining*10) : fullReady ? -3 : -1;
         if (tenths == shownSwapTenths) return;
         shownSwapTenths = tenths;
         if (!canSwap) swapCooldownText.SetText("스왑 불가");
         else if (remaining > 0f) swapCooldownText.SetText("스왑 {0:1}", remaining);
+        else if (fullReady) swapCooldownText.SetText("터뜨리기 [Space]");
         else swapCooldownText.SetText("스왑 가능 [Space]");
+    }
+
+    // 교대 UI 옆 내 버프(교대 템포·반응 추격, 26/12/04). 전용 아이콘 전까지 스왑 글자 아래 줄에 이름과 남은 시간을 쓴다.
+    // 줄은 스왑 글자를 복제해 만든다(HUD 프리팹을 건드리지 않음). 아이콘 아트가 나오면 이 줄을 아이콘 칸으로 바꾼다.
+    private TextMeshProUGUI _swapBuffText;
+    private string _shownSwapBuffs;
+    private readonly System.Text.StringBuilder _swapBuffBuilder = new System.Text.StringBuilder();
+
+    private void RefreshSwapBuffs()
+    {
+        var equipment = EquipmentInventoryManager.Instance;
+        if (swapCooldownText == null || equipment == null) return;
+        _swapBuffBuilder.Clear();
+        foreach (var (passive, remaining) in equipment.ActiveEventBuffs)
+        {
+            if (_swapBuffBuilder.Length > 0) _swapBuffBuilder.Append("  ");
+            string name = passive is EquipmentSwapTempoPassive ? "교대 템포" : passive is EquipmentReactionChasePassive ? "반응 추격"
+                : !string.IsNullOrEmpty(passive.label) ? passive.label : "버프";
+            _swapBuffBuilder.Append(name).Append(' ').Append(Mathf.CeilToInt(remaining));
+        }
+        string text = _swapBuffBuilder.ToString();
+        if (text == _shownSwapBuffs) return;
+        _shownSwapBuffs = text;
+        if (_swapBuffText == null)
+        {
+            if (text.Length == 0) return;
+            _swapBuffText = Instantiate(swapCooldownText, swapCooldownText.transform.parent);
+            _swapBuffText.name = "Swap buffs";
+            var rect = _swapBuffText.rectTransform;
+            rect.anchoredPosition -= new Vector2(0f, Mathf.Max(8f, swapCooldownText.rectTransform.rect.height));
+            _swapBuffText.color = swapBurstColor;
+        }
+        _swapBuffText.SetText(text);
+    }
+
+    /// <summary>교대 준비(swapReady)이고 스왑 탐지 범위 안에 지금 교대하면 가득 찬 반응형 상태이상을 터뜨릴 적이 있는가(PlayerSkillController.CanBurstFull).</summary>
+    private bool FullBurstReady(bool swapReady)
+    {
+        var incoming = swapReady ? _skillCtrl.StandbySummon : null;
+        if (incoming == null) return false;
+        Vector2 me = _skillCtrl.transform.position;
+        float sqr = _skillCtrl.SwapAttackRange * _skillCtrl.SwapAttackRange;
+        foreach (var enemy in CharacterStatus.ActiveEnemies)
+            if (enemy != null && ((Vector2)enemy.transform.position - me).sqrMagnitude <= sqr && PlayerSkillController.CanBurstFull(enemy, incoming))
+                return true;
+        return false;
+    }
+
+    // 스왑 게이지 틀에 붙이는 외곽선. 빛날 때만 켜고, 색 알파를 깜빡인다(HUD 프리팹은 건드리지 않음).
+    private Outline _swapGlow;
+    private void RefreshSwapGlow(bool on)
+    {
+        if (_swapGlow == null)
+        {
+            if (!on) return;
+            var frame = swapGlowFrame != null ? swapGlowFrame : swapCooldownText != null ? swapCooldownText.transform.parent.GetComponent<Graphic>() : null;
+            if (frame == null) return;
+            _swapGlow = frame.gameObject.AddComponent<Outline>();
+            _swapGlow.useGraphicAlpha = false;
+        }
+        _swapGlow.enabled = on;
+        if (!on) return;
+        float pulse = swapBurstPulseRate > 0f ? 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * swapBurstPulseRate * Mathf.PI * 2f) : 1f;
+        var color = swapBurstColor; color.a *= pulse;
+        _swapGlow.effectColor = color;
+        _swapGlow.effectDistance = new Vector2(swapGlowWidth, -swapGlowWidth);
     }
 
     private void RefreshSummonSlot(SkillSlotUI slot, int index)

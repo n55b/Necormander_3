@@ -294,6 +294,13 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         // 깨버린다(적용 히트가 자기 빙결을 산산조각). 여기 오면: 이전 타격의 빙결은 위에서 정상 shatter 되고,
         // 이번에 새로 거는 빙결만 남는다. 슈퍼아머는 이동방해 CC(기절/빙결) 차단, 출혈/중독은 통과.
         // curHP>0: 이 타격에 죽은 대상은 안 건다. 내성 중이면 ApplyStatus 내부에서 씹힌다.
+        // [반응] 교대 진입 일격: 피해 → 다른 반응형 전부 터짐 → 아래에서 진입 소환수의 상태이상 부여(26/12/04). 전사(상태이상 없음)는 아무것도 안 터뜨린다.
+        if (info.triggersReaction && _status != null && curHP > 0f)
+        {
+            float reactionPower = attackStat != null ? attackStat.ATK * (1f + attackStat.PHYS_AMP) : 0f;
+            _status.TriggerReaction(info.applyStatus ?? StatusType.None, reactionPower, info.attacker);
+        }
+
         if (info.applyStatus.HasValue && _status != null && curHP > 0f)
         {
             StatusType st = info.applyStatus.Value;
@@ -301,7 +308,9 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             {
                 // 출혈은 공격자의 공격력(물리 증폭 포함)을 기억한다. 미니언 스킬은 플레이어 스탯을 빌린다(ResolveAttackerStat).
                 float power = attackStat != null ? attackStat.ATK * (1f + attackStat.PHYS_AMP) : 0f;
-                _status.ApplyStatus(st, info.statusDuration, power: power);
+                // 반응형(출혈·취약)은 동작 번호로 묶어 스택을 쌓는다. 비폭 등 다른 상태이상은 예전처럼 1씩.
+                int stacks = StatusRules.IsReactive(st) ? info.ReactiveStacks : 1;
+                _status.ApplyStatus(st, info.statusDuration, stacks, power: power, actionId: info.statusActionId);
             }
         }
 
@@ -338,7 +347,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         DamageEventBus.TriggerBeforeDamageCalculated(this, ref info);
         attacker = ResolveAttackerStat(info);
         return DamageRules.CalculateBeforeDefense(info, attacker,
-            _status != null && _status.HasStatus(StatusType.Vulnerable), out isCritical);
+            _status != null && _status.HasStatus(StatusType.Vulnerable), out isCritical,
+            _status != null ? _status.ExposedDamageBonus : 0f);
     }
 
     public void Heal(float amount)

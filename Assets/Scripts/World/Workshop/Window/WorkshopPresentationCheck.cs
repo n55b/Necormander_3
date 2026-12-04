@@ -183,6 +183,10 @@ public static class WorkshopPresentationCheck
         foreach(var (path,group) in new[]{("Assets/Resources/UI/CombatText.asset","PRESENTATION/COMBAT"),("Assets/Resources/StatusEffectPalette.asset","PRESENTATION/COMBAT"),
             ("Assets/Resources/HitBoxColorConfig.asset","PRESENTATION/COMBAT"),("Assets/Resources/UI/Chrome.asset","UI/STYLE")})
             Require(settings.Any(e=>e.group==group && AssetDatabase.GetAssetPath(e.source)==path),path+" binds to "+group);
+        // 피해 숫자 떨어짐(26/12/04): 켜고 끄는 칸과 거리 배율이 제작실 칸으로 열린다.
+        var combatText=settings.First(e=>AssetDatabase.GetAssetPath(e.source)=="Assets/Resources/UI/CombatText.asset").source;
+        var combatPaths=ProjectParameters.Fields(combatText).Select(f=>f.path).ToHashSet();
+        Require(combatPaths.Contains("fallFromCenter") && combatPaths.Contains("fallScale"),"the damage number library exposes fallFromCenter and fallScale");
         Debug.Log("[Workshop presentation] PASS binding groups");
 
         // 9. UI 스타일: 역할 묶음 20개, 쓰는 곳 표(SkinUses)가 실제 프리팹·씬의 UISkinPart 역할과 '0 / 1 이상'이 같다(플레이 중이라 씬을 열지 않고 YAML을 읽는다),

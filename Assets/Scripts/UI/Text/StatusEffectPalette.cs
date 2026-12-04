@@ -17,6 +17,8 @@ public enum StatusVisual
     [UnityEngine.InspectorName("혈액 튀어오름")] BloodPop,
     [UnityEngine.InspectorName("경직")] Hitstun,
     [UnityEngine.InspectorName("취약")] Vulnerable, // 끝에 추가 — 기존 직렬화 인덱스 보존
+    [UnityEngine.InspectorName("출혈 터짐")] BleedBurst, // 26/12/04 반응: 교대 진입 일격으로 출혈이 터질 때
+    [UnityEngine.InspectorName("약점 노출")] Exposed,    // 26/12/04 반응: 취약이 터져 약점 노출이 걸릴 때
 }
 
 /// <summary>
@@ -171,6 +173,7 @@ public class StatusEffectPalette : ScriptableObject
         StatusType.Poison => StatusVisual.Poison,
         StatusType.BloodPop => StatusVisual.BloodPop,
         StatusType.Vulnerable => StatusVisual.Vulnerable,
+        StatusType.Exposed => StatusVisual.Exposed,
         _ => StatusVisual.Hitstun,
     };
 
@@ -257,6 +260,7 @@ public class StatusEffectPalette : ScriptableObject
             case DamageType.Poison: return poisonColor;
             case DamageType.BloodPop: return bloodPopColor;
             case DamageType.Bleed: return bleedColor;
+            case DamageType.Burst: return bleedColor;   // 출혈 터짐. 전용 색이 필요하면 칸을 더한다
             default: return physicalColor;
         }
     }

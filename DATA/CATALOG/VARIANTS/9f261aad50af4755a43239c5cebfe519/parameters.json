@@ -1,0 +1,11 @@
+{
+  "description": "소환수가 반응형 상태이상이 걸린 적을 때리면 20% 확률로 주변 적에게 같은 상태이상을 1스택 겁니다.",
+  "shopDescription": "",
+  "icon": "",
+  "tier": "Tier2",
+  "maxStack": "2",
+  "availableAsReward": "False",
+  "effects/@698de1a1212a/chance": "0.2",
+  "effects/@698de1a1212a/radius": "3",
+  "effects/@698de1a1212a/stacks": "1"
+}

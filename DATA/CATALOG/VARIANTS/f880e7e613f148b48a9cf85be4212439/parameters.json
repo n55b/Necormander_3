@@ -1,0 +1,9 @@
+{
+  "description": "평타가 치명타로 맞으면 그 적에게 걸린 반응형 상태이상(출혈·취약)의 스택이 1 늘어납니다.",
+  "shopDescription": "",
+  "icon": "",
+  "tier": "Tier2",
+  "maxStack": "1",
+  "availableAsReward": "False",
+  "effects/@5eb6d64a60c3/stacks": "1"
+}

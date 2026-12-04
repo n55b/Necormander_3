@@ -57,7 +57,8 @@ public class CharacterStatus : MonoBehaviour
     private class StatusInstance
     {
         public float EndTime;       // 만료 시각. 재적중하면 갱신된다.
-        public int Stacks;          // 비폭만 쓴다.
+        public int Stacks;          // 비폭(자동 폭발)과 반응형(출혈·취약, 교대 진입 일격으로 터짐)이 쓴다.
+        public long LastActionId;   // 반응형 전용. 같은 동작(대시 2타·스킬 다단히트)이 스택을 두 번 쌓지 않게 마지막 동작 번호를 기억한다.
         public float NextTickTime;  // 틱형(중독/출혈) 전용. '절대 격자' — 아래 UpdateStatuses 주석 참조.
         public float TickDamage;    // 출혈 전용. 걸린 순간 공격자 공격력에서 뽑은 틱 피해(재적중 시 큰 값 유지).
     }
@@ -68,6 +69,12 @@ public class CharacterStatus : MonoBehaviour
 
     /// <summary>상태이상이 터졌을 때 띄울 한글 라벨. FloatingTextSpawner 가 듣는다.</summary>
     public event System.Action<StatusVisual> OnDebuffPopped;
+
+    /// <summary>
+    /// 반응형 상태이상이 교대 진입 일격으로 터졌다(대상, 터진 상태이상, 터진 스택). 적 하나에서 둘 이상 터지면 각각 한 번씩 온다.
+    /// 장비·아이템은 상태이상 이름이 아니라 이 '터짐' 이벤트만 조건으로 읽는다(26/12/04 원칙). UI 연출도 여기서 듣는다.
+    /// </summary>
+    public static event System.Action<CharacterStatus, StatusType, int> ReactionBurst;
 
     [Header("비폭 폭발")]
     [Tooltip("비폭이 터질 때 쓸 원형 히트박스. 비우면 폭발이 피해를 못 준다. " +
@@ -288,7 +295,11 @@ public class CharacterStatus : MonoBehaviour
     /// 출혈 전용: 건 공격자의 공격력(물리 증폭 포함). 틱 피해 = power x StatusRules.BLEED_ATK_RATIO.
     /// 0 이하면(공격력을 모르는 출처) StatusRules.BLEED_FALLBACK_TICK_DAMAGE 를 쓴다.
     /// </param>
-    public void ApplyStatus(StatusType type, float duration = 0f, int stacks = 1, bool bypassSuperArmor = false, bool bypassLimits = false, float power = 0f)
+    /// <param name="actionId">
+    /// 반응형(출혈·취약) 전용 동작 번호(DamageInfo.statusActionId). 같은 번호로 다시 걸리면 지속시간만 갱신하고 스택은 쌓지 않는다.
+    /// 0 이면 호출 하나가 동작 하나다. stacks 는 반응형이면 이 동작이 쌓을 스택이고, 상한은 StatusRules.REACTIVE_STACK_CAP 이다.
+    /// </param>
+    public void ApplyStatus(StatusType type, float duration = 0f, int stacks = 1, bool bypassSuperArmor = false, bool bypassLimits = false, float power = 0f, long actionId = 0)
     {
         if (_stat != null && _stat.IsDead) return;
         if (!bypassSuperArmor && _hasSuperArmor && StatusRules.BlockedBySuperArmor(type)) return;
@@ -328,6 +339,17 @@ if (isNewlyApplied)
 
         inst.EndTime = Time.time + duration; // 재적중 = 지속시간만 갱신
 
+        // 반응형 스택: 동작당 한 번, 상한까지. 지속시간이 끝나면 인스턴스째 사라지므로 스택도 함께 소멸한다.
+        if (StatusRules.IsReactive(type) && (actionId == 0 || inst.LastActionId != actionId))
+        {
+            inst.LastActionId = actionId;
+            inst.Stacks = Mathf.Min(StatusRules.REACTIVE_STACK_CAP, inst.Stacks + Mathf.Max(0, stacks));
+        }
+
+        // 약점 노출: 터진 취약 스택을 기억한다(받는 피해 +스택 x 비율). 다시 걸리면 큰 쪽.
+        if (type == StatusType.Exposed)
+            inst.Stacks = Mathf.Max(inst.Stacks, stacks);
+
         if (StatusRules.IsStacking(type))
         {
             inst.Stacks += stacks;
@@ -349,6 +371,63 @@ if (isNewlyApplied)
     }
 
     public bool HasStatus(StatusType type) => _statuses.ContainsKey(type);
+
+    /// <summary>지금 걸린 상태이상들을 into 에 담는다(아이템 전이·퍼뜨리기가 읽는다).</summary>
+    public void GetActiveStatuses(List<StatusType> into)
+    {
+        into.Clear();
+        into.AddRange(_statuses.Keys);
+    }
+
+    /// <summary>약점 노출로 받는 모든 피해 증가 비율. 없으면 0.</summary>
+    public float ExposedDamageBonus
+        => _statuses.TryGetValue(StatusType.Exposed, out var inst) ? inst.Stacks * StatusRules.EXPOSE_BONUS_PER_STACK : 0f;
+
+    /// <summary>
+    /// 교대 진입 일격의 반응(26/12/04). 이 대상에 걸린 반응형 상태이상 중 incoming 과 다른 것을 전부 터뜨리고 지운다.
+    /// 진입 소환수의 상태이상 부여는 호출한 쪽이 이 뒤에 한다(터짐 → 부여). incoming 이 None(전사)이면 아무것도 터지지 않는다.
+    /// 같은 상태이상은 터지지 않는다 — 부여 쪽에서 스택 +1·지속 갱신만 된다.
+    /// </summary>
+    /// <param name="power">출혈 터짐에 쓰는 공격력(물리 증폭 포함, 출혈 틱과 같은 값).</param>
+    /// <param name="attacker">피해의 공격자(진입 일격을 낸 플레이어). 치명타·연출 귀속에만 쓴다.</param>
+    /// <returns>터진 상태이상 수.</returns>
+    public int TriggerReaction(StatusType incoming, float power, GameObject attacker = null)
+    {
+        if ((_stat != null && _stat.IsDead) || incoming == StatusType.None) return 0;
+        int bursts = 0;
+        foreach (var type in StatusRules.ReactiveTypes)
+        {
+            if (type == incoming || !_statuses.TryGetValue(type, out var inst)) continue;
+            int stacks = inst.Stacks;
+            RemoveStatus(type);   // 먼저 지운다: 터짐 피해가 같은 상태이상을 다시 건드리지 않게
+            Burst(type, stacks, power, attacker);
+            bursts++;
+            // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용).
+            OnDebuffPopped?.Invoke(type == StatusType.Bleed ? StatusVisual.BleedBurst : StatusVisual.Exposed);
+            if (Application.isPlaying) PolishFeedback.Play(FeedbackCue.StackMax, transform.position, Vector2.up, 1, transform);
+            ReactionBurst?.Invoke(this, type, stacks);
+            if (_stat != null && _stat.IsDead) break;
+        }
+        return bursts;
+    }
+
+    private void Burst(StatusType type, int stacks, float power, GameObject attacker)
+    {
+        switch (type)
+        {
+            case StatusType.Bleed:
+                // 스택 x 공격력 x 계수. DamageType.Burst + 갈래 Debuff = 방어 무시·치명타 없음·취약 보너스 없음, 약점 노출은 받는다.
+                float damage = stacks * Mathf.Max(0f, power) * StatusRules.BLEED_BURST_ATK_RATIO;
+                var health = GetComponent<CharacterHealth>() ?? GetComponentInChildren<CharacterHealth>();
+                if (damage > 0f && health != null && !health.IsDead)
+                    health.GetDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
+                break;
+            case StatusType.Vulnerable:
+                // 사라지면서 약점 노출(받는 모든 피해 +스택 x 비율). 반응형이 아니라 다시 터지지 않는다.
+                if (stacks > 0) ApplyStatus(StatusType.Exposed, StatusRules.EXPOSE_DURATION, stacks, bypassLimits: true);
+                break;
+        }
+    }
 
     /// <summary>
     /// 상태이상이 하나라도 걸려 있는가. 매 프레임 도는 시각 효과(CharacterVisualFeedback)가

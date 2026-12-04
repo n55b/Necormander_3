@@ -33,6 +33,8 @@ public class TextFloating : MonoBehaviour, UnityEngine.UI.IMaterialModifier
     private float timer;
     private CombatTextLibrary.Style style;
     private int lane;
+    private bool falls;
+    private float fallScale = 1.5f;
     private Vector2 screenOffset;
     internal bool IsDamageLabel { get; private set; }
     public Material GetModifiedMaterial(Material source)
@@ -91,16 +93,18 @@ public class TextFloating : MonoBehaviour, UnityEngine.UI.IMaterialModifier
         => SetUpAt(_text, _color, _target != null ? _target.position : transform.position, isCritical, scaleMultiplier, preset);
 
     internal void SetUpAt(string _text, Color _color, Vector3 position, bool isCritical, float scaleMultiplier, string preset,
-        CombatTextLibrary.Style combatStyle = null, int sequence = 0, bool damageLabel = false)
+        CombatTextLibrary.Style combatStyle = null, int sequence = 0, bool damageLabel = false, CombatTextLibrary library = null)
     {
         Bind();
         style = combatStyle;
+        falls = library != null && library.fallFromCenter;
+        fallScale = library != null ? library.fallScale : 1.5f;
         if (IsDamageLabel != damageLabel) textMesh.SetMaterialDirty();
         IsDamageLabel = damageLabel;
         effectPlayer.padCombatInk = damageLabel && FloatingTextManager.Instance != null && FloatingTextManager.Instance.HasInk;
         lane = sequence;
         timer = style != null ? Mathf.Max(.1f, style.lifetime) : displaytime;
-        screenOffset = style != null ? style.Offset(0, lane, UISkinSettings.MotionOn) : Vector2.zero;
+        screenOffset = style != null ? style.Offset(0, lane, UISkinSettings.MotionOn, falls, fallScale) : Vector2.zero;
 
         string parsedText = TextEffectParser.Parse(_text, tempEffectRanges);
         textMesh.text = parsedText;
@@ -159,7 +163,7 @@ public class TextFloating : MonoBehaviour, UnityEngine.UI.IMaterialModifier
         if (style != null)
         {
             float t = Mathf.Clamp01(1 - timer / Mathf.Max(.1f, style.lifetime));
-            screenOffset = style.Offset(t, lane, UISkinSettings.MotionOn);
+            screenOffset = style.Offset(t, lane, UISkinSettings.MotionOn, falls, fallScale);
             opacity.alpha = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(style.fadeFrom, 1, t));
         }
         else

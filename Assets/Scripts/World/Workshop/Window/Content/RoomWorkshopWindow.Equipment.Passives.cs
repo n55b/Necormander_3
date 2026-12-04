@@ -18,7 +18,13 @@ public sealed partial class RoomWorkshopWindow
         (typeof(EquipmentStatusPassive),"상태이상형","플레이어가 직접 낸 스킬 타격의 상태이상 확률·강도를 올립니다. 지금 게임에는 그런 타격이 없어 발동하지 않습니다."),
         (typeof(EquipmentConditionBuffPassive),"조건형 버프","전투 중 일정 시간 맞지 않으면 능력치 버프가 켜집니다. 맞으면 꺼집니다."),
         (typeof(EquipmentTriggerBuffPassive),"발동형 버프","적을 밀치거나 끌면(소환수 스킬 등) 다음 평타 피해가 오릅니다."),
+        (typeof(EquipmentSwapTempoPassive),"교대 템포","Space 교대 후 정해진 시간 동안 능력치를 줍니다. 기본은 3초 평타 배율 +0.2(평타 피해 +20%)."),
+        (typeof(EquipmentReactionChasePassive),"반응 추격","교대 진입 일격으로 반응형 상태이상이 터지면 정해진 시간 동안 능력치를 줍니다. 기본은 4초 공격 +3."),
     };
+    // [+ 패시브 추가]·새 장비의 첫 패시브에 고를 수 있는 종류. 상태이상형은 원칙(장비는 적에게 걸지 않음, 26/12/04)에 어긋나 새로 넣지 못한다.
+    // 이미 붙은 상태이상형 카드는 PassiveKinds로 이름을 찾고 경고로 알린다.
+    private static readonly (Type type,string name,string help)[] AddablePassiveKinds=PassiveKinds.Where(k=>k.type!=typeof(EquipmentStatusPassive)).ToArray();
+    private const string StatusPassiveRule="원칙 위반 · 장비는 적에게 상태이상을 걸지 않습니다(12/04 회의). 아군 버프(교대 템포·반응 추격 등)로 바꾸세요";
     // 상태이상형은 CharacterHealth가 플레이어 GameObject가 낸 스킬 타격에서만 굴린다(게임 동작은 바꾸지 않고 카드·경고로 알린다).
     private const string StatusPassiveIdle="지금은 발동하지 않습니다 · 플레이어가 직접 낸 스킬 타격에서만 굴리는데 게임에 그런 타격이 없습니다(소환수 스킬은 소환수가 낸 타격)";
     private static string PassivePath(EquipmentPassive p)=>"passives/@"+Uri.EscapeDataString(p.id ?? "");
@@ -76,10 +82,10 @@ public sealed partial class RoomWorkshopWindow
     // [+ 패시브 추가]: 종류 하나 = 버튼(id "패시브 종류/<이름>") + 도움말 한 줄. 고르면 LISTS에 새 원소(목록 끝)를 더한다.
     private void OpenPassiveKinds(DraftStore.Draft d,EquipmentSO eq)
     {
-        var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"패시브 종류 선택"),"패시브 종류",160,40,320,12+PassiveKinds.Length*34).rectTransform;
-        for(int i=0;i<PassiveKinds.Length;i++)
+        var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"패시브 종류 선택"),"패시브 종류",160,40,320,12+AddablePassiveKinds.Length*34).rectTransform;
+        for(int i=0;i<AddablePassiveKinds.Length;i++)
         {
-            var kind=PassiveKinds[i];
+            var kind=AddablePassiveKinds[i];
             WorkshopUI.Button(box,kind.name,8,8+i*34,304,18,()=>Safe(()=>{
                 WorkshopUI.CloseOverlay();
                 DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,eq,"passives",kind.type));

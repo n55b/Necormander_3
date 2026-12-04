@@ -16,7 +16,7 @@ public static class DamageRules
         || info.category == DamageCategory.EnemyDebuff;
 
     /// <summary>치명타가 터질 수 있는가. 고정피해엔 안 붙는다.</summary>
-    public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info);
+    public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info) || info.allowCrit;
 
     /// <summary>출혈의 추가 피해를 트리거하는가. 고정피해가 스스로를 트리거하면 무한 재귀라 막는다.</summary>
     public static bool TriggersBleed(DamageInfo info) => !IgnoresDefense(info);
@@ -36,9 +36,11 @@ public static class DamageRules
         => c == DamageCategory.BasicAttack || c == DamageCategory.Skill
         || c == DamageCategory.DashAttack;
 
-    internal static float CalculateBeforeDefense(DamageInfo info, CharacterStat attacker, bool vulnerable, out bool isCritical)
+    /// <param name="exposedBonus">약점 노출로 받는 모든 피해 증가 비율(CharacterStatus.ExposedDamageBonus). 피해 종류를 가리지 않는다.</param>
+    internal static float CalculateBeforeDefense(DamageInfo info, CharacterStat attacker, bool vulnerable, out bool isCritical, float exposedBonus = 0f)
     {
         float amount = info.amount;
+        if (exposedBonus > 0f) amount *= 1f + exposedBonus;
         // Bleed scales as physical damage while retaining its status-specific damage type.
         if (vulnerable && info.type is DamageType.Physical or DamageType.Bleed)
             amount *= 1f + StatusRules.VULNERABLE_DAMAGE_BONUS;

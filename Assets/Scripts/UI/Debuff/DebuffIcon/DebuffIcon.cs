@@ -12,6 +12,10 @@ public class DebuffIcon : MonoBehaviour
     [SerializeField, ColorUsage(true), Tooltip("상태이상이 활성화되었을 때 아이콘에 표시할 외곽선 색입니다.")]
     private Color triggeredOutlineColor = Color.red;
 
+    [Header("스택 숫자")]
+    [SerializeField, Min(0), Tooltip("스택 숫자의 글자 크기(화면 논리 픽셀). 비트맵 크기 8·10·12… 중 가까운 값으로 맞춥니다. 아이콘이 약 11픽셀이라 8이 가장 작은 크기입니다. 0이면 프리팹에 적힌 크기.")]
+    private int stackTextPixels = 8;
+
     [SerializeField] Image iconImage;
     [SerializeField] TextMeshProUGUI stackText;
 
@@ -35,6 +39,12 @@ public class DebuffIcon : MonoBehaviour
         {
             stackText.gameObject.SetActive(false);
         }
+    }
+
+    // 스택 숫자는 월드 캔버스 1유닛 글자라 아이콘(0.45유닛 ≈ 11픽셀)보다 컸다. 논리 픽셀 크기로 고정한다(26/12/04 피드백).
+    private void Awake()
+    {
+        if (stackText != null && stackTextPixels > 0) PixelText.Configure(stackText, stackTextPixels);
     }
 
     public void SetTriggeredState(bool isTriggered)
