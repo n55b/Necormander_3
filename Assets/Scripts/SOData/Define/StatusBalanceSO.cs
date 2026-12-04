@@ -34,6 +34,9 @@ public sealed class StatusBalanceSO : ScriptableObject
     public float bleedTickInterval = 0.5f;
     [Min(0f), Tooltip("공격력을 알 수 없는 출처(디버그 키 등)가 출혈을 걸었을 때 쓰는 틱 피해입니다.")]
     public float bleedFallbackTickDamage = 2f;
+    [Min(0f), Tooltip("출혈이 교대 진입 일격으로 터질 때의 즉시 피해 = 스택 x 공격력 x 이 값입니다. 0.3이면 10스택에 공격력의 3배입니다.\n" +
+                      "방어력 무시, 치명타 없음, 취약 보너스를 받지 않습니다(약점 노출은 받습니다).")]
+    public float bleedBurstAtkRatio = 0.3f;
 
     [Header("중독")]
     [Min(0f), Tooltip("중독이 한 번 발동할 때의 고정 피해입니다. 초당 피해는 이 값 / 중독 피해 간격입니다.")]
@@ -56,6 +59,12 @@ public sealed class StatusBalanceSO : ScriptableObject
     [Header("취약")]
     [Min(0f), Tooltip("취약 상태에서 받는 물리 피해의 추가 비율입니다. 0.2는 +20%입니다. 다른 피해 유형에는 적용하지 않습니다.")]
     public float vulnerableDamageBonus = 0.2f;
+
+    [Header("약점 노출 (취약이 터질 때)")]
+    [Min(0.01f), Tooltip("취약이 교대 진입 일격으로 터진 뒤 '약점 노출'이 유지되는 시간(초)입니다. 약점 노출은 반응형이 아니라 다시 터지지 않습니다.")]
+    public float exposeDuration = 3f;
+    [Min(0f), Tooltip("약점 노출 중 받는 모든 피해의 증가 비율 = 터진 취약 스택 x 이 값입니다. 0.04면 10스택에 +40%입니다.")]
+    public float exposeBonusPerStack = 0.04f;
 
     [Header("반응형 공통 (출혈·취약)")]
     [Min(1), Tooltip("반응형 상태이상(출혈·취약)이 쌓을 수 있는 최대 스택입니다. 지속시간이 끝나면 스택은 전부 사라집니다.")]

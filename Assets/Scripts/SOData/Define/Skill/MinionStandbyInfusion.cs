@@ -45,6 +45,7 @@ public class MinionStandbyInfusion
             case StatusType.BloodPop: return "혈액 튀어오름";
             case StatusType.Hitstun: return "경직";
             case StatusType.Vulnerable: return "취약";
+            case StatusType.Exposed: return "약점 노출";
             default: return "없음";
         }
     }

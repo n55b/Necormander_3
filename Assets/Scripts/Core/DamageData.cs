@@ -23,7 +23,8 @@ public enum DamageType
     [UnityEngine.InspectorName("중독")] Poison,     // 중독 틱
     [UnityEngine.InspectorName("출혈")] Bleed,      // 출혈 틱 피해(공격력 비례, 취약 적용)
     [UnityEngine.InspectorName("혈액 튀어오름")] BloodPop,   // 비폭 10스택 폭발
-    [UnityEngine.InspectorName("고정")] Fixed       // 어느 상태이상에도 속하지 않는 고정 피해
+    [UnityEngine.InspectorName("고정")] Fixed,      // 어느 상태이상에도 속하지 않는 고정 피해
+    [UnityEngine.InspectorName("터짐")] Burst       // 반응형 상태이상이 교대 진입 일격으로 터지는 피해(출혈 터짐). 취약 보너스 없음, 약점 노출은 받음
 }
 
 /// <summary>

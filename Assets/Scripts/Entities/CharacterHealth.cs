@@ -340,7 +340,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         DamageEventBus.TriggerBeforeDamageCalculated(this, ref info);
         attacker = ResolveAttackerStat(info);
         return DamageRules.CalculateBeforeDefense(info, attacker,
-            _status != null && _status.HasStatus(StatusType.Vulnerable), out isCritical);
+            _status != null && _status.HasStatus(StatusType.Vulnerable), out isCritical,
+            _status != null ? _status.ExposedDamageBonus : 0f);
     }
 
     public void Heal(float amount)

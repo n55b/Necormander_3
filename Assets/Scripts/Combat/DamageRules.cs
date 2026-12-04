@@ -36,9 +36,11 @@ public static class DamageRules
         => c == DamageCategory.BasicAttack || c == DamageCategory.Skill
         || c == DamageCategory.DashAttack;
 
-    internal static float CalculateBeforeDefense(DamageInfo info, CharacterStat attacker, bool vulnerable, out bool isCritical)
+    /// <param name="exposedBonus">약점 노출로 받는 모든 피해 증가 비율(CharacterStatus.ExposedDamageBonus). 피해 종류를 가리지 않는다.</param>
+    internal static float CalculateBeforeDefense(DamageInfo info, CharacterStat attacker, bool vulnerable, out bool isCritical, float exposedBonus = 0f)
     {
         float amount = info.amount;
+        if (exposedBonus > 0f) amount *= 1f + exposedBonus;
         // Bleed scales as physical damage while retaining its status-specific damage type.
         if (vulnerable && info.type is DamageType.Physical or DamageType.Bleed)
             amount *= 1f + StatusRules.VULNERABLE_DAMAGE_BONUS;

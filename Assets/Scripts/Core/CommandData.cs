@@ -35,7 +35,8 @@ public enum StatusType
     [UnityEngine.InspectorName("경직")] Hitstun,   // 경직 — 평타에 묻는 짧은 행동 불가. 기절과 '별개'로 둔 이유는
                // '기절 시간 증가' 같은 증감 요소가 여기에 묻지 않게 하기 위함이다.
     [UnityEngine.InspectorName("없음")] None = 6,  // 기존 직렬화 값 보존. 새 상태는 뒤에 추가한다.
-    [UnityEngine.InspectorName("취약")] Vulnerable = 7, // 취약: 받는 물리 피해(출혈 틱 포함) +20%, 행동 제한 없음. 용사 계열 전용.
+    [UnityEngine.InspectorName("취약")] Vulnerable = 7, // 취약: 받는 물리 피해(출혈 틱 포함) +20%, 행동 제한 없음. 기사·용사 계열.
+    [UnityEngine.InspectorName("약점 노출")] Exposed = 8, // 취약이 터진 뒤 남는 효과: 받는 모든 피해 +스택 x 비율. 반응형이 아니라 다시 터지지 않는다(26/12/04).
 }
 
 /// <summary>
@@ -85,7 +86,15 @@ public static class StatusRules
     public static float DefaultDuration(StatusType t)
         => t == StatusType.Stun ? STUN_DURATION
          : t == StatusType.Freeze ? FREEZE_DURATION
+         : t == StatusType.Exposed ? EXPOSE_DURATION
          : DURATION;
+
+    /// <summary>출혈 터짐 피해 = 스택 x 공격력 x 이 값.</summary>
+    public static float BLEED_BURST_ATK_RATIO => Mathf.Max(0f, Balance != null ? Balance.bleedBurstAtkRatio : 0.3f);
+    /// <summary>약점 노출 지속시간(초).</summary>
+    public static float EXPOSE_DURATION => Mathf.Max(0.01f, Balance != null ? Balance.exposeDuration : 3f);
+    /// <summary>약점 노출 스택 1개당 받는 모든 피해 증가 비율.</summary>
+    public static float EXPOSE_BONUS_PER_STACK => Mathf.Max(0f, Balance != null ? Balance.exposeBonusPerStack : 0.04f);
 
     /// <summary>빙결이 깨질 때 터지는 고정 피해.</summary>
     public static float FREEZE_BREAK_DAMAGE => Mathf.Max(0f, Balance != null ? Balance.freezeBreakDamage : 20f);
@@ -134,6 +143,8 @@ public static class StatusRules
     /// 지금은 출혈·취약 두 가지다. 기절·경직·빙결·비폭·중독은 반응에 참여하지 않는다.
     /// </summary>
     public static bool IsReactive(StatusType t) => t == StatusType.Bleed || t == StatusType.Vulnerable;
+    /// <summary>반응형 상태이상 목록(터짐 처리 순서). IsReactive 와 같은 집합이다.</summary>
+    public static readonly StatusType[] ReactiveTypes = { StatusType.Bleed, StatusType.Vulnerable };
 
     /// <summary>반응형 스택 상한. 지속시간이 끝나면 스택은 전부 사라진다.</summary>
     public static int REACTIVE_STACK_CAP => Mathf.Max(1, Balance != null ? Balance.reactiveStackCap : 10);

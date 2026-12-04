@@ -26,10 +26,10 @@ public sealed partial class RoomWorkshopWindow
         ("common","공통 지속시간",new Color(.7f,.7f,.7f),new[]{"defaultDuration"},false),
         ("stun","기절",new Color(1f,.85f,.3f),new[]{"stunDuration","stunMinDuration","stunMaxDuration","stunImmunityDuration"},false),
         ("freeze","빙결",new Color(.45f,.85f,1f),new[]{"freezeDuration","freezeBreakDamage","freezeImmunityDuration"},false),
-        ("bleed","출혈",new Color(1f,.35f,.35f),new[]{"bleedAtkRatio","bleedTickInterval","bleedFallbackTickDamage"},true),
+        ("bleed","출혈",new Color(1f,.35f,.35f),new[]{"bleedAtkRatio","bleedTickInterval","bleedFallbackTickDamage","bleedBurstAtkRatio"},true),
         ("poison","중독",new Color(.5f,.9f,.4f),new[]{"poisonTickDamage","poisonTickInterval"},true),
         ("bloodpop","비폭",new Color(.85f,.35f,.75f),new[]{"bloodPopThreshold","bloodPopDamage","bloodPopRadius","bloodPopFuse","bloodPopHitDuration"},true),
-        ("vulnerable","취약",new Color(1f,.6f,.25f),new[]{"vulnerableDamageBonus"},true),
+        ("vulnerable","취약",new Color(1f,.6f,.25f),new[]{"vulnerableDamageBonus","exposeDuration","exposeBonusPerStack"},true),
         ("reactive","반응 규칙",new Color(.95f,.75f,.95f),new[]{"reactiveStackCap","reactiveStacksPerAction","reactiveStacksPerSkill"},false),
         ("hitstun","경직",new Color(.6f,.6f,.65f),new string[0],false),
     };
@@ -103,7 +103,7 @@ public sealed partial class RoomWorkshopWindow
         "bleed"=>"건 공격자의 공격력에 비례하는 피해를 일정 간격으로 줍니다(물리 피해). 반응형: 스택이 쌓이고 교대 진입 일격으로 터집니다.",
         "poison"=>"고정 피해를 일정 간격으로 줍니다.",
         "bloodpop"=>"스택형. 정해진 스택에 닿으면 자신과 주변에 폭발합니다.",
-        "vulnerable"=>"받는 물리 피해(출혈 포함)가 늘어납니다. 행동 제한은 없습니다. 반응형: 스택이 쌓이고 교대 진입 일격으로 터집니다.",
+        "vulnerable"=>"받는 물리 피해(출혈 포함)가 늘어납니다. 행동 제한은 없습니다. 반응형: 스택이 쌓이고 교대 진입 일격으로 터지면 '약점 노출'(받는 모든 피해 증가)을 남깁니다.",
         "reactive"=>"반응형 상태이상(출혈·취약)이 함께 쓰는 스택 규칙입니다. 평타 현현·대시·우클릭 스킬은 스택을 쌓기만 하고, 교대할 때 들어오는 소환수의 진입 일격만 다른 반응형을 터뜨립니다.",
         "hitstun"=>"평타에 묻는 짧은 행동 불가. 공통 수치가 없습니다.",
         _=>"",
@@ -216,6 +216,8 @@ public sealed partial class RoomWorkshopWindow
                 break;
             case "bleed":
                 Fields("피해","bleedAtkRatio","bleedTickInterval","bleedFallbackTickDamage");
+                Fields("터질 때 (교대 진입 일격)","bleedBurstAtkRatio");
+                y=LiveNote(detail,y,()=>"상한 "+N(V("reactiveStackCap"))+"스택 터짐 = "+N(V("reactiveStackCap"))+" × "+N(SampleAtk)+" × "+N(V("bleedBurstAtkRatio"))+" = "+N(V("reactiveStackCap")*SampleAtk*V("bleedBurstAtkRatio"))+" (예시 공격력)");
                 Shared();
                 Section(detail,ref y,"미리보기");
                 y=Timeline(detail,y,()=>{
@@ -244,6 +246,8 @@ public sealed partial class RoomWorkshopWindow
                 break;
             case "vulnerable":
                 Fields("효과","vulnerableDamageBonus");
+                Fields("터질 때 · 약점 노출","exposeDuration","exposeBonusPerStack");
+                y=LiveNote(detail,y,()=>"상한 "+N(V("reactiveStackCap"))+"스택 터짐 → "+N(V("exposeDuration"))+"초 동안 받는 모든 피해 +"+N(V("reactiveStackCap")*V("exposeBonusPerStack")*100f)+"%");
                 Shared();
                 Guide("물리 피해(출혈 포함)에만 적용됩니다. 중독·비폭·빙결 깨짐에는 적용되지 않습니다. 기사·용사 계열이 겁니다. 스택 규칙은 '반응 규칙' 행에 있습니다.");
                 break;
@@ -266,6 +270,16 @@ public sealed partial class RoomWorkshopWindow
                 break;
         }
         return y+4;
+    }
+
+    // 값에 따라 바뀌는 안내 한 줄(8px). 스테퍼로 값을 바꾸면 refresher가 글만 다시 쓴다. 다음 y.
+    private int LiveNote(RectTransform parent,int y,Func<string> text)
+    {
+        var label=WorkshopUI.Label(parent,"",2,y,DetailW-8,12,8);
+        label.overflowMode=TextOverflowModes.Truncate;
+        void Show()=>label.text=text();
+        Show(); refreshers.Add(Show);
+        return y+14;
     }
 
     // 시간 막대(298×40): 설명 한 줄(8) + 구간 막대(12, 폭 > 40px이면 안에 "출혈 5초") + 초 눈금(8). 틱(▼)은 최대 300개.
@@ -325,7 +339,7 @@ public sealed partial class RoomWorkshopWindow
     {
         float V(string path)=>StatusValue(d,path);
         var aside=Aside();
-        if(key=="bleed") SampleAtkStepper(aside,4,4,56);
+        if(key=="bleed" || key=="reactive") SampleAtkStepper(aside,4,4,56);
         (string title,Func<string> value)[] cards=key switch
         {
             "stun"=>new (string,Func<string>)[]{("공격 지정 기절",()=>N(V("stunMinDuration"))+"~"+N(Mathf.Max(V("stunMinDuration"),V("stunMaxDuration")))+"초"),
@@ -337,7 +351,10 @@ public sealed partial class RoomWorkshopWindow
             "poison"=>new (string,Func<string>)[]{("1회 피해",()=>N(V("poisonTickDamage"))),("초당 피해",()=>N(V("poisonTickDamage")/Mathf.Max(.01f,V("poisonTickInterval")))),
                 ("총 피해",()=>N(V("poisonTickDamage")*Ticks(V(SharedDuration),V("poisonTickInterval"))))},
             "bloodpop"=>new (string,Func<string>)[]{("폭발 피해",()=>N(V("bloodPopDamage"))),("범위 지름",()=>N(V("bloodPopRadius")*2f)+" 유닛")},
-            "vulnerable"=>new (string,Func<string>)[]{("물리 100→",()=>N(100f*(1f+V("vulnerableDamageBonus")))),("물리 250→",()=>N(250f*(1f+V("vulnerableDamageBonus"))))},
+            "vulnerable"=>new (string,Func<string>)[]{("물리 100→",()=>N(100f*(1f+V("vulnerableDamageBonus")))),("물리 250→",()=>N(250f*(1f+V("vulnerableDamageBonus")))),
+                ("상한 터짐 노출",()=>"+"+N(V("reactiveStackCap")*V("exposeBonusPerStack")*100f)+"%"),("노출 시간",()=>N(V("exposeDuration"))+"초")},
+            "reactive"=>new (string,Func<string>)[]{("상한",()=>N(V("reactiveStackCap"))+"스택"),("우클릭 1회",()=>"+"+N(V("reactiveStacksPerSkill"))),
+                ("출혈 상한 터짐",()=>N(V("reactiveStackCap")*SampleAtk*V("bleedBurstAtkRatio"))),("취약 상한 노출",()=>"+"+N(V("reactiveStackCap")*V("exposeBonusPerStack")*100f)+"%")},
             _=>Array.Empty<(string,Func<string>)>(),
         };
         float BleedTick()=>SampleAtk*V("bleedAtkRatio");
