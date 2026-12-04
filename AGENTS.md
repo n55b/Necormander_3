@@ -11,6 +11,7 @@
 - 런타임 코드는 `Assets/Scripts`, 제작·검사 도구는 `Assets/Editor`에 있다. 밸런스와 콘텐츠 설정은 `Assets/SOData`, 씬에 연결되는 실물은 `Assets/Prefabs`와 `Assets/Animations`에서 확인한다.
 - 에셋이나 스크립트를 이동할 때 `.meta`를 함께 이동한다. 이름을 바꿀 때는 `Resources.Load` 경로와 세이브에 기록되는 소환수·장비·아이템 이름을 확인한다.
 - 현재 전투는 두 소환수 슬롯을 사용한다. 우클릭은 활성 소환수 스킬, `Space`는 교대이며, 필드에 현현한 활성 소환수가 평타 상태이상(현현 효과)과 LShift 대시 공격도 낸다(소환수 1마리여도 발동). 이전 구현 기록은 루트 `Legacy/History/Docs`에 있다.
+- 반응 규칙(2026-12-04): 출혈·취약은 반응형(`StatusRules.IsReactive`)이라 깔기 경로(평타 현현·대시·나가는 교대 대시·우클릭)에서 공존하며 동작마다 스택만 쌓는다(`DamageInfo.statusActionId`·`statusStacks`, 상한·수치는 `StatusBalanceSO`). 교대 때 들어오는 소환수의 진입 일격(`MainMinionDataSO.entryStrike`, `PlayerSkillController.TrySwapSummon` → `MeleeDodgeController.CastSummonEntryStrike`, `DamageInfo.triggersReaction`)만 다른 반응형을 터뜨린다(`CharacterStatus.TriggerReaction`: 출혈 = `DamageType.Burst` 피해, 취약 = `StatusType.Exposed` 약점 노출). 터짐은 `CharacterStatus.ReactionBurst`, 교대는 `PlayerSkillController.Swapped` 이벤트로 알리고 장비 이벤트 버프(`EquipmentEventBuffPassive`)와 아이템 효과(`ItemReactionDriver`)는 상태이상 이름이 아니라 이 공통 이벤트만 읽는다.
 - 제작 도구는 [툴 사용 가이드](Docs/Guides/툴%20사용%20가이드.md), 에셋 위치는 [폴더 찾기](Docs/Guides/폴더_찾기.txt)를 참고한다.
 - 스프라이트 원본은 [ARTIST](ARTIST/README.md)에서 편집한다. `manifest.json`에 등록된 출력은 Unity가 동기화한다. 원본과 갱신된 출력은 함께 검토한다.
 - 메뉴·HUD 아이콘과 TMP 인라인 키캡은 `ARTIST/manifest.json`에 연결된 Aseprite 스프라이트를 표시한다. 캐릭터 정보·주머니·지도 버튼의 원본은 `ARTIST/UI/UI_Icon.aseprite`다. 창·버튼 바탕·게이지의 벡터 원본은 `ARTIST/UI/Vector`에 있다. `VectorUiImage`는 벡터 매니페스트에 등록한 스프라이트만 메시로 대체한다.
