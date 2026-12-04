@@ -14,8 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   orthographicSize: 5.625
   assetsPPU: 32
-  finalBlowDuration: 0.72
-  finalBlowTimeScale: 0.15
+  upscaleShader: {fileID: 4800000, guid: fc8469fc35d649cda526d430d6be4f3e, type: 3}
+  vectorShapeShader: {fileID: 4800000, guid: 50fb3b7dbc144310b452dc16b42011be, type: 3}
+  vectorIndicatorStrokePixels: 1
+  vectorTelegraphStrokePixels: 1
+  vectorIndicatorStroke: {r: 0.19607843, g: 0.23529412, b: 0.22352941, a: 1}
+  playerLocatorPixels: 30
+  enemyLocatorPixels: 30
+  offscreenArrowPixels: 18
+  offscreenArrowInsetPixels: 22
   comboZoomPixelsPerHit: 2
   comboZoomMaxPixels: 6
   comboZoomHalfLife: 0.85
@@ -26,20 +33,40 @@ MonoBehaviour:
   edgeMistSpeed: 0.65
   mistStrength: 0.26
   bloomStrength: 0.94
+  playerPoseStrength: 0.36
+  enemyPoseStrength: 0.8
+  singleEnemyContactRadius: 0.42
+  contactKnockbackBonus: 0.15
+  enemyRecoilPixels: 3
+  hudMotionStrength: 1
+  grazeDuration: 0.28
+  grazeTimeScale: 0.38
+  grazeMargin: 0.27
+  grazeCooldown: 1.4
+  finalBlowDuration: 0.72
+  finalBlowTimeScale: 0.15
   occlusionMistSize: 1
-  groundShadowStrength: 0.60
+  groundShadowStrength: 0.6
   groundShadowAngle: -32
   groundShadowLength: 0.56
   canopyWindPixels: 2
   enemyMotion: 0
   summonMotion: 0
-  upscaleShader: {fileID: 4800000, guid: fc8469fc35d649cda526d430d6be4f3e, type: 3}
-  vectorShapeShader: {fileID: 4800000, guid: 50fb3b7dbc144310b452dc16b42011be, type: 3}
-  vectorIndicatorStrokePixels: 1
-  vectorTelegraphStrokePixels: 1
-  vectorIndicatorStroke: {r: 0.19607843, g: 0.23529412, b: 0.22352941, a: 1}
-  playerLocatorPixels: 30
-  enemyLocatorPixels: 30
-  offscreenArrowPixels: 18
-  offscreenArrowInsetPixels: 22
+  sunIntensity: 1
+  sunHighlight: 0.24
+  sunColor: {r: 1, g: 1, b: 1, a: 1}
+  bloomThreshold: 0.53
+  bloomRadius: 1.35
+  shaftScale: 1
+  mistWindScale: 1
+  depthSuppression: 0
+  cloudSuppression: 0
+  airSuppression: 0
+  roomBoundsEnabled: 1
+  roomBoundsBasis: 1
+  roomBoundsMarginLeft: 0
+  roomBoundsMarginRight: 0
+  roomBoundsMarginBottom: 0
+  roomBoundsMarginTop: 0
+  roomBoundsShakeOverflowPixels: 4
   excludedScenes: []

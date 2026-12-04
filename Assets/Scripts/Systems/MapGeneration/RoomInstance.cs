@@ -9,6 +9,14 @@ public class RoomInstance : MonoBehaviour
     public Vector2Int roomSize;
     public Vector2 centerOffset;
 
+    // 방별 카메라 범위(CameraRoomBounds). 끄면 카메라 설정의 기본 기준선 + 기본 여백을 쓴다.
+    // 박스는 방 루트 기준 좌표(월드 단위)다. 제작실 방 편집기가 쓴다.
+    [Header("카메라 범위")]
+    [Tooltip("켜면 아래 박스(방 기준 좌표)를 이 방의 카메라 범위로 쓴다. 끄면 카메라 설정의 기본 여백을 쓴다.")]
+    public bool useCameraBox;
+    public Rect cameraBox;
+
+
     [Header("기준점")]
     public List<RoomAnchor> anchors = new List<RoomAnchor>();
 

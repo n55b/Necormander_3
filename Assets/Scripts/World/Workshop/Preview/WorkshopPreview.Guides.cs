@@ -92,6 +92,7 @@ internal sealed partial class WorkshopPreview
         }
         for (int i=edge;i<guideEdges.Count;i++) guideEdges[i].gameObject.SetActive(false);
         PositionGrid(pixel);
+        PositionCamera(pixel);
         void Line(Vector3 center,float width,float height)
         {
             if (edge==guideEdges.Count)

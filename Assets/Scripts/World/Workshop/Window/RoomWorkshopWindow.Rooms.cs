@@ -418,6 +418,9 @@ public sealed partial class RoomWorkshopWindow
             return anchor != null && (root.InverseTransformPoint(anchor.transform.position) - e.local).sqrMagnitude < 1e-8f;
         });
         if (copy.cells.Count == 0) copy.styles.Clear();
+        // 카메라 범위를 프리팹과 같은 값으로 되돌렸으면 편집이 아니다.
+        if (copy.cameraEdited && template.room.useCameraBox == copy.cameraUseBox && (!copy.cameraUseBox || template.room.cameraBox == copy.cameraBox))
+        { copy.cameraEdited = copy.cameraUseBox = false; copy.cameraBox = default; }
         return copy.Serialize() == WorkshopRoom.FromTemplate(template).Serialize();
 
         bool SameCell(WorkshopRoom.Cell c)

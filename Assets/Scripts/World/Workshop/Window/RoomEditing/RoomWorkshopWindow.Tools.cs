@@ -287,7 +287,7 @@ public sealed partial class RoomWorkshopWindow
     private void SetTool(Tool choice)
     {
         var previous = tool;
-        tool = choice; drawer = false; encounterOpen = false; notice = ""; shapeStart = null;
+        tool = choice; drawer = false; encounterOpen = false; cameraOpen = false; notice = ""; shapeStart = null;
         if (tool is Tool.Paint or Tool.Auto) lastBrush = tool;
         if (tool == Tool.Auto) { stamp.Clear(); SyncPalette(); }
         else if (previous == Tool.Auto) SyncPalette();

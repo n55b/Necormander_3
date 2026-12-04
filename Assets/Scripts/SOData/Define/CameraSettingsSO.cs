@@ -87,7 +87,19 @@ public class CameraSettingsSO : ScriptableObject
     [Range(0, 1)] public float cloudSuppression;
     [Range(0, 1)] public float airSuppression;
 
-    [Header("제외")]
+        // 방별 카메라 범위의 전역 기본값. 방 편집기에서 박스를 따로 지정한 방은 그 박스를 쓴다. 적용: CameraRoomBounds.
+    [Header("카메라 범위 (방)")]
+    [Tooltip("켜면 카메라가 지금 있는 방의 범위 밖을 비추지 않는다.")]
+    public bool roomBoundsEnabled = true;
+    [Tooltip("기본 범위의 기준선. 방 그림 전체(벽 타일 끝) 또는 바닥 타일 끝.")]
+    public CameraBoundsBasis roomBoundsBasis = CameraBoundsBasis.Ground;
+    [Range(-40, 40)] public int roomBoundsMarginLeft;
+    [Range(-40, 40)] public int roomBoundsMarginRight;
+    [Range(-40, 40)] public int roomBoundsMarginBottom;
+    [Range(-40, 40)] public int roomBoundsMarginTop;
+    [Range(0, 12)] public int roomBoundsShakeOverflowPixels = 4;
+
+[Header("제외")]
     [Tooltip("여기 적은 씬 이름에는 적용하지 않는다.")]
     [WorkshopReadOnly] public List<string> excludedScenes = new List<string>();
 
@@ -119,6 +131,12 @@ public class CameraSettingsSO : ScriptableObject
 #endif
 
     static void RaiseChanged() => Changed?.Invoke();
+}
+
+public enum CameraBoundsBasis
+{
+    [InspectorName("방 그림 전체 (벽 끝)")] Wall = 0,
+    [InspectorName("바닥 끝")] Ground = 1
 }
 
 public enum PixelMotionStep

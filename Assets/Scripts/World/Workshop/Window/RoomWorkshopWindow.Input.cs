@@ -33,6 +33,7 @@ public sealed partial class RoomWorkshopWindow
         if(kb!=null && kb.escapeKey.wasPressedThisFrame)
         {
             if(modal) {savePanel=false; leavePrompt=false; helpOpen=false; pendingStampDelete=null; Draw(page); return;}
+            if(cameraOpen && before==null) {CloseCamera(); return;}
             if(drawer || encounterOpen || applyPiece!=null) {drawer=false; encounterOpen=false; Draw(page); return;}
             if(before==null) {Safe(RequestLeave); return;}
         }
@@ -49,7 +50,7 @@ public sealed partial class RoomWorkshopWindow
         bool over=viewport.rect.Contains(pt);
 
         // A captured box or object drag can end on the edge, even after the pointer leaves the canvas.
-        bool captured=selectingArea || sampling || moving;
+        bool captured=selectingArea || sampling || moving || cameraGrip!=CameraGrip.None;
         // Rectangles and Shift lines keep the stroke alive outside the map so they can end on its edge.
         captured|=shapeStart.HasValue && (tool==Tool.Rect || lineStroke);
         bool space=kb!=null && kb.spaceKey.isPressed;
@@ -61,6 +62,7 @@ public sealed partial class RoomWorkshopWindow
             Safe(()=>FinishShape(preview.Point(uv)));
             Safe(()=>FinishArea(over || captured,preview.Point(uv)));
             Safe(EndStroke);
+            Safe(FinishCameraDrag);
         }
         else if(!over && !captured) Safe(EndStroke);
         if(over)
@@ -78,7 +80,7 @@ public sealed partial class RoomWorkshopWindow
         Vector3 world=preview.Point(uv);
         preview.FeedbackOrigin=world;
         var tilemap=preview.Map(layer);
-        UpdateCursorPreview(tilemap,world,over);
+        UpdateCursorPreview(tilemap,world,over && !cameraOpen);
         if(over && tilemap!=null)
         {
             var cell=tilemap.WorldToCell(world);
@@ -100,6 +102,8 @@ public sealed partial class RoomWorkshopWindow
     {
         var map=preview.Map(layer);
 
+        // 카메라 범위 편집 중에는 지도 끌기가 박스를 고친다(Camera.cs).
+        if(cameraOpen) { CameraPointer(world,first); return; }
         Vector3 local=SnapLocal(preview.Local(world));
         if(tool==Tool.Select) { SelectPointer(world,local,first); return; }
         if(tool==Tool.Prop && scatter) { ScatterPointer(world,first); return; }

@@ -42,6 +42,7 @@ public sealed partial class RoomWorkshopWindow
         PlayerPrefs.SetString("Workshop.Opened."+room.id,DateTime.UtcNow.Ticks.ToString("D19"));
         RememberRecent(Area.Level,room.id,room.title);
         WorkshopTrial.Draft=room; selection.Clear(); stamp.Clear(); sampling=false; encounterOpen=false; start=null; tool=Tool.Select;
+        cameraOpen=false; cameraGrip=CameraGrip.None;
         WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
         dirty=changed;
         // Unsaved work kept from before that changes nothing is dropped as the room opens.
@@ -82,7 +83,7 @@ public sealed partial class RoomWorkshopWindow
         if(tool==Tool.Auto && palette.Length>0)
             layer=((WorkshopTerrainTile)palette[index].tile).PaintLayer;
     }
-    private string MapHint() => tool switch
+    private string MapHint() => cameraOpen ? CameraHint : tool switch
     {
         Tool.Select => "선택  ·  물체를 눌러 이동  /  빈 곳을 끌어 묶음 선택",
         Tool.Auto => "자동 타일  ·  재료를 고르고 지도 위를 끌어 경계 잇기",
@@ -122,7 +123,11 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(content,IsSavedPrefab ? WorkshopPrefabs.Label(WorkshopPrefabs.TagOf(source))+" · "+
             (WorkshopPrefabs.IsRegistered(catalog,source) ? "게임 등록됨" : "미등록") : "저장 전 · 새 방",324,31,87,20).color=WorkshopUI.Mint;
         DrawQuickStrip();
-        DrawToolbox();
+        // 카메라 범위 편집 중에는 도구 상자 자리에 카메라 범위 칸을 그린다(Camera.cs).
+        var cameraButton=Btn("카메라 범위",168,5,94,20,ToggleCamera,cameraOpen);
+        cameraButton.name="카메라 범위"; HintOn(cameraButton,"카메라 범위  ·  이 방에서 카메라가 비출 수 있는 범위");
+        if(cameraOpen) DrawCameraPanel(); else DrawToolbox();
+        SyncCameraOverlay();
         var snapButton=Btn(SnapLabel,268,333,62,22,CycleSnap,snapMode>0);
         snapButton.name="자석"; HintOn(snapButton,"자석  "+KeysOf("snap")+"  ·  끔 → 칸 → 반 칸 · Alt 잠시 끔");
         var gridButton=Btn(showGrid ? "격자 켬" : "격자",334,333,60,22,()=>{showGrid=!showGrid;preview.ShowGrid(showGrid);Draw(page);},showGrid);

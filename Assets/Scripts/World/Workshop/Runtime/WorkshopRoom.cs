@@ -23,6 +23,11 @@ public sealed class WorkshopRoom
     public bool clearTiles;
     // Keeps one exit per direction; bases such as the boss room carry several alternatives per side.
     public bool singleDoors;
+    // 카메라 범위(CameraRoomBounds). cameraEdited가 꺼져 있으면 원본 방 프리팹의 설정을 그대로 둔다.
+    // 켜져 있으면 cameraUseBox가 그 방의 박스 사용 여부, cameraBox가 박스다(방 루트 기준 좌표, 물체·출구 위치와 같다).
+    public bool cameraEdited, cameraUseBox;
+    public Rect cameraBox;
+    public const float MinCameraBox = .5f;   // 타일 한 칸
     public const int MaxWaves = 8;
     public int version = 2, seed = 907;
     public string id, title, template, baseRevision;
@@ -76,11 +81,19 @@ public sealed class WorkshopRoom
                 (string.IsNullOrEmpty(p.source) ? library.FindPiece(p.catalog) == null :
                  !WorkshopGeometry.IsEditablePiece(asset.room.transform,WorkshopCatalog.Resolve(asset.room.transform,p.source))))
                 throw new InvalidDataException("오브젝트 참조를 확인하세요.");
+        if (cameraEdited && cameraUseBox && !ValidCameraBox(cameraBox))
+            throw new InvalidDataException("카메라 범위 박스의 위치와 크기를 확인하세요.");
         var directions = new HashSet<Vector2Int>();
         foreach (var e in exits)
             if (e == null || !ValidPoint(e.local) || !RoomConnectivity.IsCardinal(e.direction) || !directions.Add(e.direction))
                 throw new InvalidDataException("출구의 위치와 방향을 확인하세요.");
     }
+    internal static bool ValidCameraBox(Rect box) =>
+        float.IsFinite(box.x) && float.IsFinite(box.y) && float.IsFinite(box.width) && float.IsFinite(box.height) &&
+        box.width >= MinCameraBox && box.height >= MinCameraBox && ValidPoint(box.min) && ValidPoint(box.max);
+    // 이 문서가 방에 주는 카메라 설정: 자기 편집이 있으면 그것, 없으면 원본 프리팹의 것.
+    internal (bool useBox, Rect box) CameraFor(RoomInstance basis) =>
+        cameraEdited ? (cameraUseBox, cameraBox) : basis != null ? (basis.useCameraBox, basis.cameraBox) : (false, default);
     private static bool ValidPoint(Vector3 p) => Mathf.Abs(p.x)<=512 && Mathf.Abs(p.y)<=512 && Mathf.Abs(p.z)<=10;
 
     internal static bool ValidStyle(Matrix4x4 matrix, Color color)
