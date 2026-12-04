@@ -16,7 +16,7 @@ public static class DamageRules
         || info.category == DamageCategory.EnemyDebuff;
 
     /// <summary>치명타가 터질 수 있는가. 고정피해엔 안 붙는다.</summary>
-    public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info);
+    public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info) || info.allowCrit;
 
     /// <summary>출혈의 추가 피해를 트리거하는가. 고정피해가 스스로를 트리거하면 무한 재귀라 막는다.</summary>
     public static bool TriggersBleed(DamageInfo info) => !IgnoresDefense(info);

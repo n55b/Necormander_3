@@ -31,6 +31,9 @@ public static class ItemAuthoring
             case ItemRoomEntryShieldEffect sh: yield return sh.amount; break;
             case ItemDashChargeEffect d: yield return d.copiesPerCharge; break;
             case ItemRoomClearHealEffect h: yield return h.value * (h.isPercent ? 100.0 : 1.0); break;
+            case ItemCritReactiveStackEffect cs: yield return cs.stacks; break;
+            case ItemReactiveSpreadEffect sp: yield return sp.chance * 100.0; yield return sp.stacks; break;
+            case ItemStatusContagionEffect c: yield return c.durationRatio * 100.0; yield return c.stacks; break;
         }
     }
 

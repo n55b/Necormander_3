@@ -1,0 +1,13 @@
+{
+  "description": "상태이상이 걸린 적을 처치하면 가까운 적 1명에게 같은 상태이상을 1스택 옮깁니다(지속 50%, 1개당 +15%).",
+  "shopDescription": "",
+  "icon": "",
+  "tier": "Tier3",
+  "maxStack": "3",
+  "availableAsReward": "False",
+  "effects/@6f43abed4d26/targets": "1",
+  "effects/@6f43abed4d26/radius": "5",
+  "effects/@6f43abed4d26/durationRatio": "0.5",
+  "effects/@6f43abed4d26/durationRatioPerExtra": "0.15",
+  "effects/@6f43abed4d26/stacks": "1"
+}

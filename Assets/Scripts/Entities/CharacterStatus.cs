@@ -372,6 +372,13 @@ if (isNewlyApplied)
 
     public bool HasStatus(StatusType type) => _statuses.ContainsKey(type);
 
+    /// <summary>지금 걸린 상태이상들을 into 에 담는다(아이템 전이·퍼뜨리기가 읽는다).</summary>
+    public void GetActiveStatuses(List<StatusType> into)
+    {
+        into.Clear();
+        into.AddRange(_statuses.Keys);
+    }
+
     /// <summary>약점 노출로 받는 모든 피해 증가 비율. 없으면 0.</summary>
     public float ExposedDamageBonus
         => _statuses.TryGetValue(StatusType.Exposed, out var inst) ? inst.Stacks * StatusRules.EXPOSE_BONUS_PER_STACK : 0f;

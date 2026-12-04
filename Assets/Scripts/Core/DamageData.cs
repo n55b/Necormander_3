@@ -88,6 +88,8 @@ public struct DamageInfo
     [System.NonSerialized] public int? statusStacks;
     // 교대 진입 일격. 맞은 대상의 반응형 상태이상 중 applyStatus 와 다른 것을 전부 터뜨린 뒤 applyStatus 를 건다(CharacterHealth).
     [System.NonSerialized] public bool triggersReaction;
+    // 원래 치명타가 없는 피해(상태이상·터짐)도 치명타 판정을 한다. 아이템 '터짐 치명타 허용'(타오르는 심장)이 출혈 터짐에 켠다.
+    [System.NonSerialized] public bool allowCrit;
 
     private static long nextStatusActionId;
     /// <summary>새 동작 번호. 동작(휘두르기·대시·스킬 시전) 하나에 한 번 받는다.</summary>
@@ -150,6 +152,7 @@ public struct DamageInfo
         statusActionId = 0;
         statusStacks = null;
         triggersReaction = false;
+        allowCrit = false;
     }
 }
 
