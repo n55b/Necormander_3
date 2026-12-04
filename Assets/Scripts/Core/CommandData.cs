@@ -90,11 +90,11 @@ public static class StatusRules
          : DURATION;
 
     /// <summary>출혈 터짐 피해 = 스택 x 공격력 x 이 값.</summary>
-    public static float BLEED_BURST_ATK_RATIO => Mathf.Max(0f, Balance != null ? Balance.bleedBurstAtkRatio : 0.3f);
+    public static float BLEED_BURST_ATK_RATIO => Mathf.Max(0f, (Balance != null ? Balance.bleedBurstAtkRatio : 0.3f) + RunFoodModifiers.BleedBurstRatioBonus);   // + 야전식당 선호 음식(런 동안)
     /// <summary>약점 노출 지속시간(초).</summary>
     public static float EXPOSE_DURATION => Mathf.Max(0.01f, Balance != null ? Balance.exposeDuration : 3f);
     /// <summary>약점 노출 스택 1개당 받는 모든 피해 증가 비율.</summary>
-    public static float EXPOSE_BONUS_PER_STACK => Mathf.Max(0f, Balance != null ? Balance.exposeBonusPerStack : 0.04f);
+    public static float EXPOSE_BONUS_PER_STACK => Mathf.Max(0f, (Balance != null ? Balance.exposeBonusPerStack : 0.04f) + RunFoodModifiers.ExposeBonusPerStackBonus);   // + 야전식당 선호 음식(런 동안)
 
     /// <summary>빙결이 깨질 때 터지는 고정 피해.</summary>
     public static float FREEZE_BREAK_DAMAGE => Mathf.Max(0f, Balance != null ? Balance.freezeBreakDamage : 20f);

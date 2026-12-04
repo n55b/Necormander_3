@@ -316,6 +316,8 @@ public class CharacterStatus : MonoBehaviour
         // (bypassLimits = 자초한 그로기는 clamp 대상이 아니다 — ApplyFixedStun 주석 참조)
         if (duration <= 0f) duration = StatusRules.DefaultDuration(type);
         else if (type == StatusType.Stun && !bypassLimits) duration = Mathf.Clamp(duration, StatusRules.STUN_MIN, StatusRules.STUN_MAX);
+        // 야전식당 선호 음식(무사·장수): 먹는 동안 적에게 걸리는 출혈 지속 +N초(전역, 런 동안).
+        if (type == StatusType.Bleed && IsEnemyTarget) duration += RunFoodModifiers.BleedDurationBonus;
 
         // 이번 호출로 '새로' 걸린 것인지. 재적중(지속시간 갱신)에는 텍스트를 안 띄운다 —
         // 다단히트 스킬이 1초에 다섯 번 갱신하면 "빙결!"이 다섯 번 겹쳐 뜬다.
