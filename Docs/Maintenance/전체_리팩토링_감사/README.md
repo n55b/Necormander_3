@@ -1,0 +1,589 @@
+# 전체 리팩토링 감사 — 종합 보고
+
+작성 2026-12-05 · 기준 커밋 `84510c46` · 코드는 바꾸지 않았다 · 루트 `Legacy/`는 읽지 않았다.
+
+요청은 "프로젝트 전체를 훑어 부적절한 코드, 나쁜 구조, 비효율적인 설계를 찾고, 무엇을 왜 고쳐서 어떤 효과를 낼지 보고"였다. 이 문서는 다섯 부록(A·B·C·D1·D2)을 영역을 가로질러 합친 요약이다. 항목별 근거, 줄 번호, 세부 수정법은 부록에 있다(7절).
+
+---
+
+## 1. 한눈에 보기
+
+### 1.1 감사 방식
+
+- **범위**: 코드 19개 범위를 다섯 영역으로 묶었다. 영역은 전투·플레이어·적 AI·소환수(A), 데이터·성장·저장·맵·매니저(B), 렌더링·이펙트·UI·오디오(C), 제작실(D1), 에디터 도구·검증·빌드 인프라(D2)다. 범위마다 런타임·설계·도구·검사·인프라 다섯 관점으로 봤다. 1차 탐지 에이전트는 54개였다.
+- **전역 스윕 18종**: 이벤트, 정적 상태, 성능, 세이브, 배포 경계, 중복, 죽은 코드, 시간·코루틴, 직렬화·GPU 리소스, 아키텍처, 문화권, 널·예외, 입력, 물리, 과설계, DATA 파이프라인, 상태 플래그, 씬 흐름. 비평가가 빈 곳을 지적한 범위 3개는 표적 재조사를 했다.
+- **2단계 검증**: 모든 발견은 회의적 검증자가 코드로 반박을 시도했다(1차). critical/high는 현재 콘텐츠·씬 구성에서 플레이어가 실제로 그 경로에 닿는지 한 번 더 확인했다(2차, 도달성).
+- **걸러진 양**:
+
+| 단계 | 건수 |
+|---|---:|
+| 원 발견 | 1,158 |
+| 반박되어 버림(refuted) | 135 |
+| 탐지 단계 중복 | 116 |
+| 살아남음(confirmed 582 + plausible 325) | 907 |
+| 같은 코드 위치 중복 제거 뒤 | **805** |
+| 부록에서 같은 문제를 합친 뒤 대표 항목 | 624 |
+
+검증 중 심각도를 낮춘 경우는 372건이다. 이 감사는 '최대한 많이 찾기'로 시작했지만 검증 단계에서 상당 부분을 버리거나 낮췄다.
+
+### 1.2 심각도 분포 (805건)
+
+| 심각도 | confirmed | plausible | 합계 | 비고 |
+|---|---:|---:|---:|---|
+| critical | 0 | 0 | 0 | 없음 |
+| high | 26 | 0 | 26 | 26건 모두 도달성도 confirmed다. 같은 문제끼리 합치면 **13건**이다(2절) |
+| medium | 115 | 36 | 151 | 조건부 버그 또는 큰 유지비 |
+| low | 378 | 250 | 628 | 정리·잠재 위험 |
+| 합계 | 519 | 286 | 805 | |
+
+| 영역 | 부록 | 발견 | high | medium | low | 합친 뒤 대표 | 부록 테마 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A 전투·플레이어·적 AI·소환수 | [부록 A](부록A_전투_플레이어_적AI_소환수.md) | 221 | 9 | 44 | 168 | 146 | 28 |
+| B 데이터·성장·저장·맵·매니저 | [부록 B](부록B_데이터_성장_저장_맵_매니저.md) | 173 | 7 | 27 | 139 | 136 | 20 |
+| C 렌더링·이펙트·UI·오디오 | [부록 C](부록C_렌더링_이펙트_UI_오디오.md) | 155 | 0 | 23 | 132 | 116 | 21 |
+| D1 제작실 | [부록 D1](부록D1_제작실.md) | 149 | 5 | 34 | 110 | 133 | 25 |
+| D2 에디터·검증·인프라 | [부록 D2](부록D2_에디터_검증_인프라.md) | 107 | 5 | 23 | 79 | 93 | 19 |
+| 합계 | | 805 | 26 | 151 | 628 | 624 | 113 |
+
+분류 상위는 버그 127, 성능 94, 중복 89, 죽은 코드 83, 데이터 계약 54, 오류 처리 51, 결합 49, 구조 43, 수명 40, 검사 가능성 35, 설정·인프라 32다. 그 밖의 분류(이름·문서 26, 빌드 경계 23, 타이밍 21, 과설계 21, 직렬화 7, 리소스 누수 6, 셰이더 4)는 합쳐 108건이다.
+
+### 1.3 가장 큰 위험 5개
+
+**① 출시판이 개발 설정으로 나가고, 검사는 그 상태를 정답으로 고정했다.** (B-003·005·007, D2-001·003 high confirmed·도달 확인. B-010, C-003 medium confirmed)
+`GameManager.prefab:276`의 `debugStartFloor: 1` 때문에 이어하기가 저장된 층이 아니라 1층으로 열린다. 그러면 3층 장비로 1층을 다시 돌게 되고, 포탈을 타면 3층 체크포인트가 2층으로 덮인다. 한 번 더 이동하면 `File.Replace`가 `.bak`까지 바꿔 원래 진행을 되찾을 수 없다. `BattleScene`의 `testMode_UnlimitedShopEnhancements=1`은 상점당 1회 강화 제한을 끄고 '(디버그: 횟수 제한 없음)' 문구를 보인다. F8 조명 디버그 패널도 출시판에 붙는다. 그런데 Save 스위트(`SaveCompatibilityCheck.cs:435`)는 기대 층을 `debugStartFloor`로 바꿔 이 회귀를 PASS로 만들고, 검증 빌드(`BuildWindows`)는 플래그를 보지 않는다. 고치는 일은 작다(작업량 S). 값 두 개를 0으로 바꾸고, 분기 두 곳에 디버그 빌드 가드를 두고, Save 기대값을 고정하고, 빌드 첫 줄에 설정 검사를 넣는다. 효과는 출시 회귀 3종이 사라지는 것이다. 이후 같은 실수는 빌드 단계에서 막힌다.
+
+**② 런이 끝나는 길마다 세이브가 실제 상태와 어긋난다.** (B-001, B-002·006, B-004·033, D2-002·006 high confirmed·도달 확인. C-011 medium confirmed, B-034 plausible)
+튜토리얼에서 죽고 재시작하면 정적 `TutorialFlow.IsRunning`이 남는다. 그래서 마을 던전 입구가 영구히 반응하지 않는다. 처음 하는 플레이어가 막히는 경로다. 게임을 클리어해도 세이브가 남고 시간이 멈추지 않으며 다음 층 포탈까지 생긴다. 그래서 이어하기로 보스 층을 반복 파밍할 수 있다. ESC → 메인 메뉴는 로드 전에 `timeScale`을 1로 되돌린다. 로딩 중 맞아 죽으면 `Gameover`가 세이브를 지운다. '새 게임'은 확인 없이 세이브와 `.bak`을 지운다. 씬 전환 검사는 `IsRunning`을 직접 덮어쓰고, 보스 검사는 세이브 삭제를 보지 않는다. 그래서 두 high가 검사에 드러나지 않는다. 대부분 한두 줄로 고친다. `Gameover` 첫 줄의 `if (SceneLoader.IsLoading) return;` 하나가 로딩 중 사망 경로 세 개를 막는다.
+
+**③ 적 AI가 '취소'와 '행동불가'를 제대로 처리하지 않는다.** (A-001·005·009, A-004·007, A-008 high confirmed·도달 확인)
+돌진 중 평타에 맞은 돌진 인형(Dash_Doll)은 `StopCoroutine`이 복구 코드를 건너뛰어 `NavMeshAgent`가 영구히 꺼진다. 그 적은 남은 전투 내내 추격하지 않고, 방 클리어가 늦어진다. 반대로 경직 없이 걸린 빙결·기절은 진행 중인 공격을 끊지 않는다. Stun 모션을 보이는 적이 최대 2초 뒤 실제로 때린다. 원거리 인형은 사격 직후 남은 추격 경로를 후퇴 경로로 오인해 매번 플레이어 쪽으로 걸어 들어온다. 공통 원인은 '공격 취소 뒤 복구'가 브레인마다 흩어져 있고 공용 지점(`BaseEntity.CancelAttack`)에 없다는 것이다. 검사 픽스처에는 `NavMeshAgent`가 없어서 구조적으로 보이지 않는다(D2-004). 고치면 복구 지점이 한 곳이 되고 새 브레인에도 자동으로 적용된다.
+
+**④ 플레이어 조작의 기본 계약이 깨져 있다.** (A-002, A-003·006 high confirmed·도달 확인. A-012 medium confirmed, A-048 medium plausible)
+CC 중 방향키를 바꾸면 Value 액션 콜백이 버려진다. 그래서 CC가 풀려도 키를 누른 채 멈춰 선다. 근접전에서 아주 흔한 상황이다. 피격 무적과 대쉬 무적은 bool 하나를 서로 덮어쓴다. 피격 직후 대쉬하면 대쉬가 끝날 때 남은 무적이 꺼져서 깜빡이는 동안 맞는다. 이동 검사 픽스처에는 `CharacterStatus`가 없어 `IsCCed`가 늘 false다. 대쉬 검사는 무적이 '켜졌는지'만 본다. 고치는 법은 한 줄 삭제(`|| IsCCed`)와 무적 잠금 카운트다. 같은 방식(소유자 단위 잠금)으로 입력 차단 bool을 여섯 곳이 서로 덮어쓰는 경합도 정리한다.
+
+**⑤ 제작 도구가 작업물을 조용히 잃거나 덮어쓰고, 이를 잡을 검증망 일부가 지금 신호를 내지 못한다.** (D1-001·004, D1-002·003·031, D1-005, D2-005 high confirmed·도달 확인. D2-025 medium confirmed)
+제작실 F6 시험은 플레이어 수치·대사·번역·아트 페이지의 미저장 편집을 묻지 않고 버린다. 새 콘텐츠를 '파일까지 지우기'로 지우면 다른 변형의 미저장 초안이 새 초안으로 바뀐다. 그 상태로 저장하면 편집이 영구히 사라진다. 세션 중 만든 콘텐츠는 원본값이 DATA를 적용한 값이라서, 재시작하면 수치가 조용히 바뀐다. Unity 쪽 '스킨 다시 붙이기' 버튼은 한 번만 눌러도 HUD 프리팹 5개의 UI 키트 그림을 옛 스킨으로 덮어 저장한다. 한편 12-04 DATA 추가 이후 `-Suite ProjectContent`는 항상 실패한다. 픽스처가 실제 DATA를 덮어쓰고 지우기 때문이다. 첫 실패에서 멈추므로 뒤의 굽기 케이스는 돌지 않는다. 고치면 시험 왕복에서 편집을 잃지 않고, 원클릭 회귀 경로가 사라지며, ProjectContent가 다시 회귀 신호가 된다.
+
+---
+
+## 2. 지금 고칠 위험 (critical/high)
+
+critical은 없다. high 26건을 같은 문제끼리 합치면 13건이고, 모두 confirmed와 도달성 confirmed다. 영역이 다른 부록이 같은 문제를 각자 보고한 경우(예: B-003과 D2-003)는 한 줄로 합쳤다. '고치는 법'의 X 번호는 3절 테마다.
+
+| ID | 위치 | 무엇 | 왜 | 고치는 법 | 효과 | 검증 방법 | 검증 상태 |
+|---|---|---|---|---|---|---|---|
+| H01 · A-001 (+A-005·A-009·D2-004) | `ChargerAIPatternSO.cs:283`(끔)·`:378`(정상 종료 때만 켬)·`:49`, `BaseEntity.cs:584`, `EliteChargerAIPatternSO.cs:868·1125` | 돌진 중 피격으로 취소된 돌진 적(Dash_Doll·엘리트)의 NavMeshAgent가 영구히 꺼진다 | `StopCoroutine`이 복구 코드를 건너뛴다. 남은 전투 내내 추격하지 않고, 방 클리어가 늦어진다 | `CancelAttack`에서 `OnAttackCancelled` 다음에 살아 있음·꺼짐·넉백 아님을 확인하고 `SamplePosition(areaMask)` → `enabled=true`·`isStopped=false`·속도 0. 엘리트는 `RestoreAgentAfterDash` (X03) | 모든 브레인(새 브레인 포함)이 취소 뒤 추격을 재개한다 | `-Suite Combat`(`EliteTelegraphCleanupCheck`에 NavMesh·에이전트 픽스처를 넣고, 수정 전 FAIL 확인), `-Suite CombatPolish`, BattleScene 수동 | confirmed · 도달성 confirmed |
+| H02 · A-004 (+A-007, 검사 공백 D2-009) | `BaseEntity.cs:261`, `BaseAIPatternSO.cs:202-224` | 경직 없이 걸린 빙결·기절이 진행 중인 공격을 끊지 않아, 얼어붙은 적이 그대로 때린다 | 선딜 중인 적을 얼음 마법사 우클릭·장비 proc·아이템으로 얼려도 최대 2초 뒤 근접·투사체·장판이 나간다 | `Play("Stun")` 앞에 `if (IsAttacking) CancelAttack();` 한 줄. D2는 `ApplyStatus` 한 곳을 제안했는데, 둘 중 하나만 쓴다 (X03) | 빙결·기절 중 적 타격 0회. 모든 상태이상 경로에서 같다 | `-Suite Combat`(새 케이스: 선딜 중 빙결 → 피해 0) | confirmed · 도달성 confirmed |
+| H03 · A-002 (+D2-008) | `PlayerController.Input.cs:60` | 경직·빙결 중 방향키를 바꾸면 이동 입력이 사라져, 키를 누른 채 멈춰 선다 | Move는 Value 액션이라 버린 콜백이 다시 오지 않는다. 픽스처에 `CharacterStatus`가 없어 `IsCCed`가 늘 false다 | `|| IsCCed`만 지운다. CC 중 정지는 `Movement.cs`가 이미 맡는다 (X04) | CC가 풀리는 즉시 누르고 있는 방향으로 움직인다 | `-Suite Combat`(RunInput 픽스처에 `CharacterStatus` 추가), `-Suite Presentation` | confirmed · 도달성 confirmed |
+| H04 · A-003 (+A-006·D2-007) | `CharacterHealth.cs:56·148`, `PlayerController.cs:235·268`, `MeleeDodgeController.cs:190·418` | 피격 무적과 대쉬 무적이 bool 하나를 덮어써 서로를 일찍 끈다 | 피격 직후 대쉬하면 대쉬가 끝날 때 남은 무적이 꺼져, 깜빡이는 동안 맞는다. 순서가 반대면 그레이즈·보스 카운터 판정이 틀린다 | 소유자별 잠금 카운트: `Invincible => invincible \|\| _invulnerableLocks > 0`. 피격 코루틴과 대쉬만 Add/Remove로 옮긴다 (X04) | 무적 구간이 합집합으로 보장된다. 깜빡이는 동안 피격 0 | `-Suite Combat`(피격 직후 대쉬 겹침 케이스), `-Suite Presentation` | confirmed · 도달성 confirmed |
+| H05 · A-008 | `BaseAIPatternSO.cs:77·86` | 원거리 적이 사격 직후 '후퇴 중'으로 오판해 플레이어 쪽으로 걸어 들어온다 | Monster Doll Range가 남은 추격 경로(약 7)를 후퇴 경로로 오인한다 | `retreatPathFinished` 조건에 `_chasePathTarget != null \|\|`를 더한다 (X03) | 사격 직후부터 거리를 벌린다 | `-Suite Combat`(`EnemyAIDecisionCheck` 케이스 추가) | confirmed · 도달성 confirmed |
+| H06 · B-003 (+B-005·B-007·D2-003·D2-001) | `GameManager.prefab:276`, `GameManager.cs:208-212`, `SaveCompatibilityCheck.cs:435`, `ProjectVerification.cs:150` | 배포 프리팹의 `debugStartFloor=1` 때문에 이어하기가 늘 1층에서 열린다. Save 스위트는 이를 기대값으로 고정했고, 검증 빌드는 플래그를 보지 않는다 | 포탈을 타면 3층 체크포인트가 덮이고, 한 번 더 이동하면 `.bak`까지 바뀌어 원래 진행을 영구히 잃는다 | 값을 0으로 바꾸고 분기에 디버그 빌드 가드를 둔다. Save 기대값을 `afterRestart ? 2 : 1`로 고정한다. `BuildWindows` 첫 줄에 `ReleaseConfigCheck`. 같은 커밋에서 B-010도 끈다 (X01) | 이어하기 층 유실 0. 같은 실수를 빌드 단계에서 막는다 | `-Suite Save`(수정 전 FAIL → 후 PASS), Tools > Map > Verify Debug Start Floor, `-Suite Windows`(플래그를 켠 복사본에서 FAIL 확인) | confirmed · 도달성 confirmed |
+| H07 · B-002 (+B-006·D2-006) | `GameOverManager.cs:28-40`, `BossRoomEvent.cs:143·155·173` | 게임 클리어가 런을 끝내지 않는다. 세이브가 남고, 시간이 멈추지 않고, 다음 층 포탈도 생긴다 | 재시작하면 장비·골드가 이월되고, 이어하기로 보스 층을 반복 파밍할 수 있다 | `TriggerGameClear`에서 `SaveSystem.DeleteSave()`와 `SetPaused(true, GameOver)`. 최종 보스 층에서는 포탈과 클리어 중 하나만 남긴다(기획 결정, 6.4) (X02) | 클리어 후 이월과 반복 파밍 0 | `-Suite Dungeon`(`VerifyBossFinish`에 `SaveExists==false` 단언 추가), `-Suite Save` | confirmed · 도달성 confirmed |
+| H08 · B-001 (+D2-002) | `GameOverManager.cs:48-52`, `GameManager.cs:198`, `SceneLoadingTools.cs:79` | 튜토리얼에서 죽고 재시작하면 마을 던전 입구가 영구히 반응하지 않는다 | 남은 `IsRunning` 때문에 시작 층이 0이 되고, 0층 저장은 안내 없이 거부된다. 씬 전환 검사는 `IsRunning`을 직접 false로 덮어써서 이를 가린다 | 튜토리얼 중이면 튜토리얼을 다시 연다(B 제안). 또는 플래그를 풀고 마을로 보낸다(D2 제안). 어느 쪽인지는 기획이 고른다 (X02) | 첫 플레이어가 막히는 경로가 사라진다 | `-Suite CombatPolish`(새 케이스: `IsRunning=true` → `RestartGame` → 마을 포털 Interact), Run Scene Transition Check | confirmed · 도달성 confirmed |
+| H09 · B-004 (+B-033. 같은 가드로 B-034 plausible도 막음) | `OptionManager.cs:185-186`, `GameManager.cs:116-125` | ESC → 메인 메뉴가 로드 전에 시간을 되돌려, 로딩 중 맞아 죽으면 세이브가 지워진다 | `ResetForScene`이 `timeScale`을 즉시 1로 돌린다. 페이드 동안 적은 움직이고 플레이어는 입력이 막힌 채 서 있다 | `:185`를 지운다(`SceneLoader:232`가 이미 리셋한다). `Gameover` 첫 줄에 `if (SceneLoader.IsLoading) return;` (X02) | 메뉴 이탈·층 이동 중 세이브가 지워지는 경로 0 | Run Scene Transition Check, `-Suite Save` | confirmed · 도달성 confirmed |
+| H10 · D1-001 (+D1-004) | `RoomWorkshopWindow.cs:351`, `.Edits.cs:30`, `.Settings.cs:107`, `.Session.cs:82·99` | 제작실 시험(F6·방 시험·무대 플레이·엘리트/보스 시험)이 Title 페이지(플레이어 수치·대사·번역·아트)의 미저장 편집을 묻지 않고 버린다 | 이 페이지는 복구 파일 없는 창 메모리 상태인데, 시험은 씬을 바꿔 창을 파괴한다. 사용자는 돌아온 뒤 알림으로만 안다 | Title 페이지의 dirty만 보는 관문([저장 후 시험] / [버리고 시험]). 기존 `ConfirmUnsaved`는 쓰지 않는다. 시험할 콘텐츠 초안까지 지우기 때문이다 (X05) | 시험 왕복에서 편집 유실 0 | 자동 점검에 'Title dirty + F6 → 관문' 항목 추가, `-Suite Workshop` | confirmed · 도달성 confirmed |
+| H11 · D1-002 (+D1-003·D1-031) | `DraftStore.cs:97·102`, `ProjectContentVariants.cs:128·193`, `ProjectParameterBindings.cs:86` | 새 콘텐츠 [파일까지 지우기]나 전용 복제의 실패 롤백 뒤, 다른 변형의 미저장 초안이 새 초안으로 말없이 바뀐다 | `ReloadCheckout`이 변형 SO를 모두 파괴하고, `Open`은 source가 다르다며 초안을 교체한다. ● 표시와 나가기 확인에서 빠지고, 저장하면 복구 파일까지 덮인다 | `Open`에서 같은 문서인데 source가 파괴됐으면 재연결한다(entry 교체, `Refields`, live면 `Apply`) (X05) | 퍼지 6곳과 롤백 2곳을 건드리지 않고 한 곳에서 고친다 | `-Suite Workshop`, `-Suite ProjectContent`. 수동: 새 아이템 A를 저장하지 않은 채 새 장비 B를 파일까지 지운 뒤 A의 값·●가 남는지 본다 | confirmed · 도달성 confirmed |
+| H12 · D1-005 | `ProjectContentVariants.cs:143`, `ProjectParameters.cs:245·272` | 세션 중 만든 새 콘텐츠의 '원본값'이 DATA를 적용한 값이다. 되돌린 뒤 저장하면 재시작 후 수치가 조용히 바뀐다 | 재시작 때는 원본 `.asset`에서 복제하지만, 생성 세션에서는 DATA가 적용된 원본을 복제한다(예: 복제 장비의 패시브 지속시간 5 → 3) | H11을 먼저 한다. 생성 뒤 `ReloadCheckout`을 불러 재시작과 같은 순서로 만든다 (X05) | 생성 세션과 재시작 뒤의 값이 같다 | `-Suite Workshop`, `-Suite ProjectContent` | confirmed · 도달성 confirmed |
+| H13 · D2-005 (+D2-020·D2-055) | `UISkinApplyTool.cs:347`, `UISkinSettingsEditor.cs:16-21` | '스킨 다시 붙이기' 버튼 한 번에 HUD 프리팹 5개의 UI 키트 그림이 옛 스킨으로 덮여 저장된다 | 설명이 '빠진 것만 붙인다'여서 안전해 보이고, 복구는 git으로만 된다. 옵션 씬 도구는 NRE로 반쯤 고친 dirty 씬을 남긴다 | 버튼을 바로 지운다. `UISkinApplyTool`·`OptionSceneSkinTool`은 함께 Legacy `.txt`로 퇴역한다(`SheetPath`로 묶여 있음). 기존 계획의 `OptionSceneSkinTool` 유지 결정과 충돌한다(6.3) (X06) | 원클릭 회귀 경로가 사라진다. 약 740줄 퇴역 | 오프라인 컴파일, `-Suite Presentation`(UIKit_HpFill), `-Suite Workshop`(SkinUses), `-Suite UIResolution` | confirmed · 도달성 confirmed |
+
+### 2.1 같은 Phase 0에 넣을 medium (한두 줄 수정)
+
+high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매우 작은 항목이다.
+
+| ID | 위치 | 무엇 | 고치는 법 | 검증 | 상태 |
+|---|---|---|---|---|---|
+| B-010 (+B-018) | `BattleScene.unity:1363-1364`, `EnhanceShopNPC.cs:28` | 배포 BattleScene의 강화 상점 횟수가 무제한이고 디버그 문구가 보인다 | 오버라이드를 0으로, 디버그 빌드 가드 (H06과 같은 커밋) | 강화 1회 제한 수동, `-Suite Windows` 설정 검사 | confirmed |
+| B-022 | `ShopRoomEvent.cs:32`, `RoomInstance.cs:404·416` | 상점·강화 상점·보상방에 들어가기만 해도 클리어 회복(HealingCharm)과 연출이 나온다 | `MarkCleared(notify:false)` 세 곳 | `-Suite Dungeon`, 수동 | confirmed · 도달성 confirmed |
+| B-025 | `EliteRoomEvent.cs:149-150` | 엘리트 소환이 실패하면 전투 없이 보상과 다음 층 포탈이 나온다 | 소환 직후 `Count==0`이면 `_spawnFailed` | `-Suite Dungeon` | confirmed |
+| B-019 = C-002 | `SceneLoader.cs:284-295`, `:312` | 씬 초기화 실패 시 `_isLoading`이 굳어 하드락이 된다. 제작실 F6 복귀도 막힌다 | 실패 분기에서 플래그를 풀고 [타이틀로] 출구를 준다 | Run Scene Transition Check, `-Suite Dungeon` | confirmed |
+| B-028 = C-023 | `Fader.cs:275` | 문 이동 암전 콜백에서 예외가 나면 검은 화면·입력 잠금·모든 문 잠금으로 굳는다 | try/catch + `LogException` (2줄) | `-Suite Presentation`(문 페이드) | plausible |
+| C-011 | `MainMenuManager.cs:95`, `SaveSystem.cs:76-77` | '새 게임' 한 번 클릭에 확인 없이 세이브와 `.bak`이 지워진다 | `SaveExists()`면 확인 창 | `-Suite Save`, 수동 | confirmed |
+| C-016 | `FeedbackCatalog.asset:167·209` | 콤보 막타가 플레이어 피격음(Player_Hit_1)을 낸다 | cue 2의 소리 칸 하나를 바꾼다(DATA) | `-Suite Workshop`(SoundCheck), F7 소리 탭 | confirmed |
+| C-004 | `UIBasedMiniMap.cs:327-328` | 튀르키예어 Windows에서 엘리트·증강 방 아이콘이 사라진다 | `IndexOf(..., OrdinalIgnoreCase)` | `-Suite Dungeon`, tr-TR 수동 | confirmed |
+| C-009 | `UIPunch.cs:16-41` | 스킬 준비 펀치가 활성(1.15)·대기(0.9) 칸 크기를 1.0으로 되돌린다 | 재생 중이 아니면 기준 스케일을 다시 잡는다 | `-Suite UIResolution` | confirmed |
+| C-014 | `PlayerFeedback.cs:38` | 유도탄 피격 방향 표시가 반대쪽을 가리킨다 | `info.hitFrom ??` 공격자 위치 | `-Suite CombatPolish` | confirmed |
+| C-003 | `PixelArtUpscaleRig.cs:32` | F8 조명 디버그 패널이 출시판에서 열리고, 열린 동안 공격 클릭을 먹는다 | 부착 한 줄을 `#if UNITY_EDITOR \|\| DEVELOPMENT_BUILD \|\| LEVEL_WORKSHOP`로 | 오프라인 컴파일(release 정의) | confirmed |
+| D2-025 (+D2-024) | `ProjectDataBakeWindow.cs:113·346` | 굽기 검사 픽스처가 실제 DATA를 덮고 지워서 12-04 이후 `-Suite ProjectContent`가 항상 실패한다 | 처음 쓸 때 스냅숏하고 `Dispose`에서 복원한다. 단언을 고친다 | `-Suite ProjectContent`, `-Suite Save` | confirmed |
+
+---
+
+## 3. 리팩토링 테마 (영역 통합)
+
+부록 테마 113개를 영역을 가로질러 30개로 합쳤다. 원 테마 표기는 부록 A·B·D1은 `T번호`, 부록 C·D2는 `테마 번호`다. 작업량은 S(반나절 이하), M(1~2일), L(여러 날), XL(주 단위)이다. 효과의 줄 수·횟수·용량은 코드를 읽어 낸 추정치이고, 측정값이 아니다.
+
+| X | 테마 | 원 테마 | 최고 심각도 | 단계 | 작업량 |
+|---|---|---|---|---|---|
+| X01 | 출시 설정 게이트 | B-T01, D2-테마1, C-테마5 일부 | high | 0 → 1 | S |
+| X02 | 런 종료 흐름과 세이브 일치 | B-T02, D2-테마3, C-테마1 일부, D1-T24 일부 | high | 0 | M |
+| X03 | 적 공격 취소·행동불가·에이전트 복구 | A-T01, A-T04, D2-테마4(적) | high | 0 | L |
+| X04 | 플레이어 무적·입력 게이트 | A-T02, A-T03, D2-테마4(플레이어), B-T14, D2-테마6 일부 | high | 0 → 2 | M~L |
+| X05 | 제작실 편집 유실 막기 | D1-T2, D1-T1 | high | 0 | M |
+| X06 | 에디터 도구가 작업물을 덮어쓰지 않게 | D2-테마2, 16, 11 | high | 0 → 2 | M |
+| X07 | 씬 전환·암전 실패 출구 | B-T04, C-테마1, C-테마20 | medium | 1 (잔재 3) | M |
+| X08 | 검증망 복구와 신뢰성 | D2-테마5, 7, 8, 12, 17, 18, D1-T21, T22, T23 | medium | 0 → 1 | L |
+| X09 | 빌드 경계: 배포판에서 개발·저작 코드와 에셋 빼기 | B-T09, D1-T8, D1-T9, D2-테마9, C-테마5, A-T05 일부 | medium | 1 | L |
+| X10 | Unity null·정적 상태 규약 | A-T05, C-테마11, D1-T19 | medium | 1 | M |
+| X11 | 세이브 무손실 | B-T03, D1-T6 일부 | medium | 1 | M |
+| X12 | 제작실 DATA 무결성 | D1-T3, T5, T6, T7, T25, D2-테마13 | medium | 1 | L |
+| X13 | 방 편집 무결성과 조립 단일화 | D1-T10, T11, T12, T13 | medium | 1 → 2 | L |
+| X14 | 시험 중 입력 격리와 디버그 키 정리 | D1-T18, B-T01 일부, D2-테마9 일부 | medium | 1 | S |
+| X15 | 저장소·패키지·아트 파이프라인 위생 | D2-테마6, 10, 14, 15, B-T15 | medium | 1 → 3 | M |
+| X16 | 피해 파이프라인(CharacterHealth·히트박스·투사체·보스 판정) | A-T07, T08, T13, T15, T17, T20, T23 | medium | 2 | XL |
+| X17 | 반응 규칙과 HUD 예고 일치 | A-T06, C-테마2, B-T07 | medium | 2 | M |
+| X18 | 회피 대쉬·애니메이션 잠금 한 벌로 | A-T09, A-T10 | medium | 2 | M |
+| X19 | 이동 안전 판정과 방 좌표 계약 | A-T11, A-T12, B-T13, B-T12 일부, C-테마4 일부 | medium | 2 | L |
+| X20 | 방 이벤트·보상·맵 생성 규칙의 단일 원본 | B-T05, B-T06, B-T12 | medium | 2 | L |
+| X21 | 적 AI 브레인 정리(본마스터·엘리트·소환수 에이전트) | A-T14, T16, T19, T21, T22, T25 | medium | 2 → 3 | XL |
+| X22 | 소리 경로 단일화 | A-T18, C-테마3, B-T11 | medium | 2 | L |
+| X23 | 렌더링·연출: 논리 픽셀 기준과 책임 분리 | C-테마6, 8, 10, 13, A-T24 | medium | 2 | L |
+| X24 | UI 수명·미니맵·툴팁 | C-테마4, 7, 9, 19 | medium | 2 | L |
+| X25 | 제작실 표시를 런타임 판정과 일치 | D1-T4, T20, T24, B-T18, B-T06 일부 | medium | 2 | M |
+| X26 | 현지화·문화권 | B-T08, C-테마15 | medium | 결정 뒤 2 | S + L |
+| X27 | 성능(측정 먼저) | A-T26, B-T10, C-테마12, 14, D1-T13 일부, T14, T15 | medium | 4 | L |
+| X28 | 제작실 중복 헬퍼 통합 | D1-T16, D1-T17 | low | 3 | L |
+| X29 | 죽은 코드·잔재 퇴역 | A-T27, T28, B-T16, T17, T19, C-테마16~21, D2-테마19 | low | 3 | L |
+| X30 | 매니저 결합 축소와 어셈블리(장기) | B-T20, D1-T9 일부 | low | 4 | L |
+
+### X01 출시 설정 게이트 — high
+- **무엇**: 배포 프리팹·씬에 남은 디버그 값(`debugStartFloor=1`, `testMode_UnlimitedShopEnhancements=1`, VillageScene `useDebugStartingInventory=1`)을 끈다. 그 분기는 디버그 빌드 가드 안에 둔다. F8 조명 패널 부착을 개발 심볼 안으로 옮긴다. 검증 빌드 첫 줄에 설정 검사를 둔다.
+- **왜**: 디버그 값이 직렬화 값이어서 사람이 기억해서 꺼야 한다. 지금 세 값이 켜진 채로 검증 빌드가 PASS하고, Save 스위트는 그 값을 기대값으로 고정했다(H06).
+- **어떻게**: 1) `GameManager.prefab:276`과 `BattleScene.unity:1364`의 값을 0으로 바꾼다. 2) `GameManager.ResolveStartingFloor:208`과 `EnhanceShopNPC:28`에 `Debug.isDebugBuild`(또는 `#if UNITY_EDITOR || DEVELOPMENT_BUILD`) 가드를 둔다. 3) `SaveCompatibilityCheck:435`의 기대값을 디스크 층으로 고정한다. 4) `PixelArtUpscaleRig.cs:32` 한 줄에 `#if`를 건다. 5) `ProjectVerification.BuildWindows`에서만 `ReleaseConfigCheck`를 부른다(`OpenPreviewScene`으로 프리팹과 빌드 씬 4개의 실제 값을 확인).
+- **효과**: 출시 회귀 3종(이어하기 층 유실, 강화 무제한, 디버그 문구)과 F8 노출이 사라진다. 출시 전 수동 체크 2개가 코드 가드와 빌드 게이트로 바뀐다.
+- **작업량**: S · **선행**: 없음(가장 먼저) · **결정**: 개발 중 1층 시작을 어디서 켤지, 데모의 `PlayerPrefs.DeleteAll` 범위.
+- **검증**: `-Suite Save`(수정 전 FAIL → 후 PASS), Tools > Map > Verify Debug Start Floor, `-Suite Windows`(검증용 빌드. 플래그를 켠 복사본에서 FAIL 확인). 실행용 빌드는 사용자가 요청할 때만 만든다.
+
+### X02 런 종료 흐름과 세이브 일치 — high
+- **무엇**: 사망, 클리어, 튜토리얼 재시작, ESC 이탈, 층 이동, 새 게임의 여섯 경로가 세이브와 어긋나지 않게 한다.
+- **왜**: H07~H09, C-011, B-026(보스 처치 때 상자·포탈·클리어 패널이 한 자리에 동시에 뜸), B-034(plausible: 층 이동 3초 연출 중 사망하면 다음 층 세이브가 지워짐).
+- **어떻게**: 1) `Gameover` 첫 줄에 `IsLoading` 가드를 둔다(B-004·B-034·B-158b를 함께 막음). 2) `OptionManager.cs:185`를 지운다. 3) `TriggerGameClear`에서 `DeleteSave`와 `SetPaused`를 부른다. 4) 최종 보스 판정을 정한다. `floorBosses`의 최대 층만 게임 클리어로 할지, 문구만 고칠지다(D1-006과 같은 문제). 5) `RestartGame`에서 튜토리얼을 처리한다(6.4 결정). 6) `DeleteSave`가 실패하면 재시도하고 `LogError`를 남긴다. 체크포인트 유효 조건은 `playerHP > 0`으로 바꾼다. 7) 새 게임에 확인 창을 둔다. 8) 회귀 케이스 2개를 추가한다.
+- **효과**: high 3건과 medium 3건이 사라진다. 로딩 중 사망 경로 3개를 한 줄로 막는다.
+- **작업량**: M · **선행**: X01(`debugStartFloor`가 남아 있으면 이어하기 층을 검증할 수 없다).
+- **검증**: `-Suite Save`, `-Suite Dungeon`(보스 층), `-Suite CombatPolish`, Tools > Loading > Run Scene Transition Check. 세 경로는 수동으로도 확인한다.
+
+### X03 적 공격 취소·행동불가·에이전트 복구 — high
+- **무엇**: `BaseEntity.CancelAttack`이 꺼 둔 에이전트를 되살리는 유일한 지점이 되게 한다. 행동불가 분기는 진행 중인 공격을 취소한다. 넉백 재활성은 마지막 넉백의 만료 시각까지 기다린다. `CanExecuteAI`는 `IsDead`를 본다. 엘리트 `OnAttackCancelled`는 에이전트와 스케줄러 페이즈를 복구한다. 원거리 후퇴 판정을 고치고, 선딜 대기는 하드코딩 1.0/2.0초 대신 `windupTime`에서 계산한다.
+- **왜**: H01, H02, H05. 넉백이 연달아 들어오면 최대 2유닛 순간이동한다. 예고와 피해 시각이 어긋난다(A-022 confirmed).
+- **어떻게**: 부록 A T01의 1~5단계와 T04의 1·2단계를 따른다. 검사를 먼저 더해 FAIL을 확인한다(D2 테마4). 공격 쿨타이머가 공격·경직 중 멈춰서 실제 빈도가 데이터의 약 절반인 문제(A-023)는, 우선 주석만 고친다. 의미 변경은 밸런스 재조정과 같은 커밋에서 한다.
+- **효과**: high 3종이 사라지고, 넉백 경합 3건과 사망·취소 복구 누락 5건이 정리된다. 에이전트를 켜고 끄는 지점이 2곳으로 줄고, 넉백마다 생기던 `WaitForSeconds` 할당이 사라진다.
+- **작업량**: M + M (L) · **선행**: 없음. NavMesh 영역 마스크 규칙은 X19와 같은 것을 쓴다. `ApplyGroggy`·자초 기절 경로와 충돌하지 않는지 확인한다.
+- **검증**: `-Suite Combat`(`EnemyAIDecisionCheck`, `BoneMasterCombatCheck`, `EliteTelegraphCleanupCheck`), `-Suite CombatPolish`, BattleScene 수동(Dash_Doll 돌진을 끊은 뒤 다시 추격하는지, 선딜 중 빙결된 적의 피해가 0인지).
+
+### X04 플레이어 무적·입력 게이트 — high
+- **무엇**: (Phase 0) 무적 잠금 카운트, OnMove의 `IsCCed` 조기 반환 삭제, 일시정지 중 공격 입력 해제, 상호작용 차단에 CC 추가, 로딩 중 Esc/Tab 차단, `SetInputBlocked(owner, on)` 소유자 비트 플래그, 사망 시 깜빡임 정지. (Phase 2) 레거시 `Input` 7곳과 `Input.mousePosition` 6곳을 Input System으로 옮기고 `activeInputHandler`를 1로 둔다. 미사용 액션 5개를 정리한다. `PlayerInput.actionEvents`·`Button.onClick`의 메서드명 확인을 Baseline에 넣는다.
+- **왜**: H03, H04. 모달을 닫자마자 평타가 연타된다(A-012 confirmed). 입력 차단 bool을 여섯 소유자가 서로 덮어쓴다(A-048 plausible). 로딩 중 Esc는 층 이동 경로를 바꾼다. 메서드 이름을 바꾸면 키가 조용히 죽는데, VillageScene에는 이미 끊긴 `OpenChangeSkillUI` 호출이 있다(B-051).
+- **어떻게**: 부록 A T02·T03, 부록 B T14. 상태 기계는 도입하지 않고 경합만 소유자 단위로 고친다. D2는 무적에 '만료 시각' 방식도 제안했지만, 잠금 카운트(A) 하나로 정한다.
+- **효과**: high 2, medium 3, low 약 8건이 사라진다. 입력 백엔드가 하나가 되고, 메서드명 회귀를 검사가 잡는다.
+- **작업량**: M + M (Phase 0), S (Phase 2) · **선행**: `SetInputBlocked` 호출처와 `Invincible` 직접 대입처(`BoneMasterController`, `DashWallSweep`, 검사들)를 전수 확인한다. `PlayerInput`에 직렬화된 메서드명은 유지한다.
+- **검증**: `-Suite Combat`, `-Suite Presentation`(`PlayerControlPlayModeCheck`), Run Scene Transition Check, `-Suite UIResolution`(모달), `-Suite Baseline`(메서드명 검사).
+
+### X05 제작실 편집 유실 막기 — high
+- **무엇**: Title 페이지 전용 시험 관문. F7 플레이어 튜닝값은 시험 동안 정적으로 유지한다. Title 페이지 [변경 취소]는 두 번 누르기로 바꾼다. 층 저장 단축키가 튜토리얼 순서 초안을 적용하게 한다. `DraftStore.Open`이 변형을 재연결한다. 생성 뒤에는 `ReloadCheckout`을 부른다. 시작 장비 바로 저장과 빈 장비 생성에 실패 롤백을 넣는다.
+- **왜**: H10~H12.
+- **효과**: high 3종이 사라지고 medium 1과 low 3도 고친다. 퍼지 6곳과 롤백 2곳을 고치지 않고 `DraftStore` 한 곳에서 해결한다. 앞으로 생길 `ReloadCheckout` 경로도 안전하다. 편집기 플레이 종료로 잃는 편집은 남는다. 이를 막으려면 복구 파일이 필요해 이번 범위 밖이다.
+- **작업량**: S + M · **선행**: `Open` 재연결(H11)이 생성 순서 변경(H12)보다 먼저다.
+- **검증**: Tools > 제작실 > 자동 점검(관문 항목 추가), `-Suite Workshop`, `-Suite ProjectContent`.
+
+### X06 에디터 도구가 작업물을 덮어쓰지 않게 — high
+- **무엇**: '스킨 다시 붙이기' 버튼을 지운다. `UISkinApplyTool`·`OptionSceneSkinTool`(결정 필요)과 일회용 `UIKitApply`는 Legacy `.txt`로 퇴역한다. `FeedbackSetup`은 바뀐 것이 있을 때만 저장한다. 대화 미리보기는 건드린 오브젝트만 되돌린다. 레지스트리 메뉴는 플레이 중 막고 Clear 대신 빠진 것만 추가한다. 개발용 검사의 Undo는 그룹 단위로 묶는다. 카탈로그 감시 범위는 Bake 입력과 일치시킨다. 방 저장 때 생기는 이중 굽기를 막고, Play 진입 스캔은 플래그 기반으로 바꾼다.
+- **왜**: H13. 사용자가 누른 도구가 바꾸지 않아도 될 프리팹·씬·레지스트리를 쓰거나 지운다. 소품·함정 프리팹을 지우면 제작실이 `MissingReferenceException`을 낸다. 방 저장마다 Bake가 2회 돈다.
+- **효과**: high 1건과 NRE dirty 씬 경로가 사라진다. 무조건 저장되던 프리팹 9개 이상이 0개가 된다. 저장당 Bake가 2회에서 1회로 줄고, 해시 할당은 약 600MB에서 0에 가깝게 준다(추정). 약 1,430줄이 퇴역한다.
+- **작업량**: S + S + M · **선행**: 두 스킨 도구는 같은 커밋으로 옮긴다(하나만 지우면 `OptionSceneSkinTool.cs:35`에서 컴파일이 깨진다). 인용 주석과 [작업·검증표](../작업_검증.md)의 `UIKitApply` 행을 고친다. 방 편집 기능을 바꾸면 `RoomWorkshopWindow.SelfCheck.cs`도 고친다.
+- **검증**: 오프라인 컴파일, `-Suite Presentation`, `-Suite Workshop`, `-Suite UIResolution`, Tools > 제작실 > 자동 점검. 각 메뉴를 두 번 실행한 뒤 `git status`가 깨끗한지 확인한다.
+
+### X07 씬 전환·암전 실패 출구 — medium
+- **무엇**: `SceneLoader` 실패 분기가 로딩 플래그를 되돌리고 [타이틀로](시험 중이면 제작실로) 출구를 준다. `Fader` 암전 콜백을 try/catch로 감싼다. `GameManager.Start`에 진행이 멈췄을 때의 타임아웃을 둔다. `CreateSettings`를 try로 감싼다. 맵 생성이 실패하면 새 시드로 재시도하고 `_isGenerating`은 finally에서 내린다. 층 가림 중 `cullingMask` 저장에 가드를 둔다. (Phase 3) 미사용 `Fader` UI/Sprite 모드·신호 방송, `SceneLoader`의 죽은 필드·`SceneNames`·`LoadScene`을 지운다.
+- **왜**: 방 앵커 오류 같은 콘텐츠 결함 하나가 버튼 없는 검은 화면과 모든 씬 이동 거부로 이어진다(B-019/C-002 confirmed). 문 이동 중 NRE 하나가 암전 소프트락이 된다(B-028/C-023, B-031 plausible). `waitChangeDelay` 툴팁은 '유지 시간 조절'을 약속하지만 실제 효과가 없다.
+- **효과**: 하드락·소프트락 경로 5개가 회복 가능한 오류로 바뀌고, 맵 생성 실패는 대부분 재시도로 풀린다. 잔재를 지우면 `Fader`가 약 100~150줄 줄고 씬 전환 진입점이 2개에서 1개가 된다.
+- **작업량**: M + M · **선행**: X02와 `GameManager.cs`가 겹치므로 그 다음에 한다.
+- **검증**: Run Scene Transition Check, `-Suite Dungeon`, `-Suite World`, `-Suite Save`, 앵커를 깬 방 복사본으로 제작실 시험 복귀 수동 확인, `-Suite RenderBudget`(TravelStage, 잔재 단계).
+
+### X08 검증망 복구와 신뢰성 — medium
+- **무엇**:
+  - 굽기 픽스처를 격리한다(D2-025, Phase 0).
+  - 검사에 박힌 제작실 조절값·행 id·GUID·이름 리터럴을 런타임 값에서 읽게 바꾼다.
+  - 화면 검사는 'DATA가 비어 있음' 대신 단계 시작 스냅숏과의 차이를 단언하고, 끝나면 스냅숏으로 복원한다.
+  - 메뉴로만 돌던 결정적 검사 약 12개를 Combat·World 스위트에 넣는다(`SummonCombatPlaytest.RunIsolated`, `CombatMovementCheck`, BoneMaster Verify 둘 등). 넣기 전에 낡은 단언과 죽은 대사 경로를 고친다.
+  - CombatPolish AreaBurst와 MiniMapCheck에 성능 상한을 둔다.
+  - 러너는 try/finally로 감싸고, 결과를 한 줄씩 즉시 쓰고, `Until`에 시간 제한을 둔다.
+  - `Click`이 `interactable`을 확인하게 한다.
+  - `InternalsVisibleTo("Assembly-CSharp-Editor")`와 공용 `VerifyKit`을 만든다.
+  - Baseline이 fileID 끊김, 허용 목록 밖 missing GUID, PPU 불일치를 실패로 처리하게 한다.
+- **왜**: 현재 DATA에서 `-Suite ProjectContent`는 항상 실패하고 뒤 케이스는 돌지 않는다. 상태이상 검사는 기획 값이 저장돼 있으면 실패한다(D1-013 confirmed). 기획자가 노브 하나만 바꿔도 5개 스위트가 거짓 실패한다. 단계 예산 합(3,600초)이 ps1 제한(900초)보다 커서, 멈춤 하나면 `-Suite Workshop` 결과 전체가 사라진다. 성능이 몇 배 나빠져도 PASS가 나온다. `Click`이 `onClick.Invoke`를 직접 불러, 잘못 비활성된 버튼도 통과한다. 런타임 필드 이름을 정리하면 컴파일은 통과하는데 스위트에서 원인 모를 NRE가 난다(리플렉션 61곳). 반복된 사고 유형인 참조 끊김과 PPU 리셋도 Baseline이 PASS시킨다.
+- **효과**: 스위트가 다시 회귀 신호가 된다. 거짓 실패 원인 약 20곳과 고정 상수 약 15개가 사라진다. 검사 약 100개(SummonCombatPlaytest 86개 포함)가 자동 회귀망에 들어간다. 성능 판정이 0곳에서 2곳으로 는다. 검사 헬퍼 중복이 약 400~500줄 준다(추정).
+- **작업량**: M × 6 (L) · **선행**: 이후 모든 Phase의 신호이므로 D2-025는 Phase 0에 한다. 성능 상한은 기준 장치를 정하고 측정 파일에 GPU·CPU 모델을 남긴 뒤 둔다. `InternalsVisibleTo`는 X12·X30과 같이 쓴다.
+- **검증**: 기획 값 하나를 저장한 격리 복사본에서 `-Suite Baseline,Presentation,Workshop,ProjectContent,Save`를 돌린다. 한 단계에서 일부러 예외를 내 결과 파일이 남는지 본다. fileID 하나를 일부러 끊은 복사본에서 Baseline이 FAIL하는지 본다.
+
+### X09 빌드 경계: 배포판에서 개발·저작 코드와 에셋 빼기 — medium
+- **무엇**:
+  - 배포판에서 뺄 것: `WorkshopCatalog.editableFonts`(Galmuri TTF 5개, 약 22MB), DOTween(미사용, 약 741KB).
+  - DATA 자산 키 해석이 카탈로그 전체 동기 로드를 부르지 않게 한다.
+  - `ItemAuthoring`·`ProjectGit`·`DraftStore` 저작 경로를 `#if UNITY_EDITOR || LEVEL_WORKSHOP` 안에 둔다. `DesignerInspectorLabels` 본체도 같지만 결정이 필요하다(6.3).
+  - `ReleaseLogFilter`에 `&& !LEVEL_WORKSHOP`을 붙인다.
+  - `CombatCodeWarmup` 타입 목록을 `#if` 밖으로 뺀다.
+  - Baseline에 `CompilePlayerScripts`(StandaloneWindows64, `DEMO_BUILD` / `LEVEL_WORKSHOP`) 단계를 넣는다.
+  - 제작판 빌드를 Build Profile로 옮긴다.
+  - 회사·제품명과 번들 ID를 확정한다(결정).
+- **왜**: 원본 TTF가 Resources 전체(19MB)보다 크다. `#if` 경계 위반은 빌드 직전에야 드러나고, 제작판 조합은 컴파일 검사가 전혀 없다. 제작판 빌드는 전역 `PlayerSettings`를 바꿔 오염시킬 수 있다. 세이브·PlayerPrefs 경로가 템플릿 이름(DefaultCompany)에 묶여 있다.
+- **효과**: 일반 배포판이 약 22.7MB 준다(비압축, Build Report로 확인할 것). 배포판에서 저작 코드 약 600줄 이상과 `Process` 의존이 빠진다. 경계 위반이 Baseline에서 컴파일 오류로 드러난다.
+- **작업량**: M × 3 + L · **선행**: X01. 조건부 직렬화 필드는 카탈로그를 다시 구운 뒤 값 손실이 없는지 확인한다. 회사명을 바꾸면 세이브 경로 이전 코드가 필요하다. asmdef 분할은 X30에서 측정한 뒤 정한다.
+- **검증**: 오프라인 컴파일 5종(editor·qa·player-ws·release·creator)과 `NECRO_RENDER_BENCH` 변형, `-Suite Baseline -CompareTo`, `-Suite RenderBudget`(Build Report에 `Galmuri*.ttf`·DOTween이 없는지), `-Suite Typography`, `-Suite Workshop`, `-Suite ProjectContent`.
+
+### X10 Unity null·정적 상태 규약 — medium
+- **무엇**: `GetComponent<T>() ?? …` 21곳과 UnityEngine.Object에 쓴 `?.`를 `TryGetComponent`·`!= null`로 바꾼다. 정리 없는 수제 싱글턴에 `OnDestroy` 해제를 넣는다. 실패를 기억하는 캐시는 `SubsystemRegistration`에서 리셋한다. 팔레트 경로는 상수 하나로 모은다. `CameraRoomBounds`는 씬 언로드 때 정리한다. `PouchUI`는 Instance 소유를 확인한다. 제작실 창의 정적 상태는 `ResetSession`에서 비우고, 시험 임시 폴더를 정리한다.
+- **왜**: C#의 `??`는 Unity의 가짜 null을 보지 못한다. 그래서 피해 갈래·회피·투사체 대상·BossCombat 키가 에디터와 배포판에서 다르게 동작할 수 있다. **전제 정정**: `EditorSettings`의 `m_EnterPlayModeOptions: 0`은 Play 진입 때 도메인을 다시 로드한다는 뜻이다. 그래서 '다음 플레이 세션까지 정적 캐시가 남는다'는 주장(C·D1 일부)은 현재 설정에서 재현되지 않는다. 이 부분은 버그가 아니라 규약 정리로 다룬다. Play를 나간 뒤 편집 모드에 상태가 남는다는 지적은 유효하다.
+- **효과**: 에디터·빌드 차이 위험 21곳이 사라진다. 팔레트 경로가 8곳에서 1곳이 된다. 보일러플레이트 약 40줄이 준다. 제작실 미리보기가 게임 주머니의 입력 차단을 바꾸는 경로가 사라지고, 시험마다 임시 폴더가 쌓이지 않는다.
+- **작업량**: M + M + S · **선행**: X16·X21과 같은 줄을 만지므로 그보다 먼저 한다. 치환 21곳은 한 커밋에 모은다.
+- **검증**: 오프라인 컴파일, `-Suite Combat`, `-Suite CombatPolish`, `-Suite Presentation`, `-Suite Workshop`, `-Suite Baseline`. 자동 점검을 같은 세션에서 2회 연속 실행해 결과가 같은지 본다.
+
+### X11 세이브 무손실 — medium
+- **무엇**: 해석하지 못한 이름 키는 원문을 보관했다가 다시 쓴다. 에셋 이름을 바꾸면 `formerAssetNames`를 자동으로 기록한다(`OnWillMoveAsset`). 레지스트리가 없으면 저장을 금지한다. 포탈 저장이 실패하면 안내한다. 에디터 세이브 파일을 분리한다. 시험 세이브 폴더와 남은 `.tmp`는 지운다.
+- **왜**: 에셋 이름 변경, 제작실 '파일까지 지우기', 레지스트리 누락 중 하나만 일어나도 소환수·아이템·장비가 조용히 버려진다. 두 번 저장하면 `.bak`까지 덮여 영구히 잃는다(B-016 confirmed). 저장에 실패하면 포탈은 아무 반응이 없다(B-015 confirmed).
+- **효과**: 영구 유실 경로 4종이 일시적 표시 누락으로 바뀐다. 에셋을 고치면 회복된다.
+- **작업량**: M · **선행**: X02 다음(같은 `SaveSystem`·`GameManager`). 보물을 퇴역하면(6.3) 보물 처리는 뺀다.
+- **검증**: `-Suite Save`(새 케이스: 레지스트리에 없는 이름 로드 → 저장 → 원문 유지), `-Suite ProjectContent`(`formerAssetNames`·`content_<id>`).
+
+### X12 제작실 DATA 무결성: 저장·굽기·삭제 참조·계약 — medium
+- **무엇**:
+  - 삭제 참조 검사가 Dirty 초안 값도 보게 하고, 저장 검증과 `ValidatePublished`(빌드)에 연결한다.
+  - DATA 굽기를 원자적으로 만든다. Undo 기록을 없애고, 실패하면 만든 에셋을 지우고, 저장은 대상 에셋만(`SaveAssetIfDirty`) 한다. Git 사전 검사를 대상 `.asset`까지 넓히고, 부분 굽기의 레지스트리 순서 차이를 막는다.
+  - 저장·복구 오류를 문서 하나에 가둔다. 저널 충돌은 따로 보관하고, null인 `parameters.json`을 받아들이고, Bind 루프와 `SaveAll`을 문서별 try로 감싼다.
+  - DATA 계약 오류 메시지에 경로를 넣는다(`[MovedFrom]`).
+  - 계산식 파서에 깊이 제한을 둔다.
+  - 인스펙터가 `ProjectPlayerTuning` 덮어쓰기(플레이어 24칸)를 회색으로 표시한다.
+- **왜**: 삭제한 장비·소환수·패턴·소리 프로필을 가리키는 DATA가 빌드에 남는다(D1-021 confirmed, D1-039 plausible). 굽기 중간 실패가 고아 에셋과 dirty 레지스트리를 다음 Ctrl+S에 섞고, Ctrl+Z는 에셋만 되돌린다. 외부 변경 하나에 한 문서가 세션마다 기본값으로 굳는다. 긴 '-' 붙여넣기는 catch할 수 없는 StackOverflow로 편집기를 즉시 죽인다. 인스펙터에서 바꿔도 반영되지 않는 칸이 표시 없이 있다(예: `swapCooldown`은 DATA가 8, 프리팹이 15).
+- **효과**: 굽기 커밋에 대상 파일만 들어가고, 실패해도 untracked 에셋이 남지 않는다. 기본값 고착과 거짓 충돌이 없어진다. 입력 때문에 프로세스가 죽는 경로가 사라진다.
+- **작업량**: M × 5 + S (L) · **선행**: X05 다음. 빌드를 막는 검사이므로 현재 DATA에 위반이 있는지 먼저 확인한다.
+- **검증**: `-Suite ProjectContent`(삭제 id 참조 거부, 부분 굽기 순서, 굽기 실패 롤백, 저널 외부 변경, 전부 되돌린 저장 케이스 추가), `-Suite Workshop`, `-Suite Save`, Tools/기획/개발용 검사.
+
+### X13 방 편집 무결성과 조립 단일화 — medium
+- **무엇**: 방 초안의 원본 판(revision) 검사를 되살린다. 방을 지우기 전에 영향받는 초안과 튜토리얼 순서를 확인하고 막는다. 배치 규칙은 하나의 함수로 모아 클릭·붙여넣기·방향키·도장·저장 창이 모두 거치게 한다. 규칙은 고정 적은 일반 전투 방만, 걸을 수 있는 바닥, ±512, 카탈로그 타일, 태그와 방 이벤트 일치다. F6 시험용 `ApplyToGame`과 프리팹 저장용 `Apply`를 하나로 합친다. 실행 취소 상한 200, compact JSON, 복구 파일 디바운스, `SetTiles` 일괄, 배치물 증분 반영을 넣는다.
+- **왜**: 원본이 바뀐 초안이 엉뚱한 배치물을 옮기거나 지운 채 방 프리팹에 저장된다. 방 프리팹은 게임 빌드에 들어간다. 상점·보상 방 프리팹에 적이 저장되는 경로가 있다. 시험과 출시 프리팹의 조립 규칙도 이미 갈라졌다(튜토리얼 판정 `tutorialOrder>0` 대 `RoomTag.Tutorial` 등).
+- **효과**: 규칙을 어긴 배치가 프리팹에 들어가는 경로와 시험·저장 불일치가 사라진다. 실행 취소 메모리가 '획 수 × 문서'에서 '200 × 문서'로 고정된다.
+- **작업량**: M + S + M + M · **선행**: 방 편집 기능을 바꾸면 SelfCheck 항목도 고친다(AGENTS.md). 기존 방을 열고 저장해 프리팹 diff가 없는지 확인한다. 디바운스는 시험 시작과 창 파괴 때 반드시 Flush한다.
+- **검증**: 자동 점검(붙여넣기·도장·채우기·실행 취소 항목 추가), `-Suite Workshop`, `-Suite Dungeon`, `-Suite World`.
+
+### X14 시험 중 입력 격리와 디버그 키 정리 — medium
+- **무엇**: 제작실 입력 칸에 포커스가 있는 동안 `PlayerInput`과 디버그 키를 끈다. 단축키 카드에는 제작판에서 실제로 동작하는 키만 적는다.
+- **왜**: F7 튜닝 칸에 '1.5'를 치면 Alpha1 때문에 모든 적이 기절한다. Space는 교대, ESC는 옵션 씬이 된다(D1-007, B-014 confirmed). 카드의 F4·F5·F9·1~5는 제작판에서 컴파일되지 않는다.
+- **결정**: 감사 안에서 의견이 갈린다. B는 `StatusDebugKeys`를 지우자고 한다(제작실 시험 도구막대가 같은 일을 한다). D1·D2는 포커스 검사와 `LEVEL_WORKSHOP` 가드로 유지·확장하자고 한다. 권장은 삭제와 카드 정리다. 코드가 가장 적다(6.3).
+- **효과**: 시험 중에 입력한 값이 플레이 상태를 오염시키지 않는다. 배포판 `PlayerController`는 바뀌지 않는다.
+- **작업량**: S · **선행**: `PlayerInput` 메서드명은 바꾸지 않는다.
+- **검증**: `-Suite Workshop`(F7 입력 중 플레이어·적 상태 불변 단언), `-Suite Presentation`.
+
+### X15 저장소·패키지·아트 파이프라인 위생 — medium
+- **무엇**:
+  - `.gitattributes`의 `*.asset binary`를 지우고, renormalize만 담은 커밋을 따로 만든다.
+  - manifest에 `newtonsoft-json`을 직접 의존으로 적는다.
+  - 쓰지 않는 패키지를 뺀다: 로컬 패치한 2d.animation tgz(26.8MB), `com.unity.feature.2d`, timeline, 엔진 모듈.
+  - `Resources/Sprites/Old`를 Resources 밖으로 옮긴다.
+  - 글꼴 아틀라스 굽기는 넘치면 예외를 내고, 주석의 한글은 수집하지 않는다.
+  - ARTIST 동기화가 시작 실패에서 자동 회복하고, 거부한 항목을 다시 시도하지 않게 한다.
+  - 직렬화 위생을 맞춘다. URP에서 없는 렌더러 항목을 지우고, LionMask 중복 키를 확정하고, SO 일괄 재직렬화는 별도 커밋으로 한다.
+- **왜**: SO `.asset` 939개가 git에서 binary로 취급돼 diff·병합·grep이 내용을 숨긴다. AGENTS.md가 요구하는 `git grep` 참조 스캔이 `.asset`에서는 동작하지 않는다. 수작업 패치 tarball은 Unity를 올릴 때마다 다시 패치해야 한다. 아틀라스가 넘치면 글자가 □로 보이는데 알림은 `Debug.Log` 한 줄뿐이다. manifest가 잠시 깨진 채 시작하면 세션 내내 아트 동기화가 멈추는데, 상태 표시는 정상으로 보인다. LionMask의 감속이 30%인지 50%인지가 YAML 로더에 달려 있다.
+- **효과**: `.asset` 939개의 diff·merge·grep이 되살아난다. 저장소가 약 31MB 줄고, 배포판 Resources가 약 742KB 준다. 조용히 두부 글자가 되는 일이 없어진다. 동기화가 멈추는 경로 2개가 사라지고, 리로드당 해시가 약 9MB에서 0에 가깝게 준다(추정).
+- **작업량**: S + M + S + S + S · **선행**: renormalize는 열린 브랜치를 병합한 뒤 하고 다른 변경과 섞지 않는다. 동적 TMP 글리프 잡음은 커밋에 섞지 않는다. 패키지를 빼면 Library 재임포트 시간이 든다.
+- **검증**: `git check-attr diff merge text Assets/Resources/WorkshopCatalog.asset`, 오프라인 컴파일, `-Suite Baseline -CompareTo`, `-Suite ArtDirection`, `-Suite RenderBudget`(빌드 크기), Tools > UI > Rebuild Pixel Font Atlases와 `-Suite Typography`·`UIResolution`, `-Suite ProjectContent`(재직렬화). manifest를 일부러 깨고 Unity를 재시작해 자동 회복을 수동 확인한다.
+
+### X16 피해 파이프라인(CharacterHealth·히트박스·투사체·보스 판정) — medium
+- **무엇**:
+  - (버그) `Heal`은 실제로 회복했을 때만 연출한다. 막타로 죽은 빙결 대상은 파쇄하지 않는다. `Die`는 try/finally로 보장한다. `OnBeforeDeath`는 모든 구독자를 확인한다. 방어 → 보호막 순서로 바꾼다(기획 확인).
+  - (버그) `BaseHitBox` 적중 콜백은 피해가 실제로 들어갔을 때만 부른다. 대쉬 밀치기의 이중 넉백을 없앤다. 평타는 `isAlly`로 초기화한다.
+  - (버그) 적은 `OnDeath` 시점에 `ActiveEnemies`에서 뺀다. 투사체는 움직이기 전 `CircleCast`로 경로를 검사하고 소모 플래그를 둔다. 보스의 두 피해 경로는 대상 마스크를 통일하고 엔티티 단위로 중복을 막는다.
+  - (구조) 피해 진입점을 3개에서 1개(`TakeDamage`)로 줄인다. 참조를 캐시하고, 이벤트 이름을 구분하고, 경직 상수와 `DamagePopupKind`를 둔다. 특정 적 분기(사자탈 둔화, 마법 시전음, 분열 사망음)는 `EnemyMinionDataSO`의 데이터 칸으로 옮긴다.
+- **왜**: 구독자 하나에서 예외가 나면 0 HP 적이 남아 방이 클리어되지 않는다. 빗나감이나 무적에도 추가 효과가 나간다. 프레임이 떨어지면 투사체가 플레이어와 벽을 통과한다. 진입점이 세 겹이라 가드를 추적하기 어렵다. 범용 경로가 특정 적을 알고 있어서, 새 적에 같은 효과를 주려면 공용 코드를 고쳐야 한다. 피격마다 계층 탐색이 약 15회 돈다.
+- **효과**: 방이 막히는 0 HP 적 경로가 구조적으로 사라진다. 피해 진입점이 3개에서 1개, 피격당 탐색이 약 15회에서 몇 회로 준다(추정). 특정 적 분기 3곳이 범용 경로에서 빠지고, 그 효과를 제작실에서 보고 편집할 수 있다.
+- **작업량**: S × 3 + M × 3 + L (XL) · **선행**: X04(무적) → X10(가짜 null) → 이 테마. 데이터화는 X22(소리)와 X03(후퇴 bool) 다음에 한다. 굽기 대상이 늘면 `ProjectDataBakeCheck`에 케이스를 더한다.
+- **검증**: `-Suite Combat`, `-Suite CombatPolish`, `-Suite Save`, `-Suite Typography`, `-Suite ProjectContent`·`Workshop`(데이터화), 저프레임 수동.
+
+### X17 반응 규칙과 HUD 예고 일치 — medium
+- **무엇**:
+  - 소환수 자동 공격에 `statusActionId`를 붙인다.
+  - 상태이상을 다시 걸면 더 긴 남은 시간을 유지한다.
+  - 진입 일격 대상에서 무적인 적을 뺀다. 0스택은 터뜨리지 않는다. 터짐 순서를 고정한다.
+  - `FindEntryStrikeTarget`의 우선순위를 가득 찬 적 > 터뜨릴 수 있는 적 > 가장 가까운 적으로 바꾼다. HUD 예고와 실제 교대가 이 함수 하나를 쓴다.
+  - 열린 설명창은 교대·진화 때 다시 그린다. `UIPunch` 기준 스케일과 `UIBarMotion` 보호막 보정을 바로잡는다.
+  - 반응형 집합은 `ReactiveTypes` 한 곳에서 정의한다. 장비 트리거 버프는 기본 공격에만 소모된다.
+- **왜**: 12-04 피드백으로 넣은 유일한 터짐 예고(스왑 게이지)가 실제 진입 일격과 다른 적을 보고 빛난다. 그래서 플레이어가 8초 교대 쿨을 엉뚱하게 쓴다(C-001 confirmed). 0스택에도 `ReactionBurst`가 나와 장비 버프가 헛나간다. 반응형을 하나 더할 때 한쪽만 고치면 조용히 어긋난다.
+- **효과**: 예고와 실제가 같은 함수로 결정되고, HUD 오표시 5종이 사라진다. `ReactionBurst`는 실제 효과가 있을 때만 나온다. 반응형 정의가 2곳에서 1곳으로 준다.
+- **작업량**: M + S + M · **선행**: `StatusBalanceSO` 수치는 유지한다. 대상 우선순위를 바꾸면 플레이어 동작이 바뀌므로 Combat 회귀를 돌린다. 터짐 순서와 역병 운반자의 '동작당' 규칙(최근 커밋 `84510c46`)은 기획 확인이 필요하다.
+- **검증**: `-Suite Combat`, `-Suite Presentation`, `-Suite UIResolution`, `-Suite Workshop`(Status·Item·Equipment 검사), `-Suite CombatPolish`. 제작실 소환수 F6 시험으로도 본다(출혈 10스택 원거리 적 + 취약 1스택 근거리 적).
+
+### X18 회피 대쉬·애니메이션 잠금 한 벌로 — medium
+- **무엇**: `MeleeDodgeController.CancelDash()`를 두고 입력 차단·사망·비활성화에서 부른다. 피격 밀림과 대쉬의 속도 경합을 없앤다. `PlayerController`의 옛 대쉬 경로를 퇴역해 대쉬 수치를 한 벌로 줄인다. `CancelPlayerAttack`에 hadSwing 가드를 둔다. 취소 복붙 5곳은 `InterruptAttack` 하나로 모은다. Idle/Walk 상태 패턴 3파일은 `bool?` 하나로 바꾼다. `HandPoseCatalog` 캐시를 고친다.
+- **왜**: 대쉬로 문에 들어가 순간이동하면 옛 방 좌표로 끌려간다. 평타 뒤 0.3초 안에 대쉬 중 우클릭이나 Space를 쓰면 대쉬 애니 잠금이 풀려 Idle로 덮인다.
+- **효과**: 문 이동 버그 4건과 대쉬 애니 끊김이 사라진다. 약 135줄이 지워지고, 취소 코드가 5벌에서 1벌로 준다.
+- **작업량**: M + M · **선행**: X04 다음. 직렬화된 메서드명을 확인한다. 퇴역본은 Legacy `.txt`로 둔다.
+- **검증**: `-Suite Combat`(`CombatMovementCheck` 리플렉션도 함께 고침), `-Suite Presentation`, Run Scene Transition Check, Tools/Necromander/Test Viper Equipment Binding, `-Suite Workshop`(EquipmentCheck).
+
+### X19 이동 안전 판정과 방 좌표 계약 — medium
+- **무엇**: `SamplePosition`·`CalculatePath`에는 `AllAreas` 대신 에이전트 `areaMask`를 쓴다. 엘리트 미니 돌진의 착지점은 `GetSafeDestination`으로 구한다. 밀치기는 대상 엔티티의 수명에서 돌리고 스텝마다 `GetSafeDestination`을 쓴다. 순간이동은 `PlayerController.TeleportTo` 하나(문·맵 생성·제작실 시험·지도 클릭)로 모은다. `RoomInstance.WorldSize`를 노출하고, '지금 있는 방' 찾기 4벌은 `MapGenerator.CurrentRoom`을 먼저 쓴다. Health/Stat/Status 조회는 헬퍼 하나로 모은다. 분열체는 `CreateUnit`으로 만든다.
+- **왜**: `roomSize`(로컬, 벽 두께 포함)는 월드 크기의 2배인데, 그 값으로 Bounds를 만들어 엉뚱한 방을 고른다. 그래서 엘리트 클램프, 충격파, 함정 화살, 보스 경계가 오염되고 분열체가 옆 방에 등록돼 방이 일찍 클리어될 수 있다. 소환수와 보스가 금지된 물·구덩이에 내려선다. 지도 클릭 순간이동은 안전 검사 없이 방 중심으로 이동한다.
+- **효과**: 방 오판 약 5건과 착지 위반 약 5건이 고쳐진다. 공격마다 하던 씬 검색이 사라지고, 이동 규칙이 하나가 된다. 인라인 조회 체인이 약 50~70줄 준다(추정).
+- **작업량**: M × 4 (L) · **선행**: X03과 같은 `SamplePosition` 규칙을 쓴다. 조회 헬퍼 치환은 피격 핫패스라 따로 확인한다.
+- **검증**: `-Suite Dungeon`, `-Suite World`, `-Suite Combat`(`CombatMovementCheck`), `-Suite Performance`(선택).
+
+### X20 방 이벤트·보상·맵 생성 규칙의 단일 원본 — medium
+- **무엇**: `MarkCleared(bool notify)`로 '문 열기'와 '클리어 알림'을 나눈다. 엘리트 스폰 실패에도 보스와 같은 가드를 둔다. Normal/Elite/Boss의 상자·포탈·적 등록은 공용으로 옮긴다. 보상 카드 수, 후보 판정, 카드 구성은 각각 한 곳에서 정하고, 제작실 요약도 같은 `VillagePool` 결과를 쓴다. 증강 보상은 상자에 넘긴다. 연결 규칙(`HasAccess`)은 한 곳으로 모으고 쌍둥이를 지운다. 방마다 `seed ^ gridPos`로 RNG를 만들어 웨이브와 스폰을 재현한다. 엘리트 후보 풀은 `EligibleFloorElites`를 쓴다. `RoomConnectivity.IsCombat`을 만든다.
+- **왜**: 상점에 들어가기만 해도 회복된다(B-022). 엘리트 소환이 실패하면 공짜 진행이 된다(B-025). 새 기본형 소환수는 마을에 절대 나오지 않는데 제작실은 나온다고 표시한다(B-009 confirmed). 자동 검사는 런타임이 쓰지 않는 쌍둥이 연결 규칙을 검증한다. 같은 시드인데 적 구성이 매번 다르다.
+- **효과**: 공짜 회복·클리어 경로 3개가 사라진다. 중복 약 130~150줄이 지워진다. 전투 방 정의가 4곳에서 1곳이 되고, 시드 하나로 층 전체가 재현된다.
+- **작업량**: M × 3 (L) · **선행**: `MarkCleared` 호출부를 전수 확인한다. B-022·B-025는 Phase 0에서 먼저 한다. 마을 소환수 무작위화는 기획 결정이다.
+- **검증**: `-Suite Dungeon`(같은 시드 2회 + 현재 씬 재생성), `-Suite World`, `-Suite Performance`(시드 907로 2회 로드해 웨이브가 같은지 보는 항목 추가), `-Suite CombatPolish`(바닥 보상), `-Suite Workshop`(MinionCheck 경고 케이스).
+
+### X21 적 AI 브레인 정리(본마스터·엘리트·소환수 에이전트) — medium
+- **무엇**:
+  - 소환수 `ActionRoutine`의 perform 호출에 예외 보호를 넣고, 큰 적의 반지름은 대상 몸에서 계산한다.
+  - 본마스터의 AimLock·`SafeDirTo` 폴백·그로기 점멸·게이지 가드·예고 정리를 고친다.
+  - 엘리트 돌진 루프 3벌을 헬퍼 하나로, `ChargeStallDetector`를 하나로 합친다. Chase에 경로 갱신 간격을 두고, 슈퍼아머는 Init에서 건다.
+  - 제작실에 노출된 무효·오해 AI 칸(`wallCheckRadius`, `phase2Threshold`, `RingLead`, `spawnTelegraph`, '반경'이라 적힌 지름)을 정리한다.
+  - 본마스터 1·2페이즈가 복붙으로 공유하는 약 250줄을 `BoneMasterBrainBase`로 올린다.
+  - 레이어 마스크 문자열 13곳 이상을 `Layers` 상수로 바꾸고, 매 프레임 돌던 `FindWithTag`를 없앤다.
+- **왜**: 예외 하나로 소환수가 런 내내 숨은 채 멈출 수 있다(잠재). 도약의 AimLock 신호는 한 번도 재생되지 않는다. 복사본(돌진 3벌, 본마스터 2벌)이 이미 어긋나기 시작했고, 이것이 X03 같은 정리 누락의 배경이다. 제작실에서 바꿔도 효과가 없는 칸과 단위가 틀린 칸이 있다.
+- **효과**: 잠재 버그 2종과 medium 약 8건을 고친다. 중복 약 250줄, 죽은 코드 약 100~150줄, 소환수 미사용 모드 약 130줄이 준다. 엘리트의 매 프레임 경로 계산이 사라지고, 제작실의 AI 칸이 모두 실제로 동작한다.
+- **작업량**: L + M × 3 + L + S (XL) · **선행**: X03 다음. `FormerlySerializedAs`, DATA 키, `ProjectStructure`를 함께 고친다. 보스 AI 개편 방향(설정 SO + 런타임 브레인)과 맞춘다.
+- **검증**: `-Suite Combat`(`BoneMasterCombatCheck`, `SummonCombatPlaytest`는 입력이 도착한 실행만 집계), `-Suite CombatPolish`, `-Suite Workshop`(Monster·Minion 검사), `-Suite ProjectContent`, 자동 점검, 제작실 엘리트 방 시험.
+
+### X22 소리 경로 단일화 — medium
+- **무엇**:
+  - 적중음: `PlayerCombatSoundController`의 적 적중음 경로를 지우고 cue 79로 옮긴다. ComboFinish(cue 2)는 막타 전용 소리로 바꾼다.
+  - 재생 경로: 원시 `AudioClip` `PlaySFX`를 `SoundClipGroup`으로 옮긴다. 적 공격음은 타격 지점에서 한 번만 낸다. `FeedbackRecipe`의 legacy 단일 클립 경로는 이관한 뒤 지운다. 소리 난수는 판정 난수와 분리하고, `SoundLog`는 `SoundManager.Played` 하나를 구독한다.
+  - 설정: 볼륨 키를 상수로 두고 저장은 옵션을 닫을 때 한 번 한다. BGM 크로스페이드는 unscaled 시간으로 돌린다. 전투음 초기화는 HUD와 분리한다.
+  - 함정 소리는 `EntitySoundSet`으로 옮긴다.
+- **왜**: 평타 한 대에 같은 계열 소리가 3겹으로 나서 프레임당 6개·동시 재생 한도를 먹는다. 그래서 EnemyDeath 같은 신호가 잘린다(C-015 confirmed). 콤보 막타가 플레이어 피격음을 낸다(C-016). 원시 재생은 간격·우선순위·가청거리를 우회하고 `SoundLog`에 남지 않는다. HUD가 없는 씬에서는 전투음이 모두 꺼진다. ESC 정지 중에는 BGM 두 곡이 섞인 채 멈춘다.
+- **효과**: 적중당 재생이 2~3개에서 1개로 준다. 소리 경로가 4갈래에서 2갈래가 되고, 모든 전투음이 SoundLog와 사운드 화면 판정에 잡힌다. 드래그 중 디스크 쓰기가 수십 회에서 1회로 준다. 함정 소리 6개를 제작실에서 편집할 수 있다.
+- **작업량**: M × 3 (L) · **선행**: 카탈로그 값은 DATA에서 편집한 뒤 Tools > DATA 굽기를 한다. 직렬화 이름은 `FormerlySerializedAs`로 보존한다.
+- **검증**: `-Suite Workshop`(SoundCheck), `-Suite ProjectContent`, `-Suite CombatPolish`, `-Suite Presentation`. F7 소리 탭에서 평타 1회가 1줄로 남는지 본다.
+
+### X23 렌더링·연출: 논리 픽셀 기준과 책임 분리 — medium
+- **무엇**:
+  - 셰이더: 피해 숫자 잉크 그림자, 블룸, 태양 하이라이트, 디더를 640×360 논리 픽셀 기준으로 바꾸고, Noise·Dither·Swatch는 공용 include로 모은다.
+  - 렌더 리그: UIHoverMotion 폴링 주입을 UI 쪽으로 옮기고, 바인딩되지 않은 Overlay 캔버스는 자동으로 바인딩한다. `PixelText`에 null 가드를 두고, `logicalSize` 0 라벨 61개에 값을 명시한다.
+  - 연출: 적 반동을 `WorldSparkField`에서 `PolishFeedback.ResolvedHit`으로 옮긴다. `FeedbackCue` 배열 크기는 enum 최대값에서 계산한다. LowHealth 레시피에 null 가드를 둔다. 예고 점멸은 사망 때 멈추고, 플레이어 빙결 VFX를 연결한다.
+- **왜**: Frame RT가 창 해상도를 따르므로, 장치 픽셀 단위 셰이더는 해상도마다 모양이 다르다. 4K에서 잉크 테두리가 사라지고 디더는 0.5px 잡음이 된다. 이는 AGENTS.md의 'UI 원본 1픽셀 = 논리 1픽셀' 원칙과 어긋난다(C-017 confirmed). 또 `FeedbackCue`를 하나 추가하는 순간 `ResolvedHit`이 `ApplyDamage` 안에서 IndexOutOfRange를 던져 플레이어 공격 피해가 들어가지 않는다(잠재 지뢰). 적 반동은 GPU 입자 클래스에 들어 있어서 입자를 바꾸면 함께 사라진다.
+- **효과**: 7개 Game View 크기에서 논리 폭이 같아진다. 셰이더가 약 40줄 줄고 팔레트 좌표 하드코딩이 6곳에서 1곳이 된다. 전투 피해를 깨는 잠재 지뢰 1개와 연출 버그 4개가 사라진다.
+- **작업량**: M × 3 + S × 2 (L) · **선행**: X27의 렌더 성능 작업보다 먼저 한다(같은 `WorldAtmosphere.shader`). 효과마다 캡처를 비교한다. 정적 구독은 도메인 리로드 ON을 전제로 한다.
+- **검증**: `-Suite ArtDirection`([렌더링 검수](../픽셀아트_렌더링_검수.md) 캡처와 비교), `-Suite UIResolution`, `-Suite RenderBudget`, `-Suite Typography`, `-Suite World`, `-Suite CombatPolish`.
+
+### X24 UI 수명·미니맵·툴팁 — medium
+- **무엇**: 미니맵 `RefreshMap`은 바뀐 방만 갱신하고, 닫힌 전체 지도는 열 때 그린다. 대화 UI가 해체될 때는 콜백을 버리고 `Forget`한다. 팝업 열림·닫힘 이벤트는 실제로 열고 닫았을 때만 보낸다. 키워드 호버는 `KeywordTooltipController` 하나로 통일하되, 좌표 변환과 마스크를 먼저 넣는다. 툴팁에 소유자 개념을 둔다. 상점 카드 흔들기는 `OnDisable`에서 원위치로 돌린다. 효과 없는 `startScale`을 지운다.
+- **왜**: 전투 시작과 문 이동마다 방문한 모든 방 UI를 두 벌씩 다시 만든다. 이 비용은 층 진행에 비례해 늘고, Fader 암전 콜백 안에서 돈다. 씬 해제 중 NPC 상호작용이 사라지는 씬 위에 상점을 열 수 있다(C-020 plausible). 키워드 설명은 세 방식으로 구현돼 '충격파' 속 '격파'를 오탐하고 색을 하드코딩한다. 상점 카드가 최대 8px 어긋난 채 남는다.
+- **효과**: 문 이동 프레임의 Instantiate/Destroy가 바뀐 방 수에 비례하게 된다(측정 필요). 해체 중 게임 로직이 실행되는 경로가 사라진다. 키워드 판정 규칙이 3개에서 1개로 줄고, 약 60줄, 파일 1개, 프리팹 컴포넌트 3개가 지워진다.
+- **작업량**: M + S + M + M (L) · **선행**: X07(Fader 예외)을 먼저 하면 회귀 중 소프트락 위험이 준다. 이름 변경은 `FormerlySerializedAs`로 한다.
+- **검증**: `-Suite Performance`, `-Suite Dungeon`, `-Suite Presentation`, `-Suite Typography`, `-Suite UIResolution`, `-Suite Workshop`(UI 스타일·SkinUses).
+
+### X25 제작실 표시를 런타임 판정과 일치 — medium
+- **무엇**: 목록 ⚠, 표 요약, 비교 평균은 초안 값을 먼저 읽는다. 아이템 '꺼짐' 판정은 `CanOfferItem`과 같게 한다. 제작실도 `KoLabel` 범위(min/max 29개)를 적용한다. 반영 시점과 번역 대상 문구를 바로잡고, 대사 번역의 갈라짐을 검사한다. 마을 저작 조명은 `LightingPreview.Base` 슬롯에 두고, F7 조명 저장 대응표는 `LightingPreview.ToSettings`로 옮긴다. 상태이상 이름, 강화 비용 공식, 고정/비율 규칙은 원본 한 곳에서 파생한다. 소환수 강화 카드에 대시 피해 +20% 줄을 넣는다.
+- **왜**: 소리 볼륨 3이나 음높이 0 같은 범위 밖 값이 저장·빌드까지 들어간다. 인스펙터는 잠겨 있고, 제작실은 `KoLabel` 범위를 읽지 않는다. 표에서 편집한 경고는 저장한 뒤에야 보인다. F8·F7 리셋이 마을 조명까지 지운다. 강화 카드는 실제 배율과 다르다(메인 소환수 7개 전부).
+- **효과**: 선언된 범위 29개가 적용된다. 표를 편집하는 동안의 경고가 저장 결과와 같아진다. 규칙 원본 4개가 각각 1벌이 된다.
+- **작업량**: M + S + M + S · **선행**: X12(초안 우선 값 헬퍼) 다음. 상태이상 이름은 X09의 `EnumLabel` 분리 뒤에 한다.
+- **검증**: `-Suite Workshop`(미저장 행 경고 수 단언), `-Suite Typography`, `-Suite ArtDirection`·`Presentation`(조명).
+
+### X26 현지화·문화권 — medium
+- **무엇**: 런타임 `CultureInfo`를 `SubsystemRegistration`에서 Invariant로 고정한다. `GroundItem`의 `P0`와 `ItemEffect.Num`의 서식을 명시한다. 영어 지원 범위를 정한다. 지원하지 않으면 언어 선택을 숨기고 끝낸다. 지원하면 HUD·상점·튜토리얼·게임오버 리터럴(약 50개 문구)을 Loc 키로 옮긴다. 피해 숫자의 표시 문구와 분기 키를 분리한다.
+- **왜**: de/fr/ru Windows에서 한 툴팁 안에 '1,5'와 '1.5'가 섞이고 NBSP 글리프 경고가 쌓인다(B-011 confirmed). English를 골라도 HUD·튜토리얼·상점은 한국어로 남는다. 게임 클리어 문구는 한국어 로캘에서도 'GameClear!'다. '아틀라스에서 글리프가 빠진다'는 주장은 반박됐다(`PixelFontAssetBuilder`가 `.cs`의 글자를 수집한다).
+- **효과**: 모든 로캘에서 숫자 표기가 같아지고, 언어가 섞인 화면이 배포되지 않는다.
+- **작업량**: S(고정·숨김) + L(번역 이관) · **선행**: 번역 범위는 사용자가 정한다. 문구를 더하면 Tools > UI > Rebuild Pixel Font Atlases를 실행한다.
+- **검증**: `-Suite Typography`, `-Suite UIResolution`, `-Suite CombatPolish`(피해 숫자 색), OS 로캘 de-DE·tr-TR 수동.
+
+### X27 성능(측정 먼저) — medium
+- **무엇**:
+  - 생성·풀링: 사전 준비 풀에 이펙트를 반납하고 걷기 먼지를 풀링한다. 화면 밖 `FeedbackSurface`는 끈다. `WaitForSeconds`는 재사용한다.
+  - 할당: `RaycastAll`·`Overlap*All`을 NonAlloc이나 List 오버로드로 바꾼다. 배포판 `Debug.Log`는 `[Conditional]` 헬퍼로 바꾼다.
+  - 렌더: 월드 분위기 패스에서 양자화되는 항은 640×360 RT에서 한 번만 계산한다. 커스텀 스프라이트 셰이더를 SRP Batcher와 호환시킨다. `GroundShadowField`에 거리 컷오프를 둔다.
+  - 제작실: 반사 결과를 캐시하고, 그리기 중 git 프로세스를 무제한 대기하지 않게 하고, 디스크 재읽기를 캐시한다.
+- **왜**: 가장 잦은 이벤트인 걸음과 대시 연기마다 Instantiate와 Destroy가 일어난다(B-020 confirmed). 층 전체의 풀·횃불 수백 개가 매 프레임 Update를 돈다. 분위기 패스는 1440p~4K에서 같은 계산을 16~36배 반복한다(plausible, 미측정). 제작실 상세 화면은 그릴 때마다 git 2개를 메인 스레드에서 무제한 대기로 실행한다.
+- **효과(측정 전 기대값)**: 걷는 동안 Instantiate/Destroy 0, 층당 Update 수백 회에서 화면 안 수십 회, 1440p 분위기 패스 프래그먼트 약 1/16, 방 저장·삭제당 굽기 2회에서 1회. 모두 측정으로 확정해야 한다.
+- **작업량**: L · **선행**: 같은 장비·시드·입력으로 기준선을 먼저 남긴다([전체 품질 개선 계획](../전체_품질_개선_계획.md) 4단계와 같은 방식). 의미 있는 항목만 진행한다. X23 다음에 한다.
+- **검증**: `-Suite RenderBudget`(측정 파일에 GPU·CPU 모델 기록), `-Suite Performance`(시드 907), `-Suite CombatPolish`(`-AreaBurst -Runs 3 -MaxAreaFrameMs 16.7`), `-Suite ArtDirection`(단계마다 캡처 비교), 자동 점검.
+
+### X28 제작실 중복 헬퍼 통합 — low
+- **무엇**: 아이템·몬스터·소환수·장비·소리 화면에 복사된 수명주기, 표 칸, 글리프 경고, 진화·강화 트리, 전용 복제 롤백을 `Skeleton.cs`의 작은 도우미로 뽑는다. 하나씩으로 줄일 것: Picker 세 벌, 시험 도구막대 패널 다섯 개, 분할 보기 두 벌, 미리보기 마커 풀 여섯 벌, 원자적 쓰기 두 벌. 경고색은 상수로 둔다.
+- **왜**: 규칙 하나를 바꾸려면 6~7곳을 고쳐야 하는데, 이미 갈라졌다. 대사·번역 화면은 글리프 검사 사본을 받지 못해서, 제작판에서 쓴 글자가 게임에서 빈칸으로 나온다(D1-047 confirmed, 실제 버그).
+- **효과**: 약 400~500줄이 지워진다. 새 화면이나 패널을 더할 때 고칠 곳이 하나가 된다. Picker 필터가 O(N²)에서 O(N)이 된다.
+- **작업량**: L + M · **선행**: X05 다음. 검사가 누르는 버튼 id를 유지한다. 바뀌면 검사도 함께 고친다.
+- **검증**: `-Suite Workshop` 전체, 자동 점검 화면 열기 묶음(`ScreenChecks`), `-Suite Typography`.
+
+### X29 죽은 코드·잔재 퇴역 — low
+- **무엇**: 5절의 목록.
+- **왜**: 호출·구독·데이터가 없는데도 매 프레임 Update나 getter가 돈다(`ArcMovement`, 속도 버프 루프, `NearestTargetFinder` 레이캐스트). 살아 있는 기능처럼 보여서 새 코드가 잘못된 경로를 고르게 된다('생성 완료 이벤트', '패링 반사', 벽을 무시하는 이동 유틸). 일부는 켜면 고장 난다(`MonsterDeathHandler` 풀링). 제작실에서 고쳐도 효과가 없는 연출 번호가 6개 더 있다.
+- **어떻게**: 영역별로 한 커밋씩 한다. 퇴역 코드와 도구는 AGENTS.md 규칙대로 루트 `Legacy`에 `.txt`로 메타와 함께 보관한다. 새 최상위 폴더를 만들면 거부 규칙도 더한다. 세이브 JSON 필드는 읽고 무시하게 남긴다. 열거 값은 번호를 명시하거나 그대로 둔다(정수 직렬화). 먼저 사전 점검 스크립트로 DATA에서 지울 필드 키와 대상 GUID 문서를 찾는다. 남아 있으면 그 문서 전체가 무시되기 때문이다([이관 계획](../제작도구_인게임_이관과_레거시_정리_계획.md) 8장 규칙). 사용자 결정 항목(5.3)은 결정한 뒤에 한다.
+- **효과**: 프로젝트 코드 약 5,600줄(추정), 서드파티 DOTween 2,225줄, 저장소 약 31MB가 준다.
+- **작업량**: M × 8 이상 (L) · **선행**: 같은 파일을 만지는 Phase 2 테마 뒤에 한다.
+- **검증**: 오프라인 컴파일 5종, `-Suite Baseline -CompareTo`(이전 `asset-inventory.json`), `-Suite Save`(v2의 treasures·isShattered·quantity 호환), `-Suite Combat`, `-Suite Dungeon`, `-Suite Workshop`, `-Suite ProjectContent`, `-Suite ArtDirection`.
+
+### X30 매니저 결합 축소와 어셈블리(장기) — low
+- **무엇**: 사실과 다른 주석·필드·중복 호출부터 바로잡는다. `GameManager.Instance`는 `{ get; private set; }`로 바꾼다. `MapGenerator`의 지형 질의는 partial 파일로 옮긴다. asmdef 분할은 `InternalsVisibleTo`와 `#if` 경계를 정리한 뒤 측정해서 정한다.
+- **왜**: `GameManager`는 79개 파일이 참조하는 서비스 로케이터이고 접근 경로가 두 갈래다. Singleton 주석은 초기화 순서를 거꾸로 설명한다. `MapGenerator`는 1,437줄이다. asmdef가 0개라 한 줄 수정에 약 9.7만 줄이 다시 컴파일된다. 다만 두 접근 경로가 어긋나 생긴 실제 버그는 없으므로, 대규모 분리는 미룬다.
+- **효과**: 주석이 실제 동작과 맞고, 외부에서 싱글턴을 바꾸는 경로가 막히고, 파일 충돌이 준다.
+- **작업량**: L · **선행**: Phase 0~3 뒤에 한다. 구조를 옮기기 전후로 `asset-inventory.json`을 비교한다.
+- **검증**: `-Suite Baseline -CompareTo`, `-Suite Dungeon`, `-Suite Combat`, `-Suite Save`, 오프라인 컴파일.
+
+---
+
+## 4. 단계별 실행 순서
+
+**공통 규칙**
+- 커밋은 테마 하나(또는 Phase 0의 묶음 하나)에 하나다. 코드, 문서, 다시 구운 에셋, 검사 수정을 같은 커밋에 넣는다. 예외는 `.gitattributes` renormalize와 SO 일괄 재직렬화다. 이 둘은 기계적 변경이라 따로 커밋한다.
+- 단계마다 오프라인 컴파일(`dotnet build Assembly-CSharp-Editor.csproj`)과 그 단계를 직접 검사하는 빠른 스위트 하나를 돌린다. Windows 빌드를 포함하는 무거운 스위트와 전체 회귀는 Phase 끝에 `-Suite A,B,C` 한 번으로 묶어 돌린다.
+- 동작이 바뀌는 수정은 고치기 전에 검사 케이스를 먼저 넣어 FAIL을 확인한다.
+- 실행용 Windows 빌드는 사용자가 요청할 때만 만든다. `-Suite Windows`와 `-IncludeWindowsBuild`는 검증용 빌드다.
+
+| Phase | 목표 | 포함 | 완료 조건 | 검증(Phase 끝 한 번에) |
+|---|---|---|---|---|
+| **0 즉시 버그 수정** | 플레이어가 겪는 high 13건과 한 줄 medium 12건을 없앤다 | X01(값·가드), X02, X03, X04(Phase 0 범위), X05, X06(버튼·스킨 도구), X08의 D2-025, 2.1 표 | ① high 13건마다 수정 전 FAIL하던 검사가 수정 후 PASS한다. ② 배포 프리팹·씬의 디버그 값이 0이다. ③ 현재 DATA 그대로 `-Suite ProjectContent`가 PASS한다. ④ 오프라인 컴파일 0 errors | `-Suite Combat,CombatPolish,Save,Dungeon,Presentation,UIResolution,Workshop,ProjectContent`, Run Scene Transition Check, Verify Debug Start Floor, Tools > 제작실 > 자동 점검 |
+| **1 안전망·경계** | 같은 종류의 결함이 다시 들어오지 못하게 막는다 | X01(빌드 게이트), X07, X08(나머지), X09, X10, X11, X12, X13(T10·T11), X14, X15(`.gitattributes`·manifest·아틀라스·ARTIST) | ① 플래그를 켠 복사본에서 `BuildWindows`가 FAIL한다. ② Baseline에 비제작판·제작판 플레이어 스크립트 컴파일 단계가 있고 0 errors다. ③ Build Report에 `Galmuri*.ttf`·DOTween이 없다. ④ 기획 값을 저장한 상태에서도 Baseline·Presentation·Workshop이 PASS한다. ⑤ 레지스트리에 없는 이름을 로드해 저장해도 원문이 남는다. ⑥ `git diff`로 `.asset` 내용이 보인다. ⑦ 멈춤 하나가 Workshop 결과 전체를 지우지 않는다 | `-Suite Baseline -CompareTo`, `-Suite Windows`, `-Suite RenderBudget`, `-Suite Save,Workshop,ProjectContent,Typography,UIResolution,ArtDirection,Dungeon,World`, 오프라인 컴파일 5종 |
+| **2 구조 정리** | 버그를 함께 고치는 구조 개선 | X04(입력 백엔드), X06(나머지), X13(T12·T13), X16~X26 | ① 테마별 검증 PASS. ② Baseline 비교에서 새 미해결 참조가 0이다. ③ 동작이 바뀌는 항목(밸런스·게임 규칙)은 6.4의 결정을 반영했다 | 테마별 스위트 + Phase 끝 `-Suite Combat,CombatPolish,Dungeon,World,Performance,Presentation,UIResolution,Typography,ArtDirection,Workshop,ProjectContent,Save` |
+| **3 삭제·단순화** | 죽은 코드·잔재·중복을 걷어낸다 | X15(패키지·에셋), X21(공통 기반·죽은 칸), X28, X29, X07(잔재) | ① Baseline 비교에 의도한 삭제만 나온다. ② 오프라인 컴파일 5종 0 errors. ③ 옛 v2 세이브가 읽힌다(퇴역 필드는 무시). ④ 퇴역본이 Legacy에 `.txt`로 있고 거부 규칙이 맞다. ⑤ [작업·검증표](../작업_검증.md)와 AGENTS.md의 경로가 실제와 맞다 | `-Suite Baseline -CompareTo`, `-Suite Save,Combat,Dungeon,Workshop,ProjectContent,ArtDirection,RenderBudget`, 오프라인 컴파일 5종 |
+| **4 성능·장기 구조** | 측정한 병목만 고치고 결합을 줄인다 | X27, X30 | ① 같은 장비·시드·입력의 전후 p95·p99·최장 프레임이 남아 있고, 측정 파일에 GPU·CPU 모델이 있다. ② 개선되지 않은 항목은 되돌리거나 미측정으로 표시했다 | `-Suite RenderBudget,Performance,CombatPolish,ArtDirection`, `-Suite Baseline -CompareTo` |
+
+Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 → X06 → 2.1 표. 앞 둘이 다음 단계의 검사 신호를 만든다. X03과 X04는 서로 독립이다.
+
+---
+
+## 5. 지울 수 있는 것
+
+부록의 삭제 후보 111건을 세 묶음으로 나눴다. 줄 수는 코드를 읽어 낸 추정이다. 이 정리에서 13개 파일의 실제 줄 수를 다시 셌고 부록과 같았다(예: `ArcherBossAIPatternSO.cs` 519, `UIKitApply.cs` 686, `UISkinApplyTool.cs` 427, `OptionSceneSkinTool.cs` 309, `VillageDebugLoadout.cs` 197, `ArcMovement.cs` 132). 퇴역하는 코드와 도구는 지우지 않고 루트 `Legacy`에 `.txt`로 보관한다(AGENTS.md).
+
+### 5.1 바로 지울 수 있는 것 (호출·참조 0 확인, 선행 없음) — 약 2,070줄
+
+| 영역 | 주요 대상 | 줄 |
+|---|---|---:|
+| A | `ArcMovement`(차지 투척 잔재. 플레이어 프리팹에서 매 프레임 Update), `MonsterDeathHandler` 좌표 계측·고장 난 풀링, `BaseEntity`·`AIPatternSO` 미사용 멤버, 꺼진 조준선·레인, `Team.Ally`, 본마스터의 항상 0인 보너스·죽은 벽 검사, `BossAIPatternSO` 미사용 API, 속도 버프 루프, 카운터·가드 잔재, 이동 속도 Dictionary, 엘리트 죽은 분기, Army testMode, `DamageEventBus` 무구독 이벤트, `StatModifier`, `IsOutOfCombat` 등 | 826 |
+| B | 미니맵 타일 그리기(아무것도 그리지 않음), 연결 규칙 쌍둥이, 생성 쪽 죽은 API, 호출 0 전투 유틸, `InteractionPrompt`, 매니저 죽은 API, `SkillSO.ExecuteSkill`, `EnemyFlying`, 단일 값 enum, 엘리트 후보 풀 중복, 미사용 입력 액션 5개, `MapGenerationDataSO`의 죽은 타일 키, 없는 URP 렌더러, 끊긴 `OpenChangeSkillUI` 호출 등 | 589 |
+| C | 보상 Surface 3종, Debuff 터미널 추상 계층, `LocalizedSkillText`, Fader UI/Sprite 모드·신호, `SceneLoader` 죽은 필드, 가드 연출 분기, `VisualSquashStretch` 죽은 API, HUD 빈 훅·죽은 캐시, `TitleCrystalBall` 중복 갱신, `TextEffectType` 등 | 537 |
+| D1 | 호출 없는 `New`·`stampName`·`Exists`·`SpriteOf`, `KoLabel` 2인자 생성자, 굽기 Undo 호출 | 25 |
+| D2 | Sunyunie 플레이어 기본값 표, `FeedbackSetup` 생성 분기, Viper 진입점, Deprecated 조건, 퇴역 이름·동어반복 단언, `.gitignore` 죽은 항목 | 90 |
+
+### 5.2 선행 작업 뒤 지울 것 — 약 1,880줄
+
+| 대상 | 선행 | 줄 |
+|---|---|---:|
+| `UIKitApply.cs`(일회용, 재실행하면 607줄에서 throw) | 인용 주석 3곳과 작업·검증표 57행을 프리팹 값 기준으로 고친다 | 686 |
+| 마우스 커서 매니저 4종과 커서 SO 2개, `DialogueTrigger`와 `RoomInstance.PlayEntryDialogue`, 보상 퇴역 경로, 인벤토리 죽은 경로, `_myTiles`, `EquipmentStatusPassive` 경로 | `PlaytestRegressionCheck:681` 수정, 대화 README 수정, B-109(`OpenMinionPicker`) 선행, 제작실 장비 패시브 case 함께 | 483 |
+| `MinionSkillCaster` 미사용 모드, `PlayerController` 옛 대쉬, `PlayerAnimationState` 3파일, `ExecuteLegacyDamage`, 장비 외형 이벤트 구독 | 제작실 소환수 화면·DATA 확인, X04 뒤, `CombatMovementCheck` 리플렉션 수정, `BoneMasterCombatCheck`로 경로 미사용 확인 | 326 |
+| 제작실 검사 헬퍼 사본, 실행되지 않는 `capture?.Invoke` 19곳, 검사의 else 분기·복구 줄, `WorkshopFiles`, 시험 사후 알림, `PurgeBlocker` 통과 함수 | X08·X05·X28, ps1의 복사본 git 초기화, `InternalsVisibleTo` | 144 |
+| `TitleCrystalBallEditor` 수작업 칸, `WorkshopBuild` PlayerSettings 바꾸기 | 라벨을 속성으로 옮김, Build Profile 전환 | 130 |
+| `FeedbackRecipe` legacy 클립, `UIPopUpManager` Obsolete API, `CounterGaugeBarUI` 탐색, `UIKeepOnTop`·`UIChildrenWatcher` | cue 2·4·79 이관, 호출처 2곳 이관, 프리팹 연결, 스킨 도구 퇴역 | 108 |
+
+### 5.3 사용자 결정이 필요한 것 — 약 1,880줄
+
+기존 계획의 결정과 충돌하거나(6.3) 감사 안에서 의견이 갈린다.
+
+| 대상 | 쟁점 | 줄 |
+|---|---|---:|
+| `UISkinApplyTool` + `OptionSceneSkinTool` + 버튼 | 이관 계획은 `OptionSceneSkinTool`을 남기기로 했다. 감사는 UI 키트 뒤 NRE를 근거로 함께 퇴역을 권한다. 버튼 삭제(H13)는 결정과 상관없이 한다 | 742 |
+| 궁수 엘리트(`ArcherBossAIPatternSO`, 에셋 3종, `BossAIPatternSO` 전용 헬퍼) | 이관 계획 2026-11-26 결정이 '남긴다(되살릴 수 있다)'이다. 감사 근거는 레지스트리 미등록, 데이터 참조는 `.meta`뿐이다. 다만 프리팹은 ArtDirection 스위트와 `FeedbackCatalog`가 쓴다 | 580 |
+| `VillageDebugLoadout` | 이관 계획은 시험 로드아웃으로 합치기로 했다. 감사는 삭제 또는 출시 가드를 제안한다 | 197 |
+| 보물 시스템(세이브 필드 읽기는 유지) | 이관 계획 '남기는 것'에 있다(레지스트리와 Save 호환 검사가 씀). 감사 근거는 얻는 경로가 없고, 옛 세이브에서만 보너스가 되살아난다는 것이다 | 180 (A 100 + B 80, 겹침 포함) |
+| `NearestTargetFinder` | 아군 BaseEntity 계획이 없을 때만 지운다 | 94 |
+| `StatusDebugKeys` | 감사 안에서 의견이 갈린다(X14) | 64 |
+| `DamageInfo` 은퇴 필드와 `DamageCategory.Parry` | 이관 계획 L4는 Parry 열거 값(정수 직렬화)과 `bypassGuard`(이름 있는 인자 호출 21곳)를 남기기로 했다 | 20 |
+
+### 5.4 서드파티·에셋·용량
+
+| 대상 | 양 | 근거 |
+|---|---|---|
+| DOTween(`Assets/Plugins/Demigiant` 42개 파일, `DOTweenSettings.asset`, `DOTWEEN` define) | 2,225줄, 약 741KB | `DG.Tweening` 참조 0, `#if DOTWEEN` 0 |
+| 로컬 패치 `com.unity.2d.animation` tgz와 패치, `com.unity.feature.2d` | 26.8MB | SpriteSkin·SpriteResolver·SpriteLibrary 사용 0 |
+| `Lit2DSceneTemplate.scenetemplate` | 3.9MB | 참조가 자기 자신뿐 |
+| `Resources/Sprites/Old` png 9개 | 205KB(배포판에 포함됨) | GUID·`Resources.Load` 참조 0 |
+| timeline과 쓰지 않는 엔진 모듈 | 패키지 약 10개 | 사용 0 |
+| (삭제가 아니라 배포판 제외) `WorkshopCatalog`의 Galmuri TTF 5개 | 약 22MB | X09 |
+
+**합계**: 프로젝트 코드의 단순 합은 약 5,800줄이다(바로 약 2,070 + 선행 뒤 약 1,880 + 결정 뒤 약 1,880). 영역 사이에서 같은 코드를 두 번 센 것(보물, 전투 유틸·AI 도우미 일부, `SceneNames`, `SetTimeStop`, 스킨 도구 인용 등)이 약 200줄이다. 그래서 실제로는 **약 5,600줄**이고, `Assets/Scripts`와 `Assets/Editor`를 합친 약 96,900줄의 약 6%다. 결정 없이 지울 수 있는 것만 치면 약 3,800줄이다. 이와 별도로 서드파티 2,225줄과 저장소 약 31MB를 지울 수 있고, 배포판은 약 22.7MB 줄일 수 있다.
+
+---
+
+## 6. 기존 계획 문서와의 관계
+
+대조한 문서는 [전체 품질 개선 계획](../전체_품질_개선_계획.md), [프로젝트 재구성 계획](../프로젝트_재구성_계획.md), [제작 도구 인게임 이관과 레거시 정리 계획](../제작도구_인게임_이관과_레거시_정리_계획.md)(아래 '이관 계획'), [작업·검증표](../작업_검증.md)다.
+
+### 6.1 이미 계획에 있음 (감사가 근거나 범위를 더함)
+
+| 감사 테마 | 기존 계획 | 감사가 더한 것 |
+|---|---|---|
+| X01 `debugStartFloor`·`VillageDebugLoadout` | 이관 계획 3장: '시험용 인스펙터 값은 시험 로드아웃 하나로 합친다' | 배포판에 남은 실제 위험(이어하기 층 유실), Save 스위트의 은폐, 빌드 게이트 |
+| X08 메뉴 전용 검사 편입 | 품질 계획 1단계: `SummonCombatPlaytest` 중첩 입력 보강. 이관 계획 10장: `VillageLoadoutCheck`·`SummonCombatPlaytest`는 스위트 밖 메뉴 검사 | 약 12개 검사의 스위트 편입 목록과, 넣기 전에 고칠 낡은 단언 |
+| X08 참조 무결성 | 재구성 계획 완료 기준: '누락된 직렬화 참조가 늘지 않는다' | 지금 Baseline은 하위 에셋 fileID 끊김과 PPU 리셋을 잡지 못한다 |
+| X27 성능 | 품질 계획 4단계: 같은 조건으로 Windows에서 측정한 뒤 수정 | 측정 후보 목록(풀 재생성, 분위기 패스, 층 전체 Update) |
+| X20 맵 생성, X30 `MapGenerator` | 품질 계획 5단계·재구성 계획 4단계: 맵 생성 책임 분리 | 연결 규칙 쌍둥이, 시드 재현성, `WorldSize` 혼동 |
+| X03·X21 엘리트 | 품질 계획 5단계: 엘리트를 행동 결정·텔레그래프·취소 정리로 분리 | 취소 정리 누락(H01)과 돌진 루프 3벌이 그 배경임 |
+| X29 패링·은퇴 잔재 | 이관 계획 L4(패링 잔재, 선언만 남은 필드, 보상·상점 정리) | L4 이후에도 남은 경로(`BaseHitBox` 카운터·가드 분기, `RewardManager` Metamorphosis case 등) |
+| X07 문 페이드 | 작업·검증표 '문 페이드 중단과 조작 잠김' 행: 검사가 일반 문의 페이드만 본다 | 암전 콜백 예외 하나가 소프트락이 되는 경로 |
+| X15 아트 동기화 | 품질 계획 '아트·임포트' 행: 출력만 사라진 경우를 놓친다 | 시작 실패 뒤 세션 내내 동기화가 멈추는 경로 |
+| X30 어셈블리 | 재구성 계획 10단계: '다음 단계는 어셈블리 의존성 검토' | 분할 전에 `InternalsVisibleTo`·`#if` 경계부터 정리하고, 분할은 측정한 뒤 정할 것을 권함 |
+
+### 6.2 새로 발견 (기존 계획 어디에도 없음)
+
+- high 13건 전부. 이관 계획에 `debugStartFloor`가 언급되기는 하지만 출시 위험과 검사 은폐는 다루지 않는다.
+- 빌드 경계: Galmuri TTF 22MB와 미사용 DOTween이 배포판에 포함되고, F8 패널이 출시판에 붙으며, 비제작판·제작판 컴파일 검사가 없다(X09).
+- `.gitattributes`의 `*.asset binary` 때문에 SO 939개의 diff·병합·grep이 막혀 있다(X15).
+- `-Suite ProjectContent`가 현재 항상 실패한다(D2-025). 화면 검사는 기획 값이 저장돼 있으면 깨진다(D1-013).
+- 세이브 이름 해석 실패로 영구 유실(B-016), '새 게임' 확인 없음(C-011), 상점 진입 회복(B-022), 엘리트 소환 실패 공짜 클리어(B-025).
+- 문화권(B-011, C-004), 장치 픽셀 단위 셰이더(C-017), 소리 3겹 재생(C-015), 콤보 막타 피격음(C-016), HUD 터짐 예고 불일치(C-001).
+- 제작실: 삭제 참조 무결성(X12), DATA 굽기 원자성(X12), 방 초안 원본 판 검사 무력화(X13), 시험 중 입력 오염(X14).
+- 사용하지 않는 로컬 패치 패키지 26.8MB(X15).
+
+### 6.3 충돌 (사용자 결정 필요)
+
+| # | 감사 제안 | 기존 결정 또는 다른 제안 | 권장 |
+|---|---|---|---|
+| 1 | 궁수 엘리트 퇴역(A-T28) | 이관 계획 9장(2026-11-26): '남긴다, 되살릴 수 있다'. '남기는 것' 표 | 결정을 유지한다면 A-T28에서 궁수 부분만 빼고, 다른 적이 쓰는 `BossAIPatternSO` 멤버만 정리한다 |
+| 2 | 보물 시스템 퇴역(A-T27, B-T16) | 이관 계획 '남기는 것': 보물 획득 경로와 `Minion Stat Treasure.asset` | 얻는 경로가 없어 옛 세이브에서만 보너스가 되살아난다. 퇴역한다면 `treasures` 필드는 읽고 무시하고 Save 검사 기대값을 고친다 |
+| 3 | `OptionSceneSkinTool` 퇴역(D2 테마2) | 이관 계획 '남기는 것'('다시 실행해도 결과가 같은 저작 경로')과 P6: 'Unity에 남긴다' | 새 근거(UI 키트 `68334e74` 뒤 재실행하면 NRE로 dirty 씬)가 결정의 전제를 바꿨다. 퇴역을 권한다. `UISkinApplyTool`과 `SheetPath`로 묶여 있어 하나만 남길 수 없다 |
+| 4 | `DesignerInspectorLabels` 본체를 배포판에서 제외(B-T09) | 이관 계획 9장: '한글 라벨 사전은 모든 빌드에 넣는다(54KB)' | 크기 이득이 작다. 기존 결정을 유지하고 중복 키 경고(B-149)만 넣어도 위험은 낮다 |
+| 5 | `DamageCategory.Parry`·`bypassGuard` 삭제(B-T17) | 이관 계획 L4: Parry는 정수 직렬화 때문에, `bypassGuard`는 호출 21곳 때문에 남긴다 | 기존 결정을 유지하고 `isRedirected`·`isRanged`만 지운다 |
+| 6 | `RewardCategory` 죽은 값 삭제(B-T16) | 이관 계획 L4: Metamorphosis 열거 값은 정수 직렬화 때문에 남긴다 | 감사 방식(번호를 명시한 뒤 삭제)이면 직렬화 값이 유지된다. 조건부로 일치한다 |
+| 7 | `StatusDebugKeys` 삭제(B-T01) | 감사 안 D1-T18·D2 테마9: 포커스 검사와 `LEVEL_WORKSHOP` 가드로 확장. 이관 계획 5.4는 제작실 시험용 상태이상 부여를 따로 만들었다 | 삭제하고 단축키 카드에서 해당 키를 빼는 쪽이 코드가 가장 적다 |
+| 8 | 튜토리얼 사망 재시작(H08) | 감사 안: B는 튜토리얼을 다시 열자, D2는 플래그를 풀고 마을로 보내자 | 기획 선택(6.4) |
+| 9 | 무적 소유권(H04) | 감사 안: A는 잠금 카운트, D2는 만료 시각 또는 카운트 | 잠금 카운트 하나로 정한다 |
+| 10 | `DialogueTrigger` | 감사 안: B는 파일과 `RoomInstance` 훅을 함께 삭제, C는 훅 때문에 파일을 유지하고 분기 3줄만 삭제 | B를 따른다(훅도 함께 지우면 C의 이유가 사라진다) |
+| 11 | `InteractionPrompt` | 감사 안: B는 `IInteractable.InteractionPrompt`를 삭제, C는 같은 이름의 정적 클래스를 새로 만들 것을 제안 | B를 먼저 하고, C의 새 클래스는 다른 이름으로 만든다 |
+| 12 | 도메인 리로드 전제 | D1-T19·C 일부는 '리로드가 꺼진 환경'을 전제로 썼다 | 실제 설정은 Play 진입 때 리로드가 켜져 있다. 정적 상태 항목은 규약 정리로 낮춰 다룬다(X10) |
+
+### 6.4 그 밖에 기획이 정할 것
+
+- 어느 층 보스가 게임 클리어인가(B-026·D1-006·D2-006): `floorBosses`의 최대 층만인지, 모든 보스인지.
+- 공격 쿨타이머의 의미(A-023): 지금은 공격·경직 중 멈춰서 실제 빈도가 데이터의 약 절반이다. 바꾸면 ATKSPD를 다시 조정해야 한다.
+- 보호막과 방어의 적용 순서(A-180), 반응 터짐 순서(A-221), 역병 운반자의 '동작당' 규칙(B-131).
+- 마을 소환수 선택을 무작위로 할지(B-009), 데모의 PlayerPrefs 초기화 범위(B-155).
+- 회사·제품명과 번들 ID(D2-104). 세이브 경로가 함께 바뀐다.
+- 영어 지원 범위(X26).
+
+### 6.5 작업 뒤 고칠 문서
+
+- [작업·검증표](../작업_검증.md): `UIKitApply` 행(57행), 문 페이드 행(17행), `MonsterDeathHandler` 행(13·46행, 계측 삭제 뒤).
+- 이관 계획: 6.3에서 결정이 바뀐 항목의 '남기는 것' 표와 9장 결정 기록.
+- [프로젝트 재구성 계획](../프로젝트_재구성_계획.md) 10단계: 어셈블리 검토 순서.
+- AGENTS.md: 퇴역한 도구·패키지가 언급된 경우.
+
+---
+
+## 7. 부록과 검증 상태 표기
+
+### 7.1 부록
+
+| 부록 | 범위 | 발견 / 대표 | 테마 |
+|---|---|---:|---:|
+| [부록 A — 전투·플레이어·적 AI·소환수](부록A_전투_플레이어_적AI_소환수.md) | Player, Combat, Entities, AI 패턴, 소환수 | 221 / 146 | 28 |
+| [부록 B — 데이터·성장·저장·맵 생성·월드·매니저](부록B_데이터_성장_저장_맵_매니저.md) | SOData, Growth, SaveLoad, MapGeneration, World, Managers, NPC | 173 / 136 | 20 |
+| [부록 C — 렌더링·셰이더·이펙트·UI·오디오](부록C_렌더링_이펙트_UI_오디오.md) | Rendering, Effect, UI, Audio, 셰이더 | 155 / 116 | 21 |
+| [부록 D1 — 제작실 런타임·창·검사](부록D1_제작실.md) | `Assets/Scripts/World/Workshop`, 제작실 검사 | 149 / 133 | 25 |
+| [부록 D2 — 에디터 도구·검증·빌드 인프라](부록D2_에디터_검증_인프라.md) | `Assets/Editor`, `Tools/*.ps1`, ProjectSettings, Packages, 저장소 설정 | 107 / 93 | 19 |
+
+각 부록에는 항목마다 위치, 문제(왜), 근거, 고치는 법, 효과, 작업량, '함께 보고됨'이 있다.
+
+### 7.2 검증 상태 표기 규칙
+
+| 표기 | 뜻 |
+|---|---|
+| **confirmed** (확인됨) | 반박 검증자가 코드·에셋을 직접 열어 주장이 성립함을 확인했다 |
+| **plausible** (개연) | 코드상으로는 성립하지만, 현재 데이터·플레이 경로에서 실제로 일어나는지는 확인하지 못했다 |
+| **unverified** (미검증) | 검증자가 실패한 항목이다. 이번 감사에서는 모든 영역에서 0건이다 |
+| **도달성 confirmed** | critical/high에 대한 2차 검증. 현재 콘텐츠와 씬 구성에서 플레이어가 실제로 그 경로에 닿는다. high 26건 모두 해당한다 |
+| refuted (반박됨) | 반박된 135건은 부록과 이 문서에서 뺐다 |
+| 검증기 보정 / 주장 일부 반박 | 검증자가 원래 주장을 줄이거나 바로잡은 경우다. 부록 항목에 그대로 적었다 |
+| 추정 | 줄 수, 호출 횟수, 메모리, 속도 같은 효과 수치는 코드를 읽어 낸 값이고 측정값이 아니다. 성능 효과는 해당 스위트로 측정해야 확정된다 |
+
+- 심각도: high는 정상 플레이에서 진행·세이브가 깨지거나 작업물을 잃는 것이다. medium은 조건부 버그나 큰 유지비, low는 정리할 것이나 잠재 위험이다.
+- 줄 번호는 커밋 `84510c46` 기준이다. 부록은 top risk 위치를 파일을 다시 열어 확인했다.
+- 이 README는 부록의 판정을 옮겨 합친 것이다. 이번 정리에서 직접 다시 연 것은 high 위치 일부(`GameManager.prefab:276`, `BattleScene.unity:1363-1364`, `PlayerController.Input.cs:60`, `OptionManager.cs:185`, `GameOverManager.cs:28-52`, `EditorSettings.asset:27-28`, `.gitattributes:5`)와 삭제 후보 파일 13개의 줄 수뿐이다. 나머지는 부록의 판정을 그대로 따른다.
