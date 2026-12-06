@@ -17,7 +17,7 @@ public sealed partial class RoomWorkshopWindow
         new GroupView{name="연출",docs=new[]{typeof(FeedbackCatalog)},include=f=>!FeedbackSound(f),
             note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 하거나 F7 › 미리보기로 이 효과를 재생해 확인합니다. 효과음은 [소리 열기](사운드 › 게임 행동)에서 고칩니다."},
         new GroupView{name="분위기",docs=new[]{typeof(AtmosphereLibrary),typeof(TerrainReliefProfile)},
-            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 방부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
+            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 층부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
         new GroupView{name="입자",docs=new[]{typeof(ParticleLibrary)},
             note="입자 프리셋·밀도·예산은 바로 반영됩니다. 시험(F6)에서 전투 입자의 양을 보며 다듬습니다."},
         new GroupView{name="글자",docs=new[]{typeof(TextMotionLibrary),typeof(CombatTextLibrary),typeof(StatusEffectPalette)},

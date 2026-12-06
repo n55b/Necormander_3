@@ -250,6 +250,14 @@ public static class FeedbackSetup
         Require(burst.GetComponentsInChildren<LineRenderer>(true).Length==16,"선 프리팹 16개");
         Require(burst.GetComponentsInChildren<Transform>(true).All(t=>t.localScale==Vector3.one),"원본 그림 1배");
         ValidateSound(c);
+        // X23-10: 빙결 VFX는 프리팹 칸으로만 연결한다(Resources 대체 경로는 퇴역). 변형 프리팹이 칸을 비워 덮어써도 잡는다.
+        foreach(var path in AssetDatabase.FindAssets("t:Prefab",new[]{"Assets"}).Select(AssetDatabase.GUIDToAssetPath))
+        {
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if(prefab==null) continue;
+            foreach(var look in prefab.GetComponentsInChildren<CharacterVisualFeedback>(true))
+                Require(look.FreezingVfxPrefab!=null,"빙결 VFX 프리팹 연결 "+path);
+        }
         Debug.Log($"[FeedbackSetup] PASS: {c.effects.Length}개 설정, 성장 4단계, 실제 프리팹 배선, 입력 비차단, 원본 배율 검증");
     }
     // 소리 경로 단일화(X22)의 데이터 계약.

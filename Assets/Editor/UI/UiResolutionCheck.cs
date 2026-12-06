@@ -129,10 +129,133 @@ public static class UiResolutionCheck
         }
     }
 
+    // X23-14: TMP가 먼저 사라진 PixelText 하나가 Prepare 순회를 깨면 그 프레임의 뒤 라벨 크기가 모두 멈춘다.
+    private static void VerifyDetachedLabel()
+    {
+        var label = new GameObject("Detached pixel label", typeof(RectTransform), typeof(TextMeshProUGUI));
+        try
+        {
+            label.AddComponent<PixelText>();
+            UnityEngine.Object.DestroyImmediate(label.GetComponent<TextMeshProUGUI>());
+            try { PixelText.Prepare(); }
+            catch (Exception error) { throw new InvalidOperationException("[UI resolution] PixelText.Prepare throws for a label whose TMP was destroyed", error); }
+        }
+        finally { UnityEngine.Object.Destroy(label); }
+        Debug.Log("[UI resolution] PASS PixelText skips a label whose TMP was destroyed");
+    }
+
+    // X23-11(D1): 효과 셰이더는 640×360 논리 픽셀로 잰다. 같은 장면을 640×360과 1920×1080 타깃에 그리면
+    // 1080 그림이 640 그림의 3배 확대와 같아야 한다(피해 숫자 그림자 1 논리 px, 화면 전환 디더 칸 1 논리 px).
+    private static void VerifyEffectPixels()
+    {
+        // 8×8 점 필터 글자: 1 텍셀 굵기 십자. 그림자는 (-1,+1) 논리 px 어긋나 합집합 면적이 해상도와 무관해야 한다.
+        var glyph = new Texture2D(8, 8, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var clear = new Color32(255, 255, 255, 0);
+        var cells = new Color32[64];
+        for (int i = 0; i < 64; i++) cells[i] = clear;
+        for (int i = 1; i < 7; i++) { cells[3 * 8 + i] = new Color32(255, 255, 255, 255); cells[i * 8 + 3] = new Color32(255, 255, 255, 255); }
+        glyph.SetPixels32(cells);
+        glyph.Apply();
+        var ink = new Material(Resources.Load<Shader>("UI/CombatTextInk")) { mainTexture = glyph };
+        var fade = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Material/Feedback/Dither Screen Fade.mat"));
+        fade.SetFloat("_WipeSpread", 0f);
+        fade.color = new Color(1, 1, 1, .5f);
+        float ditherOff = Shader.GetGlobalFloat("_FeedbackDitherDisabled");
+        Shader.SetGlobalFloat("_FeedbackDitherDisabled", 0f);
+        try
+        {
+            int Lit(Texture2D frame)
+            {
+                int count = 0;
+                foreach (var c in frame.GetPixels32()) if (Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 10) count++;
+                return count;
+            }
+            var small = DrawLogical(ink, new Vector2(8, 8), 640, 360);
+            var large = DrawLogical(ink, new Vector2(8, 8), 1920, 1080);
+            try
+            {
+                int a = Lit(small), b = Lit(large);
+                float ratio = b / 9f / Mathf.Max(1, a);
+                if (a == 0 || Mathf.Abs(ratio - 1f) > .15f)
+                    throw new InvalidOperationException($"[UI resolution] damage ink covers {a} px at 640×360 and {b / 9f:F1} logical px at 1920×1080");
+            }
+            finally { UnityEngine.Object.Destroy(small); UnityEngine.Object.Destroy(large); }
+            small = DrawLogical(fade, new Vector2(640, 360), 640, 360);
+            large = DrawLogical(fade, new Vector2(640, 360), 1920, 1080);
+            try
+            {
+                var lo = small.GetPixels32();
+                var hi = large.GetPixels32();
+                int covered = 0;
+                for (int y = 0; y < 1080; y++)
+                for (int x = 0; x < 1920; x++)
+                {
+                    bool on = hi[y * 1920 + x].r > 127;
+                    if (on != lo[y / 3 * 640 + x / 3].r > 127)
+                        throw new InvalidOperationException($"[UI resolution] fade dither at 1920×1080 ({x},{y}) is not the 640×360 cell scaled 3×");
+                    if (on) covered++;
+                }
+                if (covered < 1920 * 1080 * 2 / 5 || covered > 1920 * 1080 * 3 / 5)
+                    throw new InvalidOperationException($"[UI resolution] half fade covers {covered} of {1920 * 1080} px");
+            }
+            finally { UnityEngine.Object.Destroy(small); UnityEngine.Object.Destroy(large); }
+        }
+        finally
+        {
+            Shader.SetGlobalFloat("_FeedbackDitherDisabled", ditherOff);
+            UnityEngine.Object.Destroy(ink); UnityEngine.Object.Destroy(fade); UnityEngine.Object.Destroy(glyph);
+        }
+        Debug.Log("[UI resolution] PASS damage ink and fade dither keep 640×360 logical pixels at 1920×1080");
+    }
+
+    // 논리 화면 크기(640×360 월드 단위)의 직교 카메라로 사각형 하나를 그려 읽는다. 장면 물체와 겹치지 않게 멀리 둔다.
+    private static Texture2D DrawLogical(Material material, Vector2 size, int width, int height)
+    {
+        var far = new Vector3(50000, 50000, 0);
+        var target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+        var host = new GameObject("Effect pixel capture");
+        var quad = new GameObject("Effect pixel quad", typeof(MeshFilter), typeof(MeshRenderer));
+        var mesh = new Mesh
+        {
+            vertices = new[] { new Vector3(-.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f), new Vector3(.5f, -.5f) },
+            uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) },
+            colors = new[] { Color.white, Color.white, Color.white, Color.white },
+            triangles = new[] { 0, 1, 2, 0, 2, 3 }
+        };
+        try
+        {
+            quad.GetComponent<MeshFilter>().sharedMesh = mesh;
+            quad.GetComponent<MeshRenderer>().sharedMaterial = material;
+            quad.transform.position = far;
+            quad.transform.localScale = new Vector3(size.x, size.y, 1);
+            var camera = host.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.orthographic = true;
+            camera.orthographicSize = 180;
+            camera.transform.position = far + Vector3.back * 10;
+            camera.nearClipPlane = .1f;
+            camera.farClipPlane = 20;
+            camera.allowHDR = camera.allowMSAA = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.clear;
+            camera.targetTexture = target;
+            camera.Render();
+            return PresentationRegressionCheck.ReadFrame(target);
+        }
+        finally
+        {
+            var camera = host.GetComponent<Camera>();
+            if (camera != null) camera.targetTexture = null;
+            UnityEngine.Object.Destroy(host); UnityEngine.Object.Destroy(quad); UnityEngine.Object.Destroy(mesh);
+            RenderTexture.ReleaseTemporary(target);
+        }
+    }
+
     public static IEnumerator Verify(string screen, RectTransform panel, Selectable control = null)
     {
         if (!Enabled) yield break;
         if (panel == null) throw new ArgumentNullException(nameof(panel));
+        if (screen == "Title") { VerifyEffectPixels(); VerifyDetachedLabel(); }
         var previous = new Vector2Int(Screen.width, Screen.height);
         var canvas = panel.GetComponentInParent<Canvas>().rootCanvas;
         var camera = PixelViewport.CanvasCamera(canvas);

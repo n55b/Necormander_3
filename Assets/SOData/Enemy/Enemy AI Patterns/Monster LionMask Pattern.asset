@@ -26,5 +26,3 @@ MonoBehaviour:
   splitPrefabB: {fileID: 1190463616093019822, guid: a5a554fab7e153149a18b2c6fa30e720, type: 3}
   spawnOffset: 0.5
   spawnSearchRadius: 2
-  slowReduction: 0.5
-  slowDuration: 3

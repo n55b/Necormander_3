@@ -203,6 +203,7 @@ public static class ProjectDataBakeCheck
         Equipment();
         Presentation();
         Sounds();
+        Dialogue();
         var after = DataFiles();
         var changed = data.Keys.Union(after.Keys).Where(k => !data.TryGetValue(k, out var was) || !after.TryGetValue(k, out var now) || was != now)
             .OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -213,6 +214,31 @@ public static class ProjectDataBakeCheck
     // DATA 폴더의 모든 파일(DATA 기준 상대 경로 → 내용). 검사 전후를 비교해 픽스처가 제작실이 저장한 문서까지 되살렸는지 본다.
     private static Dictionary<string, string> DataFiles() => Directory.EnumerateFiles(ProjectContentStore.Root, "*", SearchOption.AllDirectories)
         .ToDictionary(f => Path.GetRelativePath(ProjectContentStore.Root, f).Replace('\\', '/'), f => File.ReadAllText(f), StringComparer.Ordinal);
+
+    // 번역 대사(X25-12): 언어별 문서를 통째로 고르되, 번역 문서의 빈 줄은 같은 키의 ko 줄로 채운다. 빌드 검증은 ko와 순서가 다르거나
+    // 빈 줄이 있는 번역 문서를 경고만 한다(막지 않는다). 지금 DATA/DIALOGUE는 ko 문서뿐이라 임시 대사 묶음으로 본다.
+    private static void Dialogue()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string id = "qa_bake_dialogue";
+        string ko = ProjectDialogue.Folder + "/" + id + "/ko", en = ProjectDialogue.Folder + "/" + id + "/en";
+        JObject Line(string text) => new JObject { ["cast"] = null, ["speaker"] = "", ["displayName"] = "", ["text"] = text };
+        fixture.Write(ko, "line-001.json", Line("첫 줄"));
+        fixture.Write(ko, "line-002.json", Line("둘째 줄"));
+        fixture.Write(en, "line-001.json", Line("First"));
+        fixture.Write(en, "line-002.json", Line(""));
+        // order.json은 배열이라 Write(JObject) 대신 직접 쓴다. 두 폴더는 위 Write가 픽스처에 등록해 Dispose가 지운다
+        File.WriteAllText(Path.Combine(ProjectContentStore.Root, ko, "order.json"), ProjectContentStore.Json(new JArray("line-001", "line-002")));
+        File.WriteAllText(Path.Combine(ProjectContentStore.Root, en, "order.json"), ProjectContentStore.Json(new JArray("line-002", "line-001")));
+        var lookup = new Dictionary<string, List<DialogueLine>>();
+        ProjectDialogue.Apply("en", "ko", lookup);
+        string shown = lookup.TryGetValue(id, out var lines) ? string.Join(" | ", lines.Select(l => l.text)) : "(없음)";
+        Require(shown == "둘째 줄 | First", "an empty English line falls back to the Korean line of the same key: " + shown);
+        var warnings = ProjectDialogue.ValidatePublished();
+        Require(warnings.Any(w => w.Contains(id + "/en") && w.Contains("순서")) && warnings.Any(w => w.Contains(id + "/en") && w.Contains("빈 줄")) &&
+            !warnings.Any(w => w.Contains(id + "/ko")), "the build check warns about the English order and empty line only: " + string.Join(" / ", warnings));
+        Debug.Log("[ProjectDataBakeCheck] PASS dialogue translation fallback and warnings");
+    }
 
     // 소리 프로필 굽기(P6 명세 11장 (b)): 전사 그림의 프로필을 복제한 변형에 새 소리(맞았을 때, 음원 A)를 LISTS로 더하고, 전사 소환수가
     // soundProfile로 그 변형을 가리키며, UI 소리 설정에 창 원소(uiName "QA")를 더한다. 소환수만 굽기는 거부, 함께 구우면 프로필 폴더에 새 에셋이 생긴다.

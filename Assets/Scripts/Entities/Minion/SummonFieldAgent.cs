@@ -244,7 +244,8 @@ public class SummonFieldAgent : MonoBehaviour
 
     private void SettleAt(Vector2 position)
     {
-        if (NavMesh.SamplePosition(position, out NavMeshHit hit, 2f, NavMesh.AllAreas)) position = hit.position;
+        // 에이전트가 없는 소환수도 땅(Layers.GroundAreas)에만 내려앉는다. AllAreas 면 물 위에 선다.
+        if (NavMesh.SamplePosition(position, out NavMeshHit hit, 2f, Layers.GroundAreas)) position = hit.position;
         transform.position = position;
         _velocity = Vector2.zero;
         _hasPath = false;
@@ -445,9 +446,10 @@ public class SummonFieldAgent : MonoBehaviour
 
     private bool TryBuildPath(Vector2 from, Vector2 to)
     {
-        if (!NavMesh.SamplePosition(from, out NavMeshHit start, 1.5f, NavMesh.AllAreas)) return false;
-        if (!NavMesh.SamplePosition(to, out NavMeshHit end, 1.5f, NavMesh.AllAreas)) return false;
-        if (!NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, _path)) return false;
+        // 시작·끝·경로 모두 땅 영역만 쓴다. AllAreas 면 경로가 물을 가로질러 물가에서 멈췄다가 회수됐다.
+        if (!NavMesh.SamplePosition(from, out NavMeshHit start, 1.5f, Layers.GroundAreas)) return false;
+        if (!NavMesh.SamplePosition(to, out NavMeshHit end, 1.5f, Layers.GroundAreas)) return false;
+        if (!NavMesh.CalculatePath(start.position, end.position, Layers.GroundAreas, _path)) return false;
         if (_path.status == NavMeshPathStatus.PathInvalid) return false;
         _cornerCount = _path.GetCornersNonAlloc(_corners);
         _cornerIndex = _cornerCount > 1 ? 1 : 0; // 0번은 출발점이다

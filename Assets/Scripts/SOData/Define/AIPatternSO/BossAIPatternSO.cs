@@ -53,15 +53,9 @@ public abstract class BossAIPatternSO : BaseAIPatternSO
 
     protected RoomInstance GetCurrentRoom(BaseEntity entity)
     {
-        foreach (var room in FindObjectsByType<RoomInstance>(FindObjectsSortMode.None))
-        {
-            Bounds bounds = new Bounds((Vector2)room.transform.position + room.centerOffset, new Vector3(room.roomSize.x, room.roomSize.y, 100f));
-            if (bounds.Contains(entity.transform.position))
-            {
-                return room;
-            }
-        }
-        return null;
+        // 방 찾기는 MapGenerator.RoomAt 한 곳이 맡는다(월드 단위 WorldBounds). 예전 씬 전체 스캔은
+        // roomSize(타일맵 셀 = 월드 2배)로 경계를 만들어 이웃 방을 돌려주곤 했다.
+        return MapGenerator.Instance != null ? MapGenerator.Instance.RoomAt(entity.transform.position) : null;
     }
 
     protected Vector2 GetTacticalPosition(BaseEntity entity, Transform target)
@@ -69,8 +63,8 @@ public abstract class BossAIPatternSO : BaseAIPatternSO
         RoomInstance room = GetCurrentRoom(entity);
         if (room == null) return entity.transform.position;
 
-        Vector2 roomCenter = (Vector2)room.transform.position + room.centerOffset;
-        Vector2 extents = new Vector2(Mathf.Max(0, room.roomSize.x / 2f - 2f), Mathf.Max(0, room.roomSize.y / 2f - 2f)); // 벽에서 2만큼 띄움
+        Vector2 roomCenter = room.WorldCenter;
+        Vector2 extents = new Vector2(Mathf.Max(0, room.WorldSize.x / 2f - 2f), Mathf.Max(0, room.WorldSize.y / 2f - 2f)); // 벽에서 2만큼 띄움(월드 단위)
 
         Vector2 bestPos = entity.transform.position;
         float maxDist = -1f;
@@ -92,7 +86,7 @@ public abstract class BossAIPatternSO : BaseAIPatternSO
         
         // 갈 수 있는 경로인지 확인(NavMesh)
         UnityEngine.AI.NavMeshHit hit;
-        if (UnityEngine.AI.NavMesh.SamplePosition(bestPos, out hit, 2f, UnityEngine.AI.NavMesh.AllAreas))
+        if (UnityEngine.AI.NavMesh.SamplePosition(bestPos, out hit, 2f, entity.WalkableAreas))
         {
             return hit.position;
         }

@@ -197,8 +197,8 @@ public static class WorkshopTrial
         Vector3 pos=room.transform.position+(Vector3)room.centerOffset;
         if (Cursor.HasValue) pos=room.transform.TransformPoint(Cursor.Value);
         else if (anchor!=null) pos=anchor.transform.position-(Vector3)(Vector2)anchor.direction*2;
-        if (NavMesh.SamplePosition(pos,out var hit,4,NavMesh.AllAreas)) pos=hit.position;
-        player.transform.position=pos;
+        if (NavMesh.SamplePosition(pos,out var hit,4,Layers.GroundAreas)) pos=hit.position;
+        player.TeleportTo(pos);
         generator.SetCurrentRoom(room);
         if (Walking)
         {
@@ -208,8 +208,7 @@ public static class WorkshopTrial
             return;
         }
         if (room.roomType is RoomType.Elite or RoomType.Boss) PrepareFoe(room);
-        if (room.roomType is RoomType.Normal or RoomType.Elite or RoomType.Boss or RoomType.Augment)
-            room.StartCombatEvent();
+        if (RoomConnectivity.IsCombat(room.roomType)) room.StartCombatEvent();
         else room.ForceEnter();
     }
 

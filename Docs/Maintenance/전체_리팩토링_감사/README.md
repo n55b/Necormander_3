@@ -178,6 +178,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **검증**: `-Suite Combat`, `-Suite Presentation`(`PlayerControlPlayModeCheck`), Run Scene Transition Check, `-Suite UIResolution`(모달), `-Suite Baseline`(메서드명 검사).
 - **상태(2026-12-05)**: Phase 0 범위 수정됨. 무적 소유자 잠금(`CharacterHealth.AddInvulnerable`/`RemoveInvulnerable`, H04), OnMove의 `IsCCed` 조기 반환 삭제(H03), 일시정지 중 공격 입력 무시, 상호작용 차단에 CC, 로딩 중 Esc(옵션 씬)·Tab(지도) 무시, 사망 시 깜빡임 정지, 입력 차단 소유자 비트 `PlayerController.InputBlockOwner`(A-048: 스폰·씬 로딩·문·대화·제작실 마을 편집이 자기 비트만 켜고 끈다). Phase 2 범위(입력 백엔드·메서드명 검사)는 남았다.
 - **진행(Phase 2 wave 1, 2026-12-06)**: Baseline `CaptureAssets`가 직렬화된 UnityEvent 호출(`Button.onClick`·`PlayerInput` `m_ActionEvents`)의 메서드가 대상 형식에 없으면 실패한다(X04-1, PrefabInstance 덮어쓰기만 있는 호출과 애니메이션 이벤트는 보지 않는다). VillageScene의 깨진 `PlayerStateUI.OpenChangeSkillUI` 호출만 지웠다(X04-2). `Input.mousePosition` 6곳 중 3곳(`CameraTargetController`·`MouseManager`·`SkillCombatUtil`)을 `Mouse.current`로 옮겼다(X04-3, 나머지 `SkillExplainUI`·`CommonTooltipUI`·`RewardCard`는 wave 2·3). `GetAimDir`는 포인터가 없거나 방향이 0이면 `Vector2.zero`다(X04-4). 미사용 액션 5개(MapClick·ScrollWheel·PanDelta·PanHold·Pouch)와 `OnPouch`, 프리팹의 이벤트 항목을 지웠다(X04-6). 검사 `PlayerControlPlayModeCheck.VerifyPointerAim`. 남음: X04-3 나머지, X04-5(`activeInputHandler` 1, wave 3).
+- **진행(Phase 2 wave 2, 2026-12-06)**: `SkillExplainUI.IsPointerOverPanel`이 `Mouse.current`를 읽는다(X04-3, 남은 `CommonTooltipUI`·`RewardCard`는 wave 3). 입력 칸에 글을 치는 동안(`PlayerController.IsTypingInField` = 제작실 `InputFocused`) `DialogueUI`의 키보드 넘기기와 `ShopPopupUI`의 F 닫기를 막는다(X04-7, X14-6의 두 자리, 검사 `WorkshopPresentationCheck` 15c). 남음: X04-5(wave 3).
 
 ### X05 제작실 편집 유실 막기 — high
 - **무엇**: Title 페이지 전용 시험 관문. F7 플레이어 튜닝값은 시험 동안 정적으로 유지한다. Title 페이지 [변경 취소]는 두 번 누르기로 바꾼다. 층 저장 단축키가 튜토리얼 순서 초안을 적용하게 한다. `DraftStore.Open`이 변형을 재연결한다. 생성 뒤에는 `ReloadCheckout`을 부른다. 시작 장비 바로 저장과 빈 장비 생성에 실패 롤백을 넣는다.
@@ -193,6 +194,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: S + S + M · **선행**: 두 스킨 도구는 같은 커밋으로 옮긴다(하나만 지우면 `OptionSceneSkinTool.cs:35`에서 컴파일이 깨진다). 인용 주석과 [작업·검증표](../작업_검증.md)의 `UIKitApply` 행을 고친다. 방 편집 기능을 바꾸면 `RoomWorkshopWindow.SelfCheck.cs`도 고친다.
 - **검증**: 오프라인 컴파일, `-Suite Presentation`, `-Suite Workshop`, `-Suite UIResolution`, Tools > 제작실 > 자동 점검. 각 메뉴를 두 번 실행한 뒤 `git status`가 깨끗한지 확인한다.
 - **진행(Phase 2 wave 1, 2026-12-06)**: 레지스트리 새로고침 메뉴는 `MinionRegistrySO`를 쓰지 않고 빠진 적만 보고한다(플레이 모드 거부, X06-3). 원본 카탈로그 감시가 소품 폴더(`WorkshopBuild.PieceFolders`)·팔레트·`.terrainbrush`도 보고, 카탈로그에 null 프리팹이 있으면 다시 굽는다(X06-5). 방 저장 한 번에 굽기 한 번(X06-6). 플레이 전 자산 스캔은 SessionState `Workshop.AssetsDirty`가 켜졌을 때만 한다(X06-7). 굽기 실패는 오류로 남기고, 플레이 모드가 거부되면 자동 점검·소환수 플레이테스트 대기 표식과 시작 씬을 지운다(`WorkshopBuild.ForgetIfPlayRefused`, X06-8). 검사: 자동 점검 '방 · 카탈로그 굽기' 묶음. 남음: `.cs` 변경은 더러움 표식을 켜지 않는다(키 집합이 코드에 달린 경우는 첫 플레이·`IsStale`의 다른 비교에 맡긴다).
+- **진행(Phase 2 wave 2, 2026-12-06)**: 대화 미리보기 끄기가 대화 UI가 쓰는 대상(`DialogueUI.EditorPreviewTargets`)의 프리팹 덮어쓰기만 `RevertObjectOverride`로 되돌린다(되돌리기 가능, 씬 전용 덮어쓰기는 남김, X06-2, 수동 확인은 아직). 대화 검사 메뉴는 빈 대화를 문제로 센다. 개발용 검사(`DesignerInspectorCheck.Run`)는 플레이 모드를 거부하고 Undo 그룹 단위로 되돌린다(X06-4).
 
 ### X07 씬 전환·암전 실패 출구 — medium
 - **무엇**: `SceneLoader` 실패 분기가 로딩 플래그를 되돌리고 [타이틀로](시험 중이면 제작실로) 출구를 준다. `Fader` 암전 콜백을 try/catch로 감싼다. `GameManager.Start`에 진행이 멈췄을 때의 타임아웃을 둔다. `CreateSettings`를 try로 감싼다. 맵 생성이 실패하면 새 시드로 재시도하고 `_isGenerating`은 finally에서 내린다. 층 가림 중 `cullingMask` 저장에 가드를 둔다. (Phase 3) 미사용 `Fader` UI/Sprite 모드·신호 방송, `SceneLoader`의 죽은 필드·`SceneNames`·`LoadScene`을 지운다.
@@ -308,6 +310,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: S × 3 + M × 3 + L (XL) · **선행**: X04(무적) → X10(가짜 null) → 이 테마. 데이터화는 X22(소리)와 X03(후퇴 bool) 다음에 한다. 굽기 대상이 늘면 `ProjectDataBakeCheck`에 케이스를 더한다.
 - **검증**: `-Suite Combat`, `-Suite CombatPolish`, `-Suite Save`, `-Suite Typography`, `-Suite ProjectContent`·`Workshop`(데이터화), 저프레임 수동.
 - **진행(Phase 2 wave 1, 2026-12-06)**: 새 검사 `DamagePipelineCheck`(PlaytestRegressionCheck가 실행, 8구역)를 먼저 넣고 고쳤다. `Heal`은 실제 회복량만 알린다(X16-1a). 막타로 죽은 빙결 대상은 파쇄하지 않고 `DamageRules.TriggersBleed`는 `BreaksFreeze`로 이름을 바꿨다(X16-1b, X17-15). `ApplyDamage`는 구독자가 예외를 내도 finally에서 사망을 마무리한다(X16-1c). `OnBeforeDeath`는 모든 구독자에게 묻는다(X16-1d). 방어를 보호막보다 먼저 적용한다(X16-1e, 결정 D1, 높은 방어의 보호막이 더 오래 간다). 죽은 적은 `ActiveEnemies`에서 빠지고 다시 켜져도 재등록하지 않는다(X16-1g (1)(2)). 적은 `RefreshFinalStats`를 건너뛴다(X16-1h). `BaseHitBox` 적중 콜백은 피해가 들어갔을 때만 부른다(X16-2a). 플레이어 평타는 `isAlly: true`(X16-2c, 결정 D3). 투사체는 이동 경로를 `Collider2D.Cast`로 쓸고 한 번만 맞힌다(X16-3a). 보스 범위 판정은 몸 하나당 한 번이다(X16-4a). `BossCombat`·`CharacterStatus`·`Projectile`은 `TakeDamage`를 부른다. 남음: X16-1g (3)(`OnPlayerEnteredRoom`은 X20 쪽에서 event로 바꿈), 나머지 `GetDamage` 호출처(wave 2·3), X16-5 이후(wave 2~4).
+- **진행(Phase 2 wave 2, 2026-12-06)**: 소환수 대쉬 밀치기는 `DamageInfo.knockbackDir`로 `CharacterHealth` 한 곳에서 한 번 낸다(슈퍼아머·무적·회피가 막는다, X16-2b, 검사 `DamagePipelineCheck.DashKnockbackFollowsDashDirection`는 방향만 본다: 두 번 밀기는 마지막 밀기가 속도를 덮어 자동 검사로 잡히지 않는다). 사자탈 평타 감속은 AI 패턴(`DualSplitAIPatternSO`)에서 적 데이터 `EnemyMinionDataSO.onHitSlow`·`onHitSlowSeconds`(몬스터 화면 능력치 탭 '적중 효과', 감속 id `EnemyHitSlow`)로 옮겼다(X16-5a, 값 0.5/3·0.3/2 유지, `BaseEntity.BasicAttackInfo`). 적 넉백 회복 시간 상수 `BaseEntity.KnockbackRecover`(X16-7d). 엘리트 내려찍기 원형 판정은 `entity.opponentLayer`, 충격파 고리는 대쉬 통과 회피 규칙 때문에 `Layers.PlayerAndDashMask`를 유지한다(X16-4b). 기본 히트박스 없는 대체 판정에 원 트리거 콜라이더(X16-4c). `BaseEntity` 평타·돌진 적 돌진 피해도 `TakeDamage`. 남음: X16-1g (3), 나머지 `GetDamage` 호출처(wave 3·4), X16-5 나머지 이후.
 
 ### X17 반응 규칙과 HUD 예고 일치 — medium
 - **무엇**:
@@ -316,12 +319,13 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
   - 진입 일격 대상에서 무적인 적을 뺀다. 0스택은 터뜨리지 않는다. 터짐 순서를 고정한다.
   - `FindEntryStrikeTarget`의 우선순위를 가득 찬 적 > 터뜨릴 수 있는 적 > 가장 가까운 적으로 바꾼다. HUD 예고와 실제 교대가 이 함수 하나를 쓴다.
   - 열린 설명창은 교대·진화 때 다시 그린다. `UIPunch` 기준 스케일과 `UIBarMotion` 보호막 보정을 바로잡는다.
-  - 반응형 집합은 `ReactiveTypes` 한 곳에서 정의한다. 장비 트리거 버프는 기본 공격에만 소모된다.
+  - 반응형 집합은 `ReactiveTypes` 한 곳에서 정의한다. 장비 트리거 버프는 기본 공격·스킬에만 소모된다.
 - **왜**: 12-04 피드백으로 넣은 유일한 터짐 예고(스왑 게이지)가 실제 진입 일격과 다른 적을 보고 빛난다. 그래서 플레이어가 8초 교대 쿨을 엉뚱하게 쓴다(C-001 confirmed). 0스택에도 `ReactionBurst`가 나와 장비 버프가 헛나간다. 반응형을 하나 더할 때 한쪽만 고치면 조용히 어긋난다.
 - **효과**: 예고와 실제가 같은 함수로 결정되고, HUD 오표시 5종이 사라진다. `ReactionBurst`는 실제 효과가 있을 때만 나온다. 반응형 정의가 2곳에서 1곳으로 준다.
 - **작업량**: M + S + M · **선행**: `StatusBalanceSO` 수치는 유지한다. 대상 우선순위를 바꾸면 플레이어 동작이 바뀌므로 Combat 회귀를 돌린다. 터짐 순서와 역병 운반자의 '동작당' 규칙(최근 커밋 `84510c46`)은 기획 확인이 필요하다.
 - **검증**: `-Suite Combat`, `-Suite Presentation`, `-Suite UIResolution`, `-Suite Workshop`(Status·Item·Equipment 검사), `-Suite CombatPolish`. 제작실 소환수 F6 시험으로도 본다(출혈 10스택 원거리 적 + 취약 1스택 근거리 적).
 - **진행(Phase 2 wave 1, 2026-12-06)**: `DamageRules.TriggersBleed` → `BreaksFreeze` 이름 바꾸기(X17-15)만 wave 1(X16 묶음)에서 했다. 나머지는 wave 2.
+- **진행(Phase 2 wave 2, 2026-12-06)**: 소환수 자동 공격 한 번 = 반응 동작 하나(`statusActionId`, X17-1). 다시 걸면 긴 남은 시간 유지(X17-2). 진입 일격 대상 `FindEntryStrikeTarget`이 사망·무적을 빼고 시전 조건(`CanCastSummonEntryStrike`)도 본다(X17-3). 0스택은 터지지 않고 지워진다(X17-4). 대상 우선순위 가득 찬 적 > 터뜨릴 수 있는 적 > 가장 가까운 적, HUD '터뜨리기' 예고(`PlayerStateUI.FullBurstReady`)가 같은 함수를 쓴다(X17-5). 진입 일격은 `max(entryStrikeDelay, linkMoveDuration + 0.05초)` 뒤(X17-6). 터짐 순서 출혈 → 취약(`StatusRules.ReactiveTypes`, 출혈 터짐은 같은 일격의 약점 노출을 받지 않는다, 제작실 상태이상 화면 '반응 규칙' 안내, X17-7), `IsReactive`는 그 배열 하나(X17-8). 장비 트리거 버프는 기본 공격·스킬 피해만(X17-9). 열린 설명창이 교대·장비 변경 때 다시 그린다(X17-10). 체력바 보호막 증감은 피해 흔적·회복 번쩍임을 내지 않는다(`UIBarMotion.Rescale`, X17-12). 교대 버프 이름은 `passive.label`(X17-13). `InventoryManager.summonEnhanceLevels`는 직렬화하지 않는다(X17-16). 6.4 결정: 우선순위 위와 같음, 터짐 순서 유지, 역병 운반자 확산은 적중당 한 번 그대로(X17-14 코드 없음). 검사: `SummonCombatPlaytest` '반응 규칙(X17)' 묶음·자동 공격·설명창 교대, `HealingFeedbackValidation`(보호막). 미룸: `reactionPower` 스냅숏, X17-15 나머지·17~19.
 
 ### X18 회피 대쉬·애니메이션 잠금 한 벌로 — medium
 - **무엇**: `MeleeDodgeController.CancelDash()`를 두고 입력 차단·사망·비활성화에서 부른다. 피격 밀림과 대쉬의 속도 경합을 없앤다. `PlayerController`의 옛 대쉬 경로를 퇴역해 대쉬 수치를 한 벌로 줄인다. `CancelPlayerAttack`에 hadSwing 가드를 둔다. 취소 복붙 5곳은 `InterruptAttack` 하나로 모은다. Idle/Walk 상태 패턴 3파일은 `bool?` 하나로 바꾼다. `HandPoseCatalog` 캐시를 고친다.
@@ -338,6 +342,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: M × 4 (L) · **선행**: X03과 같은 `SamplePosition` 규칙을 쓴다. 조회 헬퍼 치환은 피격 핫패스라 따로 확인한다.
 - **검증**: `-Suite Dungeon`, `-Suite World`, `-Suite Combat`(`CombatMovementCheck`), `-Suite Performance`(선택).
 - **진행(Phase 2 wave 1, 2026-12-06)**: 지상 NavMesh 영역 `Layers.GroundAreas`(UnsteppableArea 제외)와 `BaseEntity.WalkableAreas`, 맵 생성·방 이벤트·분열의 샘플을 바꿨다(X19-1 일부, 나머지 `AllAreas` 자리는 wave 2). 방 월드 좌표 `RoomInstance.WorldSize`·`WorldCenter`·`WorldBounds`와 `MapGenerator.RoomAt`(X19-3). 분열 적은 죽은 방을 `RoomAt`으로 찾고 `DataManager.CreateUnit`(분열 몸 프리팹을 그대로)으로 만들어 그 방에 등록한다(X19-6). 검사 `DungeonLayoutCheck`(방 좌표·물 칸·분열이 방에 남음).
+- **진행(Phase 2 wave 2, 2026-12-06)**: 남은 `NavMesh.AllAreas` 자리(본마스터 워프·2페이즈 워프·도주·보스 전술 위치·엘리트·돌진 적 복구·`SummonFieldAgent`·제작실 시험 배치·바닥 보상·벤치)를 `WalkableAreas`·에이전트 `areaMask`·`Layers.GroundAreas`로 바꿨고, Baseline이 `Assets/Scripts`의 `NavMesh.AllAreas`(주석·`Layers.cs` 제외)를 실패로 본다(X19-1, 0곳). 엘리트 짧은 돌진은 비행 중 에이전트를 끄고 착지 직후 복구하며 착지점은 `SkillCombatUtil.GetSafeDestination`(X19-2). 보스 방 찾기는 `MapGenerator.RoomAt`(X19-3 (c)(d)). 방 크기·중심은 `WorldSize`·`WorldCenter`(보스 전술·궁수 보스·엘리트·화살 함정·방 이벤트·엘리트 아레나, X19-4·X20-16, 본마스터 `TryGetArenaRect`는 결정 4b로 유지). 내려찍기 고리는 보스 위치에서 가장 먼 방 모서리까지(`SlamReach`, X19-5, `slamWaveExpandTime` 1.8 유지). 플레이어 순간이동은 `PlayerController.TeleportTo` 하나(문·지도·스폰·제작실 배치, 몸과 Transform을 함께 옮김, X19-8). 지도 이동은 `MapGenerator.SafeArrival`에 내리고 암전 동안 입력을 막는다(`InputBlockOwner.MapTeleport`, 로딩 중 무시, X19-9·X24-4). 검사: `DungeonLayoutCheck` `VerifyMapTeleport`·`VerifyArrowTraps`·문 이동 몸 동기화, `EliteTelegraphCleanupCheck.VerifyMiniCharge`, `EnemyAIDecisionCheck` `CheckSlamReach`·`CheckLayerMasks`. `AIPatternSO.PlayerTarget()`(T25-target)을 더했고 호출처 전환은 wave 3·4.
 
 ### X20 방 이벤트·보상·맵 생성 규칙의 단일 원본 — medium
 - **무엇**: `MarkCleared(bool notify)`로 '문 열기'와 '클리어 알림'을 나눈다. 엘리트 스폰 실패에도 보스와 같은 가드를 둔다. Normal/Elite/Boss의 상자·포탈·적 등록은 공용으로 옮긴다. 보상 카드 수, 후보 판정, 카드 구성은 각각 한 곳에서 정하고, 제작실 요약도 같은 `VillagePool` 결과를 쓴다. 증강 보상은 상자에 넘긴다. 연결 규칙(`HasAccess`)은 한 곳으로 모으고 쌍둥이를 지운다. 방마다 `seed ^ gridPos`로 RNG를 만들어 웨이브와 스폰을 재현한다. 엘리트 후보 풀은 `EligibleFloorElites`를 쓴다. `RoomConnectivity.IsCombat`을 만든다.
@@ -346,6 +351,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: M × 3 (L) · **선행**: `MarkCleared` 호출부를 전수 확인한다. B-022·B-025는 Phase 0에서 먼저 한다. 마을 소환수 무작위화는 기획 결정이다.
 - **검증**: `-Suite Dungeon`(같은 시드 2회 + 현재 씬 재생성), `-Suite World`, `-Suite Performance`(시드 907로 2회 로드해 웨이브가 같은지 보는 항목 추가), `-Suite CombatPolish`(바닥 보상), `-Suite Workshop`(MinionCheck 경고 케이스).
 - **진행(Phase 2 wave 1, 2026-12-06)**: 방 연결 규칙은 `RoomConnectivity.PairDoors`·`HasAccess`·`IsCombat` 하나다. 보상 상자 `RoomRewardBox.SpawnFor`·`PlayOpen`, 포탈 `FloorProceedPortal.OpenFor`, 보스 체력바 `BossHPBarUI.ShowFor`, 슈퍼아머 `NormalRoomEvent.ApplySuperArmor`로 중복을 모았다. 증강 보상은 방 상자에 실린다(`ActiveAugment.TakePendingReward`). 방 무작위는 맵 시드·층·칸에서 정해진다(`RoomInstance.SpawnRandom`, X20-7). 층 군집 풀 `MapGenerationDataSO.ClustersForFloor`·`LastBossFloor`(가장 높은 층 보스가 게임 클리어, 몬스터 화면 '최종(게임 클리어)' 표시). 보상 후보 일치·상점 5개 상한 삭제·빈 소환수 보상 'None' 카드 삭제, `ShopRoomEvent`의 전역 검색 삭제, 보상 카드 수 상수 `RewardSelectionUI.CardCount`(X20-8, 검사는 `WorkshopMinionCheck`). 검사: `RoomTilemapCheck.VerifyDoorGraph`, `RoomEventRuleCheck`, `DungeonLayoutCheck`(시드 재현), `CriticalItemsCheck`, `WorkshopMonsterCheck` 26. 남음: X20-2 WorkshopTrial 자리(wave 2), X20-16~18(미룸), X20-19는 결정 D4로 유지. `InventoryManager.AddMinionOrIncreaseQuantity`는 호출 0(Phase 3 삭제). `Monster Mask.prefab`의 `minionData`가 `Enemy Small Lion`을 가리키는지(가면 분열체 능력치)는 기획 결정이 필요하다.
+- **진행(Phase 2 wave 2, 2026-12-06)**: `WorkshopTrial.PositionPlayer`가 `RoomConnectivity.IsCombat`을 쓴다(X20-2). X20-16은 X19-4에 흡수(화살 함정 조준이 방 안).
 
 ### X21 적 AI 브레인 정리(본마스터·엘리트·소환수 에이전트) — medium
 - **무엇**:
@@ -381,6 +387,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 7개 Game View 크기에서 논리 폭이 같아진다. 셰이더가 약 40줄 줄고 팔레트 좌표 하드코딩이 6곳에서 1곳이 된다. 전투 피해를 깨는 잠재 지뢰 1개와 연출 버그 4개가 사라진다.
 - **작업량**: M × 3 + S × 2 (L) · **선행**: X27의 렌더 성능 작업보다 먼저 한다(같은 `WorldAtmosphere.shader`). 효과마다 캡처를 비교한다. 정적 구독은 도메인 리로드 ON을 전제로 한다.
 - **검증**: `-Suite ArtDirection`([렌더링 검수](../픽셀아트_렌더링_검수.md) 캡처와 비교), `-Suite UIResolution`, `-Suite RenderBudget`, `-Suite Typography`, `-Suite World`, `-Suite CombatPolish`.
+- **진행(Phase 2 wave 2, 2026-12-06)**: `FeedbackCue` 배열 크기는 enum 최대값 + 1(X23-1). 적 반동은 `PolishFeedback.ResolvedHit`(정적 구독, 방향 규칙은 옮기기 전과 같음)이 맡고 `WorldSparkField.Hit`은 입자만 낸다(X23-2·3). `PlayerFeedback`은 켜질 때 충전·준비·대쉬 상태를 맞춘다(X23-4). LowHealth 레시피 null 가드(X23-5), 빙결 파편이 색을 유지(X23-6), `DropLand`·`RarityGlow` 한 프레임 여러 번(X23-7), 친 소환수의 단계·색(X23-8), 사망 때 예고 점멸 정지(X23-9), 빙결 VFX는 프리팹 칸만(Resources 대체 삭제, X23-10). 피해 숫자 잉크·블룸·태양 하이라이트·화면 디더는 640×360 논리 픽셀 기준(배율 = 렌더 타깃 높이 / 360, `Dither Screen Fade.mat` `_PixelSize` 1, X23-11, 결정 D1). 공용 include `Assets/Shaders/PixelArt/PixelCommon.hlsl`(Hash·Noise·PaletteUV, X23-12, `FloorTravelBackdrop`은 자기 잡음 유지 D5). 호버 주입은 `UIHoverMotion.AttachToAllControls`(X23-13). `PixelText` null 가드(X23-14), 픽셀 단위 `PixelViewport.WorldUnitsPerPixel`(X23-16), `MissingGlyphs`는 제작판만(X23-17). 검사: `ArtDirectionPlayModeCheck.VerifyFeedbackOwnership`, `PlayerControlPlayModeCheck.VerifyFeedbackSeed`, `UiResolutionCheck` `VerifyEffectPixels`·`VerifyDetachedLabel`, `FeedbackSetup.Validate`(빙결 VFX 칸). 남음: X23-15(wave 3), X23-18~21·D6(미룸).
 
 ### X24 UI 수명·미니맵·툴팁 — medium
 - **무엇**: 미니맵 `RefreshMap`은 바뀐 방만 갱신하고, 닫힌 전체 지도는 열 때 그린다. 대화 UI가 해체될 때는 콜백을 버리고 `Forget`한다. 팝업 열림·닫힘 이벤트는 실제로 열고 닫았을 때만 보낸다. 키워드 호버는 `KeywordTooltipController` 하나로 통일하되, 좌표 변환과 마스크를 먼저 넣는다. 툴팁에 소유자 개념을 둔다. 상점 카드 흔들기는 `OnDisable`에서 원위치로 돌린다. 효과 없는 `startScale`을 지운다.
@@ -388,6 +395,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 문 이동 프레임의 Instantiate/Destroy가 바뀐 방 수에 비례하게 된다(측정 필요). 해체 중 게임 로직이 실행되는 경로가 사라진다. 키워드 판정 규칙이 3개에서 1개로 줄고, 약 60줄, 파일 1개, 프리팹 컴포넌트 3개가 지워진다.
 - **작업량**: M + S + M + M (L) · **선행**: X07(Fader 예외)을 먼저 하면 회귀 중 소프트락 위험이 준다. 이름 변경은 `FormerlySerializedAs`로 한다.
 - **검증**: `-Suite Performance`, `-Suite Dungeon`, `-Suite Presentation`, `-Suite Typography`, `-Suite UIResolution`, `-Suite Workshop`(UI 스타일·SkinUses).
+- **진행(Phase 2 wave 2, 2026-12-06)**: 대화 UI가 꺼지면 콜백을 버리고 `UIPopUpManager.Forget`, 입력 차단과 닫힘 알림은 그대로(X24-7). `PlayGreeting`은 일찍 끝나도 완료 콜백을 부른다(X24-8). NPC 팝업 열림·닫힘 알림은 `UIPopUpManager.Open` 성공·닫힘 콜백에서만(X24-9, 옛 `PopUpUI`·`ClosePopUpUI`·`CloseAll` 삭제). 보상 선택창은 실제로 열렸다 닫힐 때만 'Reward' 알림(X24-10). 상점 카드 흔들기는 `OnDisable`에서 원위치(X24-19). 지도 이동 입력 차단(X24-4)은 X19-9와 함께. 검사: `PresentationRegressionCheck.VerifyUiLifetime`·`VerifyCompanionChoices`(Reward 알림 수). 남음: 미니맵 부분 갱신·키워드 툴팁 통일(wave 3).
 
 ### X25 제작실 표시를 런타임 판정과 일치 — medium
 - **무엇**: 목록 ⚠, 표 요약, 비교 평균은 초안 값을 먼저 읽는다. 아이템 '꺼짐' 판정은 `CanOfferItem`과 같게 한다. 제작실도 `KoLabel` 범위(min/max 29개)를 적용한다. 반영 시점과 번역 대상 문구를 바로잡고, 대사 번역의 갈라짐을 검사한다. 마을 저작 조명은 `LightingPreview.Base` 슬롯에 두고, F7 조명 저장 대응표는 `LightingPreview.ToSettings`로 옮긴다. 상태이상 이름, 강화 비용 공식, 고정/비율 규칙은 원본 한 곳에서 파생한다. 소환수 강화 카드에 대시 피해 +20% 줄을 넣는다.
@@ -396,6 +404,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: M + S + M + S · **선행**: X12(초안 우선 값 헬퍼) 다음. 상태이상 이름은 `DesignerInspectorLabels.EnumLabel`을 바로 쓴다(6.3 #4 결정으로 라벨 사전이 모든 빌드에 남아 X09의 'EnumLabel 분리' 선행은 없어졌다).
 - **검증**: `-Suite Workshop`(미저장 행 경고 수 단언), `-Suite Typography`, `-Suite ArtDirection`·`Presentation`(조명).
 - **진행(Phase 2 wave 1, 2026-12-06)**: 초안 우선 읽기 `DraftStore.Pending`·`Refs`·`PendingOn`(X25-1). 장비 강화 트리·경고(X25-3)·아이템 경고(X25-4)·아이템 요약(X25-5)·소환수 경고·트리(X25-6)가 미저장 초안을 읽는다. 마을 소환수 선택은 `MinionSelectNPC.VillagePool`(기본형 앞 `RewardSelectionUI.CardCount`개, 결정 D2). 패턴 참조 필터(X25-7), 상태이상 이름(X25-18), 강화 카드 대쉬 피해 줄(X25-19, 결정 D3), `ShopRegistrySO.EnhanceCost`(X25-20), 새 검사 `StatReadRuleCheck`(`ItemAuthoring` 고정·비율 전용 표 대 `CharacterStat` 읽기, -Suite Combat, X25-21). 번역 화면에 `KeywordTextTable`(X25-11). 조명: `LightingPreview.Base`(마을 DATA 조명)·`Current`, F7·F8 복원은 `Active`만 지운다(X25-14, 결정 D1), 저장 칸 표 `LightingPreview.ToSettings`(X25-15), 연결 중 마을 문서는 로컬 `village.json`을 읽지 않는다(X25-16), 중복 `WorkshopId` 경고(X25-17). 남음: 나머지 X25(wave 2).
+- **진행(Phase 2 wave 2, 2026-12-06)**: 몬스터 목록 ⚠·비교 평균·표 dps%/ehp%가 같은 등급 다른 적의 미저장 초안을 읽는다(X25-2, 방어 상한 `CharacterStat.MAX_DEF_PERCENT`). 제작실 숫자 칸이 `[Range]` > `KoLabel(label,min,max)` > `[Min]` 범위를 쓴다(`ProjectParameters.Range`, X25-9). 절벽 높이 반영은 '다음 층부터'(X25-10). 번역 대사의 빈 줄은 ko 같은 키 줄로 채우고 빌드는 순서·빈 줄을 경고만 한다(X25-12). 라벨 사전 중복 키 10개 정리와 `DesignerInspectorCheck.RunWordKeys`(-Suite Typography, X25-22). AI 탭은 패턴이 읽지 않는 상속 칸(`spawnTelegraph`, 본마스터 `wallCheckRadius`·`minRingTelegraphLead`)을 숨긴다(`ProjectParameters.HiddenFor`, T21·A-136, `RangedAIPatternSO.OnEnable`의 에셋 덮어쓰기 삭제). 몬스터 능력치 탭에 '적중 효과'(X16-5a). 검사: `WorkshopMonsterCheck` 7·9·13, `WorkshopSoundCheck` 범위, `ProjectDataBakeCheck.Dialogue`. 남음: 나머지 X25(wave 3).
 
 ### X26 현지화·문화권 — medium
 - **무엇**: 런타임 `CultureInfo`를 `SubsystemRegistration`에서 Invariant로 고정한다. `GroundItem`의 `P0`와 `ItemEffect.Num`의 서식을 명시한다. 영어 지원 범위를 정한다. 지원하지 않으면 언어 선택을 숨기고 끝낸다. 지원하면 HUD·상점·튜토리얼·게임오버 리터럴(약 50개 문구)을 Loc 키로 옮긴다. 피해 숫자의 표시 문구와 분기 키를 분리한다.
@@ -404,6 +413,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **작업량**: S(고정·숨김) + L(번역 이관) · **선행**: 번역 범위는 사용자가 정한다. 문구를 더하면 Tools > UI > Rebuild Pixel Font Atlases를 실행한다.
 - **검증**: `-Suite Typography`, `-Suite UIResolution`, `-Suite CombatPolish`(피해 숫자 색), OS 로캘 de-DE·tr-TR 수동.
 - **진행(Phase 2 wave 1, 2026-12-06)**: 런타임 `RuntimeCulture`가 `CurrentCulture`·`DefaultThreadCurrentCulture`를 Invariant로 고정한다(에디터는 도메인 리로드마다, `CurrentUICulture`는 그대로, X26-1). 백분율은 `{x * 100f:0}%`(X26-2). `DialogueTableSO` 로캘 오류를 SO당 한 번 기록(X26-4). 검사 `PixelTypographyCheck.CheckInvariantNumbers`(de-DE). 언어 선택(X26 영어 범위)은 사용자 결정 대기라 wave 2로 남겼다.
+- **진행(Phase 2 wave 2, 2026-12-06)**: 사용자 결정 X26 = A(한국어 우선, 2026-12-06). OptionScene 언어 줄(`Panel_LanguageOption`)과 `OptionManager` 언어 코드를 지웠고, Localization Settings 시작 선택기에서 `PlayerPrefLocaleSelector`를 뺐다(예전에 English를 고른 플레이어도 다음 시작은 ko). 시작 로캘은 실행 인수 `-language=` 다음 ko다. en 표·`DATA/LOCALIZATION`·제작실 번역 화면·`-language=` 인수는 남긴다. GameClear 문구는 그대로(X26-8). 검사: `PresentationRegressionCheck` OptionScene 블록(드롭다운 없음·PlayerPref 선택기 없음). **영어 로캘 범위(나중 작업)**: 영어 로캘에서는 플레이어가 보는 모든 글이 실제로 영어로 보여야 한다. 번역은 나중에 추가한다. 지금 번역되지 않은 곳: HUD·튜토리얼·상점·게임 오버의 하드코딩 문구 약 50개(예: `ShopPopupSlot` '판매 완료'·'구매'·'골드 부족', `ShopPopupUI` '보유 골드'), 콘텐츠 SO의 이름·설명(아이템·상태이상·소환수·장비 등 보상 카드 밖의 표시), 대사 DATA(ko만 있음). 목록은 [현지화 안내](../../Guides/현지화_안내.md)에도 있다. Phase 3: UI 표의 `Btn_Language` 키는 이제 쓰지 않는다.
 
 ### X27 성능(측정 먼저) — medium
 - **무엇**:
@@ -458,7 +468,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 
 Phase 1 진행(2026-12-06): wave 1·2(X07, X08 대부분, X09 대부분, X10 가드, X11, X12, X14, X15-1~6)와 wave 3(X10 치환·정적 리셋, X13 T10·T11)을 마쳤고, wave 4는 문서 마감(작업·검증표 빌드 경계 행, 툴 사용 가이드 방 삭제·붙여넣기·저장 태그, 이관 계획 9장)을 마쳤다. 각 테마의 **진행** 줄을 본다. wave 4의 Unity 작업(아틀라스 다시 굽기 X15-3d `80e458ad`, SOData 일괄 재직렬화 X15-7 `06ee8373`)과 마감 스위트(Typography·Save·Workshop·ProjectContent·Windows·RenderBudget)도 마쳐 **Phase 1을 완료했다**(2026-12-06). RenderBudget의 창 검사 기대값은 렌더 타깃이 창 해상도를 따르는 현재 설계에 맞췄고, 첫 측정의 Analytic-Low p99 17.7ms는 재측정에서 2.7ms라 측정 소음으로 본다(프레임 시간 상한 확정은 X08-15b). Phase 1 밖으로 미룬 것: X07-4(새 시드 재시도), X08-15b(프레임 시간 상한, 기준 장치 측정 뒤), X08-16·X10-D(X28), X09-11(회사·제품명·번들 ID, 6.4), X12-11·X12-15, X13 T12·T13(Phase 2), X14-6(X04), X15-4c·4d·8·9.
 
-Phase 2 진행(2026-12-06): wave 1(X16 피해 파이프라인 핵심, X18 대쉬·애니메이션, X20·X19 일부 방 규칙·좌표, X22 소리 문, X25 제작실 초안 우선·조명 기본값, X26 문화권, X04-1·2·3·4·6, X06-3·5~8)을 마쳤다. 각 테마의 **진행(Phase 2 wave 1)** 줄을 본다. wave 2~4가 남았다.
+Phase 2 진행(2026-12-06): wave 1(X16 피해 파이프라인 핵심, X18 대쉬·애니메이션, X20·X19 일부 방 규칙·좌표, X22 소리 문, X25 제작실 초안 우선·조명 기본값, X26 문화권, X04-1·2·3·4·6, X06-3·5~8)을 마쳤다. 각 테마의 **진행(Phase 2 wave 1)** 줄을 본다. wave 2(X16-2b·4b·4c·5a·7d, X17 대부분, X19-1·2·3·4·5·8·9 — `NavMesh.AllAreas` 0곳, X20-2·16, X23 대부분, X24-4·7·8·9·10·19, X25-2·9·10·12·22·T21, X26 언어 선택(결정 A), X04-3·7, X06-2·4)도 마쳤다(**진행(Phase 2 wave 2)** 줄). wave 3·4가 남았다.
 
 Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 → X06 → 2.1 표. 앞 둘이 다음 단계의 검사 신호를 만든다. X03과 X04는 서로 독립이다.
 
@@ -569,10 +579,10 @@ Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 �
 
 - 어느 층 보스가 게임 클리어인가(B-026·D1-006·D2-006): **적용(2026-12-05)**: `floorBosses`에서 보스가 있는 가장 높은 층만 런을 끝낸다(클리어 창). 그 아래 층 보스는 보상 상자와 다음 층 포탈을 낸다.
 - 공격 쿨타이머의 의미(A-023): 지금은 공격·경직 중 멈춰서 실제 빈도가 데이터의 약 절반이다. 바꾸면 ATKSPD를 다시 조정해야 한다.
-- 보호막과 방어의 적용 순서(A-180), 반응 터짐 순서(A-221), 역병 운반자의 '동작당' 규칙(B-131).
+- 보호막과 방어의 적용 순서(A-180), 반응 터짐 순서(A-221), 역병 운반자의 '동작당' 규칙(B-131): **적용(2026-12-06)**: 방어가 보호막보다 먼저(X16-1e), 터짐 순서 출혈 → 취약 유지, 역병 운반자 확산은 적중당 한 번 그대로, 진입 일격 대상은 가득 찬 적 > 터뜨릴 수 있는 적 > 가장 가까운 적(X17).
 - 마을 소환수 선택을 무작위로 할지(B-009), 데모의 PlayerPrefs 초기화 범위(B-155).
 - 회사·제품명과 번들 ID(D2-104). 세이브 경로가 함께 바뀐다.
-- 영어 지원 범위(X26).
+- 영어 지원 범위(X26): **결정(2026-12-06): A, 한국어 우선.** 언어 선택 줄을 지우고 시작은 ko(`-language=` 인수만). 번역은 나중에 한다(X26 진행 줄의 미번역 목록).
 
 ### 6.5 작업 뒤 고칠 문서
 

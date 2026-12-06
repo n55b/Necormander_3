@@ -233,6 +233,8 @@ public static class EliteTelegraphCleanupCheck
             Check(ranged.GetType().GetField("_chasePathTarget", Private).GetValue(ranged) == null,
                 "a ranged enemy that just fired retreats instead of finishing its chase path (destination " + archerAgent.destination + ")");
 
+            VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
+
             // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
             SetField(archer.Stats.Health, "isDead", true);
             archer.enabled = true;
@@ -250,6 +252,59 @@ public static class EliteTelegraphCleanupCheck
             navMesh.Remove();
             Object.DestroyImmediate(data);
         }
+    }
+
+    /// <summary>
+    /// X19-2·X16-4c: 엘리트 도약 찍기. 체공 중에는 에이전트를 꺼서(켜 두면 착지 뒤 옛 자리로 튄다) Transform 이 몸을 옮기고,
+    /// 끊기면 CancelAttack 이, 끝까지 가면 루틴이 에이전트를 NavMesh 위에 다시 켠다. 착지점은 벽 앞이고,
+    /// 프리팹 없는 기본 판정에도 콜라이더가 있어야 피해가 난다. 체공 시간 0 으로 돌려 프레임 진행 없이 끝까지 본다.
+    /// </summary>
+    private static void VerifyMiniCharge(Vector3 start, List<Object> spawned)
+    {
+        // 착지점은 SkillCombatUtil.GetSafeDestination을 거치는데, 맵 생성기가 있으면 Ground 타일을 요구한다.
+        // 합성 NavMesh·벽이 세상의 전부인 빈 씬(RunBatch)에서만 의미가 있으므로, 실제 던전 씬에서 메뉴로 돌리면 건너뛴다.
+        if (MapGenerator.Instance != null)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: MapGenerator가 있는 씬이라 도약 찍기 검사를 건너뜀(빈 씬 RunBatch에서 확인).");
+            return;
+        }
+        var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+        spawned.Add(brain);
+        brain.stabHitboxPrefab = null;
+        var elite = SpawnEnemy("Elite leap test", start, brain, spawned);
+        var agent = elite.GetComponent<NavMeshAgent>();
+        var wall = new GameObject("Elite leap wall") { layer = Layers.Wall };
+        spawned.Add(wall);
+        wall.transform.position = start + Vector3.right * 2.5f;
+        var wallBox = wall.AddComponent<BoxCollider2D>();
+        wallBox.size = new Vector2(.2f, 4f);
+        Physics2D.SyncTransforms();
+
+        // 체공 중 피격: 꺼 둔 에이전트를 취소 경로가 켠다.
+        elite.IsAttacking = true;
+        var flight = elite.StartCoroutine((IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 60f));
+        SetField(brain, "_basicAttackCoroutine", flight);
+        Check(!agent.enabled, "the elite leap turns its agent off during the flight");
+        elite.CancelAttack();
+        Check(agent.enabled && agent.isOnNavMesh, "a leap cancelled mid-air re-enables the agent on the NavMesh");
+
+        elite.transform.position = start;
+        agent.Warp(start);
+        var land = (Vector2)Call(brain, "ResolveLandingPoint", elite, (Vector2)start, Vector2.right, brain.miniChargeDistance);
+        Check(land.x + brain.miniChargeCheckRadius <= wallBox.bounds.min.x + .01f && land.x > start.x,
+            $"the leap lands short of the wall (landing {land.x - start.x:0.00} from start, wall face {wallBox.bounds.min.x - start.x:0.00})");
+
+        var leap = (IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 0f);
+        for (int i = 0; i < 16 && leap.MoveNext(); i++) { } // WaitForSeconds 는 수동 진행에서 건너뛴다
+        Check(Vector2.Distance(elite.transform.position, land) < .05f, "the elite lands on the telegraphed point");
+        Check(agent.enabled && agent.isOnNavMesh && !agent.hasPath, "a finished leap restores a stopped agent with no stale path");
+
+        var hitbox = Object.FindObjectsByType<BaseHitBox>(FindObjectsSortMode.None)
+            .FirstOrDefault(h => h.name == "Elite_Telegraph_Circle" && Vector2.Distance(h.transform.position, land) < .01f);
+        Check(hitbox != null, "the leap spawns its fallback hitbox at the landing point");
+        Check(hitbox.TryGetComponent(out CircleCollider2D circle) && circle.isTrigger && Mathf.Approximately(circle.radius, .5f),
+            "the fallback leap hitbox has a radius-0.5 trigger collider so it can deal damage");
+        brain.OnAttackCancelled(elite);
     }
 
     private static EnemyController SpawnEnemy(string name, Vector3 position, AIPatternSO brain, List<Object> spawned)

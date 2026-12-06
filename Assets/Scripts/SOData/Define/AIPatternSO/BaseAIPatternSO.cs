@@ -294,7 +294,8 @@ public class BaseAIPatternSO : AIPatternSO
         Vector3 randomDir = new Vector3(Mathf.Cos(finalAngle), Mathf.Sin(finalAngle), 0f);
         Vector3 fleeTarget = entity.transform.position + randomDir * fleeDistance;
 
-        if (NavMesh.SamplePosition(fleeTarget, out NavMeshHit hit, fleeDistance, NavMesh.AllAreas))
+        // 에이전트가 실제로 밟을 수 있는 영역만 본다(AllAreas 면 물·구덩이 위 지점을 골라 그 앞에서 멈춘다).
+        if (NavMesh.SamplePosition(fleeTarget, out NavMeshHit hit, fleeDistance, entity.WalkableAreas))
         {
             return hit.position;
         }

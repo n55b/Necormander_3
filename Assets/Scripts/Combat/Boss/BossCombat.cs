@@ -4,10 +4,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 보스 패턴들이 공유하는 <b>단일 피해 판정 경로</b>.
-/// 기존엔 각 패턴에 "무적/사망/대쉬무적(Player_Dash) 체크 후 GetDamage" 가 흩어져 복붙돼 있었고
-/// (BaseHitBox 경로와도 이원화), i-frame 규칙이 여러 곳에 있어 바꿀 때 일부만 갱신될 위험이 있었다.
-/// 여기로 모아 데미지 경로를 하나로 통일한다.
+/// 보스 패턴의 즉발 범위·고리 판정 경로. 보스 패턴의 피해는 두 길로 들어간다:
+/// 이 클래스(DealCircle·ExpandingRing 등, 무적·사망·대쉬무적(Player_Dash) 확인 후 TakeDamage)와
+/// 히트박스 프리팹(BaseHitBox). 두 길은 같은 i-frame 규칙을 쓰므로 규칙을 바꾸면 둘 다 고친다.
 /// </summary>
 public static class BossCombat
 {

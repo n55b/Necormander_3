@@ -330,7 +330,8 @@ public class EquipmentInventoryManager : MonoBehaviour
     /// <summary>다음 플레이어 기본/스킬 타격에 발동형 버프 데미지 보너스를 태우고 소비한다(대쉬 제외).</summary>
     private void HandleTriggerBeforeDamage(CharacterHealth target, ref DamageInfo info)
     {
-        if (_triggers.Count == 0 || info.category == DamageCategory.DashAttack) return;
+        // 기본 공격·스킬 타격만 버프를 쓴다. 대쉬와 출혈 터짐(Debuff) 같은 부수 피해가 버프를 먹어 버리면 안 된다.
+        if (_triggers.Count == 0 || (info.category != DamageCategory.BasicAttack && info.category != DamageCategory.Skill)) return;
         if (!IsPlayerObject(info.attacker)) return;
         int level = _equipped != null ? _equipped.enhanceLevel : 0;
         for (int i = 0; i < _triggers.Count; i++)

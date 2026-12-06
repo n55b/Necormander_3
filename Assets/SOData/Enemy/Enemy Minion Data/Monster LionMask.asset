@@ -51,6 +51,8 @@ MonoBehaviour:
   attackType: 0
   tier: 0
   isPhaseVariant: 0
+  onHitSlow: 0.5
+  onHitSlowSeconds: 3
   aiPattern: {fileID: 11400000, guid: b1bf31aae6e40ed45a5247df568f0e2f, type: 2}
   AttackSound: {fileID: 0}
   minionPrefab: {fileID: 6906322067675149183, guid: e832ce6b5994dd7439cad5690d036f61, type: 3}

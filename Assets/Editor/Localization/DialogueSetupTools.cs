@@ -46,6 +46,14 @@ public static class DialogueSetupTools
         foreach (var id in ids)
         {
             var lines = table.Get(id);
+            // ProjectDialogue.Apply는 줄이 0개인 대화도 만들 수 있다. 첫 줄을 읽다 멈추지 말고 문제로 센다(D2-097).
+            if (lines == null || lines.Count == 0)
+            {
+                sb.AppendLine($"[{id}]  0 줄   | (빈 대화)");
+                sb.AppendLine($"NG  {id}: 줄이 하나도 없다 — 재생하면 아무것도 안 뜨고 바로 끝난다.");
+                problems++;
+                continue;
+            }
             // 첫 줄을 같이 찍는다. 어느 대화인지 알아보기도 쉽고,
             // 따옴표 안의 쉼표가 제대로 한 칸으로 붙었는지 여기서 눈으로 확인된다.
             sb.AppendLine($"[{id}]  {lines.Count} 줄   | {lines[0].text}");
@@ -164,14 +172,14 @@ public static class DialogueSetupTools
 
         bool on = ui.EditorPreviewToggle();
 
-        // 끌 때는 프리팹 오버라이드까지 되돌린다. 미리보기가 이름칸/대사/슬롯 색을 직접
-        // 건드리기 때문에, 그냥 패널만 끄면 견본 문장("본 마스터" 등)이 씬 인스턴스의
-        // 오버라이드로 눌러앉는다. 런타임엔 어차피 덮어써져서 티는 안 나지만
-        // 오버라이드 목록이 지저분해지고, 나중에 프리팹을 고쳐도 안 따라온다.
-        if (!on && PrefabUtility.IsPartOfPrefabInstance(ui.gameObject))
+        // 끌 때는 미리보기가 건드린 오브젝트의 프리팹 오버라이드만 되돌린다. 그냥 패널만 끄면 견본 문장("본 마스터" 등)이
+        // 씬 인스턴스의 오버라이드로 눌러앉아 나중에 프리팹을 고쳐도 안 따라온다. 인스턴스 전체를 되돌리면 씬에서만 고친
+        // 다른 값까지 실행 취소 없이 지워졌다(D2-046). 건드린 오브젝트에 디자이너가 직접 둔 오버라이드는 함께 되돌아간다.
+        if (!on)
         {
-            var root = PrefabUtility.GetOutermostPrefabInstanceRoot(ui.gameObject);
-            PrefabUtility.RevertPrefabInstance(root, InteractionMode.AutomatedAction);
+            foreach (var target in ui.EditorPreviewTargets())
+                if (PrefabUtility.IsPartOfPrefabInstance(target))
+                    PrefabUtility.RevertObjectOverride(target, InteractionMode.UserAction);
         }
 
         EditorUtility.SetDirty(ui);

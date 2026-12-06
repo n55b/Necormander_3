@@ -372,6 +372,41 @@ public static class SummonCombatPlaytest
         Check(damageReceived > damageBeforeAuto || enemyHealth.IsDead, "자동 공격 피해 적용");
         if (!enemyHealth.IsDead && !a0.IsLinking)
             Check(Vector2.Distance(a0.transform.position, enemy.transform.position) >= skills.MinEnemyGap - 0.2f, "소환수가 적과 겹치지 않음");
+        // 자동 공격 1회의 모든 타격은 동작 번호 하나를 나눈다 → 반응형 상태이상은 휘두름당 REACTIVE_STACKS_PER_ACTION 만 쌓인다(X17-1).
+        // 데이터의 자동 공격에는 지금 상태이상이 없어 에셋 값을 잠시 출혈·2타로 바꾸고 finally 에서 되돌린다.
+        {
+            var autoData = a0.Data;
+            var savedStatus = autoData.finisher.onHitStatus; int savedHits = autoData.finisher.hitCount;
+            var enemyStatus = enemy.GetComponentInChildren<CharacterStatus>();
+            var ids = new List<long>();
+            int startCount = a0.AutoAttackCount;
+            // 바꾸기 전에 시전한 휘두름(상태이상 없음)은 세지 않는다: 카운터는 시전 직전에 오른다.
+            Action<CharacterHealth, CharacterStat, DamageInfo, bool> onHit = (target, attackerStat, info, crit) =>
+            {
+                if (target == enemyHealth && info.category == DamageCategory.BasicAttack && info.minionSource != null && a0.AutoAttackCount > startCount)
+                    ids.Add(info.statusActionId);
+            };
+            DamageEventBus.OnAttackHitResolved += onHit;
+            try
+            {
+                autoData.finisher.onHitStatus = StatusType.Bleed; autoData.finisher.hitCount = 2;
+                enemyHealth.Heal(enemyHealth.MaxHP);
+                enemyStatus.ClearStatusEffects();
+                float hitDeadline = Time.realtimeSinceStartup + 5f;
+                while (ids.Count == 0 && Time.realtimeSinceStartup < hitDeadline) yield return null;
+                yield return 0.6f; // 같은 휘두름의 나머지 타격(다음 휘두름은 주기 2초 뒤)
+                DamageEventBus.OnAttackHitResolved -= onHit;
+                int stacks = enemyStatus.GetStacks(StatusType.Bleed);
+                Check(ids.Count > 0 && ids.All(id => id != 0 && id == ids[0]) && stacks == StatusRules.REACTIVE_STACKS_PER_ACTION,
+                    $"자동 공격 1회 = 반응형 동작 1회 (타격 {ids.Count}, 동작 번호 {string.Join(",", ids.Distinct())}, 출혈 {stacks}스택 / 기대 {StatusRules.REACTIVE_STACKS_PER_ACTION})");
+            }
+            finally
+            {
+                DamageEventBus.OnAttackHitResolved -= onHit;
+                autoData.finisher.onHitStatus = savedStatus; autoData.finisher.hitCount = savedHits;
+                if (enemyStatus != null) enemyStatus.ClearStatusEffects();
+            }
+        }
         // 전투가 아니면 플레이어 곁으로 따라온다.
         enemy.SetActive(false);
         yield return 0.5f;
@@ -613,6 +648,136 @@ public static class SummonCombatPlaytest
                 Check(inv.GetSummonAt(picker.TargetSlot) == before, "같은 계열은 교체 UI 로도 차단");
             }
             picker.Hide();
+        }
+
+        // 정보창(C)이 열린 채 교대하면 제목 칸과 대기 칸이 바로 새 활성·대기 소환수로 바뀐다(X17-10).
+        {
+            ClearSlots(inv);
+            inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+            yield return 0.1f;
+            var explain = SkillExplainUI.Instance;
+            if (explain == null) Check(false, "정보창 인스턴스 없음 — 미확인");
+            else
+            {
+                var titleField = VerifyKit.Field(typeof(SkillExplainSlotUI), "titleText");
+                var header = (SkillExplainSlotUI)VerifyKit.Field(typeof(SkillExplainUI), "minionHeader").GetValue(explain);
+                var standbySlot = (SkillExplainSlotUI)VerifyKit.Field(typeof(SkillExplainUI), "standbySummonSlot").GetValue(explain);
+                string TitleOf(SkillExplainSlotUI slot)
+                {
+                    if (slot == null) return null;
+                    var text = titleField.GetValue(slot) as TMPro.TMP_Text;
+                    return text != null ? text.text : null;
+                }
+                try
+                {
+                    explain.SetOpen(true);
+                    var oldMain = inv.MainSummon;
+                    inv.SetActiveSummonSlot(1 - inv.ActiveSummonSlot);
+                    yield return null;
+                    var newMain = inv.MainSummon;
+                    Check(explain.IsOpen && newMain != oldMain && TitleOf(header) == newMain.minionName && TitleOf(standbySlot) == oldMain.minionName,
+                        $"정보창: 열린 채 교대하면 바로 갱신 (제목 {TitleOf(header)} / 기대 {newMain.minionName}, 대기 {TitleOf(standbySlot)} / 기대 {oldMain.minionName})");
+                }
+                finally { explain.SetOpen(false); }
+            }
+        }
+
+        // ── 반응 규칙(X17): 진입 일격 대상·HUD 예고·0스택·재적중 지속·진입 지연 ──
+        {
+            ClearSlots(inv);
+            inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+            inv.SetActiveSummonSlot(0); // 전사 활성 → 들어올 소환수 = 얼음 마법사(반응 상태이상 빙결)
+            enemy.SetActive(true);
+            yield return 0.4f;
+            // A = 가까운 허수아비(2유닛), B = 먼 허수아비(5유닛, 스왑 탐지 범위 6 안).
+            enemy.transform.position = player.transform.position + Vector3.right * 2f;
+            var other = UnityEngine.Object.Instantiate(scarecrowPrefab, player.transform.position + Vector3.left * 5f, Quaternion.identity);
+            yield return 0.5f;
+            var sA = enemy.GetComponentInChildren<CharacterStatus>();
+            var sB = other.GetComponentInChildren<CharacterStatus>();
+            var delayField = VerifyKit.Field(typeof(PlayerSkillController), "entryStrikeDelay");
+            float savedDelay = (float)delayField.GetValue(skills);
+            float savedMult = ice.entryStrike.damageMultiplier;
+            var bursts = new List<(CharacterStatus target, StatusType type)>();
+            Action<CharacterStatus, StatusType, int> onBurst = (s, t, n) => bursts.Add((s, t));
+            CharacterStatus.ReactionBurst += onBurst;
+            object owner = new object();
+            try
+            {
+                Check(skills.StandbySummon == ice && ice.ReactionStatus == StatusType.Freeze, "(전제) 들어올 소환수 = 얼음 마법사(빙결)");
+                enemyHealth.Heal(enemyHealth.MaxHP);
+
+                // 재적중은 더 긴 남은 지속을 줄이지 않는다(X17-2).
+                sA.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Bleed, 10f); sA.ApplyStatus(StatusType.Bleed, 1f);
+                sA.ApplyFixedStun(2f); sA.ApplyStatus(StatusType.Stun, 0.5f);
+                yield return 1.3f;
+                Check(sA.HasStatus(StatusType.Bleed) && sA.HasStatus(StatusType.Stun),
+                    $"상태이상: 짧은 재적중이 긴 지속을 자르지 않음 (출혈 {sA.HasStatus(StatusType.Bleed)}, 기절 {sA.HasStatus(StatusType.Stun)})");
+
+                // 0스택 반응형은 터지지 않고 조용히 지워진다(X17-4).
+                sA.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Vulnerable, 5f, stacks: 0);
+                bool couldBurst = PlayerSkillController.CanBurst(sA, ice);
+                bursts.Clear();
+                int burst = sA.TriggerReaction(StatusType.Freeze, 10f);
+                Check(!couldBurst && burst == 0 && bursts.Count == 0 && !sA.HasStatus(StatusType.Vulnerable),
+                    $"반응: 0스택 취약은 터지지 않고 지워짐 (판정 {couldBurst}, 터짐 {burst}, 이벤트 {bursts.Count})");
+
+                // 진입 일격 대상은 무적인 적을 건너뛰고, 일격이 없는 소환수면 대상이 없다(X17-3).
+                sA.ClearStatusEffects(); sB.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Bleed, 10f, StatusRules.REACTIVE_STACK_CAP);
+                enemyHealth.AddInvulnerable(owner);
+                var skipInvincible = skills.FindEntryStrikeTarget(ice);
+                enemyHealth.RemoveInvulnerable(owner);
+                Check(skipInvincible == sB, $"진입 일격: 무적인 적은 고르지 않음 (대상 {(skipInvincible != null ? skipInvincible.transform.root.name : "없음")})");
+                ice.entryStrike.damageMultiplier = 0f;
+                Check(skills.FindEntryStrikeTarget(ice) == null, "진입 일격: 일격이 없는 소환수면 대상 없음(교대·HUD 공통 판정)");
+                ice.entryStrike.damageMultiplier = savedMult;
+
+                // 대상 우선순위 = 가득 찬 적 > 터뜨릴 적 > 가까운 적. HUD 예고와 실제 교대가 같은 대상을 본다(X17-5).
+                var fullReady = VerifyKit.Method(typeof(PlayerStateUI), "FullBurstReady");
+                sA.ClearStatusEffects(); sB.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Vulnerable, 5f, 1);
+                sB.ApplyStatus(StatusType.Bleed, 10f, StatusRules.REACTIVE_STACK_CAP);
+                var otherAt = other.transform.position;
+                other.transform.position = player.transform.position + Vector3.left * 20f;
+                bool hudOnlyA = (bool)fullReady.Invoke(hud, new object[] { true });
+                Check(!hudOnlyA && skills.FindEntryStrikeTarget(ice) == sA, "HUD: 가득 찬 적이 범위 밖이면 '터뜨리기' 예고 없음");
+                other.transform.position = otherAt;
+                var target = skills.FindEntryStrikeTarget(ice);
+                bool hudSays = (bool)fullReady.Invoke(hud, new object[] { true });
+                bool swapSays = PlayerSkillController.CanBurstFull(target, ice);
+                Check(target == sB && hudSays && swapSays,
+                    $"진입 일격: 가득 찬 적 우선, HUD 예고 = 교대 판정 (대상 {(target == sB ? "B" : target == sA ? "A" : "없음")}, HUD {hudSays}, 교대 {swapSays})");
+                ClearSwap(skills);
+                bursts.Clear();
+                bool swapped = skills.TrySwapSummon();
+                float burstDeadline = Time.realtimeSinceStartup + 1.5f;
+                while (!bursts.Contains((sB, StatusType.Bleed)) && Time.realtimeSinceStartup < burstDeadline) yield return null;
+                Check(swapped && bursts.Contains((sB, StatusType.Bleed)), "교대: 예고한 적(가득 찬 출혈)을 진입 일격이 터뜨림");
+
+                // 진입 일격은 들어오는 소환수가 도착(linkMoveDuration)한 뒤에 나간다: 지연 0 이어도 같은 프레임에 치지 않는다(X17-6).
+                inv.SetActiveSummonSlot(0);
+                yield return 0.3f;
+                delayField.SetValue(skills, 0f);
+                typeof(MeleeDodgeController).GetProperty(nameof(MeleeDodgeController.LastEntryStrikeMinion)).SetValue(dodge, null);
+                ClearSwap(skills);
+                bool swappedAgain = skills.TrySwapSummon();
+                bool notYet = dodge.LastEntryStrikeMinion == null;
+                yield return skills.LinkMoveDuration + 0.25f;
+                Check(swappedAgain && notYet && dodge.LastEntryStrikeMinion == ice,
+                    $"진입 일격: 지연 0 이어도 도착 뒤에 침 (같은 프레임 미발동 {notYet}, 이후 {(dodge.LastEntryStrikeMinion != null ? dodge.LastEntryStrikeMinion.minionName : "없음")})");
+            }
+            finally
+            {
+                CharacterStatus.ReactionBurst -= onBurst;
+                ice.entryStrike.damageMultiplier = savedMult;
+                delayField.SetValue(skills, savedDelay);
+                enemyHealth.RemoveInvulnerable(owner);
+                if (sA != null) sA.ClearStatusEffects();
+                if (other != null) UnityEngine.Object.Destroy(other);
+            }
         }
 
         // ── 대화 중 Space ──

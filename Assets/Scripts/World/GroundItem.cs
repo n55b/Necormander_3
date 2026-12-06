@@ -85,7 +85,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
     public static bool TryFindDropPoint(Vector3 desired, float searchRadius, out Vector3 point)
     {
         point = desired;
-        if (!NavMesh.SamplePosition(desired, out var hit, Mathf.Max(0.1f, searchRadius), NavMesh.AllAreas)) return false;
+        if (!NavMesh.SamplePosition(desired, out var hit, Mathf.Max(0.1f, searchRadius), Layers.GroundAreas)) return false;
         point = hit.position;
         if (MapGenerator.Instance != null && !MapGenerator.Instance.TryGetGroundLandingPoint(point, 0f, out _)) return false;
         return !Physics2D.OverlapCircle(point, 0.05f, Layers.WallMask);
@@ -103,7 +103,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
 
         // 먼저 원래 놓으려던 지점에서 가장 가까운 바닥을 고른다. 얇은 벽 너머 바닥은 제외한다.
         if (TryFindDropPoint(desired, distance, out Vector3 nearest) && Nearby(nearest)
-            && !NavMesh.Raycast(start, nearest, out _, NavMesh.AllAreas))
+            && !NavMesh.Raycast(start, nearest, out _, Layers.GroundAreas))
         {
             Vector2 travel = nearest - start;
             if (((Vector2)nearest - SkillCombatUtil.ClampToWall(start, travel, travel.magnitude, 0.1f)).sqrMagnitude < 0.0001f)
@@ -114,7 +114,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
         Vector2 delta = desired - start;
         Vector3 fallback = SkillCombatUtil.ClampToWall(start, delta, delta.magnitude, 0.1f);
         fallback.z = start.z;
-        if (NavMesh.Raycast(start, fallback, out var edge, NavMesh.AllAreas)) fallback = edge.position;
+        if (NavMesh.Raycast(start, fallback, out var edge, Layers.GroundAreas)) fallback = edge.position;
         if (TryFindDropPoint(fallback, 0.1f, out Vector3 safe) && Nearby(safe))
         { point = safe; return true; }
         if (!Nearby(start)) return false;

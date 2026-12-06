@@ -159,8 +159,8 @@ public class InventoryManager : MonoBehaviour
     // ── 소환수 강화(보상방) ─────────────────────────────────────────
     // 런 단위 진행도라 런 세이브(SaveData)에 같이 들어간다 — 죽으면 세이브와 함께 0 으로 돌아간다.
     // 강화는 슬롯의 소환수에 붙는다. 다른 소환수로 바뀌면 0 부터 다시 시작한다(EquipMinion 참조).
-    [Header("소환수 강화")]
-    [SerializeField] private int[] summonEnhanceLevels = new int[SLOT_COUNT];
+    // 직렬화하지 않는다: 값의 원본은 런 세이브(main/secondSummonEnhanceLevel)이고, 프리팹·씬에 남은 값이 새 런에 새어 들면 안 된다.
+    private readonly int[] summonEnhanceLevels = new int[SLOT_COUNT];
 
     /// <summary>활성 소환수의 강화 단계(0 ~ MinionEnhance.MAX_LEVEL).</summary>
     public int MainSummonEnhanceLevel => summonEnhanceLevels[activeSummonSlot];

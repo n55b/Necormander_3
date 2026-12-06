@@ -15,7 +15,7 @@ using UnityEngine;
 ///
 /// <b>규칙</b>
 ///   · 닫기는 <see cref="Close"/> 에 '내 창'을 넘겨서 한다. 목록에 없는 창이면 아무 일도 안 한다.
-///     (예전 ClosePopUpUI 는 누가 부르든 현재 창을 닫아서 다른 창이 닫히는 일이 있었다.)
+///     호출자가 맨 위 창을 닫는 API는 두지 않는다(ESC 뒤로 가기만 예외). 부른 쪽과 상관없는 창이 닫힌다.
 ///   · 매니저가 대신 닫는 경우(Modal 등장, 전투 진입, ESC)에도 정리가 되도록, 닫힐 때 할 일은
 ///     Open 의 onClosed 콜백에 넣는다. 창이 자기 IsOpen 플래그를 들고 있다면 거기서 끈다.
 ///   · 창 오브젝트가 밖에서 꺼지면(OnDisable) <see cref="Forget"/> 으로 목록에서만 빼둔다.
@@ -192,14 +192,6 @@ public class UIPopUpManager : Singleton<UIPopUpManager>
         return true;
     }
 
-    /// <summary>모든 창을 닫는다(보류 중인 것 포함). 씬 이탈 등 정말 전부 정리해야 할 때만.</summary>
-    public void CloseAll()
-    {
-        var pending = new List<Entry>(_pending);
-        foreach (var p in pending) Close(p.root);
-        CloseWhere(_ => true);
-    }
-
     // ─── 옵션 (추가 씬) ─────────────────────────────────────────────
     /// <summary>옵션을 열고 게임을 멈춘다.</summary>
     public bool OpenOption()
@@ -220,21 +212,6 @@ public class UIPopUpManager : Singleton<UIPopUpManager>
         var pending = new List<Entry>(_pending);
         _pending.Clear();
         foreach (var e in pending) Open(e.root, e.layer, e.onClosed, e.escClosable, e.overlayPriority, e.visualRoot);
-    }
-
-    // ─── 예전 API (호환용) ──────────────────────────────────────────
-    [Obsolete("Open(root, UIPopUpManager.Layer.Window) 를 쓰세요.")]
-    public void PopUpUI(GameObject popUpObj) => Open(popUpObj, Layer.Window);
-
-    [Obsolete("Close(root) 를 쓰세요. 이건 맨 위의 System 이 아닌 창을 닫습니다.")]
-    public void ClosePopUpUI()
-    {
-        for (int i = _stack.Count - 1; i >= 0; i--)
-        {
-            if (_stack[i].layer == Layer.System) continue;
-            Close(_stack[i].root);
-            return;
-        }
     }
 
     // ─── 내부 ────────────────────────────────────────────────────────

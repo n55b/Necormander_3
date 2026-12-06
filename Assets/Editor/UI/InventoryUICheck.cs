@@ -83,35 +83,52 @@ public static class InventoryUICheck
         EditorApplication.ExitPlaymode();
     }
 
+    // 같은 프레임의 두 드롭은 둘 다 착지 그림을 탄다(X23-7: DropLand는 간격·예산을 건너뛴다). 착지 효과가 꺼진 드롭은 페이드로 나타난다.
     private static System.Collections.IEnumerator CheckDropLanding(MainMinionDataSO minion)
     {
         var recipe = PolishFeedback.Catalog.Find(FeedbackCue.DropLand);
         float interval = recipe.interval;
-        var first = GroundItem.Drop(minion, Vector3.left);
-        var second = GroundItem.Drop(minion, Vector3.right);
-        var a = first.GetComponentInChildren<SpriteRenderer>();
-        var b = second.GetComponentInChildren<SpriteRenderer>();
+        bool enabled = recipe.enabled;
+        GroundItem first = null, second = null, third = null;
         try
         {
-            recipe.interval = .5f;
-            bool sawArc = false, sawFallback = false;
+            recipe.interval = .5f;   // 간격이 남아도 둘째 드롭이 막히지 않아야 한다
+            first = GroundItem.Drop(minion, Vector3.left);
+            second = GroundItem.Drop(minion, Vector3.right);
+            var a = first.GetComponentInChildren<SpriteRenderer>();
+            var b = second.GetComponentInChildren<SpriteRenderer>();
+            bool arcA = false, arcB = false;
             float deadline = Time.realtimeSinceStartup + 2f;
             do
             {
                 yield return null;
-                sawArc |= !a.enabled || !b.enabled;
-                sawFallback |= (a.enabled && a.color.a < .99f) || (b.enabled && b.color.a < .99f);
-                if (sawArc && sawFallback && a.enabled && b.enabled && a.color.a > .99f && b.color.a > .99f) break;
+                arcA |= !a.enabled; arcB |= !b.enabled;
+                if (arcA && arcB && a.enabled && b.enabled && a.color.a > .99f && b.color.a > .99f) break;
             } while (Time.realtimeSinceStartup < deadline);
-            Check(sawArc && sawFallback && a.enabled && b.enabled && a.color.a > .99f && b.color.a > .99f
-                && first.IsAvailable && second.IsAvailable, "동시 드롭의 착지 그림 인계와 효과 예산 초과 페이드");
-            Debug.Log("[InventoryUICheck] DROP PASS — simultaneous animated landing and fallback, both pickups available.");
+            Check(arcA && arcB && a.enabled && b.enabled && a.color.a > .99f && b.color.a > .99f
+                && first.IsAvailable && second.IsAvailable, $"동시 드롭 둘 다 착지 그림 (arc {arcA}/{arcB})");
+
+            recipe.enabled = false;
+            third = GroundItem.Drop(minion, Vector3.up);
+            var c = third.GetComponentInChildren<SpriteRenderer>();
+            bool faded = false;
+            deadline = Time.realtimeSinceStartup + 2f;
+            do
+            {
+                yield return null;
+                faded |= c.enabled && c.color.a < .99f;
+                if (faded && c.color.a > .99f) break;
+            } while (Time.realtimeSinceStartup < deadline);
+            Check(faded && c.enabled && c.color.a > .99f && third.IsAvailable, "착지 효과가 꺼진 드롭은 페이드로 나타남");
+            Debug.Log("[InventoryUICheck] DROP PASS — simultaneous animated landings, fade fallback without the cue, pickups available.");
         }
         finally
         {
             recipe.interval = interval;
-            first.Consume();
-            second.Consume();
+            recipe.enabled = enabled;
+            if (first != null) first.Consume();
+            if (second != null) second.Consume();
+            if (third != null) third.Consume();
         }
     }
 

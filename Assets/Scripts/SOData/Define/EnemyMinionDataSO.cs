@@ -60,6 +60,15 @@ public class EnemyMinionDataSO : MinionDataSO
     /// 풀을 만드는 곳이 두 군데(EliteRoomEvent, MapGenerator)라 조건을 여기 한 곳에만 둔다.</summary>
     public bool IsSpawnableElite => tier == EnemyTier.Elite && !isPhaseVariant;
 
+    // 예전엔 사자탈 분열 패턴(DualSplitAIPatternSO)이 들고 있어 패턴을 공유하는 적끼리 값이 묶였고, 다른 패턴으로 복제하면 사라졌다(X16-5a).
+    [Header("적중 효과")]
+    [InspectorName("적중 감속"), Range(0f, 1f)]
+    [Tooltip("이 적의 평타가 맞힌 대상의 이동 속도를 줄이는 비율입니다. 0.3 = 30% 감속. 0이면 감속하지 않습니다.")]
+    public float onHitSlow = 0f;
+    [InspectorName("적중 감속 시간"), Min(0f)]
+    [Tooltip("적중 감속이 이어지는 시간(초)입니다. 다시 맞으면 처음부터 다시 적용합니다. 0이면 감속하지 않습니다.")]
+    public float onHitSlowSeconds = 0f;
+
     [Header("AI 행동 패턴")]
     public AIPatternSO aiPattern; // 이 유닛의 전체적인 AI 행동 (대기/추격/공격 통합)
 

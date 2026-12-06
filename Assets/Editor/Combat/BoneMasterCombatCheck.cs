@@ -161,6 +161,8 @@ public static class BoneMasterCombatCheck
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
 
+        VerifyPlayerTargetWithoutGameManager();
+
         var scene = EditorSceneManager.NewPreviewScene();
         var randomState = UnityEngine.Random.state;
         BoneMasterController boss = null;
@@ -315,6 +317,21 @@ public static class BoneMasterCombatCheck
                 $"집행 {(success ? "전부 성공" : "전부 실패")}해도 정확히 {expected}회 종료");
         }
         finally { (routine as IDisposable)?.Dispose(); }
+    }
+
+    // AIPatternSO.PlayerTarget 은 GameManager 가 없는 씬(편집 모드 검사·미리보기 씬)에서도 불린다.
+    // 그때 예외 없이 null 을 돌려줘야 브레인이 Target 없이 대기로 남는다. Instance 를 잠시 비워 그 상황을 만든다.
+    private static void VerifyPlayerTargetWithoutGameManager()
+    {
+        var helper = typeof(AIPatternSO).GetMethod("PlayerTarget", BindingFlags.Static | BindingFlags.NonPublic);
+        Check(helper != null && helper.ReturnType == typeof(Transform), "AIPatternSO.PlayerTarget() 공용 타깃 도우미 존재");
+        var saved = GameManager.Instance;
+        try
+        {
+            GameManager.Instance = null;
+            Check(helper.Invoke(null, null) == null, "GameManager 없음 → PlayerTarget() 은 예외 없이 null");
+        }
+        finally { GameManager.Instance = saved; }
     }
 
     private static void Call(object target, string method) => target.GetType().GetMethod(method, Private).Invoke(target, null);

@@ -17,7 +17,8 @@ public class PlayerSkillController : MonoBehaviour
     public float SwapAttackRange => swapAttackRange;
     [SerializeField, Min(0f), Tooltip("스왑 재사용 대기의 하한(초). 어떤 효과로도 이보다 짧아지지 않는다(26/12/04 회의: 5초).")]
     private float swapCooldownMin = 5f;
-    [SerializeField, Min(0f), Tooltip("스왑 때 들어오는 소환수의 진입 일격이 나가기까지의 지연(초). 나가는 소환수의 대쉬 공격(마지막 장전)이 먼저 맞도록 둔다.")]
+    [SerializeField, Min(0f), Tooltip("스왑 때 들어오는 소환수의 진입 일격이 나가기까지의 지연(초). 나가는 소환수의 대쉬 공격(마지막 장전)이 먼저 맞도록 둔다.\n" +
+             "실제 지연은 이 값과 (연계 이동 시간 + 0.05초) 중 큰 쪽이다: 들어오는 소환수가 자리에 도착하기 전에는 치지 않는다.")]
     private float entryStrikeDelay = 0.25f;
 
     [Header("필드 소환수 AI (임시값)")]
@@ -197,15 +198,14 @@ public class PlayerSkillController : MonoBehaviour
         bool attacked = swapTriggersSkill && CastSwapAttack();
         var outgoing = GetFieldAgent(fromSlot);
         var incoming = GetFieldAgent(1 - fromSlot);
-        // 들어오는 소환수의 진입 일격(26/12/04): 터뜨릴 적(없으면 가장 가까운 적) 옆에 나타나, 나가는 대쉬가 맞은 뒤 친다.
+        // 들어오는 소환수의 진입 일격(26/12/04): FindEntryStrikeTarget 이 고른 적(HUD 예고와 같은 대상) 옆에 나타나, 나가는 대쉬가 맞은 뒤 친다.
         var incomingData = inventory.GetSummonAt(1 - fromSlot) as MainMinionDataSO;
-        var dodge = GetComponent<MeleeDodgeController>();
-        var strikeTarget = dodge != null && dodge.CanCastSummonEntryStrike(incomingData) ? FindEntryStrikeTarget(incomingData) : null;
+        var strikeTarget = FindEntryStrikeTarget(incomingData);
         if (strikeTarget != null && incoming != null) incoming.AppearAtOnNextUnbench(EntryStandPoint(strikeTarget.transform.position));
         // 공격이 없으면(범위 안에 적이 없음 등) 스왑 전 소환수가 있던 자리에서 그대로 교대한다.
         else if (!attacked && outgoing != null && incoming != null) incoming.AppearAtOnNextUnbench(outgoing.transform.position);
         inventory.SetActiveSummonSlot(1 - fromSlot);
-        if (strikeTarget != null) StartCoroutine(EntryStrikeAfterDelay(dodge, incomingData, strikeTarget));
+        if (strikeTarget != null) StartCoroutine(EntryStrikeAfterDelay(Dodge, incomingData, strikeTarget));
         Swapped?.Invoke(this);
         return true;
     }
@@ -216,15 +216,17 @@ public class PlayerSkillController : MonoBehaviour
     private System.Collections.IEnumerator EntryStrikeAfterDelay(MeleeDodgeController dodge, MainMinionDataSO data, CharacterStatus target)
     {
         Vector2 fallback = target.transform.position;
-        if (entryStrikeDelay > 0f) yield return new WaitForSeconds(entryStrikeDelay);
+        // 들어오는 소환수가 연계 이동(linkMoveDuration)으로 자리에 도착한 뒤에 친다. 지연을 0 으로 내려도 도착 전 같은 프레임에 나가지 않는다.
+        // ponytail: 시간 하한으로 순서를 맞춘다. 대쉬 없는 소환수의 스킬 대체처럼 늦게 맞는 경로까지 맞추려면 도착 이벤트로 바꾼다.
+        yield return new WaitForSeconds(Mathf.Max(entryStrikeDelay, linkMoveDuration + 0.05f));
         // 그 사이 대상이 죽거나 사라졌으면 처음 고른 자리를 친다.
         Vector2 at = target != null && target.isActiveAndEnabled ? (Vector2)target.transform.position : fallback;
         if (dodge != null) dodge.CastSummonEntryStrike(data, at);
     }
 
     /// <summary>
-    /// 진입 일격을 맞으면 무엇인가 터지는가: 들어오는 소환수에게 상태이상이 있고, 대상에 그와 다른 반응형 상태이상이 걸려 있다.
-    /// 교대 UI 반짝임·적 아이콘 강조(4단계)도 같은 판정을 쓴다.
+    /// 진입 일격을 맞으면 무엇인가 터지는가: 들어오는 소환수에게 상태이상이 있고, 대상에 그와 다른 반응형 상태이상이 1스택 이상 걸려 있다.
+    /// 0스택은 TriggerReaction 이 터뜨리지 않고 지우므로 여기서도 세지 않는다. 진입 일격 대상 고르기(FindEntryStrikeTarget)가 쓴다.
     /// </summary>
     public static bool CanBurst(CharacterStatus target, MainMinionDataSO incoming)
     {
@@ -232,13 +234,13 @@ public class PlayerSkillController : MonoBehaviour
         var status = incoming.ReactionStatus;
         if (status == StatusType.None) return false;
         foreach (var type in StatusRules.ReactiveTypes)
-            if (type != status && target.HasStatus(type)) return true;
+            if (type != status && target.GetStacks(type) > 0) return true;
         return false;
     }
 
     /// <summary>
-    /// 지금 교대하면 이 적의 가득 찬(스택 상한) 반응형 상태이상(출혈·취약)을 터뜨리는가. 터짐 규칙(CanBurst)은 그대로고 이 판정은 표시용이다.
-    /// 스왑 게이지 색·테두리 빛남(PlayerStateUI)이 쓴다(26/12/04 피드백: 적 아이콘 효과 대신).
+    /// 지금 교대하면 이 적의 가득 찬(스택 상한) 반응형 상태이상(출혈·취약)을 터뜨리는가.
+    /// 진입 일격 대상의 첫 우선순위이고, 스왑 게이지 색·테두리 빛남(PlayerStateUI)은 FindEntryStrikeTarget 이 고른 대상에 이 판정을 건다.
     /// </summary>
     public static bool CanBurstFull(CharacterStatus target, MainMinionDataSO incoming)
     {
@@ -246,28 +248,47 @@ public class PlayerSkillController : MonoBehaviour
         var status = incoming.ReactionStatus;
         if (status == StatusType.None) return false;
         foreach (var type in StatusRules.ReactiveTypes)
-            if (type != status && target.HasStatus(type) && target.GetStacks(type) >= StatusRules.REACTIVE_STACK_CAP) return true;
+            if (type != status && target.GetStacks(type) >= StatusRules.REACTIVE_STACK_CAP) return true;
         return false;
     }
 
-    /// <summary>스왑 탐지 범위 안의 살아 있는 적. 터뜨릴 수 있는 적이 있으면 그중 가장 가까운 적, 없으면 가장 가까운 적. 없으면 null.</summary>
+    /// <summary>
+    /// 교대 진입 일격의 대상. 교대(TrySwapSummon)와 HUD '터뜨리기' 예고(PlayerStateUI)가 이 함수 하나로 같은 적을 본다.
+    /// 들어오는 소환수가 진입 일격을 낼 수 없으면 null. 스왑 탐지 범위 안의 살아 있고 무적이 아닌 적 중
+    /// 가득 찬 적(CanBurstFull) → 터뜨릴 적(CanBurst) → 가장 가까운 적 순으로 각각 가장 가까운 적. 없으면 null.
+    /// </summary>
     public CharacterStatus FindEntryStrikeTarget(MainMinionDataSO incoming)
     {
+        if (Dodge == null || !Dodge.CanCastSummonEntryStrike(incoming)) return null;
         Vector2 me = transform.position;
         float sqr = swapAttackRange * swapAttackRange;
-        CharacterStatus best = null, bestBurst = null;
-        float bestD = float.MaxValue, bestBurstD = float.MaxValue;
+        CharacterStatus best = null, bestBurst = null, bestFull = null;
+        float bestD = float.MaxValue, bestBurstD = float.MaxValue, bestFullD = float.MaxValue;
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
             var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
-            if (health != null && health.IsDead) continue;
+            // 무적(등장 연출 등)인 적은 일격이 빗나가므로 고르지 않는다.
+            if (health != null && (health.IsDead || health.Invincible)) continue;
             float d = ((Vector2)enemy.transform.position - me).sqrMagnitude;
             if (d > sqr) continue;
             if (d < bestD) { bestD = d; best = enemy; }
             if (d < bestBurstD && CanBurst(enemy, incoming)) { bestBurstD = d; bestBurst = enemy; }
+            if (d < bestFullD && CanBurstFull(enemy, incoming)) { bestFullD = d; bestFull = enemy; }
         }
+        if (bestFull != null) return bestFull;
         return bestBurst != null ? bestBurst : best;
+    }
+
+    private MeleeDodgeController _dodge;
+    // 같은 오브젝트의 대시 컨트롤러. HUD 가 매 프레임 FindEntryStrikeTarget 을 부르므로 한 번만 찾아 둔다.
+    private MeleeDodgeController Dodge
+    {
+        get
+        {
+            if (_dodge == null) _dodge = GetComponent<MeleeDodgeController>();
+            return _dodge;
+        }
     }
 
     /// <summary>들어오는 소환수가 설 자리: 대상에서 플레이어 쪽으로 1유닛(겹치지 않게).</summary>

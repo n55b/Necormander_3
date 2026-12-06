@@ -81,7 +81,8 @@ public sealed class PixelText : MonoBehaviour
 
     internal void PrepareForRender()
     {
-        if (!text.isActiveAndEnabled) return;
+        // TMP가 먼저 파괴된 라벨이 Prepare 순회에서 예외를 내면 그 프레임의 뒤 라벨이 모두 크기를 못 맞춘다.
+        if (text == null || !text.isActiveAndEnabled) return;
         string raw = text.text;
         if (!ReferenceEquals(checkedMarkup, raw))
         {
@@ -173,7 +174,9 @@ public sealed class PixelText : MonoBehaviour
         return asset;
     }
 
+#if UNITY_EDITOR || LEVEL_WORKSHOP
     // 정적 비트맵 아틀라스 다섯 개 중 하나라도 없는 글자. 공백·제어 문자는 뺀다. 게임 UI는 크기마다 다른 아틀라스를 쓰므로 모두 본다.
+    // 제작실 화면만 부르므로 일반 배포판에는 넣지 않는다.
     internal static string MissingGlyphs(string text)
     {
         if (string.IsNullOrEmpty(text)) return "";
@@ -187,6 +190,7 @@ public sealed class PixelText : MonoBehaviour
         }
         return string.Concat(missing);
     }
+#endif
 
     internal static bool TryGrid(TMP_Text label, out GlyphGrid grid)
     {

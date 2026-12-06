@@ -12,6 +12,7 @@ Shader "Necromancer/World Sparks"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/PixelArt/PixelCommon.hlsl"
             TEXTURE2D(_Palette); float _SparkTime, _AirVisibility, _WorldDepthStrength;
             #if defined(FIELD_SIMULATED)
             struct Particle { float2 position, velocity; float birth, expires, solid, updated; };
@@ -52,7 +53,7 @@ Shader "Necromancer/World Sparks"
                 float2 halfSize=float2(320,180);
                 o.pos.xy=(o.pos.xy/o.pos.w*halfSize+a.corner.xy*(radius+.5))/halfSize*o.pos.w;
                 o.local=a.corner.xy*(radius+.5);
-                o.swatch=float4((a.contact.y+.5)/16,1-(a.contact.z+.5)/9,saturate(1-t/max(life,.001)),a.contact.w);
+                o.swatch=float4(PaletteUV(a.contact.y,a.contact.z),saturate(1-t/max(life,.001)),a.contact.w);
                 if(t<0 || t>=life || life<=0) o.pos=float4(2,2,0,1);
                 return o;
             }

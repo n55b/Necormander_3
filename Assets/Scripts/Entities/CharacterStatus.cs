@@ -339,7 +339,8 @@ if (isNewlyApplied)
             inst.TickDamage = isNewlyApplied ? tick : Mathf.Max(inst.TickDamage, tick);
         }
 
-        inst.EndTime = Time.time + duration; // 재적중 = 지속시간만 갱신
+        // 재적중은 더 긴 쪽을 남긴다(출혈 틱 피해와 같은 '센 쪽 유지' 규칙). 짧은 재적중(0.5초 기절)이 남은 2초 그로기를 자르면 안 된다. 새 인스턴스는 EndTime 0 이라 전체 지속을 받는다.
+        inst.EndTime = Mathf.Max(inst.EndTime, Time.time + duration);
 
         // 반응형 스택: 동작당 한 번, 상한까지. 지속시간이 끝나면 인스턴스째 사라지므로 스택도 함께 소멸한다.
         if (StatusRules.IsReactive(type) && (actionId == 0 || inst.LastActionId != actionId))
@@ -390,6 +391,7 @@ if (isNewlyApplied)
     /// 교대 진입 일격의 반응(26/12/04). 이 대상에 걸린 반응형 상태이상 중 incoming 과 다른 것을 전부 터뜨리고 지운다.
     /// 진입 소환수의 상태이상 부여는 호출한 쪽이 이 뒤에 한다(터짐 → 부여). incoming 이 None(전사)이면 아무것도 터지지 않는다.
     /// 같은 상태이상은 터지지 않는다 — 부여 쪽에서 스택 +1·지속 갱신만 된다.
+    /// 터지는 순서는 StatusRules.ReactiveTypes(출혈 → 취약)다: 출혈 터짐은 같은 일격의 약점 노출을 받지 않는다. 0스택은 터지지 않고 지워진다.
     /// </summary>
     /// <param name="power">출혈 터짐에 쓰는 공격력(물리 증폭 포함, 출혈 틱과 같은 값).</param>
     /// <param name="attacker">피해의 공격자(진입 일격을 낸 플레이어). 치명타·연출 귀속에만 쓴다.</param>
@@ -403,6 +405,7 @@ if (isNewlyApplied)
             if (type == incoming || !_statuses.TryGetValue(type, out var inst)) continue;
             int stacks = inst.Stacks;
             RemoveStatus(type);   // 먼저 지운다: 터짐 피해가 같은 상태이상을 다시 건드리지 않게
+            if (stacks <= 0) continue; // 0스택(동작당 스택 0 설정)은 조용히 지운다: 피해·글자·연출·이벤트 없음
             Burst(type, stacks, power, attacker);
             bursts++;
             // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용).

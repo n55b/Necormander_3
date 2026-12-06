@@ -26,6 +26,8 @@ public sealed class PixelActorMotion : MonoBehaviour
     private bool crossedInAir;
     private VisualSquashStretch arrivalPose;
     internal bool IsDescending => descentDuration > 0;
+    // 검사용: 피격 반동이 진행 중인지(ArtDirectionPlayModeCheck가 반동 소유자를 확인한다).
+    internal bool IsRecoiling => recoilPeak != Vector2.zero;
 
     internal void Descend(EnemyTier tier, VisualSquashStretch pose, SpriteRenderer body, CharacterHealth health)
     {
@@ -49,7 +51,7 @@ public sealed class PixelActorMotion : MonoBehaviour
                 revealingBar = true;
             }
             var offset = AirPose(0);
-            float unit = 2f * camera.orthographicSize / PixelViewport.Height;
+            float unit = PixelViewport.WorldUnitsPerPixel;
             ApplyOffset((Vector3)(offset * unit));
             EmitAirBurst(offset, unit, true);
         }
@@ -168,7 +170,7 @@ public sealed class PixelActorMotion : MonoBehaviour
             Actor.Enemy => settings.enemyMotion,
             _ => settings.summonMotion
         };
-        float worldPerPixel = 2f * camera.orthographicSize / PixelViewport.Height;
+        float worldPerPixel = PixelViewport.WorldUnitsPerPixel;
         var offset = GetOffset(camera, transform.position, step) + (Vector3)(AdvanceDescent(worldPerPixel) * worldPerPixel);
         Vector2 recoil = Vector2.zero;
         if (recoilPeak != Vector2.zero)

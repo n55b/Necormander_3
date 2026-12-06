@@ -18,7 +18,7 @@ public class TrapArrow : MonoBehaviour
     [Header("Spawn (벽 안쪽 발사)")]
     [Tooltip("함정에서 벽 방향으로 레이캐스트해 만난 벽 표면에서 방 '안쪽'으로 이만큼 물러난 지점에서 화살을 쏜다. 값이 클수록 벽에서 더 떨어져(더 안쪽에서) 발사.")]
     [SerializeField] private float wallInsetMargin = 0.4f;
-    [Tooltip("벽 탐지 레이캐스트가 기하학적 예상 거리보다 얼마나 더 멀리까지 벽을 찾을지의 여유값.")]
+    [Tooltip("방이 없을 때 벽 탐지 레이캐스트가 기하학적 예상 거리보다 얼마나 더 멀리까지 벽을 찾을지의 여유값. 방 안에서는 방 가장자리까지만 찾는다.")]
     [SerializeField] private float wallRaycastPadding = 3f;
 
     [Header("연결 대상")]
@@ -134,9 +134,10 @@ public class TrapArrow : MonoBehaviour
         Vector2 aimWallPoint;
         if (room != null)
         {
-            // ★ 방의 실제 월드 중심 = transform.position + centerOffset (벽 타일맵 중심). centerOffset를 빼먹으면 벽선이 어긋난다.
-            Vector2 roomCenter = (Vector2)room.transform.position + room.centerOffset;
-            Vector2 size = (Vector2)room.roomSize;
+            // 겨냥 사각형은 방의 월드 범위(WorldCenter·WorldSize)다. roomSize는 타일맵 로컬 칸이라 월드의 2배여서, 문 틈으로 빠진 광선이
+            // 벽을 못 찾으면 방 밖 빈 공간에서 쐈다(X19-4).
+            Vector2 roomCenter = room.WorldCenter;
+            Vector2 size = room.WorldSize;
             float minX = roomCenter.x - size.x * 0.5f;
             float maxX = roomCenter.x + size.x * 0.5f;
             float minY = roomCenter.y - size.y * 0.5f;
@@ -162,7 +163,8 @@ public class TrapArrow : MonoBehaviour
         if (dir.sqrMagnitude < 0.0001f) dir = Vector2.right;
         dir.Normalize();
 
-        float maxDist = Vector2.Distance(trapPos, aimWallPoint) + wallRaycastPadding;
+        // 방이 있으면 겨냥점이 방 가장자리(벽 바깥 면)라 그 안에서 벽을 만난다. 여유를 더하면 문 틈으로 나간 광선이 방 밖의 벽을 잡는다.
+        float maxDist = Vector2.Distance(trapPos, aimWallPoint) + (room != null ? 0f : wallRaycastPadding);
         RaycastHit2D hit = Physics2D.Raycast(trapPos, dir, maxDist, Layers.WallMask);
         if (hit.collider != null)
         {

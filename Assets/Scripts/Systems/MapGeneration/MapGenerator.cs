@@ -656,11 +656,11 @@ public System.Action OnMapGenerated;
             {
                 // 정중앙이 아니라 아래쪽으로 비켜 놓는다. 한가운데면 착지하는 프레임에 전투 트리거가 터져
                 // 카메라가 아직 못 따라온 상태로 몹이 쏟아진다.
-                Vector3 center = arena.transform.position + (Vector3)arena.centerOffset;
-                Vector3 pos = center + Vector3.down * Mathf.Clamp(arena.roomSize.y * 0.3f, 2f, 6f);
+                // 거리는 월드 크기(WorldSize) 기준이다. roomSize는 타일맵 로컬 칸이라 월드의 2배다(X19-4).
+                Vector3 pos = (Vector3)arena.WorldCenter + Vector3.down * Mathf.Clamp(arena.WorldSize.y * 0.3f, 2f, 6f);
                 if (NavMesh.SamplePosition(pos, out NavMeshHit arenaHit, 5f, Layers.GroundAreas)) pos = arenaHit.position;
 
-                GameManager.Instance.PLAYERCONTROLLER.transform.position = pos;
+                GameManager.Instance.PLAYERCONTROLLER.TeleportTo(pos);
                 SetCurrentRoom(arena);
                 arena.ForceEnter();
                 Debug.Log("<color=yellow>[MapGenerator]</color> 아레나 모드: 플레이어를 엘리트 방 안에 배치했다.");
@@ -674,11 +674,25 @@ public System.Action OnMapGenerated;
         Vector3 spawnPos = spawnEvent != null ? spawnEvent.GetSpawnPosition() : spawnRoom.transform.position;
         if (GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
         {
-            GameManager.Instance.PLAYERCONTROLLER.transform.position = spawnPos;
+            GameManager.Instance.PLAYERCONTROLLER.TeleportTo(spawnPos);
 
             // 시작 방 진입 로직 강제 실행 (음악 재생 등)
             spawnRoom.ForceEnter();
         }
+    }
+
+    /// <summary>
+    /// 지도 이동(UIBasedMiniMap.TeleportToRoom)이 내릴 자리. 시작 방은 시작 지점, 그 밖의 방은 중앙에 플레이어 몸이 설 수 있으면 중앙,
+    /// 기둥·구덩이·물이 막고 있으면 처음 쓰인 문의 도착 지점(문 이동이 내리는 자리)이다. 쓰인 문이 없으면 중앙으로 둔다.
+    /// </summary>
+    public Vector2 SafeArrival(RoomInstance room, PlayerController player)
+    {
+        if (room.roomType == RoomType.Spawn && room.TryGetComponent(out SpawnRoomEvent spawn)) return spawn.GetSpawnPosition();
+        Vector2 center = room.WorldCenter;
+        if (player == null || globalWallTilemap == null || player.IsSafeStandPoint(center)) return center;
+        foreach (var anchor in room.anchors)
+            if (anchor != null && anchor.isUsed) return anchor.ArrivalPoint(globalWallTilemap);
+        return center;
     }
 
     private void UpdateAllRoomDepths()

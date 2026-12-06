@@ -557,9 +557,10 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         Vector3 roomCenter = Vector3.zero;
         if (!useCells)
         {
-            rangeX = Mathf.Max(1f, (room.roomSize.x / 2f) - spawnMargin);
-            rangeY = Mathf.Max(1f, (room.roomSize.y / 2f) - spawnMargin);
-            roomCenter = room.transform.position + (Vector3)room.centerOffset;
+            // 월드 크기 기준(roomSize는 타일맵 로컬 칸이라 월드의 2배, X19-4).
+            rangeX = Mathf.Max(1f, (room.WorldSize.x / 2f) - spawnMargin);
+            rangeY = Mathf.Max(1f, (room.WorldSize.y / 2f) - spawnMargin);
+            roomCenter = room.WorldCenter;
         }
 
         Vector3 bestPos = Vector3.zero;

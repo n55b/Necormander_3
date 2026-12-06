@@ -36,13 +36,8 @@ public class RangedAIPatternSO : BaseAIPatternSO
     private float _windupDuration;
     private float _windupStartTime;
 
-
-    private void OnEnable()
-    {
-        // 원거리 유닛은 기본적으로 근접용 장판(Telegraph)을 자동 생성하지 않습니다.
-        spawnTelegraph = false;
-    }
-
+    // 근접용 선딜 장판(spawnTelegraph)은 읽지 않는다: 아래 OnWindupStart가 기반 구현을 덮어쓴다. 예전 OnEnable의
+    // spawnTelegraph = false 는 에디터에서 에셋을 고쳐 쓰기만 해서 지웠고, 제작실은 그 칸을 숨긴다(ProjectParameters.HiddenFor).
 protected override void OnWindupStart(BaseEntity entity, float windupTime)
     {
         // 예고 레인 진행도 계산용. OnWindupUpdate 에는 진행도가 넘어오지 않는다.

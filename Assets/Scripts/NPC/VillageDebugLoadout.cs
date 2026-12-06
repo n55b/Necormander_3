@@ -145,10 +145,11 @@ public class VillageDebugLoadout : MonoBehaviour
     /// <summary>NPC 창(ShopUI 팝업)을 닫는다. 슬롯 픽커(HUD)가 창에 가려지지 않도록.</summary>
     private void CloseWindow()
     {
-        // 팝업 매니저를 거치지 않고 창이 SetActive(true)된 경우(_currentPopUp 불일치)에도 반드시 닫히도록,
-        // 매니저 상태와 무관하게 이 창 자체를 직접 끈다. 그 다음 매니저 상태/시간도 정리.
-        gameObject.SetActive(false);
-        if (UIPopUpManager.Instance != null) UIPopUpManager.Instance.ClosePopUpUI();
+        // 이 창은 마을 안내 NPC의 PopupSystem 창이다. 매니저로 닫아야 onClosed가 닫힘 소리 이벤트를 낸다.
+        // 매니저 없이 켜진 경우(편집 모드 검사 VillageLoadoutCheck 등)에는 직접 끈다.
+        var mgr = UIPopUpManager.Instance;
+        if (mgr != null && mgr.IsOpen(gameObject)) mgr.Close(gameObject);
+        else gameObject.SetActive(false);
     }
 
     /// <summary>직접 지급하지 않고 공용 드랍 프리팹을 사용한다. 실패하면 선택창을 닫지 않는다.</summary>

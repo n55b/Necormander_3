@@ -22,6 +22,7 @@ public class RewardSelectionUI : MonoBehaviour
     private TextMeshProUGUI skipLabel;
 
     private List<RewardCandidate> _currentCandidates;
+    private bool _open;   // 'Reward' 열림/닫힘 이벤트를 한 번씩만 내려고 든다(MainMinionSelectionUI와 같은 방식)
 
     // 콜백 모드: RewardManager 를 거치지 않고 호출자가 직접 결과를 받는다(마을 소환수 선택 NPC 등).
     // null 이면 기존처럼 RewardManager 로 보낸다.
@@ -67,7 +68,11 @@ public class RewardSelectionUI : MonoBehaviour
         // Modal: 맵·주머니·장착 정보는 매니저가 닫고, 보상창은 항상 뜬다. (SetActive 도 매니저가 한다)
         if (UIPopUpManager.Instance != null) UIPopUpManager.Instance.Open(panel, UIPopUpManager.Layer.Modal);
         else if (panel != null) panel.SetActive(true);
-        UIEventBus.NotifyOpen("Reward");
+        if (!_open)
+        {
+            _open = true;
+            UIEventBus.NotifyOpen("Reward");
+        }
 
         for (int i = 0; i < cards.Length; i++)
         {
@@ -125,7 +130,10 @@ public class RewardSelectionUI : MonoBehaviour
         // 내 창만 닫는다 (Awake 에서 불려도 다른 창에 영향 없음)
         if (UIPopUpManager.Instance != null && UIPopUpManager.Instance.IsOpen(panel)) UIPopUpManager.Instance.Close(panel);
         else if (panel != null) panel.SetActive(false);
-        UIEventBus.NotifyClose("Reward"); // 팝업 상태 해제
+        // 닫힘 이벤트(UI 소리·재생 기록)는 열려 있던 창에만 낸다. Awake의 Hide와 RewardManager의 겹친 Hide는 조용하다.
+        if (!_open) return;
+        _open = false;
+        UIEventBus.NotifyClose("Reward");
     }
 
     public void OnCardClicked(int index)

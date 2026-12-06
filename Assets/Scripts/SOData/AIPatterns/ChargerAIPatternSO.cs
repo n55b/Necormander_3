@@ -121,7 +121,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
     /// </summary>
     private void ResolveChargeStop(BaseEntity entity, Vector2 chargeDir, Rigidbody2D rb)
     {
-        bool stuckOffMesh = !NavMesh.SamplePosition(entity.transform.position, out _, stuckPushCheckRadius, NavMesh.AllAreas);
+        bool stuckOffMesh = !NavMesh.SamplePosition(entity.transform.position, out _, stuckPushCheckRadius, entity.WalkableAreas);
         if (stuckOffMesh)
         {
             if (rb != null)
@@ -194,8 +194,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
 
         // 방향 인디케이터: 돌진 충전 중엔 멈춰 있어도(이동 velocity≈0) 실시간 재조준 방향을 가리키게 오버라이드.
         var dirIndicator = entity.GetComponentInChildren<EntityDirectionIndicator>();
-        // [최적화] LayerMask.GetMask는 이름 조회 비용이 있다. 조준 루프에서 매 프레임 다시 구하지 않도록 한 번만 캐싱.
-        LayerMask telegraphWallMask = LayerMask.GetMask("Wall", "Object");
+        LayerMask telegraphWallMask = Layers.WallObjectMask;
 
         // [보스와 동일한 인디케이터] 돌진 준비 시간을 그대로 넘겨 게이지가 가득 차는 순간 = 돌진 개시.
         if (showHeadIndicator)
@@ -303,7 +302,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
             else if (chargeDir.x < -0.01f) entitySR.flipX = false;
         }
 
-        LayerMask wallMask = LayerMask.GetMask("Wall", "Object"); // 장애물(기둥 등)은 "Object" 레이어 — 엘리트 차저와 동일하게 벽+장애물 모두 감지
+        LayerMask wallMask = Layers.WallObjectMask; // 장애물(기둥 등)은 "Object" 레이어 — 엘리트 차저와 동일하게 벽+장애물 모두 감지
         LayerMask playerMask = Layers.PlayerMask;
         LayerMask hitMask = wallMask | playerMask;
 
@@ -345,7 +344,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
                         if (playerHealth != null)
                         {
                             DamageInfo chargeDmg = new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, bypassGuard: true);
-                            playerHealth.GetDamage(chargeDmg);
+                            playerHealth.TakeDamage(chargeDmg);
                         }
                     }
                     else
@@ -371,7 +370,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
         {
             // NavMesh 영역 바깥 탈출 Stuck 방지를 위해 재배치 보증
             Vector3 finalPos = entity.transform.position;
-            if (NavMesh.SamplePosition(finalPos, out NavMeshHit navHit, 2.0f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(finalPos, out NavMeshHit navHit, 2.0f, entity.WalkableAreas))
             {
                 entity.transform.position = navHit.position;
             }

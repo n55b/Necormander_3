@@ -203,6 +203,8 @@ if ((Want @('ArtDirection'))) {
 }
 if ((Want @('Performance'))) { Invoke-EditorCheck 'MiniMapCheck.MeasureTerrain' }
 if ((Want @('Baseline', 'Presentation', 'Typography'))) { Invoke-EditorCheck 'PixelTypographyCheck.Run' }
+# 인스펙터·제작실 라벨 단어 사전의 중복 키(X25-22). 전체 DesignerInspectorCheck.Run은 배치 기준선이 없어 넣지 않고 사전 검사만 돈다.
+if ((Want @('Typography'))) { Invoke-EditorCheck 'DesignerInspectorCheck.RunWordKeys' }
 # ArtDirectionPlayModeCheck.Run이 같은 회귀 검사를 ArtDirection 요청과 함께 돌리므로(상위 집합) 같은 실행이면 건너뛴다.
 if ((Want @('Baseline', 'Presentation', 'World', 'Performance', 'Typography')) -and -not (Want @('ArtDirection'))) { Invoke-EditorCheck 'PresentationRegressionCheck.Run' -PlayMode }
 if ((Want @('Baseline', 'Typography'))) { Invoke-EditorCheck 'InventoryUICheck.RunRuntimeBatch' -PlayMode }

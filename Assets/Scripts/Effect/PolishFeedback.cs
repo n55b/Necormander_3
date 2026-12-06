@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 /// <summary>연출 호출과 설정 조회만 담당한다. 게임 판정은 호출한 원래 시스템이 소유한다.</summary>
 public static class PolishFeedback
@@ -12,14 +13,23 @@ public static class PolishFeedback
     // 연출을 꺼도 전투/보상 추첨의 Unity Random 상태가 바뀌지 않는다.
     private static readonly System.Random visualRandom = new System.Random();
     internal static float VisualRange(float min, float max) => min+(max-min)*(float)visualRandom.NextDouble();
-    private static readonly float[] next = new float[(int)FeedbackCue.LastEnemyImpact + 1];
+    // 효과 번호는 정수로 직렬화되어 중간이 비거나 끝에 새 번호가 붙을 수 있다. 실제 최댓값으로 잡아야 새 효과가 ResolvedHit에서 범위를 벗어나지 않는다.
+    private static readonly int CueCount = System.Enum.GetValues(typeof(FeedbackCue)).Cast<int>().Max() + 1;
+    private static readonly float[] next = new float[CueCount];
     public static event System.Action<FeedbackCue, AudioClip> SoundPlayed;
     public static FeedbackCatalog Catalog
     {
         get { if(!loaded) { catalog=Resources.Load<FeedbackCatalog>("FeedbackCatalog"); loaded=true; } return catalog; }
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset() { catalog=null; loaded=false; frame=accentFrame=-1; System.Array.Clear(next,0,next.Length); Shader.SetGlobalFloat("_FeedbackDitherDisabled", 0f); }
+    private static void Reset()
+    {
+        catalog=null; loaded=false; frame=accentFrame=-1; System.Array.Clear(next,0,next.Length); Shader.SetGlobalFloat("_FeedbackDitherDisabled", 0f);
+        // 전투 연출(피격·처치·적 반동)은 플레이어 컴포넌트가 아니라 여기서 한 번 구독한다. 도메인 재로드가 켜져 있어 판마다 정적 이벤트가 비지만,
+        // 빼고 다시 더해 두 번 구독되지 않게 한다.
+        DamageEventBus.OnAttackHitResolved -= ResolvedHit; DamageEventBus.OnAttackHitResolved += ResolvedHit;
+        DamageEventBus.OnEntityDied -= Killed; DamageEventBus.OnEntityDied += Killed;
+    }
     public static bool ExistingEnabled(ExistingFeedbackCue cue) => Catalog == null || Catalog.ExistingEnabled(cue);
     public static void RefreshShaderSettings() => Shader.SetGlobalFloat("_FeedbackDitherDisabled", ExistingEnabled(ExistingFeedbackCue.Dither) ? 0f : 1f);
     public static bool Enabled(FeedbackCue cue)
@@ -41,7 +51,9 @@ public static class PolishFeedback
         if(frame!=Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; guardBursts=0; }
         int id=(int)cue;
         // Reserve one marker for a decisive dodge or killing blow when the regular pool is saturated.
+        // 보상 묶음은 한 프레임에 여러 개가 떨어진다. 착지·등급 빛이 아이템마다 나야 DropLanded가 불려 등급 연출이 빠지지 않는다.
         bool accent = cue == FeedbackCue.BossDeath || cue == FeedbackCue.LastEnemyImpact ||
+            cue == FeedbackCue.DropLand || cue == FeedbackCue.RarityGlow ||
             (cue == FeedbackCue.ProjectileGraze && accentFrame != Time.frameCount);
         if(!accent && Time.time<next[id]) return null;
         // 성공을 알려주는 두 표시는 전투 이펙트가 몰린 프레임에도 누락하지 않는다.
@@ -171,8 +183,10 @@ public static class PolishFeedback
     public static int MinionTier(MainMinionDataSO data=null)
     {
         var inventory=InventoryManager.Instance;
+        // 소환수를 지정하면 그 소환수 칸의 강화를 쓴다(교대 직후 나가는 소환수의 타격이 새 활성 소환수 단계로 보이지 않게).
+        int enhance = inventory == null ? 0 : data != null ? inventory.GetEnhanceLevelOf(data) : inventory.MainSummonEnhanceLevel;
         if(data==null) data=inventory!=null?inventory.MainSummon:null;
-        return Mathf.Clamp((data!=null?data.feedbackTier:0)+(inventory!=null?inventory.MainSummonEnhanceLevel:0),0,3);
+        return Mathf.Clamp((data!=null?data.feedbackTier:0)+enhance,0,3);
     }
     public static PlayerController Player => GameManager.Instance!=null?GameManager.Instance.PLAYERCONTROLLER:null;
     public static void AtPlayer(FeedbackCue cue, int tier=0, Sprite sprite=null)
@@ -205,32 +219,46 @@ public static class PolishFeedback
     }
     public static void ResolvedHit(CharacterHealth health, CharacterStat attacker, DamageInfo info, bool critical)
     {
+        // 정적 구독은 플레이를 끝낸 Edit Mode에도 남는다. Edit Mode 전투 검사가 버스를 울려도 연출은 내지 않는다.
+        if (!Application.isPlaying) return;
         if(health==null || !DamageRules.IsPlayerSourced(info.category)) return;
         // 적중마다 소리는 한 겹: 소환수가 자기 적중음을 가졌으면(간격에 막혔어도) 그것, 아니면 79 타격음(대쉬 공격 등).
         bool own = info.minionSource != null && info.minionSource.PlayHitSound(info.category);
         var body = health.HitBody;
         Vector3 pos = body != null ? body.bounds.center : health.transform.position;
-        Vector2 origin = info.hitFrom ?? (info.attacker != null ? (Vector2)info.attacker.transform.position : (Vector2)pos - Vector2.right);
+        // 공격자도 맞은 방향도 없으면 아래에서 맞은 것으로 본다(Killed·입자와 같은 규칙).
+        Vector2 origin = info.hitFrom ?? (info.attacker != null ? (Vector2)info.attacker.transform.position : (Vector2)pos - Vector2.up);
         Vector2 dir = (Vector2)health.transform.position - origin;
+        bool strong = critical || info.feedbackComboFinish;
+        // 적 반동은 그림 연출이라 여기서 낸다(입자 클래스를 바꾸거나 빼도 반동이 남는다). 문은 Squash 설정과 enemyRecoilPixels 그대로(D2).
+        if (info.amount > 0 && !info.isRedirected)
+        {
+            var motion = health.GetComponentInParent<PixelActorMotion>();
+            var settings = CameraSettingsSO.Instance;
+            // 반동 방향은 옮기기 전(WorldSparkField.Hit)과 같다: 버스가 넘긴 attacker 스탯 위치, 길이 0이면 위.
+            Vector2 recoil = (Vector2)health.transform.position - (info.hitFrom ?? (attacker != null ? (Vector2)attacker.transform.position : (Vector2)pos - Vector2.up));
+            if (recoil.sqrMagnitude < .0001f) recoil = Vector2.up;
+            if (motion != null) motion.Strike(body, recoil, (settings != null ? settings.enemyRecoilPixels : 3f) * (strong ? 2f : 1f));
+        }
         bool minion=info.playerBasicAttack==null;
-        int tier=minion?MinionTier():WeaponTier;
+        // 소환수 타격은 친 소환수의 색·단계를 쓴다. 진입 일격처럼 소환수 출처가 없으면 지금 활성 소환수다.
+        var minionData = minion && info.minionSource != null ? info.minionSource.Data as MainMinionDataSO : null;
+        if (minion && minionData == null) minionData = InventoryManager.Instance != null ? InventoryManager.Instance.MainSummon : null;
+        int tier=minion?MinionTier(minionData):WeaponTier;
         Play(FeedbackCue.DirectionHit,pos,dir,tier)?.FollowOrigin(health.transform);
         if(critical) Play(FeedbackCue.CriticalEcho,pos,dir,tier)?.FollowOrigin(health.transform);
         if(info.feedbackComboFinish) { Play(FeedbackCue.ComboFinish,pos,dir,tier)?.FollowOrigin(health.transform); Play(FeedbackCue.HeavyDust,pos,dir,tier); }
         var entity=health.GetComponentInParent<BaseEntity>();
         Color material=entity!=null&&entity.MinionData!=null?entity.MinionData.impactColor:Color.white;
         Play(FeedbackCue.MaterialHit,pos,dir,tier,tint:material,playSound:!own)?.FollowOrigin(health.transform);
-        if(minion) { var main=InventoryManager.Instance!=null?InventoryManager.Instance.MainSummon:null; Play(FeedbackCue.MinionFamily,pos,dir,tier,tint:main!=null?main.feedbackColor:(Color?)null)?.FollowOrigin(health.transform); }
+        if(minion) Play(FeedbackCue.MinionFamily,pos,dir,tier,tint:minionData!=null?minionData.feedbackColor:(Color?)null)?.FollowOrigin(health.transform);
         if(info.feedbackHitIndex>0)
         {
             Play(FeedbackCue.MultiHit,pos,-dir,tier)?.FollowOrigin(health.transform);
             Play(FeedbackCue.MarionetteHit,pos,-dir,tier)?.FollowOrigin(health.transform);
         }
         Play(FeedbackCue.ImpactSound,pos,dir,tier,playSound:!own);
-        if(critical||info.feedbackComboFinish)
-        {
-            Play(FeedbackCue.Distortion,pos,dir,tier);
-        }
+        if(strong) Play(FeedbackCue.Distortion,pos,dir,tier);
     }
     private static RoomInstance lastDefeatedRoom;
     private static Vector3 lastDefeatedAt;
@@ -243,7 +271,7 @@ public static class PolishFeedback
 
     public static void Killed(CharacterHealth health, DamageInfo info)
     {
-        if(health==null) return;
+        if(!Application.isPlaying || health==null) return;
         var entity=health.GetComponentInParent<BaseEntity>();
         if(entity==null) return;
         var pos=entity.transform.position;

@@ -218,32 +218,19 @@ public static class PresentationRegressionCheck
                 var visibility = CheckVisibility(Object.FindFirstObjectByType<OptionManager>());
                 while (visibility.MoveNext()) yield return visibility.Current;
                 VerifyVectorImageLayout();
-                var dropdown = Object.FindFirstObjectByType<TMP_Dropdown>();
-                dropdown.Show();
-                float readyAt = Time.unscaledTime + dropdown.alphaFadeSpeed;
-                do { yield return null; } while (Time.unscaledTime < readyAt);
-                Canvas.ForceUpdateCanvases();
-                Require(dropdown.IsExpanded, "Language dropdown opens");
-                var popup = dropdown.template.parent.Find("Dropdown List");
-                Require(popup != null, "Language dropdown creates a popup beside its template");
-                var options = popup.GetComponentsInChildren<TextMeshProUGUI>();
-                Require(options.Any(label => label.text == "English" && UsesPixelGlyphs(label)) &&
-                    options.Any(label => label.text == "한국어" && UsesPixelGlyphs(label)),
-                    "English and Korean dropdown items use pixel glyphs");
-                var exit = Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
-                    .First(button => button.name == "Button_Exit" && button.gameObject.scene.name == scene);
-                Require(!Overlaps((RectTransform)popup, (RectTransform)exit.transform, camera),
-                    "open language list clears the settings exit button");
-                SaveFrame(frame, "OptionSceneDropdown");
-                dropdown.Hide();
-                while (dropdown.IsExpanded) yield return null;
+                // 한국어 우선(X26-5 A): 영어를 고르면 메뉴·보상만 영어가 되고 HUD·튜토리얼·상점·대사는 한국어로 남아 언어 선택 줄을 뺐다.
+                // 예전에 English를 고른 플레이어(PlayerPrefs selected-locale=en)도 다음 시작은 ko여야 하므로 PlayerPrefs 선택기도 없어야 한다.
+                // en 표와 '-language=' 실행 인수(CommandLineLocaleSelector)는 번역 작업용으로 남는다.
+                Require(!Object.FindObjectsByType<TMP_Dropdown>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Any(dropdown => dropdown.gameObject.scene.name == scene), "OptionScene has no language dropdown");
+                Require(!LocalizationSettings.StartupLocaleSelectors.OfType<PlayerPrefLocaleSelector>().Any(),
+                    "startup locale ignores an old PlayerPrefs language choice");
 
                 while (!LocalizationSettings.InitializationOperation.IsDone) yield return null;
-                var locales = LocalizationSettings.AvailableLocales.Locales;
                 var before = LocalizationSettings.SelectedLocale;
-                int korean = locales.FindIndex(locale => locale.Identifier.Code == "ko");
-                Require(korean >= 0, "Korean locale exists");
-                if (before != locales[korean]) dropdown.value = korean;
+                var korean = LocalizationSettings.AvailableLocales.Locales.FirstOrDefault(locale => locale.Identifier.Code == "ko");
+                Require(korean != null, "Korean locale exists");
+                LocalizationSettings.SelectedLocale = korean;
                 var koreanLabel = Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsSortMode.None)
                     .First(label => label.name == "Text_OptionName" && label.gameObject.scene.name == scene);
                 float localeDeadline = Time.realtimeSinceStartup + 5f;
@@ -261,7 +248,9 @@ public static class PresentationRegressionCheck
                 Require(continueLabel.font.name == "Pixel Emphasis", "language changes keep the authored menu face");
                 if (UiResolutionCheck.Enabled)
                 {
-                    var sizes = UiResolutionCheck.Verify("Options", dropdown.GetComponent<RectTransform>(), dropdown);
+                    // 예전 기준이던 언어 드롭다운이 빠져 설정 창(404×253, 논리 픽셀 경계)과 그 안의 배경음 슬라이더로 본다.
+                    var settingsUi = Object.FindFirstObjectByType<OptionManager>();
+                    var sizes = UiResolutionCheck.Verify("Options", (RectTransform)settingsUi.settingsMenuPanel.transform, settingsUi.bgmSlider);
                     while (sizes.MoveNext()) yield return sizes.Current;
                 }
                 SaveFrame(frame, "OptionSceneKorean");
@@ -496,6 +485,8 @@ public static class PresentationRegressionCheck
                 while (dodge.MoveNext()) yield return dodge.Current;
                 var choices = VerifyCompanionChoices(camera);
                 while (choices.MoveNext()) yield return choices.Current;
+                var lifetime = VerifyUiLifetime();
+                while (lifetime.MoveNext()) yield return lifetime.Current;
             }
         }
     }
@@ -1110,17 +1101,6 @@ public static class PresentationRegressionCheck
         ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
     }
 
-    private static bool Overlaps(RectTransform first, RectTransform second, Camera camera)
-    {
-        Rect ScreenBounds(RectTransform rect)
-        {
-            var min = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.min));
-            var max = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.max));
-            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
-        }
-        return ScreenBounds(first).Overlaps(ScreenBounds(second));
-    }
-
     internal static void VerifyPixelLabel(TextMeshProUGUI label)
     {
         Require(UsesPixelGlyphs(label), $"{label.gameObject.scene.name} '{label.name}' uses pixel glyphs");
@@ -1450,10 +1430,110 @@ public static class PresentationRegressionCheck
         }
     }
 
+    // 창 수명(X24-9·7·19): 열림/닫힘 소리 이벤트는 창이 실제로 열리고 닫힐 때만 나가고, 꺼지는 대화 UI는 남은 콜백(NPC 창 열기)을 버리며,
+    // 흔들리다 꺼진 상점 카드는 다시 켜질 때 제자리다. 마을 안내 NPC의 창은 VillageDebugLoadout 패널과 같은 오브젝트다.
+    private static IEnumerator VerifyUiLifetime()
+    {
+        var mgr = UIPopUpManager.Instance;
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        // 마을 안내 NPC는 씬에서 꺼진 채 저장돼 있다(마을 DATA가 보이게 할 때만 켜진다). 검사 동안만 켠다.
+        var guide = Object.FindObjectsByType<NPCBase>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single(npc => npc.WorkshopId == "village-guide");
+        var actor = guide.WorkshopActor != null ? guide.WorkshopActor.gameObject : guide.gameObject;
+        bool actorWasActive = actor.activeSelf;
+        actor.SetActive(true);
+        var popup = guide.GetComponent<PopupSystem>();
+        Require(mgr != null && popup != null && popup.Panel != null, "the village guide NPC has its popup window");
+        string key = guide.name;   // NPCBase의 표시 이름이 UI 소리 키다
+        int opens = 0, closes = 0;
+        Action<string> opened = ui => { if (ui == key) opens++; };
+        Action<string> closed = ui => { if (ui == key) closes++; };
+        var errors = new System.Collections.Generic.List<string>();
+        Application.LogCallback log = (message, _, type) => { if (type is LogType.Error or LogType.Exception) errors.Add(message); };
+        var dialogue = DialogueUI.Instance;
+        string greeting = guide.WorkshopGreeting;
+        UIEventBus.OnUIOpen += opened;
+        UIEventBus.OnUIClose += closed;
+        Application.logMessageReceived += log;
+        try
+        {
+            // (a) 옵션이 거절한 창은 열림 소리를 내지 않는다.
+            Require(mgr.OpenOption(), "the option token opens");
+            popup.ShowPopup();
+            Require(!popup.IsOpen && opens == 0, $"a popup the option screen rejects sends no open event (opens {opens})");
+            mgr.CloseOption();
+            // (b) 매니저가 대신 닫아도(ESC) 닫힘 이벤트가 한 번 나간다.
+            popup.ShowPopup();
+            Require(popup.IsOpen && opens == 1, $"the NPC window opens with one open event (opens {opens})");
+            Require(mgr.CloseTopByEscape() && !popup.IsOpen && closes == 1, $"Esc closes the NPC window with one close event (closes {closes})");
+            for (float end = Time.realtimeSinceStartup + 1f; popup.Panel.activeSelf && Time.realtimeSinceStartup < end;) yield return null;
+
+            // (c) 대화 UI가 꺼지면(씬 내리기) 인사말 뒤의 NPC 창 열기를 부르지 않는다. 부르면 사라지는 씬 위에 창이 뜬다.
+            Require(dialogue != null, "the village dialogue UI");
+            var dialoguePanel = (GameObject)VerifyKit.Field(typeof(DialogueUI), "panel").GetValue(dialogue);
+            guide.WorkshopGreeting = "검사 인사말";
+            Require(guide.InteractWithGreeting(player.gameObject) && dialogue.IsPlaying, "the greeting dialogue starts");
+            yield return null;
+            dialogue.gameObject.SetActive(false);
+            Require(!dialogue.IsPlaying && !popup.IsOpen && !mgr.IsOpen(popup.Panel) && opens == 1,
+                $"tearing the dialogue UI down drops its pending NPC callback (popup {popup.IsOpen}, opens {opens})");
+            Require(!mgr.IsOpen(dialoguePanel), "the torn-down dialogue panel leaves the popup stack");
+            Require(!errors.Any(e => e.Contains("already being activated")),
+                "dialogue teardown changes no hierarchy mid-deactivation: " + string.Join(" | ", errors));
+            dialogue.gameObject.SetActive(true);
+            yield return null;
+            yield return null;
+            var owners = (PlayerController.InputBlockOwner)VerifyKit.Field(typeof(PlayerController), "_inputBlockOwners").GetValue(player);
+            Require(!dialoguePanel.activeSelf && (owners & PlayerController.InputBlockOwner.Dialogue) == 0,
+                $"the re-enabled dialogue UI starts hidden and releases its input block ({owners})");
+        }
+        finally
+        {
+            UIEventBus.OnUIOpen -= opened;
+            UIEventBus.OnUIClose -= closed;
+            Application.logMessageReceived -= log;
+            guide.WorkshopGreeting = greeting;
+            if (mgr.IsOptionOpen) mgr.CloseOption();
+            if (dialogue != null)
+            {
+                if (!dialogue.gameObject.activeSelf) dialogue.gameObject.SetActive(true);
+                dialogue.StopDialogue();
+            }
+            popup.HidePopup();
+            actor.SetActive(actorWasActive);
+        }
+        Debug.Log("[UiLifetime] PASS NPC popup events, dialogue teardown");
+
+        // (d) 구매 실패 흔들림 중에 상점이 닫혀도(카드 비활성) 다시 열 때 카드 내용이 제자리다(X24-19).
+        var template = Resources.Load<ShopPopupUI>("UI/ShopPopupUI").GetComponentInChildren<ShopPopupSlot>(true);
+        var host = new GameObject("Shop slot lifetime", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            var slot = Object.Instantiate(template, host.transform);
+            slot.gameObject.SetActive(true);
+            var content = (RectTransform)((CanvasGroup)VerifyKit.Field(typeof(ShopPopupSlot), "canvasGroup").GetValue(slot)).transform;
+            // 흔들기 코루틴의 첫 걸음은 StartCoroutine 안에서 바로 돈다. 프레임을 기다리면 느린 배치 프레임에 0.25초가 끝날 수 있다.
+            slot.PlayFail();
+            Require(content.anchoredPosition != Vector2.zero, "a failed purchase shakes the card content");
+            slot.gameObject.SetActive(false);
+            slot.gameObject.SetActive(true);
+            Require(content.anchoredPosition == Vector2.zero, $"a card disabled mid-shake comes back in place ({content.anchoredPosition})");
+        }
+        finally { Object.Destroy(host); }
+        Debug.Log("[UiLifetime] PASS shop card shake reset");
+    }
+
     private static IEnumerator VerifyCompanionChoices(Camera camera)
     {
+        // 'Reward' 닫힘 이벤트는 창이 실제로 닫힐 때 한 번만 나간다(X24-10). 예전에는 Awake의 Hide와 겹친 Hide마다 UI 소리·재생 기록에 가짜 닫힘이 갔다.
+        // 검사가 실패하면 실행 전체가 끝나므로 구독 해제는 아래 finally 하나로 충분하다.
+        int rewardOpens = 0, rewardCloses = 0;
+        Action<string> rewardOpened = ui => { if (ui == "Reward") rewardOpens++; };
+        Action<string> rewardClosed = ui => { if (ui == "Reward") rewardCloses++; };
+        UIEventBus.OnUIOpen += rewardOpened;
+        UIEventBus.OnUIClose += rewardClosed;
         var npc = Object.FindFirstObjectByType<MinionSelectNPC>();
         Require(npc != null && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject), "village companion selector opens");
+        Require(rewardOpens == 1 && rewardCloses == 0, $"opening the picker (and its first Awake) sends one open and no close ({rewardOpens}/{rewardCloses})");
         var picker = Object.FindFirstObjectByType<RewardSelectionUI>();
         var before = LocalizationSettings.SelectedLocale;
         // 이 검사는 카드 선택·교체로 소환수 두 칸을 바꾼다. 뒤 검사가 바뀐 장착에 기대지 않게 finally에서 되돌린다.
@@ -1524,8 +1604,10 @@ public static class PresentationRegressionCheck
             var chosen = (MainMinionDataSO)Candidates(picker)[(int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(thirdCard)].rawData;
             ExecuteEvents.Execute(thirdCard.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             Require(chosen != null && InventoryManager.Instance.MainSummon == chosen, "submit equips the selected companion");
+            Require(rewardOpens == 3 && rewardCloses == 3, $"two skips and a pick close the picker once each ({rewardOpens}/{rewardCloses})");
             var template = AssetDatabase.LoadAssetAtPath<RewardSelectionUI>("Assets/Prefabs/UI/Reward Selection/EquipmentUpgradeSelectionUI.prefab");
             var shop = Object.Instantiate(template, picker.transform.parent, false);
+            Require(rewardCloses == 3, $"a fresh selection window's Awake sends no close ({rewardCloses})");
             try
             {
                 var entry = new RewardCandidate { displayData = new GrowthItemData { itemName = "Upgrade",
@@ -1551,7 +1633,9 @@ public static class PresentationRegressionCheck
                 var point = PixelViewport.CanvasToGamePoint(canvas, only.transform.position);
                 Require(Mathf.Abs(point.x-320) <= 1, "single regular reward is centered");
             }
-            finally { shop.Hide(); Object.Destroy(shop.gameObject); }
+            finally { shop.Hide(); shop.Hide(); Object.Destroy(shop.gameObject); }
+            // finally의 첫 Hide가 열린 창을 닫고(5번째 닫힘) 두 번째 Hide는 이미 닫힌 창이라 닫힘 이벤트를 내지 않는다.
+            Require(rewardOpens == 5 && rewardCloses == 5, $"a repeated Hide on a closed window sends no second close ({rewardOpens}/{rewardCloses})");
             LocalizationSettings.SelectedLocale = LocalizationSettings.AvailableLocales.Locales.First(l => l.Identifier.Code == "ko");
             var mage = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/IceMage Minion.asset");
             var doll = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/DashDoll Minion.asset");
@@ -1585,6 +1669,8 @@ public static class PresentationRegressionCheck
         }
         finally
         {
+            UIEventBus.OnUIOpen -= rewardOpened;
+            UIEventBus.OnUIClose -= rewardClosed;
             LocalizationSettings.SelectedLocale = before;
             // 같은 계열 중복 장착은 거부되므로 두 칸을 먼저 비우고 되돌린다.
             for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, null);

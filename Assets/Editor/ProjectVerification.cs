@@ -39,6 +39,10 @@ public static class ProjectVerification
     private static readonly Regex FakeNullLookup = new(@"GetComponent<[\w.]+>\(\)\s*(\?\?|\?\.)", RegexOptions.Compiled);
     private static readonly Regex FakeNullLineEnd = new(@"GetComponent<[\w.]+>\(\)\s*$", RegexOptions.Compiled);
     // 2026-12-06 X10(Phase 1 wave 3)이 59곳을 모두 고쳐 허용 목록 없이 한 곳이라도 나오면 실패한다.
+    // NavMesh.AllAreas는 물·구덩이(UnsteppableArea)까지 포함한다. 에이전트는 그 영역을 빼고 걷는데(BaseEntity.Awake) 배치·착지가 AllAreas로
+    // 표본을 뽑으면 물 위에 내려놓는다(X19-1). 런타임 코드는 Layers.GroundAreas나 BaseEntity.WalkableAreas를 쓰고, 정의는 Core/Layers.cs 하나다.
+    private const string NavAllAreas = "NavMesh.AllAreas";
+    private const string NavAreasDefinition = "Assets/Scripts/Core/Layers.cs";
     // 직렬화 객체 하나(--- 머리줄 다음)의 최상위 칸. 같은 키가 두 번이면 어느 값이 읽힐지 로더에 달리고 다음 저장 때 한쪽이 사라진다.
     private static readonly Regex TopLevelKey = new(@"^  (\w+):", RegexOptions.Compiled);
     // 프리팹·모델 인스턴스의 m_SourcePrefab이 가리키는 프리팹 에셋 자체의 local ID. LoadAllAssetsAtPath에는 나오지 않는다.
@@ -75,6 +79,7 @@ public static class ProjectVerification
         var managed = new SortedSet<string>(StringComparer.Ordinal);
         var lookups = new SortedSet<string>(StringComparer.Ordinal);
         var fakeNull = new List<string>();
+        var allAreas = new List<string>();
         var duplicateKeys = new List<string>();
         var brokenEvents = new List<string>();
         var eventCallCache = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -104,6 +109,9 @@ public static class ProjectVerification
                         previousEndsWithLookup && (trimmed.StartsWith("??", StringComparison.Ordinal) || trimmed.StartsWith("?.", StringComparison.Ordinal)))
                         fakeNull.Add(path + ":" + number);
                     previousEndsWithLookup = FakeNullLineEnd.IsMatch(line);
+                    if (path.StartsWith("Assets/Scripts/", StringComparison.Ordinal) && path != NavAreasDefinition &&
+                        line.Contains(NavAllAreas, StringComparison.Ordinal))
+                        allAreas.Add(path + ":" + number);
                 }
                 continue;
             }
@@ -201,6 +209,9 @@ public static class ProjectVerification
             problems.Add("An executable asset is inside an Assets/…/Legacy folder.");
         if (fakeNull.Count > 0)
             problems.Add($"GetComponent<T>() followed by ?? or ?. ({fakeNull.Count} sites). Use TryGetComponent or an explicit == null check:\n" + string.Join("\n", fakeNull));
+        // AllAreas는 물·구덩이(UnsteppableArea)까지 잡아 배치·착지가 설 수 없는 곳에 떨어진다(X19-1).
+        if (allAreas.Count > 0)
+            problems.Add($"NavMesh.AllAreas in runtime code ({allAreas.Count} sites). Use Layers.GroundAreas or BaseEntity.WalkableAreas:\n" + string.Join("\n", allAreas));
         // 메서드 이름을 바꾸거나 지우면 그 키·버튼이 조용히 죽는다(Unity는 풀리지 않는 호출을 실행 때 건너뛴다).
         if (brokenEvents.Count > 0)
             problems.Add($"UnityEvent calls to methods that no longer exist ({brokenEvents.Count}):\n" + string.Join("\n", brokenEvents));

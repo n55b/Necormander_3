@@ -240,7 +240,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         var player=game!=null ? game.PLAYERCONTROLLER : null;
         if(player==null || game.dataManager==null) return false;
         var at=player.transform.position+Vector3.right*3+Vector3.up*((spawned.Count%3-1)*.75f);
-        var unit=game.dataManager.CreateUnit(data,NavMesh.SamplePosition(at,out var hit,2,NavMesh.AllAreas) ? hit.position : player.transform.position);
+        var unit=game.dataManager.CreateUnit(data,NavMesh.SamplePosition(at,out var hit,2,Layers.GroundAreas) ? hit.position : player.transform.position);
         if(unit==null) return false;
         spawned.Add(unit);
         return true;

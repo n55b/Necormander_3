@@ -56,7 +56,7 @@ public class CharacterVisualFeedback : MonoBehaviour
 
     [Header("빙결 VFX")]
     [Tooltip("빙결(Freeze) 상태인 동안 유닛에 붙여둘 이펙트 프리팹 (Assets/Prefabs/Effect/Status/Effect_Freezing.prefab). " +
-             "비워두면 Resources/Effects/Effect_Freezing 에서 자동 로드를 시도합니다.")]
+             "비워두면 빙결 이펙트가 나오지 않는다(FeedbackSetup.Validate가 빈 칸을 잡는다).")]
     [SerializeField] private GameObject freezingVFXPrefab;
     public GameObject FreezingVfxPrefab => freezingVFXPrefab;
     [Tooltip("빙결 이펙트를 붙일 위치 오프셋 (유닛 로컬 기준)")]
@@ -64,7 +64,7 @@ public class CharacterVisualFeedback : MonoBehaviour
 
     private GameObject _freezingVFXInstance;
     private Renderer[] freezingRenderers;
-    private bool _freezingPrefabResolved;
+    private bool _freezingPrefabWarned;
 
     private GameObject _shieldVFXInstance;
     private GameObject _ccVFXInstance;
@@ -116,6 +116,8 @@ public class CharacterVisualFeedback : MonoBehaviour
 
     private void OnDisable()
     {
+        // 꺼지면 코루틴도 멈춘다. 남은 핸들이 있으면 SetBaseColor가 상태이상 색을 다시 칠하지 못한다.
+        _flashCoroutine = _telegraphCoroutine = null;
         flashStart = -1f;
         previousHit = flashWindowStart = -1f;
         SetHitFlash(0f);
@@ -125,6 +127,7 @@ public class CharacterVisualFeedback : MonoBehaviour
     {
         if (_sr == null) return;
         if (_flashCoroutine != null) StopCoroutine(_flashCoroutine);
+        StopTelegraph(); // 예고 점멸이 끝나며 살아 있는 색으로 덮어쓰지 않게 한다.
 
         // 사망 시 약간 어둡고 투명하게 (혹은 회색조)
         _sr.color = new Color(0.3f, 0.3f, 0.3f, 0.7f);
@@ -400,19 +403,12 @@ public class CharacterVisualFeedback : MonoBehaviour
         UpdateSuperArmorOverlay();
     }
 
-    /// <summary>
-    /// 빙결 이펙트 프리팹을 얻는다. 인스펙터 할당이 우선이고, 비어 있으면 Resources 경로를 한 번만 시도한 뒤
-    /// 결과를 캐시한다(실패해도 매 프레임 재시도하지 않도록 _freezingPrefabResolved 로 잠근다).
-    /// </summary>
+    /// <summary>빙결 이펙트 프리팹은 프리팹 칸으로만 연결한다. 비어 있으면 한 번만 경고한다.</summary>
     private GameObject ResolveFreezingPrefab()
     {
-        if (freezingVFXPrefab != null) return freezingVFXPrefab;
-        if (_freezingPrefabResolved) return null;
-
-        _freezingPrefabResolved = true;
-        freezingVFXPrefab = Resources.Load<GameObject>("Effects/Effect_Freezing");
-        if (freezingVFXPrefab == null)
+        if (freezingVFXPrefab == null && !_freezingPrefabWarned)
         {
+            _freezingPrefabWarned = true;
             Debug.LogWarning($"<color=cyan>[VisualFeedback]</color> {gameObject.name}: 빙결 이펙트 프리팹이 비어 있습니다. " +
                              "프리팹의 CharacterVisualFeedback > Freezing VFX Prefab 에 Effect_Freezing 을 넣어주세요.");
         }
@@ -514,12 +510,20 @@ public class CharacterVisualFeedback : MonoBehaviour
     {
         if (_flashCoroutine != null) StopCoroutine(_flashCoroutine);
         _flashCoroutine = null;
+        StopTelegraph();
         flashStart = -1f;
         SetHitFlash(0f);
         if (_sr != null) _sr.color = _originalColor;
     }
 
     private Coroutine _telegraphCoroutine;
+
+    private void StopTelegraph()
+    {
+        if (_telegraphCoroutine == null) return;
+        StopCoroutine(_telegraphCoroutine);
+        _telegraphCoroutine = null;
+    }
 
     /// <summary>공격 준비 중에는 기본 빨강으로 점멸하고 종료 후 상태이상 색을 복원한다.</summary>
     public void PlayTelegraphFlash(int pulses = 1, float onTime = 0.09f, float offTime = 0.07f, float intensity = 1f)

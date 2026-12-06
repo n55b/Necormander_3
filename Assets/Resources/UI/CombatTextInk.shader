@@ -44,7 +44,8 @@ Shader "Necromancer/Combat Text Ink"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                float2 pixel = fwidth(i.uv);
+                // 그림자는 640×360 논리 1 px 어긋난다(TMPTextEffectPlayer.PadInk가 논리 1 px를 덧댄다). 타깃 높이/360이 논리 배율이다.
+                float2 pixel = fwidth(i.uv) * (_ScreenParams.y / 360.0);
                 half face = tex2D(_MainTex, i.uv).a;
                 half shadow = tex2D(_MainTex, i.uv + float2(-pixel.x, pixel.y)).a * _Ink.a;
                 half alpha = max(face, shadow) * i.color.a;

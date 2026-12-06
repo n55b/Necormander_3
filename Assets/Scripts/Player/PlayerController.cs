@@ -63,7 +63,7 @@ public partial class PlayerController : MonoBehaviour
 
     /// <summary>입력을 막는 쪽. 각 소유자는 SetInputBlocked 로 자기 비트만 켜고 끈다.</summary>
     [Flags]
-    public enum InputBlockOwner { Spawn = 1, SceneLoad = 2, Door = 4, Dialogue = 8, Workshop = 16 }
+    public enum InputBlockOwner { Spawn = 1, SceneLoad = 2, Door = 4, Dialogue = 8, Workshop = 16, MapTeleport = 32 }
     private InputBlockOwner _inputBlockOwners;
     public bool IsInputBlocked => _inputBlockOwners != 0;
 

@@ -25,7 +25,7 @@ public class CameraSettingsSO : ScriptableObject
     [Header("Pixel Art")]
     [Tooltip("아트 원본의 PPU. 이 값에 맞는 렌즈 크기는 Sunyunie Panel에서 적용할 수 있습니다.")]
     [WorkshopReadOnly, Min(1)] public int assetsPPU = 32;
-    [Tooltip("빌드에 포함할 정수 확대 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
+    [Tooltip("게임 프레임 표시와 장면 팔레트 페이드 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
     public Shader upscaleShader;
 
     [Header("벡터 이펙트")]

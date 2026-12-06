@@ -27,6 +27,8 @@ public static class EnemyAIDecisionCheck
         Check(EnemyAIDecisions.Elite(false, false, false) == EliteAction.Chase, "elite chases while neither attack is due");
         Check(EnemyAIDecisions.BoneMasterPhaseTwo(false, false, true) == AIState.Skill, "phase two opens with execution inside range during recovery");
         CheckComponentLookups();
+        CheckLayerMasks();
+        CheckSlamReach();
 
         var scene = EditorSceneManager.NewPreviewScene();
         var standard = LoadPattern<ChargerAIPatternSO>("Enemy Charger Pattern.asset");
@@ -112,14 +114,13 @@ public static class EnemyAIDecisionCheck
             stuff.transform.SetParent(root.transform);
             stuff.AddComponent<CharacterStat>(); // RequireComponent로 CharacterStatus·CharacterHealth가 같이 붙는다.
             stuff.GetComponent<CharacterStatus>().Tier = EnemyTier.Elite;
-            // 스탯 없는 판정 오브젝트: 공격자 레이어 대신 부모 스탯의 IsEnemy를 읽어야 한다.
+            // 스탯 없는 판정 오브젝트(자식 콜라이더): 조회는 부모 쪽 BaseEntity 루트로 올라가야 한다.
             var hit = new GameObject("Hit") { hideFlags = HideFlags.HideAndDontSave, layer = Layers.Default };
             hit.transform.SetParent(stuff.transform);
             var hitCollider = hit.AddComponent<BoxCollider2D>();
 
             Check(CharacterHealth.ResolveCategoryFromAttacker(root) == DamageCategory.EnemyElite,
                 "an enemy root resolves the elite tier from its stat child");
-            Check(SkillCombatUtil.IsEnemyAttacker(hit), "a stat-less hit object reads its parent stat, not its layer");
             Check(SkillCombatUtil.ResolveEntityTransform(hitCollider) == root.transform,
                 "a child collider resolves the BaseEntity root (BossCombat lane key)");
 
@@ -131,6 +132,29 @@ public static class EnemyAIDecisionCheck
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(hud);
         }
+    }
+
+    // T25: 적 패턴이 문자열 GetMask 대신 쓰는 Layers 상수. 레이어 이름이 바뀌면 GetMask 는 그 이름을 조용히 빼므로 0이 아닌지도 본다.
+    private static void CheckLayerMasks()
+    {
+        Check(Layers.WallObjectMask == LayerMask.GetMask("Wall", "Object") && Layers.WallObjectMask != 0,
+            "Layers.WallObjectMask equals GetMask(Wall, Object)");
+        Check(Layers.PlayerAndDashMask == LayerMask.GetMask("Player", "Player_Dash") && Layers.PlayerAndDashMask != 0,
+            "Layers.PlayerAndDashMask equals GetMask(Player, Player_Dash)");
+    }
+
+    // X19-5: 엘리트 바닥 충격파는 보스 위치에서 방의 가장 먼 모서리까지 닿아야 한다.
+    // 옛 식(방 중심 기준 max(halfX, halfY) × 1.15)은 보스가 한쪽 벽에 붙으면 반대편 모서리가 안전지대였다.
+    private static void CheckSlamReach()
+    {
+        var room = new Bounds(Vector3.zero, new Vector3(30f, 20f, 0f));
+        var nearWall = new Vector2(room.min.x + 5f, 0f);
+        float farCorner = Vector2.Distance(nearWall, new Vector2(room.max.x, room.max.y));
+        Check(EliteChargerAIPatternSO.SlamReach(room, nearWall, .9f) >= farCorner,
+            $"slam reaches the far corner from beside a wall (need {farCorner:0.0})");
+        float halfDiagonal = ((Vector2)room.extents).magnitude;
+        Check(EliteChargerAIPatternSO.SlamReach(room, room.center, .9f) >= halfDiagonal,
+            $"slam from the room center reaches every corner (need {halfDiagonal:0.0})");
     }
 
     private static T LoadPattern<T>(string path) where T : AIPatternSO

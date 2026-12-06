@@ -23,12 +23,7 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
     [InspectorName("분열 위치 보정 반경"), Min(0f)]
     [Tooltip("원하는 분열 위치가 벽·물에 걸리면 이 반경 안에서 안전한 자리를 찾습니다. 없으면 생성하지 않고 경고를 남깁니다.")]
     public float spawnSearchRadius = 2f;
-
-    [Header("사자탈 전용 슬로우 설정")]
-    [Range(0f, 1f), Tooltip("사자탈 및 미니 사자탈 평타 피격 시 플레이어의 이동속도 감속 비율입니다. (0.3 = 30% 감속)")]
-    public float slowReduction = 0.3f;
-    [Tooltip("평타 피격 시 슬로우 디버프 지속 시간(초)입니다.")]
-    public float slowDuration = 3.0f;
+    // 평타 적중 감속은 적마다 EnemyMinionDataSO.onHitSlow(능력치 '적중 효과')에 있다(X16-5a).
 
     public override void Init(BaseEntity entity)
     {

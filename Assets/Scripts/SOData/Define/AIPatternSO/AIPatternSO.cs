@@ -106,6 +106,20 @@ public abstract class AIPatternSO : ScriptableObject
         entity.ExecuteAttack(currentTarget);
     }
 
+    /// <summary>
+    /// 적 브레인의 기본 타깃(플레이어 루트). FindWithTag("Player") 를 매 프레임 부르지 않도록 GameManager 가 쥔
+    /// PlayerController 를 읽는다(Player 태그는 Player Melee 프리팹 루트에만 있어 같은 Transform 이다).
+    /// 호출부는 유효한 entity.Target 이 있으면 그것을 유지하고, 없을 때만 이것을 쓴다.
+    /// GameManager 가 없는 씬(편집 모드 검사)에서는 null — Unity 가짜 null 때문에 null 조건 연산자 대신 명시적으로 비교한다.
+    /// </summary>
+    protected static Transform PlayerTarget()
+    {
+        var gm = GameManager.Instance;
+        if (gm == null) return null;
+        var player = gm.PLAYERCONTROLLER;
+        return player != null ? player.transform : null;
+    }
+
     protected void StopNavAgent(BaseEntity entity)
     {
         var agent = entity.NavAgent;

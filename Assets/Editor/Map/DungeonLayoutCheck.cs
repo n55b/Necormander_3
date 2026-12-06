@@ -140,6 +140,8 @@ public static class DungeonLayoutCheck
                     {
                         firstNormal = signature;
                         VerifyDoorTravel(map);
+                        var mapTeleport = VerifyMapTeleport(map);
+                        while (mapTeleport.MoveNext()) yield return mapTeleport.Current;
                         var shop = VerifyShop(map);
                         while (shop.MoveNext()) yield return shop.Current;
                     }
@@ -337,6 +339,7 @@ public static class DungeonLayoutCheck
         Require(stampedLayers > 0, "generated floor contains at least one stamped ground layer");
         VerifyRoomCoordinates(map);
         VerifyWaterCells(map, layout.Mode.ToString());
+        VerifyArrowTraps(map, layout.Mode.ToString());
         Require(map.AllRooms.Sum(room => map.GetConnectedRooms(room).Count) == 2 * layout.Doors.Count,
             "minimap graph matches the planned number of doors");
         foreach (var pair in layout.Doors)
@@ -399,6 +402,35 @@ public static class DungeonLayoutCheck
         }
         if (water == 0) Debug.Log($"[DungeonLayoutCheck] NOTE {label}: no water-only cells on this floor");
         else Debug.Log($"[DungeonLayoutCheck] {label}: {water} water-only cells keep ground samples out");
+    }
+
+    // 화살 함정의 발사 자리는 함정이 놓인 방의 월드 범위 안이다. 겨냥 사각형을 roomSize(월드의 2배)로 잡으면 문 틈으로 빠진 광선이
+    // 벽을 못 찾고 방 밖 빈 공간에서 쐈다(X19-4). 방 프리팹에는 함정이 거의 없어(제작실 배치만) 쓰인 문 바로 안쪽(ArrivalPoint)에
+    // 시험 함정을 놓는다. 문 틈 쪽 광선이 꼭 나오도록 시드를 고정해 200번 뽑고, 끝나면 전역 Random 상태를 되돌린다.
+    private static void VerifyArrowTraps(MapGenerator map, string label)
+    {
+        var spawnAt = typeof(TrapArrow).GetMethod("GetArrowSpawnPosition", Private);
+        var wall = (Tilemap)typeof(MapGenerator).GetField("globalWallTilemap", Private).GetValue(map);
+        var room = map.AllRooms.FirstOrDefault(r => r.anchors.Any(a => a != null && a.isUsed));
+        Require(room != null, $"{label}: a room with a used door exists for the arrow-trap check");
+        var anchor = room.anchors.First(a => a != null && a.isUsed);
+        var probe = new GameObject("ArrowTrapProbe").AddComponent<TrapArrow>();
+        probe.transform.position = anchor.ArrivalPoint(wall);
+        var saved = UnityEngine.Random.state;
+        try
+        {
+            for (int seed = 0; seed < 200; seed++)
+            {
+                UnityEngine.Random.InitState(seed);
+                var at = (Vector2)spawnAt.Invoke(probe, new object[] { room });
+                Require(room.WorldBounds.Contains(at), $"{label} {room.name}: arrow trap by door {anchor.name} (seed {seed}) fires from {at} outside {room.WorldBounds}");
+            }
+        }
+        finally
+        {
+            UnityEngine.Random.state = saved;
+            Object.Destroy(probe.gameObject);
+        }
     }
 
     // 첫 일반 방(증강 방 제외)의 전투를 시작하고 소환이 끝나면 (적 데이터, 스폰 자리 0.1 반올림)을 정렬해 담는다.
@@ -524,6 +556,64 @@ public static class DungeonLayoutCheck
             hud.Cast<RectTransform>().Any(child => child.gameObject.activeSelf &&
                 child.name == $"RoomUI_{neighbor.name}" && child.anchoredPosition == Vector2.zero),
             "door movement updates the room and minimap focus");
+        // 보간 몸(Player Melee.prefab m_Interpolate)과 Physics2D 자동 동기화 끔 때문에 transform만 옮기면 몸(rb)은 다음 물리 단계까지
+        // 옛 방에 남는다. 순간이동은 몸·표시·속도를 함께 옮긴다(PlayerController.TeleportTo, X19-8).
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        var body = player.GetComponent<Rigidbody2D>();
+        Require(body.position == (Vector2)player.transform.position && body.linearVelocity == Vector2.zero,
+            $"door movement moves the body with the transform: rb {body.position} transform {player.transform.position} v {body.linearVelocity}");
+    }
+
+    // 지도 클릭 이동은 문과 같은 규칙을 쓴다(X19-9·X24-4): 로딩 중에는 움직이지 않고, 암전 동안 입력이 막히며, 끝나면 풀리고
+    // 현재 방이 목적지로 바뀐다. 내린 자리는 플레이어 몸이 설 수 있는 땅이다(방 중앙이 막혔으면 문 도착 지점).
+    // 전체 지도 버튼의 onClick으로 부른다. 지금 방(문 이동으로 들어온 이웃)에서 처음 방(시작 방, 방문함)으로 간다.
+    private static IEnumerator VerifyMapTeleport(MapGenerator map)
+    {
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        foreach (var room in map.AllRooms)
+        {
+            Vector2 arrival = map.SafeArrival(room, player);
+            Require(player.IsSafeStandPoint(arrival) && map.RoomAt(arrival) == room,
+                $"{room.name}: map arrival {arrival} is safe ground inside the room");
+        }
+        var target = map.AllRooms[0];
+        Require(map.CurrentRoom != target && Fader.FullScreenFader != null, "map teleport starts away from its target with a fader");
+        // 앞 단계(문 이동)의 페이드가 끝난 뒤에 잰다. 아래 '페이드가 시작되지 않음' 판정이 그 페이드를 잡지 않게 한다.
+        var running = typeof(Fader).GetField("_running", Private);
+        float settle = Time.realtimeSinceStartup + 5f;
+        while (running.GetValue(Fader.FullScreenFader) != null && Time.realtimeSinceStartup < settle) yield return null;
+        Button FindButton()
+        {
+            UIBasedMiniMap.Instance.RefreshMap();
+            var full = (RectTransform)typeof(UIBasedMiniMap).GetField("fullMapContainer", Private).GetValue(UIBasedMiniMap.Instance);
+            var marker = full.Cast<RectTransform>().FirstOrDefault(child => child.name == $"RoomUI_{target.name}");
+            Require(marker != null && marker.TryGetComponent(out Button button) && button.interactable,
+                "visited start room has a full-map travel button");
+            return marker.GetComponent<Button>();
+        }
+
+        var loader = UnityNote.SceneLoader.Instance;
+        var loading = typeof(UnityNote.SceneLoader).GetField("_isLoading", Private);
+        Require(loader != null && loading != null, "scene loader exists to force a loading state");
+        Vector3 before = player.transform.position;
+        var current = map.CurrentRoom;
+        loading.SetValue(loader, true);
+        try { FindButton().onClick.Invoke(); }
+        finally { loading.SetValue(loader, false); }
+        // 옛 코드도 암전 뒤에야 옮겼으므로 위치·방만으로는 관문을 못 본다. 페이드가 시작되지 않았는지도 직접 본다.
+        bool fading = running.GetValue(Fader.FullScreenFader) != null;
+        Require(player.transform.position == before && map.CurrentRoom == current && !player.IsInputBlocked && !fading,
+            "map travel is ignored while a scene is loading");
+
+        FindButton().onClick.Invoke();
+        Require(player.IsInputBlocked, "map travel blocks input during the fade");
+        float deadline = Time.realtimeSinceStartup + 5f;
+        while (player.IsInputBlocked && Time.realtimeSinceStartup < deadline) yield return null;
+        var body = player.GetComponent<Rigidbody2D>();
+        Require(!player.IsInputBlocked && map.CurrentRoom == target, "map travel releases input and enters the target room");
+        Require(player.IsSafeStandPoint(player.transform.position) && body.position == (Vector2)player.transform.position,
+            $"map travel lands on safe ground with the body: rb {body.position} transform {player.transform.position}");
+        Debug.Log("[DungeonLayoutCheck] Map travel gating and landing passed.");
     }
 
     private static IEnumerator VerifyShop(MapGenerator map)

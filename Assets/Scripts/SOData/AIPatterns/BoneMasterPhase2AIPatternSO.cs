@@ -794,7 +794,7 @@ protected override void OnAttack(BaseEntity entity)
         for (int i = 0; i < 8; i++)
         {
             Vector2 cand = p + Random.insideUnitCircle.normalized * executionAppearRadius;
-            if (UnityEngine.AI.NavMesh.SamplePosition(cand, out var hit, 0.5f, UnityEngine.AI.NavMesh.AllAreas))
+            if (UnityEngine.AI.NavMesh.SamplePosition(cand, out var hit, 0.5f, entity.WalkableAreas))
             {
                 _controller?.WarpTo(hit.position);
                 return;

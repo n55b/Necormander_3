@@ -62,7 +62,15 @@ public static class WorkshopSoundCheck
         Require(ids.Length>0 && ids.All(id=>Card(Prefix(id))!=null),"Fighter shows one card per sound ("+ids.Length+")");
         Require(Active("쓰는 소환수/"+warriorDoc)!=null,"the warrior uses the Fighter profile");
         capture?.Invoke("2");
-        Debug.Log("[Workshop sound] PASS object view rows, cards and users");
+        // [KoLabel(이름, 최소, 최대)]의 범위가 제작실 칸의 범위다(X25-9): 카드 볼륨은 0~1이고 3은 거절한다. 범위를 단 칸은 모두 유한한 최소·최대를 받는다
+        var volume=ProjectParameters.Fields(fighter).Single(f=>f.path=="sounds/@"+Uri.EscapeDataString(ids[0])+"/volume");
+        bool refused=false; try{ volume.Parse("3"); } catch(InvalidDataException){ refused=true; }
+        Require(volume.min==0 && volume.max==1 && refused,"the card volume takes the KoLabel range 0..1 and refuses 3 ("+volume.min+".."+volume.max+")");
+        var ranged=typeof(SoundClipGroup).Assembly.GetTypes().SelectMany(t=>t.GetFields(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|
+            System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.DeclaredOnly)).Where(f=>f.GetCustomAttributes(typeof(KoLabelAttribute),false) is KoLabelAttribute[]{Length:>0} a && a[0].hasMax).ToArray();
+        var open=ranged.Where(f=>ProjectParameters.Range(f) is var r && (float.IsInfinity(r.min) || float.IsInfinity(r.max))).Select(f=>f.DeclaringType.Name+"."+f.Name).ToArray();
+        Require(ranged.Length>=29 && open.Length==0,"every KoLabel range reaches the workshop ("+ranged.Length+" fields, open: "+string.Join(",",open)+")");
+        Debug.Log("[Workshop sound] PASS object view rows, cards, users and KoLabel ranges");
 
         // 3. ▶ 테스트: 첫 카드 → 미리듣기의 마지막 클립 ∈ 카드 클립, 볼륨 = 카드 볼륨 × (1 ± 음량 변화) · ■ → 재생 중 아님
         string first=Prefix(ids[0]); var entry=fighter.sounds[0];

@@ -11,25 +11,27 @@ public sealed class PlayerFeedback : MonoBehaviour
     private Vector2 velocity;
     private float nextTrail, nextWater, nextHeartbeat;
     private int charges;
-    private bool dashing, ready, minionReady;
+    private bool dashing, ready;
     private CharacterHealth health;
+    // 적 피격·처치 연출은 PolishFeedback이 정적으로 구독한다. 이 관찰자는 플레이어 자신의 연출만 낸다.
     private void OnEnable()
     {
         previous=transform.position;
-        DamageEventBus.OnAttackHitResolved+=PolishFeedback.ResolvedHit;
-        DamageEventBus.OnEntityDied+=PolishFeedback.Killed;
+        // 켜지는 순간의 값을 잡아 둔다. 생성·씬 로드 직후 첫 프레임에 가짜 DashReady·SkillReady가 나지 않는다.
+        charges=dodge!=null?dodge.CurrentCharges:0;
+        ready=SkillReady();
+        dashing=dodge!=null&&dodge.IsDashing;
         DamageEventBus.OnDamageReceived+=Damage;
         RoomInstance.OnAnyRoomCleared+=Cleared;
         if(combat!=null) combat.OnAttackExecuted+=Attack;
     }
     private void OnDisable()
     {
-        DamageEventBus.OnAttackHitResolved-=PolishFeedback.ResolvedHit;
-        DamageEventBus.OnEntityDied-=PolishFeedback.Killed;
         DamageEventBus.OnDamageReceived-=Damage;
         RoomInstance.OnAnyRoomCleared-=Cleared;
         if(combat!=null) combat.OnAttackExecuted-=Attack;
     }
+    private bool SkillReady()=>skills!=null&&skills.MainSummon!=null&&skills.GetMainSummonCooldownRemaining()<=0;
     private void Attack(int step)
     { PolishFeedback.Play(FeedbackCue.WeaponTrail,transform.position,combat.CurrentAttackDir,PolishFeedback.WeaponTier)?.FollowOrigin(transform); }
     private void Damage(CharacterHealth target,DamageInfo info)
@@ -61,9 +63,13 @@ public sealed class PlayerFeedback : MonoBehaviour
         Vector3 position=transform.position;
         Vector2 delta=position-previous;
         previous=position;
-        if(Time.deltaTime<=0||player.IsInputBlocked||delta.sqrMagnitude>4) { velocity=Vector2.zero; return; }
-        Vector2 current=delta/Time.deltaTime;
         bool dash=dodge!=null&&dodge.IsDashing;
+        int currentCharges=dodge!=null?dodge.CurrentCharges:charges;
+        bool skillReady=SkillReady();
+        // 상태는 입력이 막힌 동안에도 따라간다. 건너뛰는 것은 연출 호출뿐이라 풀린 뒤 늦은 DashEnd나 모아 둔 준비 신호가 나지 않는다.
+        if(Time.deltaTime<=0||player.IsInputBlocked||delta.sqrMagnitude>4)
+        { velocity=Vector2.zero; dashing=dash; charges=currentCharges; ready=skillReady; return; }
+        Vector2 current=delta/Time.deltaTime;
         if(dash&&!dashing) PolishFeedback.Play(FeedbackCue.DashStart,position,current.normalized,playSound:false);
         if(!dash&&dashing) PolishFeedback.Play(FeedbackCue.DashEnd,position,velocity.normalized);
         if(!dash&&!dashing)
@@ -73,17 +79,10 @@ public sealed class PlayerFeedback : MonoBehaviour
             if(current.sqrMagnitude>1&&velocity.sqrMagnitude>1&&Vector2.Dot(current.normalized,velocity.normalized)<.4f) PolishFeedback.Play(FeedbackCue.MoveTurn,position,-velocity.normalized);
         }
         if(dash&&Time.time>nextTrail) { nextTrail=Time.time+PolishFeedback.Catalog.trailInterval; PolishFeedback.Play(FeedbackCue.DashTrail,position,-current.normalized); }
-        if(dodge!=null)
-        {
-            if(dodge.CurrentCharges>charges) PolishFeedback.Play(FeedbackCue.DashReady,position,Vector2.up);
-            charges=dodge.CurrentCharges;
-        }
-        bool skillReady=skills!=null&&skills.MainSummon!=null&&skills.GetMainSummonCooldownRemaining()<=0;
+        if(currentCharges>charges) PolishFeedback.Play(FeedbackCue.DashReady,position,Vector2.up);
+        charges=currentCharges;
         if(skillReady&&!ready) { PolishFeedback.Play(FeedbackCue.SkillReady,position,Vector2.up)?.FollowOrigin(transform); FeedbackOverlay.Instance?.Pulse(FeedbackCue.SkillReady,position); }
         ready=skillReady;
-        bool basicReady=false; // 소환수 공격이 플레이어 평타에서 분리되어 준비 신호가 없다
-        if(basicReady&&!minionReady) PolishFeedback.Play(FeedbackCue.MinionReady,position,Vector2.up,PolishFeedback.MinionTier())?.FollowOrigin(transform);
-        minionReady=basicReady;
         if(Time.time>nextWater&&MapGenerator.Instance!=null)
         {
             nextWater=Time.time+PolishFeedback.Catalog.waterInterval;

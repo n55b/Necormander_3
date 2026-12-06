@@ -21,6 +21,10 @@ public static class DesignerInspectorCheck
     }
     public static void Run()
     {
+        // 플레이 중에는 게임이 같은 에셋(Resources의 상태이상 설정 등)을 읽는다. 값을 바꿨다 되돌리는 사이에 게임이 끼지 않게 막는다(X06-4).
+        // RunWithFeedback은 Run을 먼저 부르므로 FeedbackCheck·GUI 검사도 여기서 막힌다.
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Edit Mode에서 실행하세요.");
+        RunWordKeys();
         DesignerInspectionInventory.Export();
         var fields = new SortedSet<string>();
         var types = new HashSet<Type>();
@@ -81,6 +85,14 @@ public static class DesignerInspectorCheck
         string summary = $"[DesignerInspector] PASS: {objects} objects / {types.Count} types / {fields.Count} unique visible fields; labels read-only, Undo, nested fields, multi-edit, defaults.";
         File.WriteAllText("Logs/Designer-inspector-coverage.txt", summary + "\n\n" + report);
         Debug.Log(summary);
+    }
+
+    // 단어 사전의 중복 키(X25-22): 뒤의 값만 쓰이므로 앞 줄을 고쳐도 아무것도 바뀌지 않는다. 에셋을 읽지 않아 -Suite Typography가 따로 부른다.
+    public static void RunWordKeys()
+    {
+        var duplicates = DesignerInspectorLabels.DuplicateWordKeys().ToArray();
+        Require(duplicates.Length == 0, "단어 사전 중복 키: " + string.Join(", ", duplicates));
+        Debug.Log("[DesignerInspector] PASS word dictionary has no duplicate keys");
     }
 
     // 플레이어 프리팹: DATA BALANCE/PLAYER가 덮는 칸은 인스펙터가 회색이다. 기대값은 DATA에서 읽는다(키를 고정하지 않는다).
@@ -191,12 +203,15 @@ public static class DesignerInspectorCheck
             editor = Editor.CreateEditor(new Object[] { a, b });
             Require(editor is DesignerAssetInspector, "SO 공통 인스펙터 선택 실패");
             float old = a.attackGap;
+            // 검사 편집은 자기 Undo 묶음에 넣고 그 묶음까지만 되돌린다. PerformUndo는 검사 편집이 기록되지 않으면 사용자의 마지막 편집을 되돌린다(X06-4).
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
             using (var so = new SerializedObject(new Object[] { a, b }))
             {
                 so.Update(); so.FindProperty("attackGap").floatValue = 2.345f;
                 so.ApplyModifiedProperties(); Undo.FlushUndoRecordObjects();
                 Require(Mathf.Approximately(a.attackGap, 2.345f) && Mathf.Approximately(b.attackGap, 2.345f), "다중 선택 편집 실패");
-                Undo.PerformUndo();
+                Undo.RevertAllDownToGroup(group);
                 Require(Mathf.Approximately(a.attackGap, old) && Mathf.Approximately(b.attackGap, old), "Undo 복구 실패");
             }
         }

@@ -297,6 +297,45 @@ public static class WorkshopPresentationCheck
         Require(pi.inputIsActive && (float)dashField.GetValue(dodge)==typedFrom,"leaving the field turns the player input back on and keeps the value");
         Debug.Log("[Workshop presentation] PASS input isolation while typing"+(routed ? "" : " (input path unverified)"));
 
+        // 15c. 키보드를 직접 읽는 창(X04-7): 상점의 F 닫기와 대화의 Space 넘기기도 입력 칸에 글을 치는 동안은 듣지 않는다(PlayerController.IsTypingInField).
+        //      대조군: 포커스를 푼 뒤 같은 키가 상점을 닫고 대화를 넘긴다. 가상 키가 오지 않으면 대조군만 '입력 경로 미검증'으로 남긴다.
+        var shopKeeper=new GameObject("Typing check shop").AddComponent<ShopNPC>();
+        try
+        {
+            Require(ShopPopupUI.Open(shopKeeper),"the shop opens in the trial");
+            yield return Frames(2);
+            Press(Child<Button>("튜닝/플레이어/dashSpeed","값")); yield return Frames(2);
+            Require(PlayerController.IsTypingInField,"the tuning field has focus");
+            yield return WorkshopItemCheck.Press(Key.F);
+            Require(ShopPopupUI.IsOpen,"F typed into a workshop field leaves the shop open");
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null); yield return Frames(2);
+            yield return WorkshopItemCheck.Press(Key.F);
+            if(ShopPopupUI.IsOpen) Debug.LogWarning("[Workshop presentation] 15c 입력 경로 미검증: 포커스 없는 F가 상점을 닫지 않았습니다.");
+
+            var dialogue=DialogueUI.Instance;
+            Require(dialogue!=null,"the trial scene has a dialogue UI");
+            dialogue.PlayGreeting("check","검사","첫 줄\n둘째 줄");
+            yield return Frames(2);
+            Press(Child<Button>("튜닝/플레이어/dashSpeed","값")); yield return Frames(2);
+            Require(PlayerController.IsTypingInField,"the tuning field has focus again");
+            yield return WorkshopItemCheck.Press(Key.Space);
+            yield return WorkshopItemCheck.Press(Key.Space);
+            Require(dialogue.IsPlaying && dialogue.Index==0,"Space typed into a workshop field does not advance the dialogue (line "+dialogue.Index+", playing "+dialogue.IsPlaying+")");
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null); yield return Frames(2);
+            yield return WorkshopItemCheck.Press(Key.Space);
+            yield return WorkshopItemCheck.Press(Key.Space);
+            if(dialogue.IsPlaying && dialogue.Index==0) Debug.LogWarning("[Workshop presentation] 15c 입력 경로 미검증: 포커스 없는 Space가 대화를 넘기지 않았습니다.");
+            Require((float)dashField.GetValue(dodge)==typedFrom,"typing keys leave the tuned value alone");
+        }
+        finally
+        {
+            if(DialogueUI.Instance!=null) DialogueUI.Instance.StopDialogue();
+            if(ShopPopupUI.IsOpen) ShopPopupUI.Ensure().Close();
+            Object.Destroy(shopKeeper.gameObject);
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        }
+        Debug.Log("[Workshop presentation] PASS shop and dialogue keys ignore typing");
+
         // 16. 장면 조명: 미리보기가 없을 때의 전역 값(빛 1·블룸 .53/1.35·하이라이트) → 미리보기(방위 +40, 햇빛 색, 빛 1.3) → [던전 조명 저장]은 카메라 초안의 미저장(14)이 막는다
         //     → 최근 줄 − 두 번으로 깨끗하게 → 저장 = 키 groundShadowAngle·sunColor·sunIntensity, 미리보기 없음, 전역 값이 저장 전 미리보기와 같다(1e-3)
         //     → 원본 그대로의 미리보기를 저장하면 키가 없어지고 전역 값이 처음과 같다 → Ctrl+S = 15의 플레이어 값만 저장(파일은 되돌림) → 최근 줄 + 한 번(20이 돌아와서 본다)

@@ -148,13 +148,15 @@ public sealed class FeedbackOverlay : MonoBehaviour
             motes[i].color=color;
         }
         hurtAge+=Time.unscaledDeltaTime;
+        // 두 설정은 루프 밖에서 한 번 찾는다. 하나가 빠져도(Enabled가 false) 예외로 Update가 멈춰 줍기·회복 표시까지 끊기지 않는다.
+        var lowRecipe=catalog.Find(FeedbackCue.LowHealth);
+        var hurtRecipe=catalog.Find(FeedbackCue.HurtDirection);
         float low=!suppressCombatWarnings&&healthFraction>0&&healthFraction<catalog.lowHealthRatio&&PolishFeedback.Enabled(FeedbackCue.LowHealth)
-            ?(.5f+.5f*Mathf.Sin(Time.unscaledTime*Mathf.PI*2/Mathf.Max(.01f,catalog.lowHealthInterval)))*catalog.Find(FeedbackCue.LowHealth).color.a*catalog.Find(FeedbackCue.LowHealth).intensity:0;
+            ?(.5f+.5f*Mathf.Sin(Time.unscaledTime*Mathf.PI*2/Mathf.Max(.01f,catalog.lowHealthInterval)))*lowRecipe.color.a*lowRecipe.intensity:0;
         for(int i=0;i<edges.Length;i++)
         {
-            var hurtRecipe=catalog.Find(FeedbackCue.HurtDirection);
             float hurt=!suppressCombatWarnings&&i==hurtEdge&&PolishFeedback.Enabled(FeedbackCue.HurtDirection)?Mathf.Clamp01(1-hurtAge/Mathf.Max(.01f,hurtRecipe.duration))*hurtRecipe.color.a*hurtRecipe.intensity:0;
-            var color=hurt>low?hurtRecipe.color:catalog.Find(FeedbackCue.LowHealth).color;
+            var color=hurt>low?hurtRecipe.color:lowRecipe!=null?lowRecipe.color:Color.clear;
             color.a=Mathf.Max(low,hurt)*catalog.intensity;
             edges[i].color=color; edges[i].enabled=color.a>0;
         }

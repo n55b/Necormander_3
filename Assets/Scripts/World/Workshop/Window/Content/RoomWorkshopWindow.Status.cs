@@ -262,7 +262,9 @@ public sealed partial class RoomWorkshopWindow
                     WorkshopUI.Button(detail,r.title,2+i*74,y,70,20,()=>Safe(()=>{statusRow=target;Draw(page);}),false,"반응/"+target);
                 }
                 y+=24;
-                Guide("동작 1회 = 평타 1타(현현이 붙었을 때)·LShift 대시 1회·교대 때 나가는 대시 1회·진입 일격. 여러 번 맞는 동작도 대상마다 한 번만 쌓입니다. 지속시간(공통)이 끝나면 스택은 전부 사라집니다.");
+                Guide("동작 1회 = 평타 1타(현현이 붙었을 때)·소환수 자동 공격 1회·LShift 대시 1회·교대 때 나가는 대시 1회·진입 일격. 여러 번 맞는 동작도 대상마다 한 번만 쌓입니다. 지속시간(공통)이 끝나면 스택은 전부 사라집니다.");
+                // 터짐 순서는 StatusRules.ReactiveTypes 배열 순서다(TriggerReaction). 화면 문구도 그 배열에서 만든다.
+                y=Note(detail,y,"진입 일격의 터짐 순서: "+string.Join(" → ",StatusRules.ReactiveTypes.Select(t=>MinionStandbyInfusion.StatusLabel(t)))+". 출혈 터짐은 같은 일격의 약점 노출을 받지 않습니다. 0스택은 터지지 않고 지워집니다.");
                 break;
             case "hitstun":
                 y=Note(detail,y,"경직은 공통 수치가 없습니다. 평타·공격마다 지속시간을 따로 넘기므로, 그 공격·무기·소환수 설정에서 조절하세요.");

@@ -115,6 +115,19 @@ public static class WorkshopMonsterCheck
         Click("표 묶음/파생"); yield return Frames();
         string ehp=Ehp(50,lion.defense);
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.name=="표/"+lionId+"/ehp").text==ehp,"derived columns use the row draft ("+ehp+")");
+        // 경고와 같은 등급 평균도 초안 값이다(X25-2): 고르지 않은 행(작은 사자)의 공속을 저장 없이 0으로 → 그 행 ⚠ +1, 다른 일반 행의 피해 대비가 바뀐다
+        var others=TableRows().Select(b=>b.name.Substring(2)).Where(id=>id!=lionId && Load(AssetDatabase.GUIDToAssetPath(id),true).tier==EnemyTier.Normal).ToArray();
+        string[] DpsShare()=>others.Select(id=>Cell(id,"dps%")).ToArray();
+        var dpsBefore=DpsShare();
+        Click("표 묶음/능력치"); yield return Frames();
+        int lionWarnings=TableWarnings(lionId);
+        Press(Child<Button>("표/"+lionId+"/attackSpeed","값")); yield return Frames();
+        cell=Child<TMP_InputField>("표/"+lionId+"/attackSpeed","값 입력");
+        cell.text="0"; cell.onEndEdit.Invoke(cell.text); yield return Frames();
+        Require(!lionDraft.live && lion.attackSpeed>0 && TableWarnings(lionId)==lionWarnings+1,
+            "an unsaved attack speed of 0 adds a warning to that row ("+lionWarnings+"→"+TableWarnings(lionId)+")");
+        Click("표 묶음/파생"); yield return Frames();
+        Require(others.Length>0 && !DpsShare().SequenceEqual(dpsBefore),"same-tier averages follow the unsaved draft: "+string.Join(",",dpsBefore)+" → "+string.Join(",",DpsShare()));
         capture?.Invoke("7");
         Click("표 묶음/능력치"); yield return Frames();
         Click("상세 보기"); yield return Frames();
@@ -157,6 +170,16 @@ public static class WorkshopMonsterCheck
         var patternPaths=patternFields.Select(f=>f.path).ToHashSet();
         var patternRows=Detail().Cast<Transform>().Select(t=>t.name).Where(patternPaths.Contains).ToHashSet();
         Require(editable.Count>0 && patternRows.SetEquals(editable),"pattern rows are its editable fields; missing: "+string.Join(",",editable.Except(patternRows))+" extra: "+string.Join(",",patternRows.Except(editable)));
+        // 물려받았지만 그 패턴이 읽지 않는 칸은 AI 탭에 없다(T21, ProjectParameters.HiddenFor): 선딜 장판(spawnTelegraph)은 OnWindupStart를 그대로 쓰는 패턴만,
+        // 본마스터 1·2페이즈의 wallCheckRadius와 2페이즈의 minRingTelegraphLead는 없다
+        foreach(var p in AssetDatabase.FindAssets("t:BaseAIPatternSO",new[]{"Assets/SOData"}).Select(g=>AssetDatabase.LoadAssetAtPath<BaseAIPatternSO>(AssetDatabase.GUIDToAssetPath(g))))
+        {
+            var paths=ProjectParameters.Fields(p).Select(f=>f.path).ToHashSet();
+            bool windup=p.GetType()==typeof(BaseAIPatternSO) || p is DualSplitAIPatternSO;
+            Require(paths.Contains("spawnTelegraph")==windup,p.name+" shows the windup telegraph only when it reads it ("+p.GetType().Name+")");
+            Require(!(p is BoneMasterAIPatternSO or BoneMasterPhase2AIPatternSO) || !paths.Contains("wallCheckRadius") && !paths.Contains("minRingTelegraphLead"),
+                p.name+" hides the unused wall radius and ring lead");
+        }
         WorkshopStatusCheck.VerifyText("monster ai");
         capture?.Invoke("9");
         // 10. 패턴 칸 + → 패턴 초안만 미저장(live 아님), 탭 라벨은 그대로이고 ● 라벨이 켜진다 → Ctrl+Z로 되돌리면 꺼진다
@@ -231,6 +254,8 @@ public static class WorkshopMonsterCheck
         Require(lion.minionPrefab==body && !Draft(lion).Dirty,"[원본으로] restores the body");
         var boss=Load("Boss/Bone Master Data");
         yield return Select(Id(boss));
+        Click("몬스터 탭/AI"); yield return Frames();
+        Require(!Detail().Cast<Transform>().Any(t=>t.name is "spawnTelegraph" or "wallCheckRadius"),"the boss AI tab hides the rows its pattern never reads");
         Click("몬스터 탭/능력치"); yield return Frames();
         Require(!Child<Button>("minionPrefab","값").interactable,"a boss pattern enemy keeps its body read-only");
         Press(Child<Button>("aiPattern","값")); yield return Frames();
@@ -593,8 +618,8 @@ public static class WorkshopMonsterCheck
     // 몬스터 화면의 등급 색(일반 회색·엘리트 보라·보스 빨강).
     private static Color TierColor(EnemyTier tier)=>tier switch
         { EnemyTier.Boss=>new Color32(255,90,77,255), EnemyTier.Elite=>new Color32(190,115,255,255), _=>new Color32(180,180,180,255) };
-    // 실질 체력 = 체력 / (1 - 방어%), 방어는 75%에서 잘린다. 화면과 같은 꼴(소수 한 자리)로.
-    private static string Ehp(double hp,double defense)=>(hp/(1-Math.Clamp(defense,0,75)/100)).ToString("0.#",CultureInfo.InvariantCulture);
+    // 실질 체력 = 체력 / (1 - 방어%), 방어는 런타임 상한(CharacterStat.MAX_DEF_PERCENT)에서 잘린다. 화면과 같은 꼴(소수 한 자리)로.
+    private static string Ehp(double hp,double defense)=>(hp/(1-Math.Clamp(defense,0,CharacterStat.MAX_DEF_PERCENT)/100)).ToString("0.#",CultureInfo.InvariantCulture);
     private static string Body()=>GameObject.Find("비교 본문").GetComponent<TMP_Text>().text;
     private static string Value(string path)=>GameObject.Find(path+"/값").GetComponentInChildren<TMP_Text>().text;
     // 경고 줄의 "⚠ n"(없으면 0).
@@ -626,6 +651,9 @@ public static class WorkshopMonsterCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
     private static EnemyMinionDataSO Row(int n)=>Load(AssetDatabase.GUIDToAssetPath(TableRows()[n].name.Substring(2)),true);
+    // 표 보기 칸 글("표/<GUID>/<열>")과 그 행의 ⚠ 수(빈 칸은 0).
+    private static string Cell(string id,string column)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.name=="표/"+id+"/"+column).text;
+    private static int TableWarnings(string id)=>Cell(id,"⚠") is {Length:>0} n ? int.Parse(n,CultureInfo.InvariantCulture) : 0;
     private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름(적 "몬스터/", 패턴 "패턴/").

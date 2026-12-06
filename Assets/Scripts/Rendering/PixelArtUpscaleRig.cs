@@ -84,25 +84,10 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode) => BindScene();
     private void OnSceneUnloaded(Scene scene) => BindScene();
 
-    private UnityEngine.UI.Selectable[] controls = new UnityEngine.UI.Selectable[64];
-    private float nextControlRefresh;
-
     private void Update()
     {
-        if (Time.unscaledTime >= nextControlRefresh)
-        {
-            nextControlRefresh = Time.unscaledTime + .2f;
-            int total = UnityEngine.UI.Selectable.allSelectableCount;
-            if (total > controls.Length) System.Array.Resize(ref controls, Mathf.NextPowerOfTwo(total));
-            int count = UnityEngine.UI.Selectable.AllSelectablesNoAlloc(controls);
-            for (int i = 0; i < count; i++)
-            {
-                var control = controls[i];
-                if (control != null && !control.TryGetComponent<UIHoverMotion>(out _))
-                    control.gameObject.AddComponent<UIHoverMotion>();
-                controls[i] = null;
-            }
-        }
+        // 조작부 포커스 규칙은 UI 쪽(UIHoverMotion)이 소유한다. 플레이 중에만 도는 이 Update가 부르는 시점만 맡는다.
+        UIHoverMotion.AttachToAllControls();
         presentation.Refresh();
         if (sceneCamera == null || !sceneCamera.isActiveAndEnabled ||
             (sceneCamera == fallbackCamera && Camera.main != null))

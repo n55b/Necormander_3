@@ -751,7 +751,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             {
                 float angle = slot * 2.39996f;
                 Vector3 pos = center + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle)) * (1.3f + .25f * (slot % 3));
-                if (UnityEngine.AI.NavMesh.SamplePosition(pos,out var point,2f,UnityEngine.AI.NavMesh.AllAreas)) pos=point.position;
+                if (UnityEngine.AI.NavMesh.SamplePosition(pos,out var point,2f,Layers.GroundAreas)) pos=point.position;
                 return manager.CreateUnit(sources[slot % sources.Length],pos).GetComponentInChildren<CharacterHealth>();
             }
             void Remove(int slot)

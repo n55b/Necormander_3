@@ -344,6 +344,29 @@ public partial class PlayerController
     private Vector2 DashBodyOffset => _dashBody != null ? (Vector2)transform.TransformVector(_dashBody.offset) : Vector2.zero;
     private Vector2 DashBodySize => _dashBody != null ? (Vector2)_dashBody.bounds.size : Vector2.one * .4f;
 
+    /// <summary>이 자리(플레이어 위치 기준)에 몸 상자가 설 수 있는가. 대시 착지와 같은 판정(땅 위, 벽·물·항아리와 겹치지 않음).</summary>
+    public bool IsSafeStandPoint(Vector2 position) => SkillCombatUtil.IsSafeBoxLanding(position + DashBodyOffset, DashBodySize);
+
+    /// <summary>
+    /// 문·지도 이동·배치가 플레이어를 옮기는 한 길. 보간 몸과 Physics2D 자동 동기화 끔이라 transform만 쓰면 충돌체가 다음 물리 단계까지
+    /// 옛 자리에 남는다(X19-8). 진행 중인 대쉬를 먼저 끝낸다: 끝낼 때 RestoreDashLanding이 옛 방의 안전 지점으로 되돌리므로 위치보다 앞에 둔다.
+    /// 카메라 워프는 부른 쪽이 한다(문과 지도는 따라갈 대상이 다르다).
+    /// </summary>
+    public void TeleportTo(Vector2 position)
+    {
+        if (_dodgeController != null) _dodgeController.CancelDash();
+        StopAttackDash();
+        hurtTime = 0f;
+        _dashLandingTracked = false;
+        StopLocomotion();
+        if (_rb != null)
+        {
+            _rb.position = position;
+            _rb.linearVelocity = Vector2.zero;
+        }
+        transform.position = new Vector3(position.x, position.y, transform.position.z);
+    }
+
     private void TrackDashLanding(Vector2 position)
     {
         if (SkillCombatUtil.IsSafeBoxLanding(position + DashBodyOffset, DashBodySize))

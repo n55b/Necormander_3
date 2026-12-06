@@ -71,7 +71,8 @@ public class DoorController : MonoBehaviour
             return;
         }
 
-        PlayerController player = other.GetComponentInParent<PlayerController>() ?? other.GetComponent<PlayerController>();
+        // GetComponentInParent는 자기 자신부터 본다. 예전 ?? GetComponent 폴백은 같은 대상을 다시 찾았고 UnityEngine.Object에 ??를 썼다.
+        PlayerController player = other.GetComponentInParent<PlayerController>();
         if (player == null || _destinationDoor == null) return;
 
         _isTeleporting = true;
@@ -108,12 +109,13 @@ public class DoorController : MonoBehaviour
         Vector3 targetWorldPos = _arrivalPoint ?? (_destinationDoor.transform.position +
             (Vector3)(Vector2)_roomEntranceDirection * RoomAnchor.ArrivalDistance);
 
-        player.transform.position = targetWorldPos;
+        // 몸(rb)·표시·속도를 함께 옮긴다. transform만 쓰면 충돌체가 다음 물리 단계까지 옛 방에 남는다(X19-8).
+        player.TeleportTo(targetWorldPos);
 
-        // 카메라 즉시 이동 (Warp)
+        // 카메라 즉시 이동 (Warp). 플레이어 z는 그대로라 실제로 옮긴 양을 쓴다.
         if (CameraManager.Instance != null)
         {
-            CameraManager.Instance.WarpCamera(player.transform, targetWorldPos - prevPos);
+            CameraManager.Instance.WarpCamera(player.transform, player.transform.position - prevPos);
         }
 
         // 목적지 방의 촘촘한 미니맵 좌표로 카메라 초점 실시간 정렬

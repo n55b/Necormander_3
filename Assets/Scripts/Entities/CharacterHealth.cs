@@ -237,21 +237,10 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
         }
 
-        // 공격자(info.attacker)가 사자탈(DualSplitAIPatternSO)을 쓰는 몹이고 타격이 정상 명중한 경우 슬로우 디버프 인젝션
-        if (info.attacker != null && _status != null)
-        {
-            var attackerEntity = info.attacker.GetComponent<BaseEntity>();
-            if (attackerEntity == null)
-            {
-                attackerEntity = info.attacker.GetComponentInParent<BaseEntity>();
-            }
-
-            if (attackerEntity != null && attackerEntity.Brain is DualSplitAIPatternSO lionMaskPattern)
-            {
-                _status.ApplySlow("LionMaskSlow", lionMaskPattern.slowReduction, lionMaskPattern.slowDuration);
-                Debug.Log($"<color=cyan>[LionMaskSlow]</color> Hit by {info.attacker.name}. Applied slow ({lionMaskPattern.slowReduction * 100}% for {lionMaskPattern.slowDuration}s)");
-            }
-        }
+        // [적중 감속] 회피·슈퍼아머 판정 뒤, 피해 계산 앞. 값은 공격자가 싣는다(적 평타 = EnemyMinionDataSO.onHitSlow, X16-5a).
+        // 예전엔 여기서 공격자 브레인이 사자탈 패턴인지 매 타격 검사해, 다른 패턴으로 복제한 적은 감속을 잃었다.
+        if (info.slowDuration > 0f && _status != null)
+            _status.ApplySlow("EnemyHitSlow", info.slowReduction, info.slowDuration);
 
         float incomingDamage = CalculateIncomingDamage(ref info, out bool isCritical, out var attackStat);
         if (incomingDamage > 0f)
@@ -374,7 +363,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     /// <summary>넉백 벡터. 플레이어 평타는 밀착할수록 세게 민다(카메라 설정의 접촉 반경·보너스).</summary>
     private Vector2 KnockbackFrom(DamageInfo info, BaseEntity rootEntity)
     {
-        Vector2 dir = (transform.position - info.attacker.transform.position).normalized;
+        // 실린 방향(소환수 대쉬)이 있으면 그쪽, 없으면 공격자 → 대상 방사형.
+        Vector2 dir = info.knockbackDir ?? (Vector2)(transform.position - info.attacker.transform.position).normalized;
         float force = info.knockbackForce;
         if (info.playerBasicAttack != null && info.attacker.TryGetComponent<MeleeCombatController>(out var melee))
         {

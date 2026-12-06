@@ -309,8 +309,9 @@ public class ImpactFeedback : MonoBehaviour
             spark.transform.localPosition = origin
                 + origin.normalized * (sparkTravelDistance * (1f - (1f-progress)*(1f-progress)))
                 + Vector3.down * (sparkDropDistance * progress * progress);
-            var color = _sparkColors[i];
-            color.a *= age < 0f ? 0f : (1f - progress) * (1f - progress);
+            // RGB는 지금 선 색(SetTint가 빙결 색을, RestoreDefaults가 원래 색을 쓴다), 알파만 처음 값에서 줄인다.
+            var color = spark.startColor;
+            color.a = _sparkColors[i].a * (age < 0f ? 0f : (1f - progress) * (1f - progress));
             spark.startColor = color;
             spark.endColor = color;
         }

@@ -1,9 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
-using UnityEngine.Localization.Settings;
 using System.Collections;
-using System.Linq;
 
 public class OptionManager : MonoBehaviour
 {
@@ -18,8 +15,8 @@ public class OptionManager : MonoBehaviour
     public Slider bgmSlider;
     public Slider sfxSlider;
 
-    [Header("다국어")]
-    public TMP_Dropdown languageDropdown;
+    // 언어 선택 줄은 뺐다(X26-5 A, 한국어 우선). 영어는 메뉴·보상만 번역돼 화면이 섞인다. 번역이 갖춰지기 전에는
+    // '-language=en' 실행 인수로만 미리 본다(Localization Settings의 시작 선택기).
 
     private void Start()
     {
@@ -51,53 +48,6 @@ public class OptionManager : MonoBehaviour
         {
             sfxSlider.value = currentSfxVolume;
             sfxSlider.onValueChanged.AddListener(OnSfxSliderChanged);
-        }
-
-        StartCoroutine(InitLanguageDropdown());
-    }
-
-    private IEnumerator InitLanguageDropdown()
-    {
-        // 로컬라이제이션 초기화 대기
-        yield return LocalizationSettings.InitializationOperation;
-
-        if (languageDropdown != null)
-        {
-            // 현재 선택된 언어의 인덱스를 찾아 드롭다운에 설정
-            var locales = LocalizationSettings.AvailableLocales.Locales;
-            var currentLocale = LocalizationSettings.SelectedLocale;
-
-            // 항목을 언어 목록으로 다시 만들어 i번째 항목 == locales[i]를 보장한다 (한국어 / English).
-            languageDropdown.ClearOptions();
-            languageDropdown.AddOptions(locales.Select(l => l.Identifier.CultureInfo != null ? l.Identifier.CultureInfo.NativeName : l.LocaleName).ToList());
-            
-            for (int i = 0; i < locales.Count; i++)
-            {
-                if (locales[i] == currentLocale)
-                {
-                    languageDropdown.SetValueWithoutNotify(i);
-                    break;
-                }
-            }
-
-            // 값이 바뀔 때 언어 변경 이벤트 등록
-            languageDropdown.onValueChanged.AddListener(OnLanguageChanged);
-        }
-    }
-
-    public void OnLanguageChanged(int index)
-    {
-        StartCoroutine(ChangeLanguageCoroutine(index));
-    }
-
-    private IEnumerator ChangeLanguageCoroutine(int index)
-    {
-        yield return LocalizationSettings.InitializationOperation;
-        var locales = LocalizationSettings.AvailableLocales.Locales;
-        if (index >= 0 && index < locales.Count)
-        {
-            LocalizationSettings.SelectedLocale = locales[index];
-            Debug.Log($"<color=cyan>[OptionManager]</color> 언어가 변경되었습니다: {locales[index].Identifier.Code}");
         }
     }
 

@@ -165,8 +165,9 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
         else
         {
             float margin = 1.5f;
-            float rangeX = (room.roomSize.x / 2f) - margin;
-            float rangeY = (room.roomSize.y / 2f) - margin;
+            // 월드 크기 기준(roomSize는 타일맵 로컬 칸이라 월드의 2배, X19-4).
+            float rangeX = Mathf.Max(0f, (room.WorldSize.x / 2f) - margin);
+            float rangeY = Mathf.Max(0f, (room.WorldSize.y / 2f) - margin);
             var random = room.SpawnRandom;
 
             for (int i = 0; i < eliteCount; i++)

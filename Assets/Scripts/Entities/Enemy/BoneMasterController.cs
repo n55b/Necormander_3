@@ -709,13 +709,15 @@ public void WarpTo(Vector3 pos)
         if (_navAgent != null)
         {
             Vector3 target = pos;
-            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+            // 에이전트가 밟을 수 있는 영역만 본다(AllAreas 면 물·구덩이 위로 착지한다).
+            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, _navAgent.areaMask))
             {
                 target = hit.position;
             }
             else
             {
-                Debug.LogWarning($"[BoneMaster] WarpTo({pos})가 NavMesh 근처(3유닛 이내)에서 유효한 지점을 못 찾았습니다. 원래 좌표로 그대로 이동합니다.");
+                // NavMesh 밖 좌표로의 Warp 는 실패하므로 보스는 제자리에 남는다.
+                Debug.LogWarning($"[BoneMaster] WarpTo({pos})가 NavMesh 근처(3유닛 이내)에서 설 수 있는 지점을 못 찾았습니다. Warp 가 실패해 제자리에 남습니다.");
             }
             _navAgent.Warp(target);
         }
@@ -838,17 +840,8 @@ public void WarpTo(Vector3 pos)
     {
         if (_cachedRoom != null) return _cachedRoom;
 
-        foreach (var room in FindObjectsByType<RoomInstance>(FindObjectsSortMode.None))
-        {
-            Bounds bounds = new Bounds(
-                (Vector2)room.transform.position + room.centerOffset,
-                new Vector3(room.roomSize.x, room.roomSize.y, 100f));
-            if (bounds.Contains(transform.position))
-            {
-                _cachedRoom = room;
-                return room;
-            }
-        }
-        return null;
+        // 방 찾기는 MapGenerator.RoomAt 한 곳이 맡는다(월드 단위 WorldBounds). 보스는 방을 떠나지 않으니 처음 찾은 방을 캐시한다.
+        if (MapGenerator.Instance != null) _cachedRoom = MapGenerator.Instance.RoomAt(transform.position);
+        return _cachedRoom;
     }
 }

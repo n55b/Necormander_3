@@ -52,6 +52,14 @@ public partial class PlayerController
         WorkshopReturn.CapturesPointer ||
 #endif
         LightingDebugPanel.CapturesPointer || PouchUI.IsOpen || (SkillExplainUI.Instance != null && SkillExplainUI.Instance.IsPointerOverPanel());
+    // 제작실 입력 칸에 글을 치는 중인가. 시험 중 PlayerInput은 WorkshopReturn이 멈추지만 대화 넘기기·상점 F 닫기는
+    // Keyboard.current를 직접 읽으므로 이 값을 따로 본다(X04-7). 일반 배포판에는 입력 칸이 없어 항상 false다.
+    internal static bool IsTypingInField =>
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+        RoomWorkshopWindow.InputFocused();
+#else
+        false;
+#endif
 
     private Vector2 ReadCurrentMoveInput()
     {

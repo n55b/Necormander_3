@@ -339,16 +339,8 @@ public class MeleeDodgeController : MonoBehaviour
         info.minionSource = caster;
         // 대시 1회 = 반응형 스택 1회(2타여도 대상마다 한 번).
         info.statusActionId = DamageInfo.NewStatusAction();
-
-        System.Action<CharacterHealth> onHit = null;
-        if (mod.pushesEnemies)
-        {
-            onHit = (health) =>
-            {
-                var entity = health.GetComponentInParent<BaseEntity>();
-                if (entity != null) entity.ApplyKnockback(dir * mod.pushForce);
-            };
-        }
+        // 밀기 방향은 대쉬 방향이다. CharacterHealth 가 knockbackForce 로 한 번만 민다(슈퍼아머·무적·회피도 거기서 거른다).
+        if (mod.pushesEnemies) info.knockbackDir = dir;
 
         BaseHitBox box;
         float life;
@@ -370,7 +362,7 @@ public class MeleeDodgeController : MonoBehaviour
         box.isContinuousDamage = mod.hitCount > 1;
         if (mod.hitCount > 1) box.damageTickRate = life / mod.hitCount;
         main.ApplyHitEffect(box);
-        box.Init(info, Layers.EnemyMask, life, 0f, true, onHit);
+        box.Init(info, Layers.EnemyMask, life, 0f, true, null);
         return life;
     }
 

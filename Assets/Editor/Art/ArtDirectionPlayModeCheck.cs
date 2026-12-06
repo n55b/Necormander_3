@@ -611,6 +611,123 @@ public static class ArtDirectionPlayModeCheck
         finally { if(drop!=null) Object.Destroy(drop.gameObject); Object.Destroy(item); }
     }
 
+    // X23-2·3·6·7·9: 전투 연출은 주인이 한 곳이어야 한다. 피격 연출과 적 반동은 PolishFeedback.ResolvedHit가
+    // 정적으로 한 번 구독해 내므로 플레이어의 PlayerFeedback이 꺼져 있고 GPU 입자장(WorldSparkField)이 빠져도 나야 한다.
+    private static IEnumerator VerifyFeedbackOwnership(PlayerController player)
+    {
+        var manager = GameManager.Instance.dataManager;
+        var data = manager.ENEMY_MINION_DATA.First(d => d != null && d.minionPrefab != null &&
+            d.minionPrefab.GetComponent<Rigidbody2D>() != null && d.minionPrefab.GetComponent<VisualSquashStretch>() != null);
+        var unit = manager.CreateUnit(data, player.transform.position + Vector3.right * 1.4f);
+        var observer = player.GetComponentInChildren<PlayerFeedback>(true);
+        bool observing = observer != null && observer.enabled;
+        // 입자장의 구독만 잠시 뺀다(파괴하면 직렬화된 입자 설정을 되살릴 수 없다).
+        bool sparks = WorldSparkField.Current != null;
+        var sparkHit = (Action<CharacterHealth, CharacterStat, DamageInfo, bool>)Delegate.CreateDelegate(
+            typeof(Action<CharacterHealth, CharacterStat, DamageInfo, bool>), VerifyKit.Method(typeof(WorldSparkField), "Hit"));
+        int sounds = 0;
+        void Sound(FeedbackCue cue, AudioClip clip) => sounds++;
+        try
+        {
+            yield return null; // BaseEntity.Start가 한 번 돈 뒤에 AI를 끈다.
+            unit.GetComponent<BaseEntity>().enabled = false;
+            var agent = unit.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent != null) agent.enabled = false;
+            var hp = unit.GetComponentInChildren<CharacterHealth>();
+            var motion = unit.GetComponent<PixelActorMotion>();
+            if (observer != null) observer.enabled = false;
+            if (sparks) DamageEventBus.OnAttackHitResolved -= sparkHit;
+            PolishFeedback.SoundPlayed += Sound;
+            // 공중 등장과 앞선 타격의 효과별 간격(PolishFeedback.next)이 끝나게 둔다.
+            float settle = Time.time + .6f, cap = Time.realtimeSinceStartup + 3f;
+            while (Time.time < settle && Time.realtimeSinceStartup < cap) yield return null;
+            DamageInfo Basic(bool redirected) => new DamageInfo(2f, DamageType.Fixed, player.gameObject, isRedirected: redirected,
+                category: DamageCategory.BasicAttack, bypassGuard: true) { playerBasicAttack = new PlayerBasicAttackRoll(null) };
+            hp.SetHP(hp.MaxHP);
+            int bursts = FeedbackBurst.ActiveCount;
+            hp.TakeDamage(Basic(false));
+            Check(motion != null && motion.IsRecoiling, "enemy recoil comes from PolishFeedback without PlayerFeedback or the spark field");
+            Check(FeedbackBurst.ActiveCount > bursts || sounds > 0, "hit feedback plays while the player's PlayerFeedback is off");
+            cap = Time.realtimeSinceStartup + 3f;
+            while (motion.IsRecoiling && Time.realtimeSinceStartup < cap) yield return null;
+            Check(!motion.IsRecoiling, "enemy recoil settles");
+            hp.SetHP(hp.MaxHP);
+            hp.TakeDamage(new DamageInfo(1f, DamageType.Poison, player.gameObject, category: DamageCategory.Debuff));
+            Check(!motion.IsRecoiling, "a status tick does not recoil the enemy");
+            hp.TakeDamage(Basic(true));
+            Check(!motion.IsRecoiling, "a redirected hit does not recoil the enemy");
+
+            // X23-6: 빙결 색은 불꽃 선에도 남는다. 매 프레임 알파만 바꾸고 RGB는 SetTint가 쓴 값을 쓴다.
+            var slash = AssetDatabase.LoadAssetAtPath<ImpactFeedback>("Assets/Prefabs/Effect/Combat/Hit/Slash Impact.prefab");
+            var impact = ImpactFeedback.Spawn(slash, unit.transform.position, Quaternion.identity);
+            var icy = new Color(.35f, .8f, 1f);
+            impact.SetTint(icy);
+            int tinted = Time.frameCount;
+            while (Time.frameCount <= tinted) yield return null;
+            var lines = new SerializedObject(impact).FindProperty("sparks");
+            Check(lines != null && lines.arraySize > 0, "Slash Impact has spark lines");
+            for (int i = 0; i < lines.arraySize; i++)
+            {
+                var line = lines.GetArrayElementAtIndex(i).objectReferenceValue as LineRenderer;
+                if (line == null) continue;
+                var c = line.startColor;
+                Check(Mathf.Abs(c.r - icy.r) < .01f && Mathf.Abs(c.g - icy.g) < .01f && Mathf.Abs(c.b - icy.b) < .01f,
+                    $"frozen spark {i} keeps the tint after a frame: {c}");
+            }
+
+            // X23-7: 여러 개가 한 프레임에 떨어지는 보상 묶음도 아이템마다 착지·등급 빛을 낸다(효과별 간격·프레임 상한 예외).
+            foreach (var cue in new[] { FeedbackCue.DropLand, FeedbackCue.RarityGlow })
+            {
+                var recipe = PolishFeedback.Catalog != null ? PolishFeedback.Catalog.Find(cue) : null;
+                if (!PolishFeedback.Enabled(cue) || recipe.prefab == null || recipe.minimumTier > 0)
+                { Debug.Log("[ArtDirection] SKIP " + cue + " is off in the catalog"); continue; }
+                int played = 0;
+                for (int i = 0; i < 3; i++)
+                    if (PolishFeedback.Play(cue, unit.transform.position + Vector3.right * (.3f * i), Vector2.up) != null) played++;
+                Check(played == 3, $"{cue} plays for every item of a three-item drop in one frame ({played}/3)");
+            }
+
+            // X23-9: 공격 예고 점멸 도중 죽으면 사망색이 살아 있는 색으로 되돌아가지 않는다.
+            var host = new GameObject("Telegraph death check", typeof(SpriteRenderer));
+            try
+            {
+                var look = host.AddComponent<CharacterVisualFeedback>();
+                look.Init(host.AddComponent<CharacterHealth>(), null);
+                look.PlayTelegraphFlash(2);
+                VerifyKit.Method(typeof(CharacterVisualFeedback), "PlayDeathVisual").Invoke(look, null);
+                float after = Time.time + .4f;
+                cap = Time.realtimeSinceStartup + 3f;
+                while (Time.time < after && Time.realtimeSinceStartup < cap) yield return null;
+                var dead = host.GetComponent<SpriteRenderer>().color;
+                Check(((Vector4)(dead - new Color(.3f, .3f, .3f, .7f))).magnitude < .01f,
+                    "death during a telegraph flash keeps the death colour: " + dead);
+            }
+            finally { Object.Destroy(host); }
+
+            // X23-10: 플레이어도 프리팹 칸의 빙결 VFX를 붙인다(옛 Resources 대체 경로는 찾지 못했다).
+            var playerLook = player.GetComponentInChildren<CharacterVisualFeedback>(true);
+            var playerStatus = player.GetComponentInChildren<CharacterStatus>(true);
+            var freezing = VerifyKit.Field(typeof(CharacterVisualFeedback), "_freezingVFXInstance");
+            Check(playerLook != null && playerStatus != null, "the player carries CharacterVisualFeedback and CharacterStatus");
+            playerStatus.ApplyStatus(StatusType.Freeze, .5f, bypassLimits: true);
+            try
+            {
+                int applied = Time.frameCount;
+                while (Time.frameCount <= applied + 1) yield return null;
+                Check(playerStatus.HasStatus(StatusType.Freeze) && (freezing.GetValue(playerLook) as GameObject) != null,
+                    "a frozen player shows the Effect_Freezing VFX");
+            }
+            finally { playerStatus.RemoveStatus(StatusType.Freeze); }
+        }
+        finally
+        {
+            PolishFeedback.SoundPlayed -= Sound;
+            if (sparks) { DamageEventBus.OnAttackHitResolved -= sparkHit; DamageEventBus.OnAttackHitResolved += sparkHit; }
+            if (observer != null) observer.enabled = observing;
+            Object.Destroy(unit);
+        }
+    }
+
     internal static IEnumerator VerifyFinalEquipment(Camera camera, PlayerController player)
     {
         const string directory = "Assets/SOData/Equipment/Weapons/";
@@ -872,6 +989,7 @@ public static class ArtDirectionPlayModeCheck
             var ui=VerifyUiParticles(hud,camera);while(ui.MoveNext()) yield return ui.Current;
             var polish=VerifyCombatPolish(camera,player,target,click); while(polish.MoveNext()) yield return polish.Current;
             var actorPolish=VerifyActorPolish(camera,player); while(actorPolish.MoveNext()) yield return actorPolish.Current;
+            var ownership=VerifyFeedbackOwnership(player); while(ownership.MoveNext()) yield return ownership.Current;
             var dialogue=VerifyDialogue(click,player.transform.position);while(dialogue.MoveNext()) yield return dialogue.Current;
             for(int mode=0;mode<=1;mode++)
             {

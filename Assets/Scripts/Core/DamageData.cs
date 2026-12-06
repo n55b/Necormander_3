@@ -91,6 +91,13 @@ public struct DamageInfo
     [System.NonSerialized] public bool triggersReaction;
     // 원래 치명타가 없는 피해(상태이상·터짐)도 치명타 판정을 한다. 아이템 '터짐 치명타 허용'(타오르는 심장)이 출혈 터짐에 켠다.
     [System.NonSerialized] public bool allowCrit;
+    // 넉백 방향. null 이면 CharacterHealth 가 공격자 → 대상 방사형으로 민다. 소환수 대쉬는 대쉬 방향을 싣는다(26/12 X16-2b —
+    // 예전엔 히트박스 onHit 람다가 한 번 더 밀어 경직·공격 취소가 두 번 났다).
+    [System.NonSerialized] public Vector2? knockbackDir;
+    // 적중 감속(이동속도 감소 비율·초). 적 평타가 EnemyMinionDataSO.onHitSlow 에서 싣는다(BaseEntity.BasicAttackInfo, X16-5a).
+    // 0초면 감속 없음. CharacterHealth 가 명중 확정 뒤 한 곳에서 건다.
+    [System.NonSerialized] public float slowReduction;
+    [System.NonSerialized] public float slowDuration;
 
     private static long nextStatusActionId;
     /// <summary>새 동작 번호. 동작(휘두르기·대시·스킬 시전) 하나에 한 번 받는다.</summary>
@@ -154,6 +161,9 @@ public struct DamageInfo
         statusStacks = null;
         triggersReaction = false;
         allowCrit = false;
+        knockbackDir = null;
+        slowReduction = 0f;
+        slowDuration = 0f;
     }
 }
 

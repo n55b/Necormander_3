@@ -61,9 +61,11 @@ public sealed partial class RoomWorkshopWindow
     }
     // 확인 필요(옛 편집기의 경고와 같은 조건). 제목은 Micro 8로 경고 줄 버튼(122px)에 들어간다. field는 누르면 스크롤할 능력치 탭 줄(""은 상세 맨 위).
     // 나오는 곳이 없는 것은 경고가 아니라 목록 요약 '꺼짐'과 경고 줄의 쉬는 문구다(아이템의 등장 꺼짐과 같다).
+    // 수치는 MonsterValue(초안 먼저)로 읽는다: 표에서 고친 행은 live가 아니라 SO에 아직 저장값이 있다(X25-2).
     private List<(string field,string title,string text)> MonsterWarnings(Entry e)
     {
         var m=(EnemyMinionDataSO)e.source; var list=new List<(string field,string title,string text)>();
+        double V(string path)=>MonsterValue(e,path);
         bool variant=IsItemVariant(e);
         if(!variant && string.IsNullOrWhiteSpace(m.minionName)) list.Add(("minionName","이름이 비어 있음","게임의 엘리트·보스 이름 칸이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
         string missing=PixelText.MissingGlyphs(MonsterName(e));
@@ -72,11 +74,12 @@ public sealed partial class RoomWorkshopWindow
         if(m.minionPrefab==null || !m.minionPrefab.TryGetComponent<BaseEntity>(out _))
             list.Add(("","프리팹 없음 · Unity에서 연결","프리팹이 없거나 루트에 BaseEntity가 없어 소환해도 능력치·AI가 들어가지 않습니다. 프리팹은 Unity 인스펙터에서 연결합니다."));
         if(m.aiPattern==null) list.Add(("aiPattern","AI 패턴 없음","게임 기본 패턴(GameManager의 DataManager)으로 움직입니다."));
-        if(m.maxHP<=0) list.Add(("maxHP","최대 체력 0 이하","나오자마자 쓰러집니다."));
-        if(m.attackSpeed<=0) list.Add(("attackSpeed","공격 속도 0 이하","공격하지 않습니다."));
-        if(m.attack<0) list.Add(("attack","공격력이 음수","공격력이 음수입니다."));
-        if(m.defense>75) list.Add(("defense","방어 75%에서 잘림","방어력 "+Num(m.defense)+"% · 피해 감소는 75%에서 잘립니다."));
-        if(m.detectRange<m.attackRange) list.Add(("detectRange","감지가 사거리보다 짧음","감지 범위가 공격 사거리보다 짧습니다(발견 전에 공격 거리에 들어옵니다)."));
+        if(V("maxHP")<=0) list.Add(("maxHP","최대 체력 0 이하","나오자마자 쓰러집니다."));
+        if(V("attackSpeed")<=0) list.Add(("attackSpeed","공격 속도 0 이하","공격하지 않습니다."));
+        if(V("attack")<0) list.Add(("attack","공격력이 음수","공격력이 음수입니다."));
+        string cap=Num(CharacterStat.MAX_DEF_PERCENT);
+        if(V("defense")>CharacterStat.MAX_DEF_PERCENT) list.Add(("defense","방어 "+cap+"%에서 잘림","방어력 "+Num(V("defense"))+"% · 피해 감소는 "+cap+"%에서 잘립니다."));
+        if(V("detectRange")<V("attackRange")) list.Add(("detectRange","감지가 사거리보다 짧음","감지 범위가 공격 사거리보다 짧습니다(발견 전에 공격 거리에 들어옵니다)."));
         if(m.baseAccuracy<=0) list.Add(("baseAccuracy","명중률 0","명중률이 0이라 절대 맞히지 못합니다."));
         if(m.tier==EnemyTier.Elite && MonsterClusters(m).Length is int n and >0)
             list.Add(("tier","엘리트가 일반 군집에 있음","군집 "+n+"개에 들어 있어 일반 방 웨이브에도 엘리트 등급으로 나옵니다(피해 갈래·미니맵·도착 연출). 의도가 아니면 군집 보기에서 빼세요."));
@@ -349,6 +352,10 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"능력치");
         foreach(string path in new[]{"maxHP","attack","attackSpeed","defense","moveSpeed","attackRange","detectRange","baseEvasion","baseAccuracy"})
             y=FieldRow(detail,y,d,path);
+        // 평타 적중 감속은 AI 패턴이 아니라 적마다의 값이다(BaseEntity.BasicAttackInfo → CharacterHealth "EnemyHitSlow").
+        Section(detail,ref y,"적중 효과");
+        y=FieldRow(detail,y,d,"onHitSlow");
+        y=FieldRow(detail,y,d,"onHitSlowSeconds");
         Section(detail,ref y,"연출·소리");
         y=FieldRow(detail,y,d,"impactColor");
         y=FieldRow(detail,y,d,"AttackSound");
@@ -372,7 +379,7 @@ public sealed partial class RoomWorkshopWindow
 
     // ── 비교: 초당 피해·실질 체력과 같은 등급 평균(옛 편집기 EnemyAssets와 같은 공식). ──
     private static double Dps(double attack,double speed)=>Math.Max(0,attack)*Math.Max(0,speed);
-    private static double Ehp(double hp,double defense)=>hp/(1-Math.Clamp(defense,0,75)/100);
+    private static double Ehp(double hp,double defense)=>hp/(1-Math.Clamp(defense,0,CharacterStat.MAX_DEF_PERCENT)/100);   // 방어 상한은 런타임 CharacterStat.DEF와 같다
     // 1e6 이상(허수아비 체력 1e+20)은 "1E+20"으로 줄인다.
     private static string Num(double v)=>Math.Abs(v)>=1e6 ? v.ToString("G3",CultureInfo.InvariantCulture) : v.ToString("0.#",CultureInfo.InvariantCulture);
     private static string Relative(double mine,double mean)
@@ -381,30 +388,35 @@ public sealed partial class RoomWorkshopWindow
         double percent=(mine/mean-1)*100;
         return (percent>=0 ? "+" : "")+(Math.Abs(percent)>=1e6 ? percent.ToString("G3",CultureInfo.InvariantCulture) : Math.Round(percent).ToString("0",CultureInfo.InvariantCulture))+"%";
     }
-    // 같은 등급 평균의 대상: 같은 등급, 2페이즈 아님, 삭제 표시 아님, 자기 제외, 시험장 허수아비 제외(체력 1e+20이 평균을 망친다). 값은 살아 있는 SO.
-    private EnemyMinionDataSO[] MonsterPeers(Entry self)
+    // 같은 등급 평균의 대상: 같은 등급, 2페이즈 아님, 삭제 표시 아님, 자기 제외, 시험장 허수아비 제외(체력 1e+20이 평균을 망친다).
+    // 값은 MonsterValue(초안 먼저, X25-2)로 읽는다. 등급·2페이즈·몸은 표에서 고치지 않으므로 SO 값이다.
+    private Entry[] MonsterPeers(Entry self)
     {
         var tier=((EnemyMinionDataSO)self.source).tier; var dummy=catalog.Dummy?.prefab;
-        return Enemies().Where(e=>e.Document!=self.Document && !Removed(e)).Select(e=>(EnemyMinionDataSO)e.source)
-            .Where(m=>m.tier==tier && !m.isPhaseVariant && !(dummy!=null && m.minionPrefab==dummy)).ToArray();
+        return Enemies().Where(e=>e.Document!=self.Document && !Removed(e) && e.source is EnemyMinionDataSO m &&
+            m.tier==tier && !m.isPhaseVariant && !(dummy!=null && m.minionPrefab==dummy)).ToArray();
     }
+    private static double PeerDps(Entry p)=>Dps(MonsterValue(p,"attack"),MonsterValue(p,"attackSpeed"));
+    private static double PeerEhp(Entry p)=>Ehp(MonsterValue(p,"maxHP"),MonsterValue(p,"defense"));
     private string MonsterComparison(Entry e)
     {
         var m=(EnemyMinionDataSO)e.source;
-        double dps=Dps(m.attack,m.attackSpeed), ehp=Ehp(m.maxHP,m.defense);
+        double V(string path)=>MonsterValue(e,path);
+        double attack=V("attack"), speed=V("attackSpeed");
+        double dps=Dps(attack,speed), ehp=Ehp(V("maxHP"),V("defense"));
         var lines=new List<string>{
-            "초당 피해 "+Num(m.attack)+"×"+Num(m.attackSpeed)+" = "+Num(dps),
-            "실질 체력 "+Num(ehp)+" (방어 "+Num(Math.Clamp(m.defense,0,75))+"%)",
-            m.attackSpeed>0 ? "공격 간격 "+(1/m.attackSpeed).ToString("0.##",CultureInfo.InvariantCulture)+"초" : "공격 안 함" };
+            "초당 피해 "+Num(attack)+"×"+Num(speed)+" = "+Num(dps),
+            "실질 체력 "+Num(ehp)+" (방어 "+Num(Math.Clamp(V("defense"),0,CharacterStat.MAX_DEF_PERCENT))+"%)",
+            speed>0 ? "공격 간격 "+(1/speed).ToString("0.##",CultureInfo.InvariantCulture)+"초" : "공격 안 함" };
         var peers=MonsterPeers(e);
         if(peers.Length==0) lines.Add(TierName(m.tier)+" 평균 · 비교할 적 없음");
         else
         {
-            double meanDps=peers.Average(p=>Dps(p.attack,p.attackSpeed));
+            double meanDps=peers.Average(PeerDps);
             lines.Add(TierName(m.tier)+" 평균 ("+peers.Length+"종)");
-            lines.Add("체력 "+Num(peers.Average(p=>(double)p.maxHP))+" · 공격 "+Num(peers.Average(p=>(double)p.attack)));
-            lines.Add("초당 피해 "+Num(meanDps)+" · 이동 "+Num(peers.Average(p=>(double)p.moveSpeed)));
-            lines.Add("이 적 체력 "+Relative(ehp,peers.Average(p=>Ehp(p.maxHP,p.defense)))+" · 피해 "+Relative(dps,meanDps));
+            lines.Add("체력 "+Num(peers.Average(p=>MonsterValue(p,"maxHP")))+" · 공격 "+Num(peers.Average(p=>MonsterValue(p,"attack"))));
+            lines.Add("초당 피해 "+Num(meanDps)+" · 이동 "+Num(peers.Average(p=>MonsterValue(p,"moveSpeed"))));
+            lines.Add("이 적 체력 "+Relative(ehp,peers.Average(PeerEhp))+" · 피해 "+Relative(dps,meanDps));
         }
         return string.Join("\n",lines);
     }
@@ -472,7 +484,7 @@ public sealed partial class RoomWorkshopWindow
             case "interval": return V("attackSpeed")>0 ? 1/V("attackSpeed") : 0;
             case "dps%": case "ehp%":
                 var peers=MonsterPeers(e);
-                double mean=peers.Length==0 ? 0 : peers.Average(p=>key=="dps%" ? Dps(p.attack,p.attackSpeed) : Ehp(p.maxHP,p.defense));
+                double mean=peers.Length==0 ? 0 : peers.Average(key=="dps%" ? PeerDps : PeerEhp);
                 return mean>0 ? MonsterColumn(e,key.TrimEnd('%'))/mean-1 : 0;
             default: return V(key);
         }
@@ -533,7 +545,7 @@ public sealed partial class RoomWorkshopWindow
                     var cell=WorkshopUI.Label(content,text,x+2,y,w-4,20,8); cell.name=Cell(key); cell.overflowMode=TextOverflowModes.Truncate;
                 }
             int warnings=MonsterWarnings(e).Count;
-            WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",606,y,18,20,8).alignment=TextAlignmentOptions.Center;
+            var warn=WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",606,y,18,20,8); warn.alignment=TextAlignmentOptions.Center; warn.name=Cell("⚠");
         }
     }
 }

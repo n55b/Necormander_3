@@ -166,6 +166,8 @@ public static class PlayerControlPlayModeCheck
             while (overlap.MoveNext()) yield return overlap.Current;
             var lifecycle = VerifyDashLifecycle(player, dodge);
             while (lifecycle.MoveNext()) yield return lifecycle.Current;
+            var seed = VerifyFeedbackSeed(player, dodge);
+            while (seed.MoveNext()) yield return seed.Current;
             VerifyPointerAim(camera, pad, player);
 
             var target = GameObject.Find("Enemy Scarecrow");
@@ -428,6 +430,45 @@ public static class PlayerControlPlayModeCheck
         Require(Mathf.Abs(animator.speed - 1f) < .01f, $"the dash pose plays at 1x: speed={animator.speed}");
         wait = Until(() => !player.IsDashing, "the 1x dash ends");
         while (wait.MoveNext()) yield return wait.Current;
+    }
+
+    // X23-4: 연출 관찰자(PlayerFeedback)는 켜지는 순간 대쉬 횟수·스킬 준비를 지금 값으로 잡아 생성 직후 가짜 '준비됨'을 내지 않고,
+    // 입력이 막힌 동안에도 상태를 따라가 막힘이 풀린 뒤 늦은 DashEnd를 내지 않는다(막힌 동안 건너뛰는 것은 연출 호출뿐).
+    private static IEnumerator VerifyFeedbackSeed(PlayerController player, MeleeDodgeController dodge)
+    {
+        var feedback = player.GetComponentInChildren<PlayerFeedback>(true);
+        Require(feedback != null, "the player prefab carries PlayerFeedback");
+        var charges = VerifyKit.Field(typeof(PlayerFeedback), "charges");
+        var ready = VerifyKit.Field(typeof(PlayerFeedback), "ready");
+        var dashing = VerifyKit.Field(typeof(PlayerFeedback), "dashing");
+        var skills = player.GetComponent<PlayerSkillController>();
+        bool SkillReady() => skills != null && skills.MainSummon != null && skills.GetMainSummonCooldownRemaining() <= 0;
+        var wait = Until(() => !player.IsDashing, "player is idle before the feedback seed cases");
+        while (wait.MoveNext()) yield return wait.Current;
+
+        // ① 새 관찰자의 기본값(0·false)에서 켜도 OnEnable이 지금 값을 잡는다.
+        feedback.enabled = false;
+        dodge.RefillCharges();
+        charges.SetValue(feedback, 0);
+        ready.SetValue(feedback, false);
+        feedback.enabled = true;
+        Require((int)charges.GetValue(feedback) == dodge.CurrentCharges && (bool)ready.GetValue(feedback) == SkillReady(),
+            $"PlayerFeedback seeds charges {charges.GetValue(feedback)}/{dodge.CurrentCharges} and ready {ready.GetValue(feedback)}/{SkillReady()} on enable");
+
+        // ② 대쉬 중 입력이 막혀 대쉬가 끝나면 막힌 동안에 이미 dashing이 내려간다.
+        Require(dodge.TryDash(Vector2.right, 1f) && player.IsDashing, "feedback dash starts");
+        int frame = Time.frameCount;
+        while (Time.frameCount <= frame) yield return null;
+        Require((bool)dashing.GetValue(feedback), "PlayerFeedback sees the live dash");
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Door);
+        try
+        {
+            frame = Time.frameCount;
+            while (Time.frameCount <= frame + 1) yield return null;
+            Require(!player.IsDashing && !(bool)dashing.GetValue(feedback),
+                "PlayerFeedback drops the dash while input is blocked, so unblocking plays no late DashEnd");
+        }
+        finally { player.SetInputBlocked(false, PlayerController.InputBlockOwner.Door); }
     }
 
     // 이 검사는 에디터 갱신이 돌리는 반복자라 WaitForFixedUpdate가 물리 한 걸음을 보장하지 않는다.

@@ -74,6 +74,14 @@ public class ShopPopupSlot : MonoBehaviour
         _shake = StartCoroutine(Shake((RectTransform)canvasGroup.transform));
     }
 
+    // 흔들리는 중에 상점이 닫히면 Unity가 코루틴만 멈추고 내용은 최대 8px 비켜 선 채 남는다. 다음에 열 때 제자리에서 보이게 되돌린다.
+    private void OnDisable()
+    {
+        if (_shake == null) return;
+        _shake = null;
+        ((RectTransform)canvasGroup.transform).anchoredPosition = Vector2.zero;
+    }
+
     // ─── 내부 전용 ───────────────────────────────────────────────────
     // 레이아웃 그룹이 카드 위치를 잡으므로 카드 자체 대신 안쪽 Content 를 흔든다.
     private IEnumerator Shake(RectTransform rt)

@@ -513,8 +513,8 @@ public abstract class BaseEntity : MonoBehaviour
                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
                 go.transform.localRotation = Quaternion.Euler(0, 0, angle);
 
-                DamageInfo info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), this.gameObject, 1f, "", false, false, 0f); 
-                
+                DamageInfo info = BasicAttackInfo();
+
                 // 몬스터는 localScale.x가 상시 양수이므로 스케일 X를 음수로 뒤집을 필요 없이 상시 양수 유지
                 go.transform.localScale = new Vector3(_stats.ATKRANGE, _stats.ATKRANGE, 1f);
 
@@ -574,12 +574,23 @@ public abstract class BaseEntity : MonoBehaviour
 
         if (targetStat != null)
         {
-            DamageInfo info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), this.gameObject, 1f);
-            targetStat.Health.GetDamage(info);
-
+            targetStat.Health.TakeDamage(BasicAttackInfo());
         }
 
         _target = null;
+    }
+
+    /// <summary>평타 한 번의 피해(예고 장판·즉발 공용). 적중 감속은 적 데이터(EnemyMinionDataSO.onHitSlow)에서 싣는다 —
+    /// CharacterHealth 가 공격자의 패턴 종류를 보지 않게 한다(X16-5a). 검사(DamagePipelineCheck)가 직접 부른다.</summary>
+    internal DamageInfo BasicAttackInfo()
+    {
+        var info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), gameObject, 1f);
+        if (minionData != null)
+        {
+            info.slowReduction = minionData.onHitSlow;
+            info.slowDuration = minionData.onHitSlowSeconds;
+        }
+        return info;
     }
 
     // 공격 취소 (경직 시 호출)
@@ -637,6 +648,10 @@ public abstract class BaseEntity : MonoBehaviour
         }
     }
 
+    // 넉백 경직과 넉백 만료(에이전트 재활성·방향 표시 정지)는 같은 시간이어야 한다 — 경직이 먼저 풀리면 밀리는 중에 AI 가 움직인다.
+    // CharacterHealth 의 피격 경직 0.2초·플레이어 피격 경직 0.245초는 다른 목적이라 따로 둔다(X16-7d).
+    private const float KnockbackRecover = 0.25f;
+
     // 넉백 적용
     public virtual void ApplyKnockback(Vector2 force)
     {
@@ -646,14 +661,14 @@ public abstract class BaseEntity : MonoBehaviour
         CancelAttack();
         if (_stats != null && _stats.Status != null)
         {
-            _stats.Status.ApplyStatus(StatusType.Hitstun, 0.25f);
+            _stats.Status.ApplyStatus(StatusType.Hitstun, KnockbackRecover);
         }
 
         if (_rb != null)
         {
             // 넉백 중에는 DirectionIndicator가 밀려나는 방향을 진행 방향으로 오인하지 않도록 방지. 연타로 이어져도 높은 만료 시각으로 덮여쓰이도록 Max 사용.
             // 재활성 코루틴이 시작 즉시 이 값을 읽으므로 코루틴보다 먼저 갱신한다.
-            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + 0.25f);
+            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + KnockbackRecover);
 
             // NavMeshAgent가 켜져 있으면 넉백을 방해하므로 임시 비활성화 처리. 이미 꺼져 있으면 앞선 넉백의 코루틴이 늘어난 만료 시각까지 기다린다.
             if (_agent != null && _agent.enabled)

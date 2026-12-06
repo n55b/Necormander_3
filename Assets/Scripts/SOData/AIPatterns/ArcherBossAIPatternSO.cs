@@ -86,7 +86,7 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
         RoomInstance room = GetCurrentRoom(entity);
         if (room != null)
         {
-            Vector2 center = (Vector2)room.transform.position + room.centerOffset;
+            Vector2 center = room.WorldCenter;
             var agent = entity.GetComponent<UnityEngine.AI.NavMeshAgent>();
             if (agent != null && agent.isActiveAndEnabled)
             {
@@ -359,7 +359,7 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
         RoomInstance room = GetCurrentRoom(entity);
         if (room != null)
         {
-            Vector2 center = (Vector2)room.transform.position + room.centerOffset;
+            Vector2 center = room.WorldCenter;
             var agent = entity.NavAgent;
             if (agent != null)
             {
@@ -381,7 +381,7 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
         if (p2SubState == -1)
         {
             RoomInstance room = GetCurrentRoom(entity);
-            Vector2 center = room != null ? (Vector2)room.transform.position + room.centerOffset : (Vector2)entity.transform.position;
+            Vector2 center = room != null ? room.WorldCenter : (Vector2)entity.transform.position;
             
             if (Vector2.Distance(entity.transform.position, center) < 1.0f)
             {
@@ -484,9 +484,9 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
     private IEnumerator BombardmentRoutine(BaseEntity entity)
     {
         RoomInstance room = GetCurrentRoom(entity);
-        Vector2 center = room != null ? (Vector2)room.transform.position + room.centerOffset : (Vector2)entity.transform.position;
-        float halfWidth = room != null ? room.roomSize.x / 2f - 1f : 5f;
-        float halfHeight = room != null ? room.roomSize.y / 2f - 1f : 5f;
+        Vector2 center = room != null ? room.WorldCenter : (Vector2)entity.transform.position;
+        float halfWidth = room != null ? room.WorldSize.x / 2f - 1f : 5f; // 월드 단위(roomSize 는 타일맵 셀이라 2배)
+        float halfHeight = room != null ? room.WorldSize.y / 2f - 1f : 5f;
 
         while (true)
         {

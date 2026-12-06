@@ -793,55 +793,51 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         }
     }
 
+    // 지도 클릭 이동. 문 이동(DoorController)과 같은 규칙이다: 로딩 중이거나 다른 쪽(문 암전·대화·제작실)이 입력을 막고 있으면 받지 않고,
+    // 암전 동안 MapTeleport로 입력을 막아 끝나거나 끊기면 푼다. 내릴 자리는 MapGenerator.SafeArrival(중앙이 막혔으면 문 도착 지점),
+    // 현재 방과 미니맵 갱신은 문과 같은 UpdateMiniMapCameraFocus 한 길이다(X19-9·X24-4).
     private void TeleportToRoom(RoomInstance room)
     {
-        if (GameManager.Instance == null || GameManager.Instance.PLAYERCONTROLLER == null) return;
-        if (GameManager.Instance.PLAYERCONTROLLER.GetPlayerState() == PlayerStates.Battle) return;
+        var map = MapGenerator.Instance;
+        var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        if (room == null || map == null || player == null) return;
+        if (UnityNote.SceneLoader.IsLoading || player.IsInputBlocked) return;
+        if (player.GetPlayerState() == PlayerStates.Battle) return;
 
-        Transform playerTr = GameManager.Instance.PLAYERCONTROLLER.transform;
-        Vector3 targetPos = room.transform.position + (Vector3)room.centerOffset;
-        targetPos.z = playerTr.position.z;
-
-        // 카메라가 부드러운 추적 지연 없이 텔레포트 위치로 즉시 스냅되도록 이동량 계산
-        Vector3 teleportCamDelta = targetPos - playerTr.position;
-
-        System.Action doTeleport = () =>
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.MapTeleport);
+        void DoTeleport()
         {
-            playerTr.position = targetPos;
+            // 암전 동안 층이 다시 만들어지면 방·생성기가 사라질 수 있다.
+            if (player == null || room == null || map == null) return;
+            Vector3 before = player.transform.position;
+            player.TeleportTo(map.SafeArrival(room, player));
 
-            // 텔레포트와 동일한 워프 방식: 카메라를 즉시 스낵시킴
+            // 카메라가 부드러운 추적 지연 없이 새 자리로 즉시 스냅되도록 실제로 옮긴 양만큼 워프한다.
             if (CameraManager.Instance != null)
             {
-                Transform camTarget = playerTr.Find("CameraTarget");
-                if (camTarget != null)
-                {
-                    CameraManager.Instance.WarpCamera(camTarget, teleportCamDelta);
-                }
+                Transform camTarget = player.transform.Find("CameraTarget");
+                if (camTarget != null) CameraManager.Instance.WarpCamera(camTarget, player.transform.position - before);
             }
 
-
-            if (MapGenerator.Instance != null)
-            {
-                MapGenerator.Instance.SetCurrentRoom(room);
-            }
-            RefreshMap();
-
-            Debug.Log($"<color=green>[Teleport]</color> {room.gameObject.name}의 중심으로 UI 텔레포트 완료!");
-
+            // 지도를 먼저 닫는다. 닫힘(MapUIManager.OnMapClosed)이 HUD를 다시 켜고, 그 뒤 초점 갱신이 새 방 기준으로 다시 그린다.
             var mapUI = Object.FindFirstObjectByType<MapUIManager>();
             if (mapUI != null) mapUI.CloseMapUI();
-        };
+            map.UpdateMiniMapCameraFocus(room);
+        }
+        void Release()
+        {
+            if (player != null) player.SetInputBlocked(false, PlayerController.InputBlockOwner.MapTeleport);
+        }
 
         // 화면 페이드(암전) 연출. 양은 여기 박지 않는다 — 문 통과와 똑같은 '방이동'이라
-        // ScreenFadeCanvas의 Fader에서 그 줄 하나로 같이 조절된다. 페이더가 없으면 즉시 텔레포트로 폴백.
+        // ScreenFadeCanvas의 Fader에서 그 줄 하나로 같이 조절된다. 페이더가 없으면 즉시 이동으로 폴백.
         Fader fader = Fader.FullScreenFader;
-        if (fader != null)
+        if (fader == null)
         {
-            fader.FadeOutIn(FadeSignal.방이동, doTeleport);
+            DoTeleport();
+            Release();
+            return;
         }
-        else
-        {
-            doTeleport();
-        }
+        fader.FadeOutIn(FadeSignal.방이동, DoTeleport, Release, onInterrupted: Release);
     }
 }
