@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 using System.Collections.Generic;
@@ -41,7 +40,6 @@ public class RegistryMenuTools
             foreach (var guid in AssetDatabase.FindAssets("t:EnemyMinionDataSO"))
             {
                 string minionPath = AssetDatabase.GUIDToAssetPath(guid);
-                if (minionPath.Contains("/Deprecated/")) continue;
                 var enemy = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(minionPath);
                 // 2페이즈 데이터(isPhaseVariant)는 본체가 부르므로 목록에 넣지 않는다.
                 if (enemy == null || enemy.isPhaseVariant) continue;
@@ -113,7 +111,6 @@ public class RegistryMenuTools
         foreach (var guid in AssetDatabase.FindAssets(filter, new[] { folder }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
-            if (path.Contains("/Deprecated/")) continue;
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset == null || list.Contains(asset)) continue;
             list.Add(asset);
@@ -128,4 +125,3 @@ public class RegistryMenuTools
         return added.Count;
     }
 }
-#endif

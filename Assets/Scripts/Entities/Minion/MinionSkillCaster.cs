@@ -241,8 +241,7 @@ public class MinionSkillCaster : MonoBehaviour
 
         // [이벤트 유무를 실제로 검사한다]
         // hitEvent 를 적어놨어도 클립에 실제로 안 박혀 있으면 판정이 영영 안 열린다(조용히 데미지 0).
-        // 적 쪽도 같은 문제를 같은 방식으로 푼다 — BaseAIPatternSO 가 HasAnimationEvent 로 확인하고
-        // 없으면 임시 타이머로 폴백한다. 여기도 똑같이 태그 방식으로 되돌린다.
+        // 이벤트가 없으면 태그 방식(임시 타이머)으로 되돌린다.
         // ── 판정창을 '언제 / 얼마나' 열지 결정한다. 우선순위 ─────────────────────────
         //  (1) OnHitEvent + OnAttackEndEvent 둘 다 박힘 = 시간형 다단히트 규약.
         //      OnHitEvent 에 열고, 창 길이 = 두 이벤트의 '실시간' 간격. 재생 속도가 바뀌면 간격도
@@ -543,7 +542,7 @@ public class MinionSkillCaster : MonoBehaviour
         }
     }
 
-    /// <summary>재생할 클립들 중 하나라도 이 이벤트를 갖고 있는가. BaseEntity.HasAnimationEvent 와 같은 검사.</summary>
+    /// <summary>재생할 클립들 중 하나라도 이 이벤트를 갖고 있는가.</summary>
     private static bool HasEvent(Animator anim, string[] sequence, string eventName)
     {
         if (anim == null || anim.runtimeAnimatorController == null) return false;

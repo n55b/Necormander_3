@@ -88,13 +88,6 @@ public sealed class ViperHandVisualSetup : EditorWindow
         }
     }
 
-    /// <summary>Explicit batch entry point: -executeMethod ViperHandVisualSetup.SetupBatch.
-    /// Uses the reviewed pixel-preview calibration; never invoked automatically.</summary>
-    public static void SetupBatch()
-    {
-        ApplyFamily();
-    }
-
     [MenuItem("Tools/Necromander/Apply Viper Family Visuals")]
     public static void ApplyFamily()
     {
@@ -308,10 +301,6 @@ public sealed class ViperHandVisualSetup : EditorWindow
                 throw new InvalidOperationException(copy.name + " changed a non-hand object curve.");
         }
     }
-
-    /// <summary>Called deliberately from the window or a reviewed Editor validation script.</summary>
-    public static void Generate(float outputPixelsPerUnit, Vector2 pivotOffset)
-        => Generate(Targets[0], outputPixelsPerUnit, pivotOffset);
 
     private static void Generate(VisualTarget target, float outputPixelsPerUnit, Vector2 pivotOffset)
     {

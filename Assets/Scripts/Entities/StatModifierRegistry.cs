@@ -37,20 +37,6 @@ public enum StatType
     [UnityEngine.InspectorName("치명타 초과분 변환")] CritOverflowConversion = 26,   // Flat > 0이면 100% 초과 확률을 10% 단위로 피해로 변환
 }
 
-/// <summary>스탯 변화 한 건. (원래 GemInstance.cs 에 있었다.)</summary>
-[System.Serializable]
-public class StatModifier
-{
-    public StatType Type;
-    public float Value;
-
-    public StatModifier(StatType type, float value)
-    {
-        Type = type;
-        Value = value;
-    }
-}
-
 /// <summary>
 /// 한 유닛의 런타임 스탯 보정치 저장소. CharacterStat 하나당 하나씩 들고 있다.
 ///

@@ -112,20 +112,7 @@ DialogueUI.Instance.StopDialogue();                        // 강제 종료
 yield return new WaitUntil(() => !DialogueUI.Instance.IsPlaying);
 ```
 
-### 인스펙터에서 (드래그로)
-
-`DialogueTrigger` 컴포넌트를 아무 오브젝트에 붙인다.
-
-| 필드 | 설명 |
-|---|---|
-| `dialogueId` | 재생할 대화 id |
-| `playOnce` | 한 번만 재생 (기본 켜짐). 방을 다시 들어와도 안 뜨게 |
-| `playOnEnable` | 오브젝트가 켜질 때 자동 재생 |
-| `onDialogueComplete` | 대화가 끝나면 실행할 것들 (보스 스폰, 문 열기 등) |
-
-`Play()` 가 인자를 안 받으므로 **UnityEvent 슬롯에 그대로 잡힌다.**
-`BossRoomEvent` 의 `OnBossCombatStart` / `OnBossCombatClear`, 문·포탈의 `FadeAction` 등
-이미 있는 UnityEvent 어디에든 끌어다 놓으면 된다.
+인스펙터에서 끌어다 놓는 대화 컴포넌트는 없다. 대화는 위의 코드 호출로만 시작한다.
 
 ### 대화하는 NPC 만들기
 
@@ -133,8 +120,6 @@ yield return new WaitUntil(() => !DialogueUI.Instance.IsPlaying);
 public class DialogueNPC : NPCBase
 {
     [SerializeField] private string dialogueId;
-
-    public override string InteractionPrompt => "F : 대화";
 
     public override bool Interact(GameObject interactor)
     {

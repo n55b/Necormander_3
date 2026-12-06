@@ -4,8 +4,6 @@ public class FloorProceedPortal : MonoBehaviour, IInteractable
 {
     private bool departing;
 
-    public string InteractionPrompt => "Proceed to Next Floor";
-
     private void Awake()
     {
         // 프리팹의 BoxCollider2D도 재사용해야 감지되는 콜라이더에 따라 F 아이콘 높이가 바뀌지 않는다.

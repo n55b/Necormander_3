@@ -1,3 +1,4 @@
+// 원래 위치: Assets/Scripts/UI/Dialogue/DialogueTrigger.cs. Phase 3 X29 B5(감사 6.3 #10)에서 퇴역: 어떤 씬·프리팹에도 붙지 않았고 RoomInstance의 입장 대화 호출만 남아 있었다.
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;

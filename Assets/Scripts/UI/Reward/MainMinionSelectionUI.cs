@@ -41,7 +41,6 @@ public class MainMinionSelectionUI : Singleton<MainMinionSelectionUI>
         => action == MainMinionSelectionAction.ActionKind.Skip ? skipHoldSeconds : confirmHoldSeconds;
 
     protected override void OnAwake() { panel.SetActive(false); }
-    public void ToggleReadOnly() => SkillExplainUI.Instance?.Toggle();
 
     // NPC도 실제 바닥 픽업을 먼저 만든다. 스킵해도 없어지지 않는다.
     public void Show(RewardCandidate candidate)
@@ -208,7 +207,6 @@ public class MainMinionSelectionUI : Singleton<MainMinionSelectionUI>
         Complete();
     }
 
-    public void OnSlotSelected(int index) => Select(MainMinionSelectionAction.ActionKind.Candidate);
     private void OnDisable()
     {
         if (_open)

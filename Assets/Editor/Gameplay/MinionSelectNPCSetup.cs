@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -16,8 +15,6 @@ using UnityEngine.SceneManagement;
 /// 외형 테스트(SpriteTests)로 만들던 전사/기사/기사2/무사 외형을 실제 MeleeDoll 계열에 입혔다.
 ///   전사(Fighter) ─┬─ 1차 트리: 기사(Knight)  → 용사(Champion)   · Breaker 능력
 ///                  └─ 2차 트리: 무사(Warrior) → 장수(Warlord)    · Whirlwind 능력
-/// 옛 테스트 SO 는 SOData/Minion/Main/Deprecated/SpriteTests 에 남아 있으며 레지스트리에는 없다.
-/// (예전 'Setup Minion Sprite Tests' 메뉴는 테스트 SO 를 레지스트리에 되살리므로 제거했다.)
 /// </summary>
 public static class MinionSelectNPCSetup
 {
@@ -110,7 +107,8 @@ public static class MinionSelectNPCSetup
             for (int i = 0; i < InventoryManager.SLOT_COUNT; i++) inventory.Slots.Add(new InventoryManager.CoreSlot());
             foreach (var (branch, final) in new[] { ("Knight", "Champion"), ("Warrior", "Warlord") })
             {
-                inventory.EquipMinion(Form("Fighter"));
+                // 빈 칸 장착(EquipMinion(minion))은 같은 계열(앞 갈래의 최종형)이 있으면 거절하므로, 활성 칸을 직접 바꾼다.
+                Require(inventory.EquipMinion(inventory.ActiveSummonSlot, Form("Fighter")), "전사 장착");
                 inventory.ResetMainSummonEnhance();
                 // 강화 없이 첫 보상방에서 바로 진화 갈래가 뜬다.
                 Require(inventory.CanEvolveMainSummon && RewardProcessor.GenerateMinionEvolveRewards(inventory).Count == 2, "전사 첫 보상 = 기사/무사 선택지");
@@ -186,6 +184,8 @@ public static class MinionSelectNPCSetup
                     .FindProperty("title").stringValue == label);
                 Require(button.GetComponentsInChildren<UnityEngine.UI.Image>(true).Any(i => i.sprite == data.minionIcon),
                     form + " 마을 선택 아이콘");
+                // 버튼은 빈 칸에 장착하고 같은 계열이 있으면 거절한다. 다섯 형태가 한 계열이라 고를 때마다 칸을 비운다.
+                for (int i = 0; i < InventoryManager.SLOT_COUNT; i++) inventory.EquipMinion(i, null);
                 button.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
                 Require(inventory.MainSummon == data, form + " NPC 선택 버튼 → 장착");
                 var saved = new SaveData();
@@ -206,4 +206,3 @@ public static class MinionSelectNPCSetup
         if (!condition) throw new InvalidOperationException("[MinionLine] " + message);
     }
 }
-#endif

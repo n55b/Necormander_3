@@ -33,7 +33,7 @@ public class FloatingTextSpawner : MonoBehaviour
 
 
     [Header("색상 설정 (공용)")]
-    [Tooltip("상태이상/데미지 텍스트 색을 모아둔 팔레트(StatusEffectPalette). 데미지 숫자는 비워두면 코드 내장 기본값으로 폴백하지만, 상태이상 텍스트는 비우면 아예 뜨지 않습니다.")]
+    [Tooltip("상태이상/데미지 텍스트 색을 모아둔 팔레트(StatusEffectPalette). 비워두면 Resources의 공용 팔레트(StatusEffectPalette.Shared)를 씁니다.")]
     [SerializeField] private StatusEffectPalette colorConfig;
 
     private CharacterHealth subscribedHealth;
@@ -42,6 +42,8 @@ public class FloatingTextSpawner : MonoBehaviour
     public void Initialize(CharacterStat characterStat)
     {
         stats = characterStat;
+        // 칸이 빈 프리팹도 공용 팔레트 하나로 색을 정한다. 코드에 색 표를 따로 두면 팔레트와 어긋난다.
+        if (colorConfig == null) colorConfig = StatusEffectPalette.Shared;
         status = stats != null ? stats.GetComponent<CharacterStatus>() : null;
         if (isActiveAndEnabled) BindSources(stats != null ? stats.Health : null, status);
     }
@@ -76,12 +78,7 @@ public class FloatingTextSpawner : MonoBehaviour
         if (FloatingTextManager.Instance != null && !FloatingTextManager.Instance.ShowDamageNumbers) return; // 데미지 텍스트 켜기/끄기 스위치
 
         string text = kind == DamagePopupKind.Miss ? "MISS" : damage.ToString();
-        Color color;
-
-        if (this.transform.gameObject.layer == Layers.Army)
-            color = colorConfig != null ? colorConfig.allyHitColor : Color.red;
-        else
-            color = colorConfig != null ? colorConfig.GetDamageColor(dmgType) : GetDefaultDamageColor(dmgType);
+        Color color = colorConfig != null ? colorConfig.GetDamageColor(dmgType) : Color.white;
 
         // 보호막·회피는 속성 색 대신 자기 색이다.
         if (kind == DamagePopupKind.Shield) color = colorConfig != null ? colorConfig.shieldColor : Color.grey;
@@ -100,24 +97,6 @@ public class FloatingTextSpawner : MonoBehaviour
             _ => "Hit"
         };
         manager.ShowDamage(text, color, DamagePoint, isCritical, style);
-    }
-
-    /// <summary>
-    /// colorConfig가 할당되지 않았을 때 사용할 기본 색상 (기존 하드코딩 값과 동일)
-    /// </summary>
-    private Color GetDefaultDamageColor(DamageType dmgType)
-    {
-        switch (dmgType)
-        {
-            case DamageType.Physical: return Color.white;
-            case DamageType.Magic: return new Color(0.6f, 0.4f, 1f);
-            case DamageType.Fixed: return Color.cyan;
-            case DamageType.Freeze: return new Color(0.4f, 0.85f, 1f);
-            case DamageType.Poison: return Color.green;
-            case DamageType.BloodPop: return Color.yellow;
-            case DamageType.Bleed: return Color.red;
-            default: return Color.white;
-        }
     }
 
     private void ShowHealText(float amount)

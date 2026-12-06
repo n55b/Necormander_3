@@ -675,6 +675,7 @@
 - **작업량**: S
 
 #### A-164 · low · 확인됨(confirmed) — 아군 범위 표시 숨김이 세 갈래로 겹쳐 hideFinisherTelegraph는 효과가 없고 평타 히트박스는 적 판정으로 초기화됨
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `hideFinisherTelegraph` 삭제(마무리 표시는 `AllyRangeDisplay.Register`가 정한다), 평타 숨김 루프 두 벌은 `AllyRangeDisplay.Show` 하나로(X16-2d, A-161 포함).
 
 - **위치**: `Assets/Scripts/Player/MeleeCombatController.cs:56` (+관련: `Assets/Scripts/Player/MeleeCombatController.PlayerAttack.cs`, `Assets/Scripts/Combat/BaseHitBox.cs`, `Assets/Scripts/Combat/AllyRangeDisplay.cs`)
 - **분류**: structure (출처 스윕: `player-combat:design`)
@@ -1594,6 +1595,7 @@
 - **검증**: -Suite Workshop(WorkshopMonsterCheck), -Suite ProjectContent(DATA 굽기), Tools > 제작실 > 자동 점검, -Suite Combat.
 
 #### A-032 · medium · 확인됨(confirmed) — 효과 없는 DATA 칸이 제작실에 노출됨(wallCheckRadius, phase2Threshold, 엘리트의 BaseAIPatternSO 칸들)
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. 본마스터 `wallCheckRadius`·`minRingTelegraphLead`·`RingLead` 삭제, `BossAIPatternSO`의 `phase2Threshold`·`currentPhase`·`UpdatePhase`·`OnPhaseChanged` 삭제, `GetTacticalPosition`은 궁수로 이동. `ProjectParameters.HiddenFor`가 돌진·궁수 엘리트의 읽지 않는 상속 칸(`ExecuteOverrideUnread`)과 궁수의 `chasePathRefreshInterval`을 숨긴다. 정정: `phase2Threshold`는 `HiddenFor`에 들어 있던 적이 없다(정리 대상은 `wallCheckRadius` 2개와 `minRingTelegraphLead`뿐이었다).
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/BoneMasterAIPatternSO.cs:112` (+관련: `Assets/Scripts/SOData/AIPatterns/BoneMasterPhase2AIPatternSO.cs`, `Assets/Scripts/SOData/Define/AIPatternSO/BossAIPatternSO.cs`, `Assets/Scripts/SOData/AIPatterns/ArcherBossAIPatternSO.cs`, `Assets/Scripts/SOData/AIPatterns/EliteChargerAIPatternSO.cs`)
 - **분류**: dead-code (출처 스윕: `boss-ai:runtime`)
@@ -1683,6 +1685,7 @@
   - **A-099** · low · 확인됨(confirmed) — BossCounterTelegraph의 OnGaugeBroken 구독은 패턴이 중단되면 풀리지 않는데, 문서는 finally가 보장한다고 적혀 있다. 위치 `Assets/Scripts/Combat/Boss/BossCounterTelegraph.cs:114`. 더한 관점: 진짜 파훼 창이 열린 동안 부위 파괴·페이즈 전환·패턴 중단이 오면, 죽은 코루틴의 클로저(OnBroken)가 게이지 이벤트에 남는다. 지금은 지역 bool만 바꾸므로 무해하지만, 중단될 때마다 델리게이트가 쌓인다. 더 큰 문제는 문서가 보장하지 않는 것을 보장한다고 적어 둔 점이다. 다음 사람이 finally에 중요한 정리(Result 플래그, 인디케이터 등)를 더하면 그대로 샌다.
 
 #### A-119 · low · 확인됨(confirmed) — 미사용 API·상수·매개변수와 중복 XML 문서
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `StateLastHitEventTime`, 2페이즈 `Pattern1~3Label`, `BossCombat.DealCircle`의 `excludeRadius`, 겹친 XML 문서 삭제.
 
 - **위치**: `Assets/Scripts/SOData/Define/AIPatternSO/BossAIPatternSO.cs:191` (+관련: `Assets/Scripts/SOData/AIPatterns/BoneMasterPhase2AIPatternSO.cs`, `Assets/Scripts/Combat/Boss/BossCombat.cs`, `Assets/Scripts/Combat/Boss/BossActionScheduler.cs`, `Assets/Scripts/SOData/AIPatterns/EliteChargerAIPatternSO.cs`)
 - **분류**: dead-code (출처 스윕: `boss-ai:design`)
@@ -1694,6 +1697,7 @@
 - **작업량**: S
 
 #### A-127 · low · 확인됨(confirmed) — 2페이즈 _firstTickDone 첫 틱 잠금은 결정 함수와 EndPattern 때문에 사실상 죽은 로직
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. 2페이즈 `_firstTickDone`(필드·Init 초기화·첫 틱 블록) 삭제.
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/BoneMasterPhase2AIPatternSO.cs:273`
 - **분류**: dead-code (출처 스윕: `boss-ai:design`)
@@ -1727,6 +1731,7 @@
 - **작업량**: S
 
 #### A-138 · low · 확인됨(confirmed) — 항상 0인 부위 파괴 보너스가 약 12곳의 항등 수식과 거짓 로그를 남김
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. 부위 파괴 0 보너스 필드 3개·`AttackRangeBonus`·`PatternCastSpeedBonus`·`_baseMoveSpeedCached`와 1·2페이즈의 `rangeMul`·`csMul` 항등 수식을 지웠다. 부위 파괴 로그는 받는 피해 증가만 적는다.
 
 - **위치**: `Assets/Scripts/Entities/Enemy/BoneMasterController.cs:39` (+관련: `Assets/Scripts/SOData/AIPatterns/BoneMasterAIPatternSO.cs`)
 - **분류**: over-engineering (출처 스윕: `boss-ai:design`)
@@ -2056,6 +2061,7 @@
 - **검증**: -Suite Save(옛 세이브의 treasures 필드), -Suite Baseline -CompareTo(에셋 인벤토리 전후 비교), -Suite Combat, 오프라인 컴파일.
 
 #### A-065 · low · 확인됨(confirmed) — PlayerController의 비전투 추적(IsOutOfCombat)은 읽는 곳이 없고, CanChangeAnimState는 캐시된 _melee를 두고 GetComponent를 다시 호출함
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `IsOutOfCombat`·`lastCombatTime`·`RecordCombatAction` 삭제.
 
 - **위치**: `Assets/Scripts/Player/PlayerController.cs:39`
 - **분류**: dead-code (출처 스윕: `sweep-overeng:sweep,sweep-dead:sweep,player-combat:design`)
@@ -2174,6 +2180,7 @@
 - **작업량**: S
 
 #### A-081 · low · 확인됨(confirmed) — BaseEntity·AIPatternSO의 미사용 가상·추상 멤버
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `HandleNoTarget`·`HandleAIUpdate`·`HasAnimationEvent`·`IsTargetInvalid(Transform)`·`AIPatternSO.SetState`·`StationaryPatternSO` 빈 재정의 5개 삭제, 런타임 상태의 `[SerializeField]` 제거, `SetupLayers` Ally 분기 정리(A3·A4a). 정정: `IsFacingRight`는 미사용이 아니다. `BossAIPatternSO.SafeDirTo`가 읽으므로 남긴다(`ResetAttackTimer`도 `BaseEntity`가 호출하므로 남긴다).
 
 - **위치**: `Assets/Scripts/Entities/BaseEntity.cs:435` (+관련: `Assets/Scripts/Entities/Enemy/EnemyController.cs`, `Assets/Scripts/SOData/Define/AIPatternSO/AIPatternSO.cs`)
 - **분류**: dead-code (출처 스윕: `sweep-dead:sweep`)

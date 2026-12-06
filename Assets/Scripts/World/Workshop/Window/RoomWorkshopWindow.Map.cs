@@ -31,7 +31,6 @@ public sealed partial class RoomWorkshopWindow
         }
     }
 
-    private void New(WorkshopCatalog.Template r) => Begin(WorkshopRoom.Create(r),true);
     private void Begin(WorkshopRoom room,bool changed)
     {
         // Saving writes a prefab, which needs the editor. The Windows creator never opens the room map.

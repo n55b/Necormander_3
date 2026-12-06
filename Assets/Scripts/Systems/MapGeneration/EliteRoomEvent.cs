@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Events;
 
 /// <summary>
 /// 엘리트 전투 방의 이벤트를 담당합니다. (강력한 엘리트 몹만 소환)
@@ -25,10 +24,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
     [SerializeField] private GameObject rewardBoxPrefab;
     [Tooltip("상자가 나올 자리. 방 프리팹 안에 빈 오브젝트를 놓고 연결하세요. 비워두면 방 정중앙.")]
     [SerializeField] private Transform rewardSpawnPoint;
-
-    [Header("이벤트 연결")]
-    public UnityEvent OnEliteCombatStart;
-    public UnityEvent OnEliteCombatClear;
 
     private List<GameObject> _activeEnemies = new List<GameObject>();
     private bool _isBattleActive = false;
@@ -107,8 +102,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
         // 플레이어 상태 업데이트 코드 추가
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
-
-        OnEliteCombatStart?.Invoke();
     }
 
     private IEnumerator DelayedSpawnElite(RoomInstance room)
@@ -144,8 +137,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
         // 플레이어 상태 업데이트 코드 추가
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
-
-        OnEliteCombatClear?.Invoke();
 
         if (BossHPBarUI.Instance != null) BossHPBarUI.Instance.Hide();
     }

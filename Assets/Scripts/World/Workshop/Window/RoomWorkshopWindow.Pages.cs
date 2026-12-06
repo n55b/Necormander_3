@@ -3,7 +3,9 @@ using System;
 
 public sealed partial class RoomWorkshopWindow
 {
-    // 페이지 하나 = 한 줄. 새 페이지는 Page에 값을 더하고 RegisterPages에 한 줄을 넣는다. 상태는 자기 partial 파일에 둔다.
+    // 새 페이지는 Page에 값을 더하고 RegisterPages에 한 줄을 넣는다. 상태는 자기 partial 파일에 둔다.
+    // 한 줄로 끝나지 않는다: 뒤로가기·시험 왕복이 같은 항목으로 돌아오려면 Session.cs의 위치 기억(Here의 item·listPage, Restore·Location의 case Page.)에,
+    // 시험 전에 경고를 보이려면 StartContentTrial의 경고 줄에도 각각 한 줄씩 더한다. 빠뜨리면 그 페이지는 목록 첫 화면으로 돌아오고 헤더 위치 표시는 영역 이름만 보이며 F6이 경고 없이 시작한다.
     private struct PageEntry
     {
         public Action Draw;      // content를 처음부터 만든다

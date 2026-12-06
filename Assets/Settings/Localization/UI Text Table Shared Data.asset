@@ -59,10 +59,6 @@ MonoBehaviour:
     m_Key: Btn_Exit_OptionScene_OptionPanel
     m_Metadata:
       m_Items: []
-  - m_Id: 16915349082112
-    m_Key: Btn_Language
-    m_Metadata:
-      m_Items: []
   - m_Id: 5812374291701000
     m_Key: Choice_Summon
     m_Metadata:

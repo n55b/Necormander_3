@@ -72,11 +72,6 @@ public class AugmentPenalty
             _ => "",
         };
     }
-
-    /// <summary>플레이어가 아니라 적 쪽을 강화하는 페널티인지. 카드 색/문구를 가를 때만 쓴다.</summary>
-    public bool TargetsEnemy =>
-        kind == AugmentPenaltyKind.EnemyMaxHp || kind == AugmentPenaltyKind.EnemyAttack ||
-        kind == AugmentPenaltyKind.EnemyCountPerWave || kind == AugmentPenaltyKind.EnemyCountEarlyWaves;
 }
 
 /// <summary>보상 한 줄. 등급이 같은 것끼리 페널티와 무작위로 짝지어진다.</summary>

@@ -545,7 +545,6 @@ public static class CombatMovementCheck
 
     private sealed class HoldProbe : IInteractable, IHoldInteractable
     {
-        public string InteractionPrompt => "";
         public float HoldSeconds => 10f;
         public int Taps { get; private set; }
         public int Completed { get; private set; }

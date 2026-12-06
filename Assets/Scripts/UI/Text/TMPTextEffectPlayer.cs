@@ -130,7 +130,7 @@ public class TMPTextEffectPlayer : MonoBehaviour
 
     private void AddSpan(TextEffectRange range, bool cue)
     {
-        var preset = TextMotionLibrary.Instance?.Find(range.preset ?? range.type.ToString());
+        var preset = TextMotionLibrary.Instance?.Find(range.preset);
         if (preset != null)
             spans.Add(new Span { range = range, preset = preset, cue = cue,
                 start = preset.useGameplayTime ? Time.time : Time.unscaledTime });

@@ -59,8 +59,8 @@ public static class BossCombat
         return health != null ? health.gameObject : SkillCombatUtil.ResolveEntityTransform(col).gameObject;
     }
 
-    /// <summary>center 반경 radius 안의 모든 대상(targetMask)에게 1회 피해. excludeRadius(안전지대) 이내는 제외.</summary>
-    public static void DealCircle(Vector2 center, float radius, LayerMask targetMask, DamageInfo info, float excludeRadius = 0f)
+    /// <summary>center 반경 radius 안의 모든 대상(targetMask)에게 1회 피해.</summary>
+    public static void DealCircle(Vector2 center, float radius, LayerMask targetMask, DamageInfo info)
     {
         // ponytail: 판정마다 집합 하나를 새로 만든다. 공용 버퍼는 피해 콜백(사망·분열) 안에서 다른 보스 판정이 다시 들어오면 꼬인다.
         var already = new HashSet<GameObject>();
@@ -68,7 +68,6 @@ public static class BossCombat
         foreach (var hit in hits)
         {
             if (!IsTarget(hit, targetMask)) continue;
-            if (excludeRadius > 0f && Vector2.Distance(center, hit.transform.position) <= excludeRadius) continue;
             TryDamage(hit, info, already);
         }
     }

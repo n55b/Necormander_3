@@ -48,8 +48,6 @@ public class EntityDirectionIndicator : MonoBehaviour
         aimOverrideExpiry = Time.time + aimOverrideHold;
     }
 
-    public void ClearAimOverride() => aimOverrideExpiry = 0f;
-
     private void Awake()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();

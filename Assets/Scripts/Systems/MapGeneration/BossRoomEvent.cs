@@ -28,7 +28,7 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
     [SerializeField] private Transform rewardSpawnPoint;
 
     [Header("이벤트 연결")]
-    public UnityEvent OnBossCombatStart;
+    // 에디터 검사(DungeonLayoutCheck)와 렌더 벤치(PixelRenderBenchmark)가 보스 처치를 기다리는 데 구독한다.
     public UnityEvent OnBossCombatClear;
 
     private GameObject _activeBoss;
@@ -97,7 +97,6 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         // 플레이어 상태 업데이트 (전투 중)
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
 
-        OnBossCombatStart?.Invoke();
         Debug.Log($"<color=red>[BossRoom]</color> Warning! Boss Encounter in {room.gameObject.name}");
     }
 

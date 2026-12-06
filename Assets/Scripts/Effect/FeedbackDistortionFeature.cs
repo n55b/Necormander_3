@@ -51,11 +51,10 @@ public sealed class FeedbackDistortionFeature : ScriptableRendererFeature
         float extent=radius+.025f; // shader의 smoothstep 띠 폭
         return dx*dx+dy*dy<=extent*extent;
     }
-    protected override void Dispose(bool disposing) { pass?.Dispose(); }
     private sealed class DistortionPass : ScriptableRenderPass
     {
         private readonly Material material;
-        private RTHandle scratch;
+        // 렌더 그래프 전용(UniversalRenderPipelineGlobalSettings의 호환 모드 m_EnableRenderCompatibilityMode: 0). 옛 Execute 경로와 그 복사 RTHandle은 지웠다.
         public DistortionPass(Material source) { material=source; renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing; requiresIntermediateTexture=true; }
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
@@ -67,16 +66,5 @@ public sealed class FeedbackDistortionFeature : ScriptableRendererFeature
             graph.AddBlitPass(new UnityEngine.Rendering.RenderGraphModule.Util.RenderGraphUtils.BlitMaterialParameters(source,destination,material,0),"타격 굴절");
             resources.cameraColor=destination;
         }
-        [System.Obsolete]
-        public override void Execute(ScriptableRenderContext context, ref RenderingData data)
-        {
-            var descriptor=data.cameraData.cameraTargetDescriptor; descriptor.depthBufferBits=0; descriptor.msaaSamples=1;
-            RenderingUtils.ReAllocateHandleIfNeeded(ref scratch,descriptor,FilterMode.Point,TextureWrapMode.Clamp,name:"타격 굴절 복사");
-            var cmd=CommandBufferPool.Get("타격 굴절");
-            var source=data.cameraData.renderer.cameraColorTargetHandle;
-            Blitter.BlitCameraTexture(cmd,source,scratch,material,0); Blitter.BlitCameraTexture(cmd,scratch,source);
-            context.ExecuteCommandBuffer(cmd); CommandBufferPool.Release(cmd);
-        }
-        public void Dispose() { scratch?.Release(); }
     }
 }

@@ -34,10 +34,6 @@ public class SoundManager : MonoBehaviour
     private AudioSource[] _sfxPool;
     private int           _sfxPoolIndex;
 
-    [Header("재생 클립")]
-    [SerializeField] private AudioClip ParabolaClip;
-    [SerializeField] private AudioClip PurchaseClip;
-
     [Header("전체 볼륨")]
     /// <summary>옵션을 한 번도 저장하지 않은 플레이어에게 적용되는 기본 음량(0~1).</summary>
     public const float DefaultVolume = 0.5f;
@@ -116,10 +112,6 @@ public class SoundManager : MonoBehaviour
         _sfxPoolIndex = (chosen + 1) % len;
         return _sfxPool[chosen];
     }
-
-    // ─── 기존 호환 ───────────────────────────────────────────────────
-    public void HITSoundPlay(bool isPurchase)
-        => SoundClipGroup.PlayClip(isPurchase ? PurchaseClip : ParabolaClip, 1f, 1f);
 
     // ─── 볼륨 ────────────────────────────────────────────────────────
     private void LoadSettings()

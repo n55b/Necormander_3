@@ -29,9 +29,6 @@ public static class ActiveAugment
     /// <summary>소환수(R) 쿨다운 배수. 1 = 그대로, 1.15 = 15% 길어짐.</summary>
     public static float MinionCooldownMult { get; private set; } = 1f;
 
-    public static AugmentPenalty CurrentPenalty => _penalty;
-    public static bool HasPendingReward => _pendingReward != null;
-
     /// <summary>고른 카드의 보상을 꺼내고 비운다. 증강 방이 클리어될 때 한 번 불러 그 방 상자에 싣는다.</summary>
     public static AugmentReward TakePendingReward()
     {

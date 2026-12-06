@@ -31,16 +31,11 @@ public static class Layers
 
     // ── 사전 계산 마스크 (반복되던 조합들) ──
     public static readonly int EnemyMask            = LayerMask.GetMask("Enemy");
-    public static readonly int ArmyMask             = LayerMask.GetMask("Army");
     public static readonly int PlayerMask           = LayerMask.GetMask("Player");
     public static readonly int ObjectMask           = LayerMask.GetMask("Object");
     public static readonly int WallMask             = LayerMask.GetMask("Wall");
     public static readonly int UnsteppableMask      = LayerMask.GetMask("Unsteppable");
-    public static readonly int RoomMask             = LayerMask.GetMask("Room");
     public static readonly int PlayerArmy           = LayerMask.GetMask("Army", "Player");
-    public static readonly int PlayerArmyEnemy      = LayerMask.GetMask("Player", "Army", "Enemy");
-    public static readonly int EnemyWall            = LayerMask.GetMask("Enemy", "Wall");
-    public static readonly int EnemyObjectWall      = LayerMask.GetMask("Enemy", "Object", "Wall");
     public static readonly int TrapTargets          = LayerMask.GetMask("Player", "Enemy", "Army", "Player_Dash");
     public static readonly int WallObjectMask       = LayerMask.GetMask("Wall", "Object");
     public static readonly int PlayerAndDashMask    = LayerMask.GetMask("Player", "Player_Dash");

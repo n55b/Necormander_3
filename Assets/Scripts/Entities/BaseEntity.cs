@@ -39,9 +39,9 @@ public abstract class BaseEntity : MonoBehaviour
     protected Animator _animator;
     private VisualSquashStretch _visualSquash;
     public void PlayAttackFeedback() { if (_visualSquash != null) _visualSquash.PlayAttack(); }
-    [SerializeField] protected AIState _lastState = (AIState)(-1); // 이전 상태 기록
-    [SerializeField] protected Transform _target = null;
-    [SerializeField] protected CharacterStat _targetStat = null;
+    protected AIState _lastState = (AIState)(-1); // 이전 상태 기록
+    protected Transform _target = null;
+    protected CharacterStat _targetStat = null;
     public Transform Target 
     {
         get => _target;
@@ -64,7 +64,7 @@ public abstract class BaseEntity : MonoBehaviour
     }
     public CharacterStat TargetStat => _targetStat;
 
-    [SerializeField] protected AIState _currentState = AIState.Idle;
+    protected AIState _currentState = AIState.Idle;
     public AIState CurrentState
     {
         get => _currentState;
@@ -74,7 +74,7 @@ public abstract class BaseEntity : MonoBehaviour
     public float AtkTimer { get; set; } = 0f;
     public NavMeshPath NavPath { get; set; }
 
-    // 새로운 통합 AI 브레인 (공유 인스턴스)
+    // 이 개체 전용 AI 브레인. Initialize 가 패턴 에셋을 Instantiate 한 클론이라 개체 사이에 상태를 공유하지 않는다.
     protected AIPatternSO _runtimeBrain;
 
     // 공통 컴포넌트 캐싱 및 노출
@@ -153,28 +153,6 @@ public abstract class BaseEntity : MonoBehaviour
         HasFiredAttackEndEvent = true;
     }
 
-    /// <summary>
-    /// 현재 Animator에 연결된 특정 클립이 주어진 이벤트를 가지고 있는지 검사합니다.
-    /// (위에서 설명한 OnHitEvent, OnAttackEndEvent가 제대로 설정되어 있는지 검사하는 용도)
-    /// </summary>
-    public bool HasAnimationEvent(string clipName, string eventName)
-    {
-        if (_animator == null || _animator.runtimeAnimatorController == null) return false;
-
-        foreach (var clip in _animator.runtimeAnimatorController.animationClips)
-        {
-            // 클립 이름이 포함되어 있는지 확인 (Attack_Skeleton 등)
-            if (clip.name.Contains(clipName))
-            {
-                foreach (var ev in clip.events)
-                {
-                    if (ev.functionName == eventName) return true;
-                }
-            }
-        }
-        return false;
-    }
-
     private bool _isAttacking;
     public bool IsAttacking
     {
@@ -219,15 +197,6 @@ public abstract class BaseEntity : MonoBehaviour
 
     protected virtual void Start()
     {
-        // 오토배틀러 비활성화 상태에서는 적군의 모든 물리/타겟팅 판정(opponentLayer)에서 아군 미니언을 제외함
-        if (GameManager.Instance != null && GameManager.Instance.testMode_DisableAutoBattle)
-        {
-            if (team == Team.Enemy)
-            {
-                opponentLayer.value &= ~(1 << Layers.Army);
-            }
-        }
-
         // 직접 배치된 개체라면 스스로 초기화 (스탯 및 브레인 생성)
         if (minionData != null && _runtimeBrain == null)
         {
@@ -306,18 +275,11 @@ public abstract class BaseEntity : MonoBehaviour
         }
     }
 
+    // BaseEntity 는 적만 쓴다(EnemyController.Awake 가 team 을 Enemy 로 확정한다). team 칸은 히트박스 피아 인자와 검사가 읽어 남긴다.
     protected virtual void SetupLayers()
     {
-        if (team == Team.Ally)
-        {
-            myTeamLayer = Layers.PlayerArmy;
-            opponentLayer = Layers.EnemyMask;
-        }
-        else
-        {
-            myTeamLayer = Layers.EnemyMask;
-            opponentLayer = Layers.PlayerArmy;
-        }
+        myTeamLayer = Layers.EnemyMask;
+        opponentLayer = Layers.PlayerArmy;
     }
 
     protected virtual bool CanExecuteAI()
@@ -373,29 +335,6 @@ public abstract class BaseEntity : MonoBehaviour
         if (_runtimeBrain != null) Destroy(_runtimeBrain);
     }
 
-    protected virtual void HandleAIUpdate() { }
-    protected bool IsTargetInvalid(Transform target)
-    {
-        if (target == null) return true;
-
-        CharacterStat stat;
-        if (target == _target && _targetStat != null)
-        {
-            stat = _targetStat; // 캐싱된 스탯 사용
-        }
-        else
-        {
-            stat = target.GetComponentInParent<CharacterStat>();
-            if (stat == null) stat = target.GetComponentInChildren<CharacterStat>();
-        }
-        
-        if (stat != null)
-        {
-            return stat.Health.IsDead || stat.Health.Invincible;
-        }
-        return false;
-    }
-
     public bool IsFacingRight => (_sr != null && _sr.flipX);
 
     /// <summary>
@@ -432,8 +371,6 @@ public abstract class BaseEntity : MonoBehaviour
             _sr.flipX = false;
         }
     }
-
-    protected abstract void HandleNoTarget();
 
     // 매 프레임 혹은 상태 변경 시 호출 할 함수
     public virtual void UpdateAnimation(AIState state)
@@ -539,47 +476,9 @@ public abstract class BaseEntity : MonoBehaviour
             _activeHitbox.ForceActivate();
             _activeHitbox = null;
         }
-        else if (telegraphPrefab == null)
-        {
-            // 리소스가 없으면 구형 방식으로 즉발 데미지
-            ExecuteLegacyDamage();
-        }
     }
 
-    public void ExecuteLegacyDamage()
-    {
-        // 더 이상 애니메이션 이벤트로 불리지 않으므로 검사 코드 생략
-
-        if (_target == null)
-        {
-            Debug.LogWarning($"{gameObject.name}: 공격 대상이 없는 상태에서 이벤트가 호출됨!");
-            return;
-        }
-
-        // 타깃 루트에 스탯이 없으면 FlyingObject 레이어를 제외한 자식에서 찾는다.
-        CharacterStat targetStat = _target.GetComponent<CharacterStat>();
-        if (targetStat == null)
-        {
-            int flyingLayer = Layers.FlyingObject;
-            foreach (var s in _target.GetComponentsInChildren<CharacterStat>())
-            {
-                if (s.gameObject.layer != flyingLayer)
-                {
-                    targetStat = s;
-                    break;
-                }
-            }
-        }
-
-        if (targetStat != null)
-        {
-            targetStat.Health.TakeDamage(BasicAttackInfo());
-        }
-
-        _target = null;
-    }
-
-    /// <summary>평타 한 번의 피해(예고 장판·즉발 공용). 적중 감속은 적 데이터(EnemyMinionDataSO.onHitSlow)에서 싣는다 —
+    /// <summary>평타 한 번의 피해(예고 장판). 적중 감속은 적 데이터(EnemyMinionDataSO.onHitSlow)에서 싣는다 —
     /// CharacterHealth 가 공격자의 패턴 종류를 보지 않게 한다(X16-5a). 검사(DamagePipelineCheck)가 직접 부른다.</summary>
     internal DamageInfo BasicAttackInfo()
     {

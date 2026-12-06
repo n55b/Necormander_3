@@ -171,14 +171,16 @@ public static class WorkshopMonsterCheck
         var patternRows=Detail().Cast<Transform>().Select(t=>t.name).Where(patternPaths.Contains).ToHashSet();
         Require(editable.Count>0 && patternRows.SetEquals(editable),"pattern rows are its editable fields; missing: "+string.Join(",",editable.Except(patternRows))+" extra: "+string.Join(",",patternRows.Except(editable)));
         // 물려받았지만 그 패턴이 읽지 않는 칸은 AI 탭에 없다(T21, ProjectParameters.HiddenFor): 선딜 장판(spawnTelegraph)은 OnWindupStart를 그대로 쓰는 패턴만,
-        // 본마스터 1·2페이즈의 wallCheckRadius와 2페이즈의 minRingTelegraphLead는 없다
+        // Execute를 덮어쓰는 돌진 엘리트·궁수에는 사거리 여유·후퇴·대체 선딜·모션 배율 칸이 없고, 경로 갱신 간격은 돌진 엘리트만 읽는다
         foreach(var p in AssetDatabase.FindAssets("t:BaseAIPatternSO",new[]{"Assets/SOData"}).Select(g=>AssetDatabase.LoadAssetAtPath<BaseAIPatternSO>(AssetDatabase.GUIDToAssetPath(g))))
         {
             var paths=ProjectParameters.Fields(p).Select(f=>f.path).ToHashSet();
             bool windup=p.GetType()==typeof(BaseAIPatternSO) || p is DualSplitAIPatternSO;
             Require(paths.Contains("spawnTelegraph")==windup,p.name+" shows the windup telegraph only when it reads it ("+p.GetType().Name+")");
-            Require(!(p is BoneMasterAIPatternSO or BoneMasterPhase2AIPatternSO) || !paths.Contains("wallCheckRadius") && !paths.Contains("minRingTelegraphLead"),
-                p.name+" hides the unused wall radius and ring lead");
+            bool ownExecute=p is EliteChargerAIPatternSO or ArcherBossAIPatternSO;
+            Require(ProjectParameters.ExecuteOverrideUnread.All(f=>paths.Contains(f)!=ownExecute),
+                p.name+" shows the inherited retreat/windup rows only when it runs the base Execute ("+p.GetType().Name+")");
+            Require(paths.Contains("chasePathRefreshInterval")==!(p is ArcherBossAIPatternSO),p.name+" shows the chase path interval only when it reads it");
         }
         WorkshopStatusCheck.VerifyText("monster ai");
         capture?.Invoke("9");
@@ -252,10 +254,16 @@ public static class WorkshopMonsterCheck
         Require(lion.minionPrefab==other && Draft(lion).Dirty,"picking a look swaps the live body and marks the draft");
         Press(Child<Button>("minionPrefab","원본")); yield return Frames();
         Require(lion.minionPrefab==body && !Draft(lion).Dirty,"[원본으로] restores the body");
+        // 돌진 엘리트는 Execute를 덮어써 물려받은 후퇴·선딜 칸을 읽지 않는다(HiddenFor). 화면에도 그 줄이 없어야 한다.
+        yield return Select(Id(charger));
+        Click("몬스터 탭/AI"); yield return Frames();
+        var eliteRows=Detail().Cast<Transform>().Select(t=>t.name).ToHashSet();
+        Require(eliteRows.Contains("chasePathRefreshInterval") && !eliteRows.Overlaps(ProjectParameters.ExecuteOverrideUnread.Append("spawnTelegraph")),
+            "the elite AI tab hides the inherited rows its Execute never reads");
         var boss=Load("Boss/Bone Master Data");
         yield return Select(Id(boss));
         Click("몬스터 탭/AI"); yield return Frames();
-        Require(!Detail().Cast<Transform>().Any(t=>t.name is "spawnTelegraph" or "wallCheckRadius"),"the boss AI tab hides the rows its pattern never reads");
+        Require(!Detail().Cast<Transform>().Any(t=>t.name=="spawnTelegraph"),"the boss AI tab hides the rows its pattern never reads");
         Click("몬스터 탭/능력치"); yield return Frames();
         Require(!Child<Button>("minionPrefab","값").interactable,"a boss pattern enemy keeps its body read-only");
         Press(Child<Button>("aiPattern","값")); yield return Frames();

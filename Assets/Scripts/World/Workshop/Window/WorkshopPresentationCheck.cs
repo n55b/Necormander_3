@@ -226,7 +226,7 @@ public static class WorkshopPresentationCheck
                 TextEffectParser.Parse(entry.LocalizedValue,ranges);
                 foreach(var range in ranges)
                 {
-                    string id=range.preset ?? range.type.ToString();
+                    string id=range.preset;
                     if(!ids.Contains(id)) broken.Add(table.name+" / "+entry.Key+" → "+id);
                 }
             }

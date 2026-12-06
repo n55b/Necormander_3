@@ -73,11 +73,6 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
-Assets/TextMesh Pro/Fonts/Galmuri11-Bold SDF.asset
-Assets/TextMesh Pro/Fonts/Galmuri11 SDF.asset
-Assets/TextMesh Pro/Fonts/Galmuri11 SDF.asset
-Assets/TextMesh Pro/Fonts/Galmuri11 SDF.asset
-MapDebugLog.txt
 
 # Local analysis outputs and IDE caches
 *.csproj.lscache

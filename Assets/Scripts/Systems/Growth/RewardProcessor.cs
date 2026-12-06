@@ -15,7 +15,6 @@ public struct RewardCandidate
     public bool equipped;
     public GrowthItemData displayData; 
     public object rawData;             
-    public int techIndex;              // 계보일 경우 진화 단계
     public RewardCategory category;
     public int goldAmount;             
 }
@@ -249,7 +248,7 @@ public static class RewardProcessor
             if (roleType != null && !roleType.IsInstanceOfType(m)) continue;
             if (m is MainMinionDataSO mm && mm.isEvolvedForm) continue; // 진화형은 진화로만 얻는다
             if (!filterOwned || !inven.HasMinionInSlots(m))
-                candidates.Add(new RewardCandidate { displayData = BuildMinionDisplayData(m), rawData = m, techIndex = 0, category = RewardCategory.Minion });
+                candidates.Add(new RewardCandidate { displayData = BuildMinionDisplayData(m), rawData = m, category = RewardCategory.Minion });
         }
         return candidates;
     }

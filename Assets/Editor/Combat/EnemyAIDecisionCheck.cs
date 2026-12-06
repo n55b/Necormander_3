@@ -13,18 +13,15 @@ public static class EnemyAIDecisionCheck
     [MenuItem("Tools/Combat/Verify Enemy AI Decisions")]
     public static void Run()
     {
-        Check(EnemyAIDecisions.StandardState(AIState.Follow, false, true, false, 2f, 2f, 2f, true)
+        Check(EnemyAIDecisions.StandardState(AIState.Follow, false, true, 2f, 2f, true)
             == AIState.Attack, "normal attack includes the range boundary");
-        Check(EnemyAIDecisions.StandardState(AIState.Follow, false, true, true, 2f, 2f, 3f, true)
-            == AIState.Idle, "escort keeps distance even with attack ready");
         Check(EnemyAIDecisions.Follow(true, false, false) == EnemyFollowAction.Wait, "ranged cooldown waits outside retreat range");
         Check(EnemyAIDecisions.Follow(true, true, false) == EnemyFollowAction.ContinueRetreat, "an active retreat path is preserved");
         Check(EnemyAIDecisions.Follow(true, true, true) == EnemyFollowAction.BeginRetreat, "an arrived retreat can request a new path");
         Check(EnemyAIDecisions.Follow(false, true, true) == EnemyFollowAction.Chase, "ready ranged and melee enemies chase");
-        Check(EnemyAIDecisions.Elite(false, true, true) == EliteAction.None, "elite does not restart an active basic attack");
-        Check(EnemyAIDecisions.Elite(true, false, true) == EliteAction.Special, "elite special wins when both attacks are ready");
-        Check(EnemyAIDecisions.Elite(false, false, true) == EliteAction.BasicAttack, "elite basic attack is used before the special is due");
-        Check(EnemyAIDecisions.Elite(false, false, false) == EliteAction.Chase, "elite chases while neither attack is due");
+        Check(EnemyAIDecisions.Elite(true, true) == EliteAction.Special, "elite special wins when both attacks are ready");
+        Check(EnemyAIDecisions.Elite(false, true) == EliteAction.BasicAttack, "elite basic attack is used before the special is due");
+        Check(EnemyAIDecisions.Elite(false, false) == EliteAction.Chase, "elite chases while neither attack is due");
         Check(EnemyAIDecisions.BoneMasterPhaseTwo(false, false, true) == AIState.Skill, "phase two opens with execution inside range during recovery");
         CheckComponentLookups();
         CheckLayerMasks();

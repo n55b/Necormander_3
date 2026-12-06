@@ -1,0 +1,3 @@
+# 원래 위치: Assets/Scripts/UI/Reward/RewardSkipSurface.cs.meta (C-047, 리팩토링 Phase 3 웨이브 1, 2026-12-07 퇴역)
+fileFormatVersion: 2
+guid: 670c269bfe544d9da08efa72994a75c7

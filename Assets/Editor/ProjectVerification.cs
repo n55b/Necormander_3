@@ -341,7 +341,6 @@ public static class ProjectVerification
                 if (game.debugStartFloor != 0) problems.Add($"{source}: GameManager.debugStartFloor = {game.debugStartFloor}");
                 if (game.debugEliteArena) problems.Add($"{source}: GameManager.debugEliteArena");
                 if (game.testMode_UnlimitedShopEnhancements) problems.Add($"{source}: GameManager.testMode_UnlimitedShopEnhancements");
-                if (game.testMode_DisableAutoBattle) problems.Add($"{source}: GameManager.testMode_DisableAutoBattle");
             }
             foreach (var inventory in root.GetComponentsInChildren<InventoryManager>(true))
                 if (new SerializedObject(inventory).FindProperty("useDebugStartingInventory").boolValue)

@@ -108,8 +108,6 @@ public class StatusEffectPalette : ScriptableObject
     public Color missColor = Color.gray;
 
     [Header("기타")]
-    [Tooltip("아군(Army 레이어)이 피해를 입었을 때 데미지 타입과 무관하게 적용되는 색상")]
-    public Color allyHitColor = Color.red;
     [Tooltip("회복(힐)을 받았을 때 '+숫자' 형태로 표시되는 색상")]
     public Color healColor = Color.green;
 

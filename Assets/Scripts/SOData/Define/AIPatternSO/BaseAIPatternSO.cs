@@ -8,8 +8,6 @@ using UnityEngine.AI;
 [CreateAssetMenu(fileName = "BaseAIPattern", menuName = "Necromancer/AI/BasePattern")]
 public class BaseAIPatternSO : AIPatternSO
 {
-    private const float PlayerEscortDistance = 2f;
-
     [Header("기획 조절 · 동작과 타이밍")]
     [SerializeField, Min(0f), Tooltip("사거리에서 이 거리만큼 더 접근한 뒤 공격합니다. 0이면 사거리 경계에서 공격합니다.")]
     private float attackRangeInset = 0.2f;
@@ -48,11 +46,10 @@ public class BaseAIPatternSO : AIPatternSO
     {
         Transform target = entity.Target;
         bool hasTarget = target != null;
-        bool escorting = hasTarget && entity.team == Team.Ally && target.CompareTag("Player");
         float distance = hasTarget ? Vector2.Distance(entity.transform.position, target.position) : 0f;
         var stats = entity.Stats;
-        AIState nextState = EnemyAIDecisions.StandardState(entity.CurrentState, entity.IsAttacking, hasTarget, escorting,
-            distance, PlayerEscortDistance, (stats != null ? stats.ATKRANGE : 0f) - attackRangeInset,
+        AIState nextState = EnemyAIDecisions.StandardState(entity.CurrentState, entity.IsAttacking, hasTarget,
+            distance, (stats != null ? stats.ATKRANGE : 0f) - attackRangeInset,
             stats != null && entity.AtkTimer >= stats.AttackInterval);
         if (nextState != entity.CurrentState)
             entity.CurrentState = nextState;

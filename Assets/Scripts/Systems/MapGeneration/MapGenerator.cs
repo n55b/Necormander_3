@@ -177,10 +177,9 @@ public class MapGenerator : MonoBehaviour
         return false;
     }
 
-    // 미니맵 타일 추가
+    // 이 타일맵에는 더 이상 그리지 않는다(미니맵은 UIBasedMiniMap). RoomInstance.SnapToGrid가 셀 격자로만 쓴다.
     [Header("미니맵 설정")]
-    [SerializeField] private Tilemap globalMiniMapTilemap; // GlobalMiniMapTilemap 등록
-    [SerializeField] private TileBase miniMapNormalTile;  // 일반 방/복도용 단색 타일
+    [SerializeField] private Tilemap globalMiniMapTilemap;
 
     public Tilemap GlobalMiniMapTilemap => globalMiniMapTilemap;
 
@@ -368,7 +367,6 @@ public class MapGenerator : MonoBehaviour
         _animActiveRooms.Clear();
         foreach (var r in _animScopeBuffer) _animActiveRooms.Add(r);
     }
-public System.Action OnMapGenerated;
 
     public void SetMapData(MapGenerationDataSO genData, RoomPrefabDataSO prefData)
     {
@@ -771,7 +769,7 @@ public System.Action OnMapGenerated;
         if (globalShadowTilemap != null) globalShadowTilemap.ClearAllTiles();
         if (globalUnsteppableTilemap != null) globalUnsteppableTilemap.ClearAllTiles();
 
-        if (globalMiniMapTilemap != null) globalMiniMapTilemap.ClearAllTiles(); // alslaoq
+        if (globalMiniMapTilemap != null) globalMiniMapTilemap.ClearAllTiles();
     }
 
     private void SetupTilemapLayers() { ConfigureTilemap(globalGroundTilemap, "Ground"); ConfigureTilemap(globalWallTilemap, "Wall"); ConfigureTilemap(globalShadowTilemap, "Shadow"); ConfigureTilemap(globalMiniMapTilemap, "MiniMap"); ConfigureTilemap(globalUnsteppableTilemap, "Unsteppable"); /*미니맵 추가*/ }
@@ -994,161 +992,6 @@ public System.Action OnMapGenerated;
         }
     }
 
-    // 미니맵 타일맵 관련 매서드
-    public TileBase GetMiniMapTileByType(RoomType type)
-    {
-        switch (type)
-        {
-            default: return miniMapNormalTile;
-        }
-    }
-    public void DrawRoomOnMinimap(RoomInstance room)
-    {
-        if (globalMiniMapTilemap == null || room == null) return;
-
-        // 방 타입에 따른 밝고 선명한 미니맵 전용 타일 획득
-        TileBase miniMapTile = GetMiniMapTileByType(room.roomType);
-        if (miniMapTile == null) miniMapTile = miniMapNormalTile; // 1차 방어 코드
-        if (miniMapTile == null && generationData != null) miniMapTile = generationData.floorTile; // 2차 안전 Fallback (바닥 타일 치환)
-        if (miniMapTile == null) return; // 에셋이 아예 없는 경우는 스킵
-
-        // Spacing을 12(촘촘한 논리 정렬)로 지정합니다.
-        int minimapSpacing = 12;
-
-        List<Vector3Int> miniMapPositions = new List<Vector3Int>();
-        List<TileBase> miniMapTiles = new List<TileBase>();
-
-        // 방의 실제 월드 중심 좌표
-        Vector3 roomCenterWorldPos = room.transform.position + (Vector3)room.centerOffset;
-
-        // 방 내부 타일맵들을 획득하여 분석
-        Tilemap[] childTilemaps = room.GetComponentsInChildren<Tilemap>();
-        foreach (var tm in childTilemaps)
-        {
-            // 방 모양(바닥 영역)만 선명하고 밝게 표시하기 위해 "Ground" 계열 타일맵만 복사
-            // 벽(Wall)이나 그림자 등은 미니맵 가독성을 위해 제외하여 경계를 깔끔하게 만듭니다.
-            if (!tm.name.Contains("Ground")) continue;
-
-            tm.CompressBounds();
-            BoundsInt bounds = tm.cellBounds;
-
-            foreach (var pos in bounds.allPositionsWithin)
-            {
-                TileBase tile = tm.GetTile(pos);
-                if (tile != null)
-                {
-                    // 투명한 벽 스프라이트의 빈 부분을 메우려고 같은 자리에 깐 Ground 는
-                    // 실제 방 바닥이 아니다. 미니맵에서는 Wall 과 겹친 Ground 를 제외한다.
-                    Vector3 tileCenter = tm.GetCellCenterWorld(pos);
-                    if (room.wallTilemap != null &&
-                        room.wallTilemap.HasTile(room.wallTilemap.WorldToCell(tileCenter)))
-                        continue;
-
-                    // 월드 좌표 기준 방 중심과의 상대 오프셋 계산
-                    Vector3 tileWorldPos = tm.CellToWorld(pos);
-                    int localX = Mathf.RoundToInt(tileWorldPos.x - roomCenterWorldPos.x);
-                    int localY = Mathf.RoundToInt(tileWorldPos.y - roomCenterWorldPos.y);
-
-                    // 독립 격리 공간(-1000, -1000)으로 오프셋을 이전하여 월드 안개 및 라이팅 간섭을 완벽히 격리합니다.
-                    int minimapOffsetX = -1000;
-                    int minimapOffsetY = -1000;
-                    Vector3Int miniMapCell = new Vector3Int(
-                        minimapOffsetX + room.gridPosition.x * minimapSpacing + localX,
-                        minimapOffsetY + room.gridPosition.y * minimapSpacing + localY,
-                        0
-                    );
-
-                    miniMapPositions.Add(miniMapCell);
-                    
-                    // 실제 어두컴컴한 바닥 타일 비주얼 대신 밝은 미니맵 전용 단색 타일로 교체
-                    miniMapTiles.Add(miniMapTile);
-                }
-            }
-        }
-
-        if (miniMapPositions.Count > 0)
-        {
-            room.isRevealedOnMinimap = true; // 미니맵에 그려진 상태임을 기록
-
-            globalMiniMapTilemap.SetTiles(miniMapPositions.ToArray(), miniMapTiles.ToArray());
-            globalMiniMapTilemap.RefreshAllTiles();
-            if (logGenerationTimings)
-                Debug.Log($"<color=green>[MapGenerator]</color> [아이작 미니맵] 방 {room.name}을 미니맵에 정밀 전사했습니다. ({miniMapPositions.Count}칸)");
-
-            // 방문 여부가 아니라, 미니맵 상에 이미 노출되어 떠 있는 방들(isRevealedOnMinimap) 간의 연결 통로를 흰색 타일막대로 드로잉
-            var connected = GetConnectedRooms(room);
-            foreach (var conn in connected)
-            {
-                if (conn != null && conn.isRevealedOnMinimap)
-                {
-                    DrawConnectionOnMinimap(room, conn, miniMapTile);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// 미니맵 상에서 두 방의 그리드 가상 격자 사이를 잇는 통로 다리를 흰색 막대 타일로 그립니다.
-    /// </summary>
-    private void DrawConnectionOnMinimap(RoomInstance roomA, RoomInstance roomB, TileBase tile)
-    {
-        if (globalMiniMapTilemap == null || tile == null) return;
-
-        int minimapSpacing = 12;
-        int minimapOffsetX = -1000;
-        int minimapOffsetY = -1000;
-
-        Vector2Int gridA = roomA.gridPosition;
-        Vector2Int gridB = roomB.gridPosition;
-
-        // 두 방의 미니맵 격자 중심 좌표
-        int centerA_X = minimapOffsetX + gridA.x * minimapSpacing;
-        int centerA_Y = minimapOffsetY + gridA.y * minimapSpacing;
-        int centerB_X = minimapOffsetX + gridB.x * minimapSpacing;
-        int centerB_Y = minimapOffsetY + gridB.y * minimapSpacing;
-
-        List<Vector3Int> bridgePositions = new List<Vector3Int>();
-        List<TileBase> bridgeTiles = new List<TileBase>();
-
-        if (gridA.y == gridB.y)
-        {
-            // 가로 연결 (두 방 사이의 빈 틈 복도)
-            int startX = Mathf.Min(centerA_X, centerB_X);
-            int endX = Mathf.Max(centerA_X, centerB_X);
-            
-            for (int x = startX + 3; x <= endX - 3; x++)
-            {
-                // 두께 2칸짜리 가로 연결 막대
-                bridgePositions.Add(new Vector3Int(x, centerA_Y, 0));
-                bridgePositions.Add(new Vector3Int(x, centerA_Y - 1, 0));
-                
-                bridgeTiles.Add(tile);
-                bridgeTiles.Add(tile);
-            }
-        }
-        else if (gridA.x == gridB.x)
-        {
-            // 세로 연결 (두 방 사이의 빈 틈 복도)
-            int startY = Mathf.Min(centerA_Y, centerB_Y);
-            int endY = Mathf.Max(centerA_Y, centerB_Y);
-            
-            for (int y = startY + 3; y <= endY - 3; y++)
-            {
-                // 두께 2칸짜리 세로 연결 막대
-                bridgePositions.Add(new Vector3Int(centerA_X, y, 0));
-                bridgePositions.Add(new Vector3Int(centerA_X - 1, y, 0));
-                
-                bridgeTiles.Add(tile);
-                bridgeTiles.Add(tile);
-            }
-        }
-
-        if (bridgePositions.Count > 0)
-        {
-            globalMiniMapTilemap.SetTiles(bridgePositions.ToArray(), bridgeTiles.ToArray());
-        }
-    }
-
     public void UpdateMiniMapCameraFocus(RoomInstance currentRoom)
     {
         if (currentRoom == null) return;
@@ -1175,9 +1018,9 @@ public System.Action OnMapGenerated;
         using var totalTiming = MeasureGeneration("전체 생성 소요(프레임 대기 포함)", summary: true);
         IsMapGenerationCompleted = false;
         _isGenerating = true;
-        // 본문에서 직접 던지는 예외(문 연결·출구 포탈·미니맵·플레이어 배치·OnMapGenerated 구독자)가 플래그를 true로 남기면
+        // 본문에서 직접 던지는 예외(문 연결·출구 포탈·미니맵·플레이어 배치)가 플래그를 true로 남기면
         // GenerateMap이 조용히 무시되고 WorldFloorMask가 그 타일맵을 영영 갱신하지 않는다. 성공 경로의 해제는 IsBuilding이 읽으므로
-        // OnMapGenerated 앞에 그대로 둔다. ponytail: Unity가 따로 돌리는 하위 IEnumerator의 예외는 바깥을 재개하지 않아 finally도 돌지 않는다(SceneLoader 정지 감시가 출구).
+        // IsMapGenerationCompleted 앞에 그대로 둔다. ponytail: Unity가 따로 돌리는 하위 IEnumerator의 예외는 바깥을 재개하지 않아 finally도 돌지 않는다(SceneLoader 정지 감시가 출구).
         try
         {
             const int MaxAttempts = 15;
@@ -1336,8 +1179,6 @@ public System.Action OnMapGenerated;
                 _isGenerating = false;
                 IsMapGenerationCompleted = true;
                 UpdateTileAnimationScope(_currentRoom);
-                using (MeasureGeneration("5.OnMapGenerated subscribers"))
-                    OnMapGenerated?.Invoke();
 
                 // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
                 // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이

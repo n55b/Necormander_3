@@ -188,9 +188,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
                 float hitChance = attackerStat.ACCURACY - _stat.EVASION;
                 if (UnityEngine.Random.value >= hitChance)
                 {
-                    // 회피 이벤트 트리거
-                    DamageEventBus.TriggerEvasionOccurred(this, attackerStat);
-
                     // 회피 성공
                     TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Miss, false);
                     return false;
@@ -348,7 +345,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         try
         {
             // 사망 직전 이벤트
-            if (_deathHandler != null) _deathHandler.BeginDeathPositionTrace();
             DamageEventBus.TriggerEntityDied(this, info);
         }
         finally { Die(info); }
@@ -387,14 +383,9 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     {
         if (isDead) return;
 
-        float healAmount = amount;
-
-        // 힐 파이프라인: 힐량 증폭/계산 전 이벤트
-        DamageEventBus.TriggerBeforeHealCalculated(this, ref healAmount);
-
         float oldHP = curHP;
 
-        curHP = Mathf.Min(curHP + healAmount, _stat.MAXHP);
+        curHP = Mathf.Min(curHP + amount, _stat.MAXHP);
         // 글자·섬광·소리는 실제로 오른 만큼만, 오르지 않았으면(만피) 아무것도 내지 않는다.
         if (curHP > oldHP)
         {

@@ -50,8 +50,6 @@ public class MapGenerationDataSO : ScriptableObject
 
     [Header("복도 설정")]
     public TileBase floorTile;
-    public TileBase wallTile;
-    public TileBase shadowTile;
 
     [Header("문 설정")]
     public GameObject doorUp;
@@ -118,9 +116,6 @@ public class MapGenerationDataSO : ScriptableObject
     public struct RoomCounts
     {
         public int total, minNormal, shop, enhanceShop, reward, elite, augment;
-
-        /// <summary>스폰 방을 뺀, 이 층에 놓을 특수방 총 개수.</summary>
-        public int Specials => shop + enhanceShop + reward + elite + augment;
     }
 
     /// <summary>

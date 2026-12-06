@@ -19,8 +19,6 @@ public class PlayerStateUI : MonoBehaviour
     /// - CooldownFill : 쿨타임 마스크 Image (별도 오버레이 오브젝트 권장)
     ///                  null 이면 SkillIcon 자체에 Filled 타입 적용
     /// - CooldownText : 남은 초 텍스트 (선택)
-    /// - ArrowImage   : 스킬 교체 UI
-    /// - SkillChangeButton : 스킬 교체 버튼
     /// </summary>
     [System.Serializable]
     public class SkillSlotUI
@@ -34,9 +32,6 @@ public class PlayerStateUI : MonoBehaviour
         public Image CooldownFill;
         [Tooltip("쿨타임 남은 초 텍스트 (선택)")]
         public TextMeshProUGUI CooldownText;
-        [Tooltip("스킬 교체 UI")]
-        public GameObject ArrowImage;
-        public Button SkillChangeButton;
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -100,7 +95,6 @@ public class PlayerStateUI : MonoBehaviour
     private CharacterHealth       _playerHealth;
     private CharacterStatus       _playerStatus;   // 보호막 잔량 소스
     private PlayerSkillController _skillCtrl;
-    private List<Image>           _hpFillImages  = new List<Image>();
     private SkillSlotUI[]         _skillSlots;
     private int shownSwapTenths = int.MinValue;
     private int _lastGold = int.MinValue; // dirty 비교용
@@ -194,11 +188,6 @@ public class PlayerStateUI : MonoBehaviour
         RefreshSkillIcons();
         Debug.Log("<color=green>[PlayerStateUI]</color> HUD Initialized.");
     }
-
-    #region UI State Management
-    public void PopUpStateUI() { }
-    public void CloseStateUI() { }
-    #endregion
 
     private void OnDestroy() => Unsubscribe();
 

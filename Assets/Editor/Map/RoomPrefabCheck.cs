@@ -57,7 +57,6 @@ public static class RoomPrefabCheck
                 var candidates = data.GetValidPrefabs(type);
                 Check(candidates.Count == 1 && candidates[0] == valid, $"{type}: 필터/폴백");
                 candidates.Clear();
-                Check(data.GetRandomPrefab(type) == valid, $"{type}: 무작위 선택");
             }
             Check(source.Count == 3 && ReferenceEquals(source[1], destroyed), "원본 등록 목록 보존");
 
@@ -115,9 +114,9 @@ public static class RoomPrefabCheck
             Check(reuseWarnings == 0, "맵이 충분하면 재사용 경고 없음");
 
             data.roomEntries = null;
-            Check(data.GetRandomPrefab(RoomType.Spawn) == null, "등록 목록 null");
+            Check(data.GetValidPrefabs(RoomType.Spawn).Count == 0, "등록 목록 null");
             data.roomEntries = new List<RoomPrefabEntry> { new RoomPrefabEntry { roomType = RoomType.Spawn } };
-            Check(data.GetRandomPrefab(RoomType.Spawn) == null, "프리팹 목록 null");
+            Check(data.GetValidPrefabs(RoomType.Spawn).Count == 0, "프리팹 목록 null");
             Check(diagnostics.Any(s => s.Contains("prefabs[0] state=Null")) &&
                 diagnostics.Any(s => s.Contains("prefabs[1] state=Missing/Destroyed")) &&
                 diagnostics.Any(s => s.Contains("floor=") && s.Contains("attempt=") && s.Contains("frame=")),

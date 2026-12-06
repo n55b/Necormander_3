@@ -16,7 +16,6 @@ public sealed partial class RoomWorkshopWindow
     private Vector3 dragStart, areaStart;
     private Vector2Int sampleStart;
     private bool selectingArea, sampling, dragStarted;
-    private TMP_InputField stampName;
     private readonly struct StampCell
     {
         public readonly Vector2Int Offset;
@@ -134,7 +133,7 @@ public sealed partial class RoomWorkshopWindow
         if(stamp.Count>0)
         {
             var field=WorkshopUI.Box(content,"도장 이름",18,98,282,24,WorkshopUI.ButtonColor);
-            var input=stampName=field.gameObject.AddComponent<TMP_InputField>();
+            var input=field.gameObject.AddComponent<TMP_InputField>();
             input.textViewport=field.rectTransform;
             input.textComponent=WorkshopUI.Label(field.transform,"",5,0,272,24,12);
             input.characterLimit=64;

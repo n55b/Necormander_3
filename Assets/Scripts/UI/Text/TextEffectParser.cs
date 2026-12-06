@@ -5,25 +5,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// 지원하는 커스텀 텍스트 이펙트 종류.
-/// </summary>
-public enum TextEffectType
-{
-    [UnityEngine.InspectorName("튀는 동작")] Punch,
-    [UnityEngine.InspectorName("흔들림")] Shake,
-    [UnityEngine.InspectorName("파동")] Wave,
-    [UnityEngine.InspectorName("무지개")] Rainbow,
-    [UnityEngine.InspectorName("흩어짐")] Jitter,
-    [UnityEngine.InspectorName("타이핑")] Type
-}
-
-/// <summary>
 /// 파싱된(태그 제거 후) 텍스트에서 특정 구간에 적용할 이펙트 정보.
 /// startIndex/length는 "태그가 제거된 최종 문자열" 기준의 문자 인덱스.
 /// </summary>
 public struct TextEffectRange
 {
-    public TextEffectType type;
     public string preset;
     public int startIndex;
     public int length;
@@ -93,8 +79,9 @@ public static class TextEffectParser
             var tag=tags[n];
             if(pairs[n]==0 || tag.Groups["end"].Success) continue;
             var range=new TextEffectRange {startIndex=offsets[n],length=offsets[pairs[n]-1]-offsets[n],param=1f};
+            // 이름 태그(<type>·<punch> …)는 TextMotion.asset의 같은 이름 프리셋(첫 글자만 대문자: Type·Punch …)을 가리킨다.
             if(tag.Groups["id"].Success) range.preset=tag.Groups["id"].Value;
-            else Enum.TryParse(tag.Groups["name"].Value,true,out range.type);
+            else { string name=tag.Groups["name"].Value; range.preset=char.ToUpperInvariant(name[0])+name.Substring(1).ToLowerInvariant(); }
             if(tag.Groups["speed"].Success && float.TryParse(tag.Groups["speed"].Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var speed) && speed>0) range.param=speed;
             if(range.length>0) outRanges.Add(range);
         }

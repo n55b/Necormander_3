@@ -27,19 +27,8 @@ namespace AstroNuts.Monsters
         [Tooltip("죽는 순간 즉시 꺼야 할 스크립트들 (이동, AI, 공격 등)")]
         [SerializeField] private MonoBehaviour[] behavioursToDisable;
 
-        [Tooltip("체크하면 Destroy 대신 SetActive(false)만 함 (오브젝트 풀링용)")]
-        [SerializeField] private bool useObjectPooling = false;
-
         [Tooltip("죽음 클립에 Animation Event를 안 걸어둔 경우를 대비한 안전장치 시간(초)")]
         [SerializeField] private float fallbackDelay = 1.0f;
-
-        [Header("디버그 · 사망 좌표 (에디터 / 개발 빌드)")]
-        [InspectorName("사망 전후 좌표 로그"), SerializeField]
-        [Tooltip("사망 전후 좌표와 분열체 생성 후 첫 6프레임의 몸통·물리·그림 상태를 기록합니다. 이동 판정·속도에는 영향을 주지 않습니다.")]
-        private bool logDeathPositions;
-        [InspectorName("사망 후 이동 경고 거리"), SerializeField, Min(.01f)]
-        [Tooltip("사망 직전 위치에서 이 거리(유닛) 이상 이동하면 해당 개체당 경고를 한 번 남깁니다.")]
-        private float deathPositionWarningDistance = 1f;
 
         private Animator _animator;
         private NavMeshAgent _agent;
@@ -54,16 +43,6 @@ namespace AstroNuts.Monsters
         private SpriteRenderer fallbackPicture;
         private bool fadeFallback;
         private float fallbackAlpha;
-
-        private bool _traceActive, _traceWarned;
-        private Vector3 _deathPosition, _previousTracePosition, _positionAfterCleanup, _furthestDeathPosition;
-        private float _deathTime, _maxDeathDistance, _maxDeathStep;
-        private int _deathFrame;
-        private System.Text.StringBuilder _spawnTrace;
-        private SpriteRenderer _spawnRenderer;
-        private MaterialPropertyBlock _spawnProperties;
-        private int _spawnSamples;
-        private static readonly int FeedbackScaleId = Shader.PropertyToID("_FeedbackScale");
 
         public bool IsDead => _isDead;
 
@@ -81,8 +60,6 @@ namespace AstroNuts.Monsters
         public void Die()
         {
             if (_isDead) return; // 중복 호출 방지
-            BeginDeathPositionTrace(); // CharacterHealth를 거치지 않는 직접 호출도 기록한다.
-            SampleDeathPosition("사망 이벤트 이후");
             _isDead = true;
             if (TryGetComponent(out PixelActorMotion motion)) motion.CancelDescent();
 
@@ -141,25 +118,8 @@ namespace AstroNuts.Monsters
                 }
             }
 
-            _positionAfterCleanup = transform.position;
-            SampleDeathPosition("사망 처리 직후");
             // 죽음 클립에 Animation Event를 안 걸어뒀을 경우를 대비한 fallback
             Invoke(nameof(OnDeathAnimationFinished), fallbackDelay);
-        }
-
-        // 코루틴을 쓰지 않아 Die()의 StopAllCoroutines 이후에도 시체 이동을 관찰한다.
-        public void BeginDeathPositionTrace()
-        {
-            if (!Debug.isDebugBuild || !logDeathPositions || _traceActive) return;
-            _traceActive = true;
-            _traceWarned = false;
-            _deathFrame = Time.frameCount;
-            _deathTime = Time.time;
-            _deathPosition = _previousTracePosition = _positionAfterCleanup = _furthestDeathPosition = transform.position;
-            _maxDeathDistance = _maxDeathStep = 0f;
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, this, "{0}",
-                $"[DeathPosition][BEGIN] {name}#{gameObject.GetInstanceID()} frame={_deathFrame} scene={gameObject.scene.name} " +
-                $"parent={(transform.parent != null ? transform.parent.name : "없음")} {DeathMovementState()}");
         }
 
         private void LateUpdate()
@@ -184,91 +144,7 @@ namespace AstroNuts.Monsters
                     }
                 }
             }
-            SampleDeathPosition("사망 후 프레임");
-            if (_spawnTrace == null) return;
-            SampleSpawnPosition("LateUpdate");
-            if (++_spawnSamples >= 6) FinishSpawnPositionTrace("생성 후 6프레임");
         }
-
-        // 사망 좌표만으로는 '분열체의 첫 화면만 튀는' 현상을 구분할 수 없어 짧게 함께 기록한다.
-        public void BeginSpawnPositionTrace(Vector3 expectedPosition)
-        {
-            if (!Debug.isDebugBuild || !logDeathPositions) return;
-            _spawnRenderer = GetComponent<SpriteRenderer>();
-            _spawnProperties = new MaterialPropertyBlock();
-            _spawnSamples = 0;
-            _spawnTrace = new System.Text.StringBuilder();
-            _spawnTrace.AppendLine($"[SplitSpawn] {name}#{gameObject.GetInstanceID()} 예상={expectedPosition:F3}");
-            SampleSpawnPosition("초기화 직후");
-        }
-
-        private void SampleSpawnPosition(string stage)
-        {
-            _spawnTrace.Append($"  {stage} frame={Time.frameCount} {DeathMovementState()}");
-            if (_spawnRenderer != null)
-            {
-                _spawnRenderer.GetPropertyBlock(_spawnProperties);
-                var mat = _spawnRenderer.sharedMaterial;
-                var scale = _spawnProperties.HasVector(FeedbackScaleId) ? _spawnProperties.GetVector(FeedbackScaleId) :
-                    mat != null && mat.HasProperty(FeedbackScaleId) ? mat.GetVector(FeedbackScaleId) : Vector4.one;
-                _spawnTrace.Append($" 그림={_spawnRenderer.transform.position:F3} bounds={_spawnRenderer.bounds.center:F3}" +
-                    $" 크기={_spawnRenderer.transform.lossyScale:F3} 변형={scale:F3} sprite={_spawnRenderer.sprite?.name}");
-            }
-            _spawnTrace.AppendLine();
-        }
-
-        private void FinishSpawnPositionTrace(string stage)
-        {
-            if (_spawnTrace == null) return;
-            _spawnTrace.Append($"  기록 종료: {stage}");
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, this, "{0}", _spawnTrace.ToString());
-            _spawnTrace = null;
-            _spawnProperties = null;
-            _spawnRenderer = null;
-        }
-
-        private void SampleDeathPosition(string stage)
-        {
-            if (!_traceActive) return;
-            Vector3 position = transform.position;
-            float distance = Vector3.Distance(_deathPosition, position);
-            _maxDeathStep = Mathf.Max(_maxDeathStep, Vector3.Distance(_previousTracePosition, position));
-            if (distance > _maxDeathDistance)
-            {
-                _maxDeathDistance = distance;
-                _furthestDeathPosition = position;
-            }
-            _previousTracePosition = position;
-            if (!_traceWarned && distance >= Mathf.Max(.01f, deathPositionWarningDistance))
-            {
-                _traceWarned = true;
-                Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, this, "{0}",
-                    $"[DeathPosition][JUMP] {name}#{gameObject.GetInstanceID()} stage={stage} frame={Time.frameCount} " +
-                    $"사망={_deathPosition:F3} 이동거리={distance:F3} 최대단계이동={_maxDeathStep:F3} {DeathMovementState()}");
-            }
-        }
-
-        private string DeathMovementState()
-        {
-            string body = _rb != null ? $"pos={_rb.position:F3}, velocity={_rb.linearVelocity:F3}, simulated={_rb.simulated}" : "없음";
-            string agent = _agent == null ? "없음" : !_agent.isActiveAndEnabled ? "꺼짐" : !_agent.isOnNavMesh ? "NavMesh 밖" :
-                $"next={_agent.nextPosition:F3}, velocity={_agent.velocity:F3}, stopped={_agent.isStopped}";
-            return $"root={transform.position:F3} Rigidbody=[{body}] Agent=[{agent}]";
-        }
-
-        private void FinishDeathPositionTrace(string stage)
-        {
-            if (!_traceActive) return;
-            SampleDeathPosition(stage);
-            _traceActive = false;
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, this, "{0}",
-                $"[DeathPosition][END] {name}#{gameObject.GetInstanceID()} stage={stage} frames={_deathFrame}->{Time.frameCount} " +
-                $"경과={Time.time - _deathTime:F3}s 사망={_deathPosition:F3} 처리직후={_positionAfterCleanup:F3} " +
-                $"최대변위={_maxDeathDistance:F3} 최대위치={_furthestDeathPosition:F3} 최대단계이동={_maxDeathStep:F3} {DeathMovementState()}");
-        }
-
-        private void OnDisable() { FinishDeathPositionTrace("비활성화"); FinishSpawnPositionTrace("비활성화"); }
-        private void OnDestroy() { FinishDeathPositionTrace("제거"); FinishSpawnPositionTrace("제거"); }
 
         /// <summary>
         /// 실제로 재생할 사망 스테이트 이름. 인스펙터 값이 컨트롤러에 없으면 Die / Dead 중
@@ -297,21 +173,8 @@ namespace AstroNuts.Monsters
             _hasFinished = true;
             _awaitingDeathPose = false;
             CancelInvoke(nameof(OnDeathAnimationFinished));
-            FinishDeathPositionTrace("사망 모션 종료");
 
-            if (useObjectPooling)
-            {
-                gameObject.SetActive(false);
-                if (fadeFallback && fallbackPicture != null)
-                {
-                    var color = fallbackPicture.color;
-                    color.a = fallbackAlpha;
-                    fallbackPicture.color = color;
-                }
-                fadeFallback = false;
-            }
-            else
-                Destroy(gameObject);
+            Destroy(gameObject);
         }
     }
 }

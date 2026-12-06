@@ -44,7 +44,7 @@ internal sealed class WorkshopVillage
             projectBasis=ProjectVillageData.Save(this,projectBasis ?? new Dictionary<string,string>());
             return;
         }
-        WorkshopFiles.WriteAtomic(FilePath,JsonUtility.ToJson(this,true));
+        ProjectContentStore.ReplaceFile(FilePath,JsonUtility.ToJson(this,true));
     }
 
     internal void Validate()

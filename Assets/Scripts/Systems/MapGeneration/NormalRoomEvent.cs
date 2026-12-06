@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Events;
 using UnityEngine.Tilemaps;
 
 
@@ -55,10 +54,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
     [SerializeField] private GameObject rewardBoxPrefab;
     [Tooltip("상자가 나올 자리. 방 프리팹 안에 빈 오브젝트를 놓고 연결하세요. 비워두면 방 정중앙.")]
     [SerializeField] private Transform rewardSpawnPoint;
-
-    [Header("이벤트 연결")]
-    public UnityEvent OnCombatStart;
-    public UnityEvent OnCombatClear;
 
     private List<GameObject> _activeEnemies = new List<GameObject>();
     private bool _isBattleActive = false;
@@ -118,14 +113,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         }
         tutorialEnemiesRoot = root;
         root.gameObject.SetActive(false);
-    }
-
-    /// <summary>생성 완료된 방의 바닥 후보를 로딩 중 계산한다. 실제 위치 추첨은 전투 시작 때 한다.</summary>
-    public void PrepareSpawnCells(RoomInstance room, MapGenerationDataSO generation)
-    {
-        if ((!UsesRandomEnemies && !HasAuthoredWaves) || room == null) return;
-        if (mapGenerationData == null) mapGenerationData = generation;
-        BuildFloorSpawnCells(room);
     }
 
     internal IEnumerator PrepareFloorSpawnCells(RoomInstance room, MapGenerationDataSO generation)
@@ -213,7 +200,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         // 플레이어 상태 업데이트
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
 
-        OnCombatStart?.Invoke();
         Debug.Log($"<color=white>[NormalRoom]</color> Battle Started in {room.gameObject.name}");
     }
 
@@ -311,7 +297,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         // 플레이어 상태 업데이트
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
-        OnCombatClear?.Invoke();
         Debug.Log($"<color=green>[NormalRoom]</color> Cleared!");
     }
 

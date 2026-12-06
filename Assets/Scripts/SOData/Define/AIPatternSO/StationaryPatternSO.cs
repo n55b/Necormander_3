@@ -17,10 +17,4 @@ public class StationaryPatternSO : AIPatternSO
     {
         // 아무것도 하지 않음 (타겟팅, 상태 전환, 물리 밀치기 모두 배제)
     }
-
-    protected override void UpdateTargeting(BaseEntity entity) { }
-    protected override void UpdateStateTransitions(BaseEntity entity) { }
-    protected override void OnIdle(BaseEntity entity) { }
-    protected override void OnFollow(BaseEntity entity) { }
-    protected override void OnAttack(BaseEntity entity) { }
 }

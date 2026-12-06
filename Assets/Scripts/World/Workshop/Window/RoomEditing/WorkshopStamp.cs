@@ -24,7 +24,7 @@ internal sealed class WorkshopStamp
     {
         Validate(catalog);
         var path=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".json");
-        WorkshopFiles.WriteAtomic(path,JsonUtility.ToJson(this,true));
+        ProjectContentStore.ReplaceFile(path,JsonUtility.ToJson(this,true));
     }
 
     public static WorkshopStamp Read(string path, WorkshopCatalog catalog)

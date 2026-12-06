@@ -50,14 +50,11 @@ public class UIPopUpManager : Singleton<UIPopUpManager>
 
     private bool _isOnBattle = false;
     private bool _isInitialized = false; // 중복 초기화 방지용 변수
-    private PlayerStateUI _playerStateUI;
-    private MapUIManager _mapUIManager;
     private PlayerController _subscribedPlayer;
     private GameObject _optionToken; // 옵션은 추가 씬이라 등록용 대리 오브젝트를 쓴다
 
     /// <summary>Overlay(주머니/장착 정보)를 뺀 창이 하나라도 떠 있는가. (예전 의미와 같다)</summary>
     public bool IsPopUpActive => _stack.Exists(e => e.layer != Layer.Overlay);
-    public bool IsOnBattle => _isOnBattle;
 
     /// <summary>플레이어의 게임플레이 입력을 막아야 하는가. Overlay 는 제외(전투 중에도 보는 정보창).</summary>
     public bool BlocksGameplayInput => IsPopUpActive;
@@ -70,9 +67,6 @@ public class UIPopUpManager : Singleton<UIPopUpManager>
 
     protected override void OnAwake()
     {
-        _playerStateUI = GetComponentInChildren<PlayerStateUI>();
-        _mapUIManager = GetComponentInChildren<MapUIManager>();
-
         _optionToken = new GameObject("OptionPopupToken");
         _optionToken.transform.SetParent(transform, false);
         _optionToken.SetActive(false);
@@ -244,15 +238,12 @@ public class UIPopUpManager : Singleton<UIPopUpManager>
     private void HandleEnterBattle()
     {
         _isOnBattle = true;
-        CloseWhere(e => e.layer == Layer.Window); // 정보창(Overlay)은 전투 중에도 유지
-        if (_playerStateUI != null) _playerStateUI.CloseStateUI();
-        if (_mapUIManager != null) _mapUIManager.CloseMapUI();
+        CloseWhere(e => e.layer == Layer.Window); // 전체 지도도 Window라 여기서 닫힌다(OnMapClosed). 정보창(Overlay)은 전투 중에도 유지
     }
 
     private void HandleEnterIdle()
     {
         _isOnBattle = false;
-        if (_playerStateUI != null) _playerStateUI.PopUpStateUI();
     }
 
     /// <summary>

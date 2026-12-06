@@ -268,7 +268,6 @@ internal static class WorkshopDrafts
     internal static string TestFolder;
     internal static string PathFor(string id) =>
         Guid.TryParseExact(id, "N", out _) ? Path.Combine(Folder, id + ".json") : throw new InvalidDataException("방 ID가 유효하지 않습니다.");
-    internal static bool Exists(string id) => File.Exists(PathFor(id));
     internal static void Write(string id, string json) => ProjectContentStore.ReplaceFile(PathFor(id), json);
     internal static void Delete(string id)
     {

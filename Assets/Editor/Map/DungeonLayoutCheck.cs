@@ -192,7 +192,6 @@ public static class DungeonLayoutCheck
             var manager = Object.FindFirstObjectByType<GameManager>();
             manager.currentFloor = floor;
             manager.debugEliteArena = layout == DungeonLayoutMode.EliteArena;
-            manager.testMode_DisableAutoBattle = true;
             Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(seed);
         }
         // The seed enters through MapGenerator. Vary the unrelated global random stream each load.

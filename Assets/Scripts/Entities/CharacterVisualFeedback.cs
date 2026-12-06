@@ -2,7 +2,7 @@ using UnityEngine;
 using System.Collections;
 
 /// <summary>
-/// 유닛의 피격 반짝임, VFX(보호막 등) 시각적 피드백을 담당하는 컴포넌트입니다.
+/// 유닛의 피격 반짝임, 상태이상 틴트, 빙결 VFX·슈퍼아머 외곽선 같은 시각적 피드백을 담당하는 컴포넌트입니다.
 /// </summary>
 [DefaultExecutionOrder(8100)]
 public class CharacterVisualFeedback : MonoBehaviour
@@ -65,11 +65,6 @@ public class CharacterVisualFeedback : MonoBehaviour
     private GameObject _freezingVFXInstance;
     private Renderer[] freezingRenderers;
     private bool _freezingPrefabWarned;
-
-    private GameObject _shieldVFXInstance;
-    private GameObject _ccVFXInstance;
-
-    public Color OriginalColor => _originalColor;
 
     public void Init(CharacterHealth health, CharacterStatus status)
     {
@@ -322,13 +317,6 @@ public class CharacterVisualFeedback : MonoBehaviour
     {
         if (_status == null) return;
 
-        // 보호막 VFX 관리
-        if (_status.TotalShield < 0.01f && _shieldVFXInstance != null)
-        {
-            Destroy(_shieldVFXInstance);
-            _shieldVFXInstance = null;
-        }
-
         // 빙결 VFX 관리: 빙결이 걸려 있는 동안만 유닛에 붙어 있고, 풀리면(피격 파괴/자연 만료/사망) 사라진다.
         // ApplyStatus/RemoveStatus 양쪽에 훅을 거는 대신 여기서 상태를 폴링하는 이유는,
         // 빙결이 풀리는 경로가 여러 개(OnDirectDamageTaken, UpdateStatuses 만료, ClearStatus)라
@@ -413,18 +401,6 @@ public class CharacterVisualFeedback : MonoBehaviour
                              "프리팹의 CharacterVisualFeedback > Freezing VFX Prefab 에 Effect_Freezing 을 넣어주세요.");
         }
         return freezingVFXPrefab;
-    }
-
-    public void SetShieldVFX(GameObject vfx)
-    {
-        if (_shieldVFXInstance != null) Destroy(_shieldVFXInstance);
-        _shieldVFXInstance = vfx;
-    }
-
-    public void SetCCVFX(GameObject vfx)
-    {
-        if (_ccVFXInstance != null) Destroy(_ccVFXInstance);
-        _ccVFXInstance = vfx;
     }
 
     private void PlayHitFlash(float damage)

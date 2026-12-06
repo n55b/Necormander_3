@@ -28,7 +28,6 @@ public class RoomInstance : MonoBehaviour
 
     [HideInInspector] public int debugDepth = -1; // 맵 생성 시 계산된 깊이 저장용
     [HideInInspector] public Vector2Int gridPosition = Vector2Int.zero; // 아이작 스타일 가상 그리드 좌표
-    [HideInInspector] public bool isRevealedOnMinimap = false; // 미니맵에 밝혀져 전사된 상태인지 여부
 
     /// <summary>
     /// 이 월드 좌표가 방의 실제 바닥 칸 위인지.
@@ -38,7 +37,7 @@ public class RoomInstance : MonoBehaviour
     /// Ground 도 자기 bounds 의 48% 만 채우고 있어서(대각선 벽 + 위아래 진입 복도) 사각형으로는
     /// 절대 못 걸러낸다 — 칸 단위로 물어보는 수밖에 없다.
     ///
-    /// 방 타일맵은 MergeTilesToGlobal 에서 글로벌로 스탬프된 뒤 오브젝트만 꺼진다.
+    /// 방 타일맵은 MergeTilesForFloor 에서 글로벌로 스탬프된 뒤 오브젝트만 꺼진다.
     /// 타일 데이터는 지우지 않으므로 맵 생성이 끝난 뒤에도 그대로 조회된다.
     /// </summary>
     public bool IsFloorAt(Vector3 worldPos)
@@ -324,23 +323,11 @@ public class RoomInstance : MonoBehaviour
     {
         hasBeenVisited = true;
 
-        // 강제 진입 시 진입한 방을 촘촘한 미니맵에 실시간으로 그려서 개방
-        if (MapGenerator.Instance != null)
-        {
-            MapGenerator.Instance.DrawRoomOnMinimap(this);
-        }
-
         if (roomBGM != null && SoundManager.Instance != null)
         {
             SoundManager.Instance.ChangeBGM(roomBGM);
         }
         _roomEvent?.OnPlayerEnter(this);
-        PlayEntryDialogue();
-    }
-
-    private void PlayEntryDialogue()
-    {
-        GetComponentInChildren<DialogueTrigger>(true)?.Play();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -348,16 +335,9 @@ public class RoomInstance : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             hasBeenVisited = true;
-            
-            // 플레이어가 방 진입 시 촘촘한 미니맵에 그려서 실시간으로 미니맵 안개를 걷음
-            if (MapGenerator.Instance != null)
-            {
-                MapGenerator.Instance.DrawRoomOnMinimap(this);
-            }
 
             // 방 입장 전역 이벤트 발생
             OnPlayerEnteredRoom?.Invoke(this);
-            PlayEntryDialogue();
 
             // 전투 없는 엘리트 방도 경계에 들어온 즉시 클리어한다. 중앙 전투 트리거까지 걸어갈 필요가 없다.
             bool skipElite = roomType == RoomType.Elite
@@ -444,16 +424,21 @@ public class RoomInstance : MonoBehaviour
         if (notify) OnAnyRoomCleared?.Invoke(this);
     }
 
+#if UNITY_EDITOR
+    // 에디터 검사(RoomTilemapCheck)만 한 번에 스탬프한다. 런타임 생성은 MapGenerator가 MergeTilesForFloor를 나눠 돌린다.
     public void MergeTilesToGlobal(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow, Tilemap globalUnsteppable = null)
     {
         var transfer = MergeTilesForFloor(globalGround, globalWall, globalShadow, globalUnsteppable, 0);
         while (transfer.MoveNext()) { }
     }
+#endif
 
     internal IEnumerator MergeTilesForFloor(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow,
         Tilemap globalUnsteppable, double budget)
     {
+#if UNITY_EDITOR
         _myTiles = new HashSet<Vector2Int>();
+#endif
         _animCandidates = new List<AnimCell>();
         _animatedCells.Clear();
         _animationsActive = true;
@@ -478,7 +463,7 @@ public class RoomInstance : MonoBehaviour
     
     // ─────────────────────────────────────────────────────────────
     // 타일 애니메이션 스코프 제어
-    // 방 타일은 MergeTilesToGlobal 로 글로벌 타일맵에 스탬프된 뒤 원본 타일맵이 꺼지므로,
+    // 방 타일은 MergeTilesForFloor 로 글로벌 타일맵에 스탬프된 뒤 원본 타일맵이 꺼지므로,
     // 방이 자기 애니메이션 셀을 되찾으려면 스탬프 시점의 (글로벌 타일맵, 셀) 쌍을 들고 있어야 한다.
     // 정지는 TileAnimationFlags.PauseAnimation 으로만 한다 — SetTile 로 정적/애니메이션 타일을
     // 스왑하면 방을 옮길 때마다 청크 메시와 컴포짓 콜라이더를 다시 굽기 때문에 오히려 더 비싸다.
@@ -492,8 +477,6 @@ public class RoomInstance : MonoBehaviour
     private List<AnimCell> _animCandidates = null;
     private readonly List<AnimCell> _animatedCells = new List<AnimCell>();
     private bool _animationsActive = true;
-
-    public int AnimatedCellCount => _animatedCells.Count;
 
     /// <summary>
     /// 맵 생성 완료 후 1회 호출. 스탬프된 셀 중 실제 애니메이션 프레임을 가진 것만 추려낸다.
@@ -543,65 +526,26 @@ public class RoomInstance : MonoBehaviour
             else        c.map.AddTileAnimationFlags(c.cell, TileAnimationFlags.PauseAnimation);
         }
     }
-private HashSet<Vector2Int> _myTiles = null;
+#if UNITY_EDITOR
+    // 이 방이 스탬프한 글로벌 셀. 에디터 검사(DashWallSweep)만 읽는다. 스탬프 전이면 비어 있다고 답한다.
+    private HashSet<Vector2Int> _myTiles = null;
 
-    public bool ContainsCell(Vector2Int cellPos)
-    {
-        if (_myTiles == null)
-        {
-            _myTiles = new HashSet<Vector2Int>();
-            if (groundTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                groundTilemap.CompressBounds();
-                foreach (var pos in groundTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (groundTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = groundTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-            if (wallTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                wallTilemap.CompressBounds();
-                foreach (var pos in wallTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (wallTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = wallTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-            if (unsteppableTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                unsteppableTilemap.CompressBounds();
-                foreach (var pos in unsteppableTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (unsteppableTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = unsteppableTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-        }
-        return _myTiles.Contains(cellPos);
-    }
+    public bool ContainsCell(Vector2Int cellPos) => _myTiles != null && _myTiles.Contains(cellPos);
+#endif
 
     private void RegisterCells(Tilemap target, Vector3Int[] cells)
     {
         foreach (var cell in cells)
         {
+#if UNITY_EDITOR
             _myTiles.Add(new Vector2Int(cell.x, cell.y));
+#endif
             _animCandidates.Add(new AnimCell(target, cell));
         }
     }
 
+#if UNITY_EDITOR
+    // 에디터 검사(RoomTilemapCheck)만 부른다.
     public void EraseTilesFromGlobal(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow, Tilemap globalUnsteppable = null)
     {
         RoomTileTransfer.Erase(groundTilemap, globalGround);
@@ -612,6 +556,7 @@ private HashSet<Vector2Int> _myTiles = null;
             RoomTileTransfer.Erase(unsteppableTilemap, globalUnsteppable);
         }
     }
+#endif
 
     public void SnapToGrid(float unit)
     {

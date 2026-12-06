@@ -2,7 +2,7 @@ using UnityEngine;
 using System;
 
 /// <summary>
-/// 전투 중 발생하는 주요 이벤트(피격, 회피 등)를 전역적으로 중계하는 이벤트 버스입니다.
+/// 전투 중 발생하는 주요 이벤트(피격, 명중, 사망 등)를 전역적으로 중계하는 이벤트 버스입니다.
 /// 장비·증강·보스 피해 보정과 화면 연출이 특정 엔티티 코드에 결합되지 않고 이 버스를 구독합니다.
 /// </summary>
 public static class DamageEventBus
@@ -25,21 +25,9 @@ public static class DamageEventBus
     public static event Action<CharacterHealth, CharacterStat, DamageInfo, bool> OnAttackHitResolved;
 
     /// <summary>
-    /// 공격이 빗나갔을 때 (회피 발생 시)
-    /// 인자: 피해자(CharacterHealth), 공격자 스탯(CharacterStat)
-    /// </summary>
-    public static event Action<CharacterHealth, CharacterStat> OnEvasionOccurred;
-
-    /// <summary>
     /// 엔티티가 사망했을 때 사망자와 마지막 피해 정보를 알린다.
     /// </summary>
     public static event Action<CharacterHealth, DamageInfo> OnEntityDied;
-
-    /// <summary>
-    /// 체력 회복 전 힐량 증폭 계산을 위한 이벤트
-    /// </summary>
-    public delegate void HealCalculationHandler(CharacterHealth target, ref float healAmount);
-    public static event HealCalculationHandler OnBeforeHealCalculated;
 
     // --- 이벤트 트리거 헬퍼 함수 --- //
 
@@ -58,19 +46,8 @@ public static class DamageEventBus
         OnAttackHitResolved?.Invoke(target, attacker, info, critical);
     }
 
-    public static void TriggerEvasionOccurred(CharacterHealth target, CharacterStat attackerStat)
-    {
-        OnEvasionOccurred?.Invoke(target, attackerStat);
-    }
-
     public static void TriggerEntityDied(CharacterHealth target, DamageInfo info)
     {
         OnEntityDied?.Invoke(target, info);
-    }
-
-
-    public static void TriggerBeforeHealCalculated(CharacterHealth target, ref float healAmount)
-    {
-        OnBeforeHealCalculated?.Invoke(target, ref healAmount);
     }
 }

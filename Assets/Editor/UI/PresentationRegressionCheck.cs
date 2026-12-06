@@ -922,7 +922,7 @@ public static class PresentationRegressionCheck
             if (portal != null) Object.Destroy(portal.gameObject);
             if (loanedSummon)
             {
-                inventory.EquipMinion(activeSlot, null, 0);
+                inventory.EquipMinion(activeSlot, null);
             }
             foreach (int slot in borrowed) pouch.RemoveAt(slot);
         }
@@ -1621,8 +1621,19 @@ public static class PresentationRegressionCheck
                 "keyboard Skip closes the picker and permits reopening");
             var thirdCard = picker.GetComponentsInChildren<RewardCard>()[2];
             var chosen = (MainMinionDataSO)Candidates(picker)[(int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(thirdCard)].rawData;
-            ExecuteEvents.Execute(thirdCard.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
-            Require(chosen != null && InventoryManager.Instance.MainSummon == chosen, "submit equips the selected companion");
+            // 마을 선택은 고른 칸을 활성으로 하고 강화를 0부터 다시 시작하며, 갱신 알림은 한 번만 낸다(X17-17).
+            // 활성 소환수를 먼저 강화해 두면 같은 소환수를 다시 고른 경우에도 초기화를 확인할 수 있다.
+            // 활성 칸이 비어 있으면 강화가 아무것도 하지 않아 초기화를 보지 못한다. 고를 소환수를 먼저 활성 칸에 둔다.
+            if (inventory.MainSummon == null) inventory.EquipMinion(inventory.ActiveSummonSlot, chosen);
+            Require(inventory.EnhanceMainSummon(), $"the active summon enhances before the village pick ({inventory.MainSummon?.minionName})");
+            int notifies = 0;
+            System.Action countNotify = () => notifies++;
+            inventory.OnMinionUpdated += countNotify;
+            try { ExecuteEvents.Execute(thirdCard.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); }
+            finally { inventory.OnMinionUpdated -= countNotify; }
+            Require(chosen != null && inventory.MainSummon == chosen, "submit equips the selected companion");
+            Require(inventory.MainSummonEnhanceLevel == 0 && notifies == 1,
+                $"the village pick restarts enhance on the active slot and notifies once (enhance {inventory.MainSummonEnhanceLevel}, notifies {notifies})");
             Require(rewardOpens == 3 && rewardCloses == 3, $"two skips and a pick close the picker once each ({rewardOpens}/{rewardCloses})");
             var template = AssetDatabase.LoadAssetAtPath<RewardSelectionUI>("Assets/Prefabs/UI/Reward Selection/EquipmentUpgradeSelectionUI.prefab");
             var shop = Object.Instantiate(template, picker.transform.parent, false);

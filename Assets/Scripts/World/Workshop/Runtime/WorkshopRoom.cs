@@ -143,20 +143,3 @@ public sealed class WorkshopRoom
         return JsonUtility.ToJson(this);
     }
 }
-
-public static class WorkshopFiles
-{
-    public static void WriteAtomic(string path, string contents)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            using (var writer = new StreamWriter(stream))
-            { writer.Write(contents); writer.Flush(); stream.Flush(true); }
-            if (File.Exists(path)) File.Replace(temp,path,path+".bak"); else File.Move(temp,path);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
-}

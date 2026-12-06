@@ -135,7 +135,6 @@ public class RewardManager : MonoBehaviour
         switch (candidate.category)
         {
             case RewardCategory.Minion:
-                // Metamorphosis is unused for now; every minion reward always opens the hand-slot picker (swap-based design)
                 MinionDataSO minion = (MinionDataSO)candidate.rawData;
                 if (handSlotUI != null)
                 {
@@ -160,11 +159,6 @@ public class RewardManager : MonoBehaviour
                 var evolveTarget = candidate.rawData as MainMinionDataSO;
                 if (evolveTarget != null && inven.EvolveMainSummon(evolveTarget))
                     FloatingTextManager.ShowOnPlayer($"{(string.IsNullOrEmpty(evolveTarget.minionName) ? evolveTarget.name : evolveTarget.minionName)}(으)로 진화!", Color.white);
-                ProcessNextReward();
-                break;
-
-            case RewardCategory.Metamorphosis:
-                // 변이/진화 시스템 폐지로 동작 생략
                 ProcessNextReward();
                 break;
 
@@ -194,11 +188,6 @@ public class RewardManager : MonoBehaviour
     {
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
         return player != null ? player.transform.position : Vector3.zero;
-    }
-
-    public void NotifyHandSlotSelectionComplete()
-    {
-        ProcessNextReward();
     }
 
     public void SkipReward()

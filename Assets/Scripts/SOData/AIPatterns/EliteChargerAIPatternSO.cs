@@ -9,7 +9,7 @@ using System.Collections.Generic;
 /// 전투 흐름:
 /// 1) 방 입장
 /// 2) 기본 공격 3종(①미니 돌진 찍기 / ②일반 돌진 / ③휩쓸기)을 8초간 반복
-/// 3) 8초가 지나면 모든 행동을 강제로 인터럽트하고, 특수 패턴 2종 중 1개를 발동
+/// 3) 8초가 지나면, 진행 중인 기본 공격이 끝난 뒤 특수 패턴 2종 중 1개를 발동(기본 공격을 끊지 않는다)
 /// 4) 패턴 종료 후 다시 기본 공격 8초 반복 → 다음 차례엔 "아직 안 쓴 나머지 1개"
 /// 5) 둘 다 쓰면 풀을 리필하고 반복
 ///
@@ -24,7 +24,8 @@ using System.Collections.Generic;
 ///   - 2페이즈 전환(하울링 + 상시 속도 증가). 전투 강도는 시작부터 끝까지 일정합니다.
 ///
 /// [중요] Unity 엔진의 BaseEntity.Update()는 IsAttacking == true인 동안(공격 windup~후딜레이)에는
-/// CanExecuteAI()가 false를 반환해 브레인의 Execute()를 아예 호출하지 않습니다. 그래서 8초 판정은
+/// CanExecuteAI()가 false를 반환해 브레인의 Execute()를 아예 호출하지 않습니다. 그래서 Execute 안에서
+/// IsAttacking은 늘 false이고, 특수 패턴은 기본 공격이 끝난 뒤 첫 Execute에서 나갑니다. 8초 판정은
 /// Time.deltaTime 누적이 아니라, "기본 공격 상태로 돌아온 절대 시각(Time.time)"을 기록해두고 그로부터
 /// 8초가 지났는지를 비교하는 방식으로 계산합니다. Execute()가 얼마나 뜸하게 불리든 상관없이 정확합니다.
 ///
@@ -314,7 +315,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
         if (showPatternLabel && _label == null)
         {
-            _label = CreatePatternLabel(entity);
+            _label = EliteBossPatternLabel.Create(entity.transform, patternLabelOffset);
         }
 
         if (!_isBusy)
@@ -323,14 +324,14 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             float now = Time.time;
             bool specialDue = _scheduler.ShouldTriggerSpecial(now, specialPatternInterval);
             bool basicAttackReady = false;
-            if (!specialDue && !entity.IsAttacking)
+            if (!specialDue)
             {
                 entity.AtkTimer += Time.deltaTime;
                 basicAttackReady = entity.AtkTimer >= entity.Stats.AttackInterval
                     && Vector2.Distance(entity.transform.position, entity.Target.position) <= entity.Stats.ATKRANGE;
             }
 
-            switch (EnemyAIDecisions.Elite(specialDue, entity.IsAttacking, basicAttackReady))
+            switch (EnemyAIDecisions.Elite(specialDue, basicAttackReady))
             {
                 case EliteAction.Special:
                     StartSpecialAttack(entity);
@@ -353,18 +354,6 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
     private void StartSpecialAttack(BaseEntity entity)
     {
-        if (entity.IsAttacking)
-        {
-            if (_basicAttackCoroutine != null)
-            {
-                entity.StopCoroutine(_basicAttackCoroutine);
-                _basicAttackCoroutine = null;
-            }
-            ClearPatternObjects();
-            entity.IsAttacking = false;
-            ClearLabel();
-        }
-
         StopPursuitBurst(entity);
         _specialPatternCoroutine = entity.StartCoroutine(RunSpecialPattern(entity, _scheduler.NextSpecial()));
     }
@@ -456,20 +445,6 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     // ==============================================================
     // 패턴 이름 라벨
     // ==============================================================
-    private EliteBossPatternLabel CreatePatternLabel(BaseEntity entity)
-    {
-        GameObject labelObj = new GameObject("PatternLabel");
-        labelObj.transform.SetParent(entity.transform, false);
-        labelObj.transform.localPosition = patternLabelOffset;
-
-        Vector3 lossy = entity.transform.lossyScale;
-        float invX = lossy.x != 0f ? 1f / lossy.x : 1f;
-        float invY = lossy.y != 0f ? 1f / lossy.y : 1f;
-        labelObj.transform.localScale = new Vector3(invX, invY, 1f);
-
-        return labelObj.AddComponent<EliteBossPatternLabel>();
-    }
-
     private void ShowLabel(string text)
     {
         if (showPatternLabel && _label != null) _label.SetText(text);
@@ -659,7 +634,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     ///
     /// 몸이 쪼그라드는 연출(옛 ScaleCoroutine)은 뺐다. 해태 아트의 Jump_Attack 클립에 도약 웅크림이
     /// 이미 들어 있어 이중으로 적용됐고, 루트 스케일을 만지는 방식이라 콜라이더·그림자·HP바·인디케이터까지
-    /// 같이 줄었다. 게다가 추적되지 않는 entity.StartCoroutine 이라 8초 특수 패턴 인터럽트가 끊지 못해
+    /// 같이 줄었다. 게다가 추적되지 않는 entity.StartCoroutine 이라 공격 취소·패턴 정리가 끊지 못해
     /// 쪼그라든 채로 남는 경로가 있었다.
     /// </summary>
     private IEnumerator MiniChargeStabRoutine(BaseEntity entity, Vector2 dir, float radius, float airTime)

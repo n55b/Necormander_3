@@ -62,10 +62,6 @@ MonoBehaviour:
     m_Localized: "\uB2EB\uAE30"
     m_Metadata:
       m_Items: []
-  - m_Id: 16915349082112
-    m_Localized: "\uC5B8\uC5B4"
-    m_Metadata:
-      m_Items: []
   - m_Id: 5812374291701000
     m_Localized: 소환수 선택
     m_Metadata:

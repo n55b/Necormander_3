@@ -6,9 +6,8 @@ using UnityEngine.AI;
 /// 예: LionMask가 사망하면 서로 다르게 생긴 LionMask_A, LionMask_B 두 마리로 갈라짐.
 /// 서로 다른 두 프리팹을 각각 1번씩 스폰합니다.
 ///
-/// 주의: 이 SO 에셋은 같은 타입의 모든 적 인스턴스가 공유합니다.
-/// 그래서 죽은 개체 정보를 필드에 저장해두지 않고, 사망 이벤트 콜백에 클로저로
-/// 바로 넘겨서 사용합니다. (동시에 여러 마리가 존재해도 서로 안 섞이게)
+/// 브레인은 개체마다 Instantiate한 클론(BaseEntity.Initialize)이라 개체 사이에 공유되지 않는다.
+/// 죽은 개체는 Init에서 사망 이벤트 콜백의 클로저로 넘겨 받는다.
 /// </summary>
 [CreateAssetMenu(fileName = "DualSplitAIPattern", menuName = "Necromancer/AI/DualSplitPattern")]
 public class DualSplitAIPatternSO : BaseAIPatternSO
@@ -75,7 +74,6 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
         // 원래 방의 클리어 판정에 묶는다.
         if (room != null) room.RegisterEnemy(obj);
         else Debug.LogWarning($"[DualSplit] {obj.name} 이 들어갈 방을 찾지 못했습니다(사망 위치 {deathPosition:F2}).", obj);
-        if (obj.TryGetComponent(out AstroNuts.Monsters.MonsterDeathHandler death)) death.BeginSpawnPositionTrace(spawnPos);
         return obj;
     }
 

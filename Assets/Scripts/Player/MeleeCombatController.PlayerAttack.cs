@@ -26,7 +26,7 @@ public partial class MeleeCombatController
             _player.CanChangeAnimState();
         }
         if (_player != null)
-            _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack);
+            _player.ClearAttackWalkScale();
 
         if (Time.time - _lastAttackTime > comboResetTime) _comboStep = 0;
         if (_isHoldingAttack) ExecuteMeleeAttack();
@@ -56,7 +56,7 @@ public partial class MeleeCombatController
         _preparingAttack = false;
         if (_player == null) return;
         _player.StopAttackDash();
-        _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack);
+        _player.ClearAttackWalkScale();
     }
 
     // internal: 가상 입력이 닿지 않을 때 SummonCombatPlaytest가 직접 부른다. 이름은 바꾸지 않는다.
@@ -70,7 +70,7 @@ public partial class MeleeCombatController
         }
         if (_player == null || !_player.CanStartGameplayAction || _player.IsDashing || IsAttacking) return;
 
-        _player.SetSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack, 0f);
+        _player.SetAttackWalkScale(0f);
         Vector2 step = _player.MoveInput.normalized * (_player.AttackStepDistance * lightAttackDashMultiplier);
         if (TryAim(step, out _, out var correction)) step += correction;
         _preparingAttack = _player.ApplyAttackDash(step.normalized, step.magnitude / Mathf.Max(.001f, _player.AttackStepDistance));
@@ -83,7 +83,7 @@ public partial class MeleeCombatController
         _player.PlayAttackSquash();
 
         _lastAttackTime = Time.time;
-        _player.SetSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack, attackWalkSpeedMultiplier);
+        _player.SetAttackWalkScale(attackWalkSpeedMultiplier);
         int swingIndex = _comboStep;
 
         float telegraphDuration = (swingIndex == 2 ? thirdTelegraphDuration : lightTelegraphDuration)
@@ -238,12 +238,9 @@ public partial class MeleeCombatController
         _activeHitbox.Init(damage, Layers.EnemyMask, attackHitActiveDuration, telegraphDuration, isAlly: true, onHitEnemy: infusionOnHit);
         // Init(isAlly)가 상자를 소환수 범위 디버그 스위치(AllyRangeDisplay)에 등록하므로, 등록을 풀고
         // 플레이어 평타 범위는 '평타 범위 표시 숨김' 옵션만 따르게 한다.
+        // 숨길 때는 마스크도 끈다(켜진 마스크는 다른 적의 예고 외곽선에 구멍을 낸다). 끄는 방법은 소환수 범위와 같은 Show 하나다.
         AllyRangeDisplay.Unregister(_activeHitbox);
-        foreach (var renderer in hitboxObject.GetComponentsInChildren<SpriteRenderer>(true))
-            renderer.enabled = !hideBasicAttackTelegraph;
-        // 켜진 마스크는 다른 적의 예고 외곽선에 구멍을 낸다.
-        foreach (var mask in hitboxObject.GetComponentsInChildren<SpriteMask>(true))
-            mask.enabled = !hideBasicAttackTelegraph;
+        AllyRangeDisplay.Show(_activeHitbox, !hideBasicAttackTelegraph);
     }
 
     private void PlayAttackAnimation(int swingIndex)
@@ -309,6 +306,6 @@ public partial class MeleeCombatController
             _player.ResetAnimStateCache();
             _player.PlayAllAnim("Idle");
         }
-        _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack); // 이동 속도 복구
+        _player.ClearAttackWalkScale(); // 이동 속도 복구
     }
 }

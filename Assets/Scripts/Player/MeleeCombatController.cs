@@ -55,10 +55,6 @@ public partial class MeleeCombatController : MonoBehaviour
     [Tooltip("평타(기본 공격)의 범위 표시용 히트박스 시각효과를 숨깁니다. 데미지 판정은 그대로 유지됩니다. (스킬/적 텔레그래프에는 영향 없음)")]
     [SerializeField] private bool hideBasicAttackTelegraph = true;
 
-    [Tooltip("소환수 마무리 일격의 범위 표시도 숨길지. 기본은 '보임' — 마무리는 선딜(HitDelay)이 있어서 " +
-             "차오르는 바가 '어디를 언제 치는지'를 알려주는 게 평타보다 중요합니다.")]
-    [SerializeField] private bool hideFinisherTelegraph = false;
-
     [Header("현현 소환수 효과 (평타)")]
     [Tooltip("필드에 현현해 있는(활성) 소환수의 '현현 효과'(빙결·출혈·취약 등)를 플레이어 평타에 묻힌다.\n" +
              "확률·타수·지속시간은 소환수 에셋의 현현 효과(standbyInfusions)에서 정한다. 소환수가 1마리여도 발동한다.")]
@@ -187,11 +183,7 @@ public partial class MeleeCombatController : MonoBehaviour
         if (finBoxPrefab == null) return caster;
 
         GameObject go = Instantiate(finBoxPrefab, spawnPos, Quaternion.identity, caster.transform);
-        if (hideFinisherTelegraph)
-        {
-            foreach (var vis in go.GetComponentsInChildren<SpriteRenderer>(true)) vis.enabled = false;
-            foreach (var mask in go.GetComponentsInChildren<SpriteMask>(true)) mask.enabled = false;
-        }
+        // 마무리 범위의 보임·숨김은 아래 ApplyTeamColor(true) → AllyRangeDisplay.Register가 정한다.
 
         var box = go.GetComponent<BaseHitBox>();
         if (box == null) return caster;

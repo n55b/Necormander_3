@@ -7,10 +7,6 @@ using UnityEngine;
 /// </summary>
 public class EliteRewardBox : MonoBehaviour, IInteractable
 {
-    [Header("보상 설정")]
-    [Tooltip("체크 시 던지기 능력/환골탈태/보석이 모두 나옵니다.")]
-    [SerializeField] private bool isSuperEliteBox = false;
-
     [Header("소환수 강화 (보상방)")]
     [Tooltip("메인 소환수가 최대 강화이고 더 진화할 갈래도 없어 카드를 못 줄 때 대신 지급할 골드.")]
     [SerializeField] private int maxedEnhanceGoldReward = 300;
@@ -24,8 +20,6 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
     private Animator _animator;
 
     private void OnEnable() => SpriteVisibility.Reveal(gameObject, .2f);
-
-    public string InteractionPrompt => "Open Elite Reward";
 
     private void Awake()
     {
@@ -61,8 +55,7 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
         }
         else
         {
-            int cardCount = isSuperEliteBox ? 2 : 1;
-            rewards = RewardProcessor.GenerateSummonRewards(inven, data, typeof(MainMinionDataSO), cardCount);
+            rewards = RewardProcessor.GenerateSummonRewards(inven, data, typeof(MainMinionDataSO), 1);
         }
 
         if (rewards.Count > 0)

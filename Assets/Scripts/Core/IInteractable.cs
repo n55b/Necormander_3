@@ -7,9 +7,6 @@ using UnityEngine;
 /// </summary>
 public interface IInteractable
 {
-    /// <summary>범위 안에 들어왔을 때 표시할 프롬프트 (예: "E : 대화")</summary>
-    string InteractionPrompt { get; }
-
     /// <summary>플레이어가 인터랙트 키를 눌렀을 때 호출됩니다.</summary>
     public bool Interact(GameObject interactor);
 

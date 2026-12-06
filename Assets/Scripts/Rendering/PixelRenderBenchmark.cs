@@ -201,7 +201,6 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 UnityEngine.SceneManagement.SceneManager.sceneLoaded-=SetSeed;
                 GameManager.Instance.currentFloor=destinationFloor;
                 GameManager.Instance.debugEliteArena=false;
-                GameManager.Instance.testMode_DisableAutoBattle=true;
                 TutorialFlow.IsRunning=false;
                 MapGenerator.Instance.SetNextLayoutSeed(report.seed);
             }

@@ -220,7 +220,6 @@ public static class WorkshopTrial
         {
             // Walk mode: the room counts as cleared, so neither the start nor the centre trigger begins combat.
             room.isCleared = true; room.hasBeenVisited = true;
-            generator.DrawRoomOnMinimap(room);
             return;
         }
         if (room.roomType is RoomType.Elite or RoomType.Boss) PrepareFoe(room);

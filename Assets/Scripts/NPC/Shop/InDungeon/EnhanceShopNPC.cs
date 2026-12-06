@@ -29,10 +29,6 @@ public class EnhanceShopNPC : NPCBase
     private bool UnlimitedEnhancements => Debug.isDebugBuild && GameManager.Instance != null && GameManager.Instance.testMode_UnlimitedShopEnhancements;
     private bool UpgradeLimitReached => _used && !UnlimitedEnhancements;
 
-    public override string InteractionPrompt => EquippedOrNull()?.baseData == null ? "장비 없음" :
-        !EquipmentInventoryManager.Instance.CanEnhanceEquipped() ? "최종 장비" :
-        UpgradeLimitReached ? "강화 완료" : $"F : 장비 강화 ({CurrentCost()}G)";
-
     // ─── 강화 ─────────────────────────────────────────────────────────
     public override bool Interact(GameObject interactor)
     {

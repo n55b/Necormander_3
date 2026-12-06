@@ -669,6 +669,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-109 · low · confirmed — UI가 없을 때의 소환수 보상 대체 경로가 minionType(직업)으로 찾아 엉뚱한 소환수의 수량을 올린다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `InventoryManager.AddMinionOrIncreaseQuantity`와 `EquipMinion`의 `amount` 인자 삭제.
 - **함께 보고됨**: B-159(레지스트리 첫 원소인 DashDoll이 장착될 수 있다는 점과, `SaveData`의 '변형은 CommandData 공유' 계약 위반)
 - **위치**: `Assets/Scripts/Systems/Growth/RewardManager.cs:152` (+ `InventoryManager.cs:371-383`, `RewardManager.cs:254-258`)
 - **문제(왜)**: 메인 소환수 7종 가운데 IceMage를 뺀 6종이 `minionType 0`이다. 2칸 교대 모델에는 수량 개념 자체가 없다.
@@ -1445,6 +1446,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-057 · low · confirmed — 코어 슬롯 파괴(shatter)는 호출된 적이 없고, 관련 질의 메서드도 죽어 있다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `CoreSlot.IsShattered`·`Quantity`·`ShatterSlot`과 그 검사 삭제. `SaveData.CoreSlotSaveData`의 `isShattered`·`quantity`는 읽고 무시하게 선언만 남기고 `equippedThrowAbilityName`·`evolutionIndex`는 지웠다.
 - **위치**: `Assets/Scripts/Systems/Growth/InventoryManager.cs:432` (+ `:21·23·25·155·242·373·415·443·476·516·565`, `SaveLoad/SaveData.cs:46`)
 - **문제(왜)**: 켜지지 않는 슬롯 잠금 조건이 슬롯을 찾는 모든 곳에 섞여 있다.
 - **근거**: `git log -S`로 보면 도입 커밋 하나뿐이고, 세이브에는 항상 false만 쓰인다.
@@ -1469,6 +1471,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-111 · low · confirmed — EliteRewardBox는 이름과 달리 보상방 상자이고, isSuperEliteBox 툴팁은 퇴역한 기능을 약속한다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `EliteRewardBox.isSuperEliteBox` 삭제, 소환수 보상 카드 1장 고정(클래스 이름은 그대로).
 - **위치**: `Assets/Scripts/Systems/Growth/EliteRewardBox.cs:6·13·20-21·30·66` (+ `EliteRewardBox.prefab:106`)
 - **문제(왜)**: 엘리트 방 보상을 찾는 사람이 이 클래스로 오게 된다.
 - **근거**: 툴팁은 '던지기 능력/환골탈태/보석'인데, 실제 효과는 카드 수 2/1뿐이고 프리팹 값은 0이다.
@@ -1485,6 +1488,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-119 · low · confirmed — 사용처 없는 공개 API 묶음(증강·인벤토리·상호작용)
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `AugmentTableSO.TargetsEnemy`, `ActiveAugment.CurrentPenalty`·`HasPendingReward`, `CoreSlot.GetCurrentItemData`·`GetCurrentMinionData`, `HasJobInSlots`·`HasMinion` 삭제.
 - **위치**: `Assets/Scripts/SOData/Define/Augment/AugmentTableSO.cs:77` (+ `ActiveAugment.cs:31-32`, `InventoryManager.cs:23·25`, `Core/IInteractable.cs`)
 - **문제(왜)**: 공개 표면이 실제 계약보다 넓다.
 - **근거**: [검증기 보정] `GetCurrentItemData`와 `BuildMinionDisplayData`가 '같은 내용 두 벌'이라는 주장은 과장이다. 한쪽은 그냥 죽은 코드다. `InteractionPrompt`는 T17 B-082에서 다룬다.
@@ -1596,6 +1600,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-082 · low · confirmed — IInteractable.InteractionPrompt는 아무도 읽지 않는 죽은 계약인데 구현 9개가 하드코딩 문구를 유지한다. NPCBase에도 죽은 API와 Object.name 가리기가 있다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `IInteractable.InteractionPrompt`와 구현 9곳, `NPCBase.InteractNPC`, `ShopNPC.ResetStock` 삭제.
 - **함께 보고됨**: B-152(`public new string name`. [검증기 보정] 잘못된 값을 읽는 호출부는 찾지 못했고, 유지보수 위험으로 본다)
 - **위치**: `Assets/Scripts/Core/IInteractable.cs:11` (+ `NPC/NPCBase.cs:23·42·74`, `EnhanceShopNPC.cs:31-33`, `ShopNPC.cs:21`, `UI/Common/PopupSystem.cs:20`, `Assets/Editor/UI/InventoryUICheck.cs:345`)
 - **문제(왜)**: 화면에 나오지 않는 문구와 비용 계산(`EnhanceShopNPC`의 3단 삼항식)을 계속 작성하고 번역하게 만든다.

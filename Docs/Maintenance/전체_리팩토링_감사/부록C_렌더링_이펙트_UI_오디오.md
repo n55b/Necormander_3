@@ -825,6 +825,7 @@
 - **검증**: `-Suite Typography`(라벨 크기·아틀라스), `-Suite UIResolution`, `-Suite World`(SceneGround·안개 마스크), `-Suite ArtDirection`, `Tools > 제작실 > 자동 점검`(제작실 버튼 호버).
 
 #### C-093 · 죽은·잔재 멤버(MembershipVersion, 쓰이지 않는 직렬화 칸, 릴리스에 들어가는 제작실 전용 API)
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `WorldDepthOrder.MembershipVersion` 삭제.
 - **심각도·검증**: low · 확인(주장 일부 반박: `CanvasToGamePoint`의 `screen`은 false 분기에서 실제로 쓰이고, `OutputSize`는 에디터 패널이 쓴다)
 - **함께 보고됨**: C-097(low · 확인, GroundShadowField.contactSeatPixels는 런타임 AddComponent로만 생겨 직렬화 값이 조절되지 않는다)
 - **위치**: `Assets/Scripts/Rendering/WorldDepthOrder.cs:21`·`:30`·`:60`. 관련: `Assets/Scripts/Rendering/GroundShadowField.cs:11-12`(읽는 곳 `:173`), `WorldAtmosphere.cs:81`, `Assets/Scripts/Rendering/PixelText.cs:177-189`(MissingGlyphs)
@@ -1035,6 +1036,7 @@
 - **작업량**: S
 
 #### C-077 · VisualSquashStretch는 문자열 키로 펄스를 찾고 은퇴한 Guard와 쓰지 않는 API를 유지한다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `PlayGuard`·`Squash()`·`DematerializeWithin` 삭제, 기본 펄스에서 'Guard' 제외, 요약 주석 수정. 프리팹 9개의 'Guard' 행은 무해한 데이터로 남는다.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/Effect/VisualSquashStretch.cs:138`(`:143-144`). 관련: `:4`(주석), `:29`, `:78`, `:152`, `:158`, `Assets/Scripts/Entities/BaseEntity.cs`, `PlayerController.Movement.cs`, `MinionSkillCaster.cs:169`
 - **문제(왜)**: `:4` 주석은 'UnityEvent에서 Play(이름)으로 호출'이라고 하지만 프리팹·씬·anim·controller 어디에도 직렬화된 호출이 없다. PlayGuard·Squash()·DematerializeWithin은 호출부가 0이다. 컴포넌트를 쓰는 프리팹 9개 가운데 8개에 'Guard' 펄스가 직렬화돼 있다. 이름을 잘못 쓰면 조용히 아무 일도 일어나지 않는다.
@@ -1051,6 +1053,7 @@
 - **작업량**: S
 
 #### C-081 · RenderGraph 전용 프로젝트에 호환 모드 Execute 경로와 RTHandle이 남아 있다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `[Obsolete] Execute`·RTHandle·Dispose 경로 삭제(렌더 그래프 전용, 호환 모드 꺼짐 확인).
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/Effect/FeedbackDistortionFeature.cs:70-80`(`:58` scratch). 관련: `Assets/UniversalRenderPipelineGlobalSettings.asset:151`(`m_EnableRenderCompatibilityMode: 0`)
 - **문제(왜)**: 호환 모드가 꺼져 있어 Execute는 호출되지 않는다. 그런데도 읽는 사람은 두 경로가 모두 살아 있다고 보고 함께 고치게 된다.
@@ -1095,6 +1098,7 @@
 - **작업량**: S
 
 #### C-044 · PlayerStateUI의 빈 훅·미사용 필드와 UIPopUpManager의 중복 닫기 호출
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `PopUpStateUI`·`CloseStateUI`·`SkillSlotUI.ArrowImage`·`SkillChangeButton`·`_hpFillImages`와 `UIPopUpManager`의 호출·`IsOnBattle` 삭제. 전투 진입의 지도 닫기 중복 호출도 지웠다(전체 지도도 Window라 `CloseWhere`가 닫는다).
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/State/PlayerStateUI.cs:199-200`. 관련: `:38-39`, `:91-95`, `:103`, `Assets/Scripts/Managers/UI/UIPopUpManager.cs:270-278`
 - **문제(왜)**: `PopUpStateUI`·`CloseStateUI`는 빈 메서드인데 UIPopUpManager `:271`·`:278`에서만 호출돼 '전투 진입 시 HUD가 무언가 한다'는 오해를 만든다. `:270` `CloseWhere(Window)` 직후 `:272` `CloseMapUI`는 중복이다(무해한 no-op). ArrowImage·SkillChangeButton·`_hpFillImages`는 사용처가 0이다. 옛 `FormerlySerializedAs` 이름이 칸 번호와 맞지 않는다.
@@ -1103,6 +1107,7 @@
 - **작업량**: S
 
 #### C-045 · DashCooldownUI: 같은 갱신 로직 3벌, 부수효과 없는 캐시, 호출 없는 공개 API
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료(삭제만). `SetDashIcon`·`dashIcon`·`_lastCharges`·초기화 로그 삭제. 갱신 한 벌로 합치기는 하지 않았다.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/State/DashCooldownUI.cs:173-176`. 관련: `:9-15`(낡은 주석), `:86`(Debug.Log), `:94`(SetDashIcon, 호출 0), `:102-106`(매 프레임 재시도), `:131-133`(월드 pip에 한 벌 더), `:166-237`, `:197-200`
 - **문제(왜)**: UpdateMeleeMode·UpdateBasicMode·ForceRefresh(와 UpdateWorldPips)가 같은 fill/pip 계산을 반복해, 하나만 고치면 모드별 표시가 달라진다. `_lastCharges` 분기는 비교 뒤 아무 일도 하지 않는다. 주석의 'ChargeText'는 존재하지 않는 필드다.
@@ -1111,6 +1116,7 @@
 - **작업량**: S
 
 #### C-046 · 설명 칸 스크롤 계층을 런타임에 생성하고(프리팹에 없음), SetEmpty는 쓰이지 않는다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료(삭제만). `SkillExplainSlotUI.SetEmpty`·`EMPTY_*` 삭제.
 - **심각도·검증**: low · 확인(런타임 생성은 SmoothWheelScroll.Attach와 같은 의도된 패턴이라 버그가 아니다)
 - **위치**: `Assets/Scripts/UI/SkillExplain/SkillExplainSlotUI.cs:32`(`:32-53`). 관련: `:8`, `:55-56`, `:81`, `SkillExplainUI.cs:78-80`
 - **문제(왜)**: 확실한 정리 대상은 호출 0인 `SetEmpty`, `EMPTY_TITLE`·`EMPTY_DESCRIPTION`, 퇴역한 기능을 가리키는 `:8` 주석('플레이어 스킬(Q/E/R)')이다.
@@ -1155,6 +1161,7 @@
 - **검증**: `-Suite Presentation`(마을 허수아비), `-Suite CombatPolish`(바닥 보상·UI 대기 연출), `-Suite Combat`(상태이상 아이콘), `-Suite UIResolution`(보상 카드).
 
 #### C-047 · 보상 Surface 3종이 죽은 코드이고, 에디터 UIKit 메뉴는 없는 컴포넌트를 건드려 예외를 낸다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `RewardPixelSurface`·`RewardCardSurface`·`RewardSkipSurface`를 `Legacy/Runtime/UI/Reward`로 퇴역, `RewardSkipButton`은 빈 `Button` 표식(같은 GUID).
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Reward/RewardSkipButton.cs:9`. 관련: `RewardPixelSurface.cs`(44줄), `RewardCardSurface.cs`(16줄), `RewardSkipSurface.cs`(69줄), `Assets/Editor/UI/UIKitApply.cs:158`, `:183`, `:470`, `Assets/Prefabs/UI/InventoryUI_README.md:66`, `UIHoverMotion.cs:87`
 - **문제(왜)**: 세 Surface는 프리팹·씬 GUID 참조가 0이라 RewardSkipButton `:9` 분기는 항상 false다. UIKit 적용 메뉴('3 보상 카드 적용', '6 HUD 보완·소환수 선택창 적용')를 다시 실행하면 `GetComponent<...>()`가 null이라 `.enabled`에서 NRE로 중단된다. README는 존재하지 않는 컴포넌트를 안내한다.
@@ -1171,6 +1178,7 @@
 - **작업량**: S
 
 #### C-049 · MainMinionSelectionUI: 호출 없는 공개 메서드, 매니저가 이미 하는 창 닫기 중복, 2칸 하드코딩
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `MainMinionSelectionUI.ToggleReadOnly`·`OnSlotSelected` 삭제.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Reward/MainMinionSelectionUI.cs:83`. 관련: `:44`(ToggleReadOnly), `:84`, `:173`, `:211`(OnSlotSelected, index 무시), `UIPopUpManager.cs:129-130`, `SkillExplainUI.cs:184`
 - **문제(왜)**: `ToggleReadOnly`·`OnSlotSelected`는 .cs/.prefab/.unity 어디서도 참조되지 않는다. 인자를 무시하는 공개 메서드는 UnityEvent 연결 시 오해를 부른다. `:83-84`의 직접 닫기는 Modal 처리와 겹치지만 UIPopUpManager가 null일 때의 대비책이다. `1 - slot`은 2칸 게임에서 무해하다.
@@ -1188,6 +1196,7 @@
 - **작업량**: S
 
 #### C-059 · FloatingTextSpawner의 대체 색과 아군 분기는 죽은 경로이고, 허수아비 변형에는 같은 컴포넌트가 하나 더 붙어 있다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `FloatingTextSpawner`의 Army 색 분기·`GetDefaultDamageColor`, `StatusEffectPalette.allyHitColor`, `Enemy Scarecrow.prefab`의 중복 `FloatingTextSpawner` 삭제.
 - **심각도·검증**: low · 확인
 - **함께 보고됨**: C-036(low · 확인, 피해 숫자마다 ToString, 팔레트가 없으면 상태이상 팝업마다 LogWarning)
 - **위치**: `Assets/Scripts/UI/Text/FloatingTextSpawner.cs:81-84`. 관련: `:78`, `:107-120`, `:140`, `Assets/Prefabs/Enemy/Enemy Scarecrow.prefab:164-167`(m_AddedComponents), `:185-193`(`colorConfig: {fileID: 0}`), `Enemy.prefab:1553`, `CharacterStat.cs:292`
@@ -1233,6 +1242,7 @@
 - **작업량**: S
 
 #### C-058 · TextEffectType enum은 태그 이름을 프리셋 id 문자열로 바꾸는 중간 단계일 뿐이다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. 파서가 태그 이름(첫 글자 대문자)을 `range.preset`에 바로 넣고 `TextEffectType`·`TextEffectRange.type`을 지웠다. `WorkshopPresentationCheck` 13도 `range.preset`만 읽는다.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Text/TextEffectParser.cs:10`(`:10-18`). 관련: `:26`, `:48`, `:97`, `TMPTextEffectPlayer.cs:131`, `WorkshopPresentationCheck.cs:231`, `Assets/Resources/UI/TextMotion.asset`
 - **문제(왜)**: enum의 InspectorName은 직렬화되는 곳이 없어 표시되지 않는다. `Enum.TryParse` 다음에 다시 `ToString()`으로 문자열이 된다. 새 단축 태그를 추가하려면 정규식 2곳, enum, TextMotion.asset의 프리셋 id를 함께 맞춰야 한다.
@@ -1249,6 +1259,7 @@
 - **작업량**: S
 
 #### C-070 · UIKeepOnTop/UIChildrenWatcher는 어느 에셋도 쓰지 않으며, 이를 붙이는 낡은 스킨 도구는 미니맵 RoundedPlate 틀 위에 스프라이트 틀을 다시 얹는다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `UIKeepOnTop`·`UIChildrenWatcher`를 `Legacy/Runtime/UI/Skin`으로 퇴역.
 - **심각도·검증**: low · 확인
 - **함께 보고됨**: C-062(low · 확인, 같은 죽은 코드. '서로 다투며 연쇄 콜백' 위험은 도구가 부모당 1개만 붙여 추측이다)
 - **위치**: `Assets/Scripts/UI/Skin/UIKeepOnTop.cs`(36줄). 관련: `UIChildrenWatcher.cs`(9줄), `Assets/Editor/UI/UISkin/UISkinApplyTool.cs:193-205`, `:360`, `UISkinSettingsEditor.cs`, `UIBasedMiniMap.cs:531-535`
@@ -1356,6 +1367,7 @@
 - **검증**: 오프라인 컴파일, `-Suite Presentation`(손 스프라이트 클립), `-Suite Baseline`(`-CompareTo`로 asset-inventory 비교).
 
 #### C-030 · 카메라 조준 기울임(SetAiming)은 호출하는 곳이 없어 마우스 분기 전체가 죽은 코드다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 완료. `CameraTargetController`의 조준 모드(`SetAiming`·`isAiming`·`leanWeight`·`maxOffset`·`_targetOffset`·기즈모) 삭제.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/Managers/Camera/CameraTargetController.cs:25`, `:52`
 - **문제(왜)**: isAiming을 켜는 경로가 없어 `:52` 분기와 maxOffset 같은 직렬화 칸이 쓰이지 않는다. 그런데도 레거시 Input 사용처로 남아 입력 백엔드 정리를 막고, 조준하면 카메라가 기운다는 잘못된 인상을 준다.
@@ -1388,6 +1400,7 @@
 - **작업량**: S
 
 #### C-072 · 코드와 어긋난 주석과 죽은 GameManager 멤버가 남아 있다
+- **처리(Phase 3 wave 1, 2026-12-07)**: 일부 완료. `GameManager.SetTimeStop`·`IsTimeStopped` 삭제.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/Managers/UI/UIPopUpManager.cs:9`. 관련: `:32`, `Assets/Scripts/Core/CommandData.cs:22`, `:160-164`, `Assets/Scripts/Managers/GameManager.cs:39`, `:60-66`
 - **문제(왜)**: UIPopUpManager 주석은 지도가 M키라고 하지만 실제로는 Tab(`MapToggle=<Keyboard>/tab`)이다. CommandData는 '5종'이라 하지만 상태이상은 9종이고, '지금은 빙결만 띄운다'와 달리 코드는 `Freeze || Bleed || Vulnerable`이다. SetTimeStop/IsTimeStopped는 호출처가 0이다. `playerSkillInventoryManager`의 실제 타입은 EquipmentInventoryManager라 장비 관련 코드를 찾을 때 검색에서 빠진다.

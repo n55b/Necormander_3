@@ -15,7 +15,7 @@ using UnityEngine.UI;
 /// DialogueUI.Instance.Play("bm_intro", () => 보스스폰()); // 끝나면 콜백
 /// yield return new WaitUntil(() =&gt; !DialogueUI.Instance.IsPlaying); // 코루틴에서 대기
 /// </code>
-/// 인스펙터에서 배선하려면 <see cref="DialogueTrigger"/> 를 UnityEvent 슬롯에 끌어다 놓는다.
+/// 인스펙터 배선용 컴포넌트는 없다. 대화는 위처럼 코드에서만 시작한다.
 ///
 /// <b>UIPopUpManager</b> — System 레이어로 등록한다. 전투 중에도 뜨고(보스 등장 대사),
 /// 상점/보상창 위에 겹쳐도 아래 창을 지우지 않는다. 대화 중에는 맵/주머니/장착 정보가 안 열린다.

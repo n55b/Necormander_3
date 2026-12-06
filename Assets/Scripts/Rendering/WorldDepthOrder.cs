@@ -18,7 +18,6 @@ internal sealed class WorldDepthOrder : MonoBehaviour
     private static int slotStride = ReservedSlots;
 
     internal static IReadOnlyList<YSortableObject> Entries => Participants;
-    internal static uint MembershipVersion { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset()
@@ -27,7 +26,6 @@ internal sealed class WorldDepthOrder : MonoBehaviour
         driver = null;
         membershipChanged = false;
         warnedAboutCapacity = false;
-        MembershipVersion = 0;
         slotStride = ReservedSlots;
     }
 
@@ -57,7 +55,6 @@ internal sealed class WorldDepthOrder : MonoBehaviour
     private static void MembershipChanged()
     {
         membershipChanged = true;
-        unchecked { MembershipVersion++; }
     }
 
     private void LateUpdate()

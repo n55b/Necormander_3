@@ -21,7 +21,7 @@ public sealed partial class RoomWorkshopWindow
         preview.TickFeedback();
         var kb=Keyboard.current;
         bool modal=savePanel || leavePrompt || helpOpen || pendingStampDelete!=null;
-        if(kb!=null && kb.ctrlKey.isPressed && kb.sKey.wasPressedThisFrame && !modal) {Safe(Save);return;}
+        if(kb!=null && kb.ctrlKey.isPressed && kb.sKey.wasPressedThisFrame && !modal) {Safe(QuickSave);return;}
         var focused=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
         // Tab moves between the X and Y boxes of the object position panel.
         if(applyPiece!=null && pieceFields.x!=null && kb!=null && kb.tabKey.wasPressedThisFrame)

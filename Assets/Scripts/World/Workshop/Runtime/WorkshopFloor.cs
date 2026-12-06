@@ -65,7 +65,7 @@ internal sealed class WorkshopFloor
         Validate();
         if(publish && ProjectContentStore.Authoring && scenario!=Scenario.Village)
             projectBasis=ProjectFloorData.Save(this,projectBasis ?? new Dictionary<string,string>());
-        WorkshopFiles.WriteAtomic(FilePath,JsonUtility.ToJson(this,true));
+        ProjectContentStore.ReplaceFile(FilePath,JsonUtility.ToJson(this,true));
     }
 
     internal DungeonLayout Preview(WorkshopCatalog catalog,out EnemyMinionDataSO elite)

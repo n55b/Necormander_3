@@ -62,10 +62,6 @@ MonoBehaviour:
     m_Localized: Exit
     m_Metadata:
       m_Items: []
-  - m_Id: 16915349082112
-    m_Localized: Language
-    m_Metadata:
-      m_Items: []
   - m_Id: 5812374291701000
     m_Localized: Choose a companion
     m_Metadata:

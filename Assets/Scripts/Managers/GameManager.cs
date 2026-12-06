@@ -54,16 +54,6 @@ public partial class GameManager : MonoBehaviour
     public MapGenerationDataSO CurrentStageMapData => currentStageMapData;
     [SerializeField] private RoomPrefabDataSO currentStageRoomData;
 
-    public bool IsTimeStopped => HitStopManager.IsPaused;
-
-    public void SetTimeStop(bool stop)
-    {
-        HitStopManager.SetPaused(stop);
-        Debug.Log($"<color=yellow>[TimeSystem]</color> Time Scale set to: {Time.timeScale}");
-    }
-
-
-
     private MapGenerationDataSO workshopMapData;
     internal WorkshopFloor projectFloor;
     private Vignette _hurtVignette;
@@ -127,7 +117,6 @@ public partial class GameManager : MonoBehaviour
 
 
     [Header("테스트 옵션")]
-    [SerializeField] public bool testMode_DisableAutoBattle = false;
     [Tooltip("디버그: 같은 상점에서도 장비를 여러 번 강화할 수 있다. 골드 비용, 강화 분기, 최종 단계 제한은 유지한다. 에디터·개발 빌드에서만 적용되고, 켠 채로는 검증 빌드가 실패한다.")]
     [SerializeField] public bool testMode_UnlimitedShopEnhancements = false;
 

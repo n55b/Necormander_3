@@ -30,16 +30,8 @@ public class BoneMasterController : EnemyController
     [SerializeField] private float perPartIncomingDamageBonus = 0.15f;
     [SerializeField] private float baseArmorReduction = 0.2f;
 
-    // [0830 수정안] 부위 파괴로 보스가 얻던 이로운 효과 3종은 은퇴했다 — 남는 건 '받는 피해 증가'뿐.
-    //
-    // 필드와 소비 수식(rangeMul / csMul)을 지우지 않고 기본값만 0으로 죽인 이유:
-    // csMul 은 예고 시간 · 애니 배속 · 인디케이터 duration · 카운터 창을 한 변수로 묶고 있어서
-    // (그래야 게이지가 가득 차는 순간과 판정이 어긋나지 않는다), 걷어내면 그 배선을 전부 다시
-    // 짜야 한다. 게다가 '집행'의 시전 속도 40% 가속을 물릴 자리가 정확히 이 수식들이다.
-    // 0 이면 rangeMul = csMul = 1 이라 모든 수식이 항등이 된다. 되살리지 마라.
-    [SerializeField] private float helmetBreakRangeBonus = 0f;
-    [SerializeField] private float pauldronBreakCastSpeedBonus = 0f;
-    [SerializeField] private float chestBreakMoveSpeedBonus = 0f;
+    // 부위 파괴의 효과는 '받는 피해 증가'(perPartIncomingDamageBonus) 하나다. 사거리·시전 속도·이동 속도 보너스는 0830에 은퇴했고
+    // Phase 3(A21a)에서 필드와 브레인의 배율 수식까지 지웠다.
     [SerializeField] private float partBreakTextDuration = 1.5f;
 
     [Header("슈퍼아머")]
@@ -163,10 +155,6 @@ public class BoneMasterController : EnemyController
     public BossCounterGauge CounterGauge { get; private set; }
     public CharacterHealth Health => Stats != null ? Stats.Health : null;
 
-    public float AttackRangeBonus { get; private set; } = 0f;
-    public float PatternCastSpeedBonus { get; private set; } = 0f;
-
-    private float _baseMoveSpeedCached = -1f;
     private SpriteRenderer[] _bodyRenderers;
     /// <summary>지금 '집행' 은신 중인가. StopActivePattern 이 되돌려야 할지 판단하는 데 쓴다.</summary>
     private bool _isHidden;
@@ -291,12 +279,10 @@ public class BoneMasterController : EnemyController
         }
 
         if (patternLabel == null) patternLabel = GetComponentInChildren<EliteBossPatternLabel>();
-        if (showPatternText && patternLabel == null) patternLabel = CreatePatternLabel();
+        if (showPatternText && patternLabel == null) patternLabel = EliteBossPatternLabel.Create(transform, patternLabelOffset);
         if (!showPatternText && patternLabel != null) patternLabel.gameObject.SetActive(false);
 
         _bodyRenderers = GetComponentsInChildren<SpriteRenderer>();
-
-        if (Stats != null) _baseMoveSpeedCached = Stats.BaseMoveSpeed;
 
         if (Stats != null && Stats.Status != null)
         {
@@ -402,21 +388,15 @@ public class BoneMasterController : EnemyController
         switch (partIndex)
         {
             case 0:
-                AttackRangeBonus += helmetBreakRangeBonus;
                 SetStateTextTemporary("투구 파괴!", Color.red, partBreakTextDuration);
-                Debug.Log("<color=orange>[BoneMaster]</color> 투구 파괴! 받는피해 +15%, 공격범위 +15%");
+                Debug.Log("<color=orange>[BoneMaster]</color> 투구 파괴! 받는 피해 +15%");
                 break;
             case 1:
-                PatternCastSpeedBonus += pauldronBreakCastSpeedBonus;
                 SetStateTextTemporary("견갑 파괴!", Color.red, partBreakTextDuration);
-                Debug.Log("<color=orange>[BoneMaster]</color> 견갑 파괴! 받는피해 +15%(누적 30%), 패턴 시전속도 +15%");
+                Debug.Log("<color=orange>[BoneMaster]</color> 견갑 파괴! 받는 피해 +15%(누적 30%)");
                 break;
             case 2:
-                if (Stats != null && _baseMoveSpeedCached > 0f)
-                {
-                    Stats.SetBaseMoveSpeed(_baseMoveSpeedCached * (1f + chestBreakMoveSpeedBonus));
-                }
-                Debug.Log("<color=red>[BoneMaster]</color> 흉갑 파괴! 받는피해 +15%(누적 45%), 이동속도 +15%. 페이즈2 진입.");
+                Debug.Log("<color=red>[BoneMaster]</color> 흉갑 파괴! 받는 피해 +15%(누적 45%). 페이즈2 진입.");
 
                 // CancelAttack() 을 먼저 부른다. StopAllCoroutines() 만 쓰면 공격 루틴이 끝에서
                 // 되돌리는 IsAttacking 이 true 로 굳고, BaseEntity.CanExecuteAI 가 그걸 보고 막아서
@@ -480,17 +460,6 @@ private IEnumerator Phase2TransitionRoutine()
         if (phase2Data != null)
         {
             Stats.InitializeStats(phase2Data);
-            _baseMoveSpeedCached = Stats.BaseMoveSpeed;
-
-            // [버그 수정 — 흉갑 파괴의 이동속도 +15% 가 페이즈2에서 증발하던 문제]
-            // 투구/견갑 보너스는 컨트롤러 프로퍼티(AttackRangeBonus/PatternCastSpeedBonus)라 전환 후에도
-            // 그대로 살아 있는데, 흉갑 보너스만 Stats.SetBaseMoveSpeed 로 스탯에 직접 써 넣는 방식이었다.
-            // 바로 위 InitializeStats(phase2Data) 가 스탯을 통째로 갈아엎으므로 그 보너스만 사라졌다
-            // ("부위파괴 보너스는 페이즈2에서도 누적 유지" 설계와 어긋난다). 새 기준값 위에 다시 얹는다.
-            if (PartsDestroyed >= partBreakHpRatios.Length && _baseMoveSpeedCached > 0f)
-            {
-                Stats.SetBaseMoveSpeed(_baseMoveSpeedCached * (1f + chestBreakMoveSpeedBonus));
-            }
 
             if (Stats.Status != null) Stats.Status.ApplySuperArmor(superArmorGauge);
             ApplyArmorOutlineTint();
@@ -780,20 +749,6 @@ public void WarpTo(Vector3 pos)
 
         RaycastHit2D hit = Physics2D.CircleCast(origin, checkRadius, dir, scan, Layers.WallObjectMask);
         return hit.collider != null ? hit.distance : scan;
-    }
-
-    private EliteBossPatternLabel CreatePatternLabel()
-    {
-        GameObject labelObj = new GameObject("PatternLabel");
-        labelObj.transform.SetParent(transform, false);
-        labelObj.transform.localPosition = patternLabelOffset;
-
-        Vector3 lossy = transform.lossyScale;
-        float invX = lossy.x != 0f ? 1f / lossy.x : 1f;
-        float invY = lossy.y != 0f ? 1f / lossy.y : 1f;
-        labelObj.transform.localScale = new Vector3(invX, invY, 1f);
-
-        return labelObj.AddComponent<EliteBossPatternLabel>();
     }
 
     /// <summary>

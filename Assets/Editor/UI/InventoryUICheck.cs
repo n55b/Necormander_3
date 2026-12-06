@@ -460,7 +460,7 @@ public static class InventoryUICheck
             pouch.LoadFromData(save); pouch.Refresh(); Equal(stat.Mods.Flat(StatType.Defense), armorDef, "로드/Refresh 중복 효과 없음");
 
             var ground = GroundItem.Drop(stone, Vector3.zero);
-            Check(ground.HoldSeconds == 0 && !ground.InteractionPrompt.Contains("분해"), "아이템 길게 누르기 제거");
+            Check(ground.HoldSeconds == 0, "아이템 길게 누르기 제거");
             ground.OnHoldComplete(host); Check(ground.IsAvailable, "아이템 분해 호출도 무효");
             Clear();
             int drops = Drops(scene);

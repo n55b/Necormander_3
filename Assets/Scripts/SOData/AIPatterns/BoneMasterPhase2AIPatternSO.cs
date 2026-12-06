@@ -57,8 +57,6 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     public float thrustDashDuration = 0.12f;
     [Tooltip("1타 후 2타 예고까지 최소 간격(초). 1타 이동이 끝난 뒤 이 간격을 만족하면 2타 경고 자세와 인디케이터가 함께 시작한다.")]
     public float thrustPauseBetween = 0.18f;
-    [Tooltip("보스 몸 두께. 미끄러지는 중 벽 접촉을 이 반지름으로 검사한다.")]
-    public float wallCheckRadius = 0.85f;
 
     [Header("도약 & 내려찍기 (카운터 없음)")]
     [Tooltip("착지 판정 타원의 가로/세로 반지름.")]
@@ -86,11 +84,6 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     public BaseHitBox executionLanePrefab;
     [Tooltip("원형/타원 전조 프리팹. 도약 착지 지점 예고에 쓴다(페이즈1과 같은 프리팹).")]
     public BaseHitBox circleTelegraphPrefab;
-
-    [Header("광역 전조 공통")]
-    [Tooltip("원형(광역) 전조가 뜬 뒤 발동까지 최소로 보장하는 시간(초). 각 패턴의 개별 예고 시간이 " +
-             "이보다 짧으면 이 값으로 끌어올린다. 반응 불가 패턴을 구조적으로 막는 하한선.")]
-    public float minRingTelegraphLead = 1f;
 
     [Header("휩쓸고 내려찍기")]
     [Tooltip("휩쓸기를 시전하며 앞으로 미끄러지는 거리(유닛). " +
@@ -192,10 +185,6 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     [Tooltip("도약의 낙하~내려찍기. 타격 프레임이 앞쪽이라 착지 순간과 겹치게 늦게 튼다.")]
     public string animState_JumpFall = "Jump_Attack";
 
-    private const string Pattern1Label = "패턴 1번: 회전 베기 & 내려찍기";
-    private const string Pattern2Label = "패턴 2번: 검을 축으로 삼아";
-    private const string Pattern3Label = "패턴 3번: 카운터 & 페이크 카운터";
-
     /// <summary>보스 패턴 3종. 같은 패턴을 두 번 연속으로 쓰지 않기 위해 직전 것을 기억한다.</summary>
     private enum Move { [UnityEngine.InspectorName("없음")] None, [UnityEngine.InspectorName("휩쓸기")] Sweep, [UnityEngine.InspectorName("찌르기")] Thrust, [UnityEngine.InspectorName("도약")] Leap }
     private Move _lastMove = Move.None;
@@ -207,33 +196,20 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     /// <summary>'집행'은 페이즈2에 딱 한 번만 나온다. 브레인 인스턴스가 페이즈2 전환 때 새로
     /// 만들어지므로(Instantiate) 이 플래그는 전투 1회당 한 번 리셋되는 것과 같다.</summary>
     private bool _executionDone;
-    private bool _firstTickDone = false;
 
     public override void Init(BaseEntity entity)
     {
         base.Init(entity);
         _controller = entity as BoneMasterController;
 
-        // 잠금은 여기서 걸지 않는다. Init 은 페이즈2 '전환 연출 도중'(체력이 차오르기 전)에 불리므로
-        // 여기서 Time.time 기준으로 잡으면 연출 시간(약 1초)이 잠금을 갉아먹어 의도한 간격이 안 나온다.
-        // 대신 브레인이 실제로 처음 판단하는 시점(= 연출이 끝나고 CurrentState 가 풀린 뒤)에 건다.
+        // 잠금 없이 시작한다. 페이즈2의 첫 행동은 사거리에 들어오는 즉시 나가는 '집행'이고(EnemyAIDecisions.BoneMasterPhaseTwo가
+        // 집행 전에는 잠금을 보지 않는다), 집행이 끝나면 EndPattern 이 그로기 + postPatternRecovery 잠금을 건다.
         _specialLockUntil = -100f;
         _executionDone = false;
-        _firstTickDone = false;
         _lastMove = Move.None;
 
         // 파훼 가능 신호색을 컨트롤러에 알려준다(P1 과 동일 — 그쪽 주석 참조).
     }
-
-    /// <summary>
-    /// 원형(광역) 전조의 실제 예고 시간.
-    /// <b>시전속도 보너스(csMul)를 먼저 곱한 뒤에 하한을 적용한다</b> — 순서가 중요하다.
-    /// 반대로 하면 견갑 파괴(시전속도 +15%) 상태에서 1초 × 0.87 = 0.87초가 되어,
-    /// "외곽선 뜨고 1초 뒤 발동"이라는 하한이 부위파괴만으로 뚫려 버린다.
-    /// 하한은 '반응 가능성'의 보증이므로 보스 버프로 깨질 수 있으면 의미가 없다.
-    /// </summary>
-    private float RingLead(float configured, float csMul)
-        => Mathf.Max(configured * csMul, minRingTelegraphLead);
 
     // 보스는 늘 플레이어만 노린다. 타깃 규칙은 AIPatternSO.PlayerTarget 한 곳(SafeDirTo·Warp 는 BossAIPatternSO).
     protected override void UpdateTargeting(BaseEntity entity) => entity.Target = PlayerTarget();
@@ -247,16 +223,8 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
         }
 
         float now = Time.time;
-        if (!_firstTickDone)
-        {
-            // Recovery starts when the new brain first runs after the phase transition.
-            _firstTickDone = true;
-            _specialLockUntil = now + Mathf.Max(0f, postPatternRecovery);
-        }
-
         float distance = Vector2.Distance(entity.transform.position, entity.Target.position);
-        float rangeBonus = _controller != null ? _controller.AttackRangeBonus : 0f;
-        bool outOfRange = distance > engageRange * (1f + rangeBonus);
+        bool outOfRange = distance > engageRange;
 
         entity.CurrentState = EnemyAIDecisions.BoneMasterPhaseTwo(outOfRange, _executionDone, now < _specialLockUntil);
         if (entity.CurrentState == AIState.Skill)
@@ -271,12 +239,12 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     }
 
     /// <summary>이번에 쓸 패턴. 거리로 후보를 좁히고 직전과 같은 것은 피한다(원거리 도약만 예외).</summary>
-    private Move PickMove(float dist, float rangeMul)
+    private Move PickMove(float dist)
     {
-        if (dist > midRange * rangeMul) return Move.Leap;
+        if (dist > midRange) return Move.Leap;
 
         Move a, b;
-        if (dist <= closeRange * rangeMul) { a = Move.Sweep; b = Move.Thrust; }
+        if (dist <= closeRange) { a = Move.Sweep; b = Move.Thrust; }
         else { a = Move.Thrust; b = Move.Leap; }
 
         if (_lastMove == a) return b;
@@ -298,15 +266,15 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
         else entity.StartCoroutine(routine);
     }
 
-    /// <summary>앞으로 미끄러질 실제 거리. 벽이 더 가까우면 그 직전에서 끊는다.</summary>
     /// <summary>
-    /// 미끄러질 때만 쓰는 벽 탐지 반지름. wallCheckRadius(0.85)를 그대로 쓰면 안 된다 —
+    /// 미끄러질 때만 쓰는 벽 탐지 반지름. 몸 두께(0.85)로 잡으면 안 된다 —
     /// NavMesh 베이크 agentRadius 가 0.5 라 보스가 벽에 0.5 까지 붙을 수 있는데, 그러면
     /// CircleCast 시작 원이 벽과 겹쳐(Physics2D 의 QueriesStartInColliders 가 켜져 있다)
     /// 거리 0 이 나온다. 0.5 보다 작게 잡아야 '벽에 붙었다'와 '앞이 막혔다'가 구분된다.
     /// </summary>
     private const float SlideProbeRadius = 0.3f;
 
+    /// <summary>앞으로 미끄러질 실제 거리. 벽이 더 가까우면 그 직전에서 끊는다.</summary>
     private float SlideDistance(Vector2 origin, Vector2 dir, float wanted)
     {
         // 0 이하면 벽 캐스트 없이 0(음수가 뒤로 미끄러지지도 않는다). 휩쓸기 전진 0 이 매 예고 프레임 캐스트하던 것도 빠진다.
@@ -353,11 +321,7 @@ protected override void OnAttack(BaseEntity entity)
         entity.IsAttacking = true;
 
         float dist = entity.Target != null ? Vector2.Distance(entity.transform.position, entity.Target.position) : 0f;
-        // [버그 수정 — 투구 파괴 효과 미적용] 페이즈2에서도 AttackRangeBonus가 전혀 적용되지 않고 있었다.
-        // 부위파괴 보너스는 페이즈 전환 후에도 누적 유지되는 설계이므로 여기서도 반영해야 한다.
-        float rangeMul = 1f + (_controller != null ? _controller.AttackRangeBonus : 0f);
-
-        Move move = PickMove(dist, rangeMul);
+        Move move = PickMove(dist);
         _lastMove = move;
 
         IEnumerator routine = move == Move.Sweep ? BasicAttack_Sweep(entity)
@@ -389,10 +353,8 @@ protected override void OnAttack(BaseEntity entity)
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
         Vector2 origin = entity.transform.position;
         Vector2 dir = SafeDirTo(entity, origin, entity.Target);
-        float rangeMul = 1f + (_controller != null ? _controller.AttackRangeBonus : 0f);
-        float csMul = 1f / (1f + (_controller != null ? _controller.PatternCastSpeedBonus : 0f));
-        float radius = sweepRadius * rangeMul;
-        float windup = basicAttackWindup * csMul;
+        float radius = sweepRadius;
+        float windup = basicAttackWindup;
 
         Vector2 stepEnd = origin + dir * SlideDistance(origin, dir, sweepStepDistance);
 
@@ -442,7 +404,7 @@ protected override void OnAttack(BaseEntity entity)
         if ((stepEnd - origin).sqrMagnitude > 0.0001f)
         {
             float st = 0f;
-            float stepDur = Mathf.Max(0.01f, sweepStepDuration * csMul);
+            float stepDur = Mathf.Max(0.01f, sweepStepDuration);
             while (st < stepDur)
             {
                 st += Time.deltaTime;
@@ -457,7 +419,7 @@ protected override void OnAttack(BaseEntity entity)
         yield return new WaitForSeconds(Mathf.Max(0f, Mathf.Max(spinToSlamPause, sweepTail) - (Time.time - hitAt)));
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
         Vector2 slamDir = SafeDirTo(entity, stepEnd, entity.Target);
-        float slamLead = slamTelegraphTime * csMul;
+        float slamLead = slamTelegraphTime;
 
         _controller?.SetStateText("내려찍기!", counterNoneColor);
         var slamTele = new BossCounterTelegraph.Result();
@@ -491,17 +453,15 @@ protected override void OnAttack(BaseEntity entity)
         StopNavAgent(entity);
         _controller?.HardStopMovement();
 
-        float rangeMul = 1f + (_controller != null ? _controller.AttackRangeBonus : 0f);
-        float csMul = 1f / (1f + (_controller != null ? _controller.PatternCastSpeedBonus : 0f));
-        float length = basicThrustLength * rangeMul;
-        float width = basicThrustWidth * rangeMul;
-        float windup = basicAttackWindup * csMul;
+        float length = basicThrustLength;
+        float width = basicThrustWidth;
+        float windup = basicAttackWindup;
         int strikes = Mathf.Max(1, thrustStrikeCount);
 
         Vector2 previousOrigin = entity.transform.position;
         Vector2 previousEnd = previousOrigin;
         float previousHitAt = -100f;
-        float dashDuration = Mathf.Max(0.01f, thrustDashDuration * csMul);
+        float dashDuration = Mathf.Max(0.01f, thrustDashDuration);
         float tail = 0f;
         for (int i = 0; i < strikes; i++)
         {
@@ -510,7 +470,7 @@ protected override void OnAttack(BaseEntity entity)
             // 전 타격의 이동/타간 간격을 먼저 마친다. 다음 경고 자세만 먼저 켜 둔 채 기다리지 않는다.
             if (i > 0)
             {
-                while (Time.time - previousHitAt < Mathf.Max(dashDuration, thrustPauseBetween * csMul))
+                while (Time.time - previousHitAt < Mathf.Max(dashDuration, thrustPauseBetween))
                 {
                     Warp(entity, Vector2.Lerp(previousOrigin, previousEnd,
                         SkillCombatUtil.EvaluateMotionProgress(thrustMovementCurve, (Time.time - previousHitAt) / dashDuration)));
@@ -717,7 +677,6 @@ protected override void OnAttack(BaseEntity entity)
 
         bool useSweep = Random.value < 0.5f;
         float windup = basicAttackWindup * executionCastSpeedScale;
-        float rangeMul = 1f + (_controller != null ? _controller.AttackRangeBonus : 0f);
 
         _controller?.SetStateText(useSweep ? "집행 - 휩쓸기!" : "집행 - 찌르기!", counterRealColor);
 
@@ -728,9 +687,9 @@ protected override void OnAttack(BaseEntity entity)
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
 
         GameObject telegraph = useSweep
-            ? BoneMasterTelegraphUtil.SpawnCone(entity, origin, dir, sweepRadius * rangeMul, sweepHalfAngle, counterRealColor)
-            : BoneMasterTelegraphUtil.SpawnLane(entity, origin, dir, basicThrustLength * rangeMul,
-                                                basicThrustWidth * rangeMul, counterRealColor, laneTelegraphPrefab, windup);
+            ? BoneMasterTelegraphUtil.SpawnCone(entity, origin, dir, sweepRadius, sweepHalfAngle, counterRealColor)
+            : BoneMasterTelegraphUtil.SpawnLane(entity, origin, dir, basicThrustLength,
+                                                basicThrustWidth, counterRealColor, laneTelegraphPrefab, windup);
 
         // 집행의 카운터 구간은 추첨하지 않는다 — 반드시 노랑(Real)이다.
         //
@@ -759,8 +718,8 @@ protected override void OnAttack(BaseEntity entity)
 
         float tail = _controller.ReleaseAttack();
         var info = new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, category: DamageCategory.EnemyBoss);
-        if (useSweep) BossCombat.DealCone(origin, dir, sweepRadius * rangeMul, sweepHalfAngle, entity.opponentLayer, info);
-        else BossCombat.DealLane(origin, dir, basicThrustLength * rangeMul, basicThrustWidth * rangeMul, entity.opponentLayer, info);
+        if (useSweep) BossCombat.DealCone(origin, dir, sweepRadius, sweepHalfAngle, entity.opponentLayer, info);
+        else BossCombat.DealLane(origin, dir, basicThrustLength, basicThrustWidth, entity.opponentLayer, info);
         yield return new WaitForSeconds(tail);
     }
 
@@ -812,9 +771,8 @@ protected override void OnAttack(BaseEntity entity)
     {
         StopNavAgent(entity);
         _controller?.SetStateText("도약 & 내려찍기", counterNoneColor);
-        float rangeMul = 1f + (_controller != null ? _controller.AttackRangeBonus : 0f);
-        float radiusX = leapSlamRadiusX * rangeMul;
-        float radiusY = leapSlamRadiusY * rangeMul;
+        float radiusX = leapSlamRadiusX;
+        float radiusY = leapSlamRadiusY;
 
         Vector2 landPos = entity.Target != null ? (Vector2)entity.Target.position : (Vector2)entity.transform.position;
 
@@ -822,7 +780,7 @@ protected override void OnAttack(BaseEntity entity)
         // 예전엔 예고 시간 전체(leapWindup + basicAttackWindup*0.3 = 0.655초) 동안 착지점이 매 프레임
         // 플레이어를 따라다녔다. 즉 "어디로 떨어지는지"가 예고가 끝나는 순간에야 확정되고, 그 뒤
         // 도약 시간(0.35초)만이 실제 회피 시간이었다. 이동속도 5 기준 0.35초에 1.75유닛인데,
-        // 투구를 깨면 타원 최소축이 1.6 × 1.15 = 1.84유닛이 되어 **어느 방향으로도 걸어서 못 나갔다.**
+        // 당시엔 투구 파괴가 타원을 키워(최소축 1.6 × 1.15 = 1.84유닛) **어느 방향으로도 걸어서 못 나갔다.** 그 보너스는 0830에 은퇴했다.
         // 앞 구간에서만 추적하고 뒤 구간은 위치를 굳혀서, 확정 후 회피 시간을 확보한다.
         float trackTime = leapWindup;                           // 이 동안만 착지점이 따라온다
         float lockTime = Mathf.Max(0f, leapSlamLockTime);        // 위치를 굳히고 기다리는 시간

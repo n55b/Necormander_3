@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-/// <summary>물리 루트가 아닌 전용 그림 Transform에만 적용하는 짧은 변형. UnityEvent에서 Play(이름)으로 호출.</summary>
+/// <summary>물리 루트가 아닌 전용 그림 Transform에만 적용하는 짧은 변형. 코드가 PlayAttack·PlayDash·PlayHit·Locomotion이나 Play(펄스 이름)으로 부른다(직렬화된 UnityEvent 호출은 없다).</summary>
 [DisallowMultipleComponent]
 public class VisualSquashStretch : MonoBehaviour
 {
@@ -26,7 +26,7 @@ public class VisualSquashStretch : MonoBehaviour
     [SerializeField] private Pulse[] pulses = {
         new Pulse("Attack", 1.09f, .93f, .14f), new Pulse("Dash", 1.12f, .91f, .18f),
         new Pulse("Land", 1.07f, .94f, .14f), new Pulse("Hit", 1.10f, .90f, .17f),
-        new Pulse("Guard", .95f, 1.06f, .13f), new Pulse("Squash", 1.10f, .90f, .18f),
+        new Pulse("Squash", 1.10f, .90f, .18f),
         new Pulse("Stretch", .92f, 1.10f, .18f)
     };
     [SerializeField] private bool useUnscaledTime;
@@ -75,11 +75,6 @@ public class VisualSquashStretch : MonoBehaviour
 
     public void Materialize() => BeginTransition(true);
     public void Dematerialize() => BeginTransition(false);
-    public void DematerializeWithin(float seconds)
-    {
-        BeginTransition(false);
-        _transitionDuration = Mathf.Min(_transitionDuration, Mathf.Max(.02f, seconds));
-    }
 
     private void BeginTransition(bool appear)
     {
@@ -149,13 +144,11 @@ public class VisualSquashStretch : MonoBehaviour
             return;
         }
     }
-    public void Squash() => Play("Squash");
     public void Stretch() => Play("Stretch");
     public void PlayAttack() => Play("Attack");
     public void PlayDash() => Play("Dash");
     public void PlayLand() => Play("Land");
     public void PlayHit() => Play("Hit");
-    public void PlayGuard() => Play("Guard");
 
     private void LateUpdate()
     {

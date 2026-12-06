@@ -34,15 +34,6 @@ public partial class PlayerController : MonoBehaviour
     public event Action OnEnterIdle;
     public event Action OnEnterBattle;
 
-    // 비전투 상태 추적
-    private float lastCombatTime = 0f;
-    public bool IsOutOfCombat => (Time.time - lastCombatTime) > 5.0f;
-
-    public void RecordCombatAction()
-    {
-        lastCombatTime = Time.time;
-    }
-
     [Header("상호작용 설정")]
     [SerializeField] private float interactRange = 1.5f;
     [SerializeField] private LayerMask interactableLayer;
@@ -186,8 +177,6 @@ public partial class PlayerController : MonoBehaviour
 
     private void HandleDamageTaken(float damage)
     {
-        if (damage > 0) RecordCombatAction(); // 피격 시 전투 상태 갱신
-
         // 데미지를 받았을 때 1초 무적 & 깜빡임 처리
         if (damage > 0)
         {

@@ -11,7 +11,6 @@ using UnityEngine.Serialization;
 /// 하위 클래스 사용법:
 ///   public class ShopNPC : NPCBase
 ///   {
-///       public override string InteractionPrompt => "E : 상점 열기";
 ///       public override bool Interact(GameObject interactor) { ... return true; }
 ///   }
 /// </summary>
@@ -42,8 +41,6 @@ public class NPCBase : MonoBehaviour, IInteractable
     }
 
     // ─── IInteractable ────────────────────────────────────────────────
-    public virtual string InteractionPrompt => "F : 상호작용";
-
     /// <summary>
     /// 플레이어가 E키를 눌렀을 때 호출됩니다.
     /// 서브클래스에서 override해서 대화/상점/스킬세팅 등 원하는 동작을 구현하세요.
@@ -71,8 +68,4 @@ public class NPCBase : MonoBehaviour, IInteractable
     {
         popupSystem?.HidePopup();
     }
-
-    // ─── 기존 호환 ────────────────────────────────────────────────────
-    /// <summary>기존 코드에서 InteractNPC()를 직접 호출하던 곳과의 호환.</summary>
-    public void InteractNPC() => Interact(null);
 }

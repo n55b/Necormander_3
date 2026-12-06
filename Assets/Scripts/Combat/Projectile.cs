@@ -64,14 +64,6 @@ public class Projectile : MonoBehaviour
             UpdateFlightShadow();
         }
         _targetLayer = targetLayer;
-        
-        if (GameManager.Instance != null && GameManager.Instance.testMode_DisableAutoBattle)
-        {
-            if (shooter != null && shooter.layer == Layers.Enemy)
-            {
-                _targetLayer.value &= ~(1 << Layers.Army);
-            }
-        }
 
         _damage = damage;
         _shooter = shooter;

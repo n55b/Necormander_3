@@ -64,21 +64,6 @@ public abstract class AIPatternSO : ScriptableObject
     /// </summary>
     public virtual void OnAttackCancelled(BaseEntity entity) { }
 
-
-    // 외부에서 강제로 상태를 변경할 때 사용
-    public void SetState(BaseEntity entity, AIState newState)
-    {
-        if (entity.CurrentState == newState) return;
-
-        entity.CurrentState = newState;
-
-        // 상태를 강제로 바꿀 때 즉시 애니메이션도 동기화!
-        if (entity != null)
-        {
-            entity.UpdateAnimation(newState);
-        }
-    }
-
     public void ResetAttackTimer(BaseEntity entity)
     {
         if (entity != null) entity.AtkTimer = 0f;

@@ -17,7 +17,6 @@ public sealed class PlayerEquipmentVisualController : MonoBehaviour
     private EquipmentSO _lastEquipment;
     private AnimatorOverrideController _lastOverride;
     private AnimatorOverrideController _warnedInvalidOverride;
-    private System.Action _equipmentUpdated;
     private bool _hasSynchronized;
 
     private void Reset()
@@ -27,22 +26,21 @@ public sealed class PlayerEquipmentVisualController : MonoBehaviour
 
     private void Awake()
     {
-        _equipmentUpdated = SynchronizeEquipment;
         CaptureOriginalController();
     }
 
     private void OnEnable()
     {
         CaptureOriginalController();
-        RefreshInventorySubscription();
+        _inventory = EquipmentInventoryManager.Instance;
         SynchronizeEquipment();
     }
 
     private void Update()
     {
-        // Instance is assigned by Initialize(), not Awake(), and may be replaced
-        // between scenes. Polling this reference also handles late initialization.
-        RefreshInventorySubscription();
+        // 장비 변경은 이벤트 없이 매 프레임 참조 비교로만 잡는다(다음 Update에 반영). Instance는 Awake가 아니라
+        // Initialize()가 정하고 씬 사이에 바뀔 수 있어서, 매번 다시 읽으면 늦은 초기화·관리자 교체도 같은 비교로 잡힌다.
+        _inventory = EquipmentInventoryManager.Instance;
         if (_originalController == null)
             CaptureOriginalController();
 
@@ -61,31 +59,6 @@ public sealed class PlayerEquipmentVisualController : MonoBehaviour
 
         _originalController = bodyAnimator.runtimeAnimatorController;
         _baseController = GetBaseController(_originalController);
-    }
-
-    private void RefreshInventorySubscription()
-    {
-        var current = EquipmentInventoryManager.Instance;
-        // Normalize Unity's destroyed-object null so the old managed delegate is
-        // detached even when the static Instance still points at a destroyed object.
-        if (current == null)
-            current = null;
-        if (ReferenceEquals(current, _inventory))
-            return;
-
-        Unsubscribe();
-        _inventory = current;
-        if (_inventory != null)
-            _inventory.OnEquipmentUpdated += _equipmentUpdated;
-        SynchronizeEquipment();
-    }
-
-    private void Unsubscribe()
-    {
-        // The event is a managed field; detach even from a destroyed Unity object.
-        if (!ReferenceEquals(_inventory, null))
-            _inventory.OnEquipmentUpdated -= _equipmentUpdated;
-        _inventory = null;
     }
 
     private void SynchronizeEquipment()
@@ -147,7 +120,7 @@ public sealed class PlayerEquipmentVisualController : MonoBehaviour
 
     private void OnDisable()
     {
-        Unsubscribe();
+        _inventory = null;
         _hasSynchronized = false;
         _lastEquipment = null;
         _lastOverride = null;
@@ -157,10 +130,5 @@ public sealed class PlayerEquipmentVisualController : MonoBehaviour
             bodyAnimator.runtimeAnimatorController == _appliedController)
             ApplyController(_originalController);
         _appliedController = null;
-    }
-
-    private void OnDestroy()
-    {
-        Unsubscribe();
     }
 }

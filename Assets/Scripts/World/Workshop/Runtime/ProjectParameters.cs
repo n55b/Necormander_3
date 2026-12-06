@@ -25,14 +25,18 @@ public static class ProjectParameters
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
     // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
     // AI 패턴(T21): spawnTelegraph(선딜 장판)는 BaseAIPatternSO.OnWindupStart만 읽는다. 원거리·추적 마법사·마법사는 OnWindupStart를 덮어쓰고, 차저는 AttackRoutine을,
-    // 본마스터 1·2페이즈는 OnAttack을, 궁수·돌진 엘리트는 Execute를 통째로 덮어써 그 경로에 닿지 않는다. 본마스터 wallCheckRadius는 1페이즈의 쓰이지 않는
-    // IsTouchingWall*만, 2페이즈는 아무 곳도 읽지 않는다. minRingTelegraphLead는 호출되지 않는 RingLead만 읽는다(A-136, Phase 3에서 둘 다 지운다).
-    // 새 하위 패턴이 그 칸을 읽게 되면 여기서 뺀다(WorkshopMonsterCheck 9가 OnWindupStart를 그대로 쓰는 패턴에만 spawnTelegraph를 기대한다).
-    private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData"),
+    // 본마스터 1·2페이즈는 OnAttack을, 궁수·돌진 엘리트는 Execute를 통째로 덮어써 그 경로에 닿지 않는다.
+    // Execute를 덮어쓰는 궁수·돌진 엘리트는 BaseAIPatternSO의 사거리 여유·후퇴·대체 선딜·모션 배율 칸(ExecuteOverrideUnread)도 읽지 않는다.
+    // 경로 갱신 간격(chasePathRefreshInterval)은 돌진 엘리트가 ThrottledSetDestination으로 읽으므로 궁수에서만 뺀다.
+    // 본마스터는 OnFollow를 그대로 써 후퇴·경로 칸을 읽으므로 숨기지 않는다.
+    // 새 하위 패턴이 그 칸을 읽게 되면 여기서 뺀다(WorkshopMonsterCheck 9가 이 표대로 AI 탭 칸을 기대한다).
+    internal static readonly string[] ExecuteOverrideUnread={"attackRangeInset","rangedFleeThreshold","fleeTriggerDistance","fleeStepDistance","fleeArrivalDistance",
+        "fleeSpreadAngle","fallbackAttackWindup","attackAnimationIntervalRatio"};
+    private static readonly (Type owner,string field)[] HiddenFor=new (Type,string)[]{(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData"),
         (typeof(RangedAIPatternSO),"spawnTelegraph"),(typeof(HomingMageAIPatternSO),"spawnTelegraph"),(typeof(EnemyMagicianAIPatternSO),"spawnTelegraph"),
         (typeof(ChargerAIPatternSO),"spawnTelegraph"),(typeof(BoneMasterAIPatternSO),"spawnTelegraph"),(typeof(BoneMasterPhase2AIPatternSO),"spawnTelegraph"),
-        (typeof(ArcherBossAIPatternSO),"spawnTelegraph"),(typeof(EliteChargerAIPatternSO),"spawnTelegraph"),
-        (typeof(BoneMasterAIPatternSO),"wallCheckRadius"),(typeof(BoneMasterPhase2AIPatternSO),"wallCheckRadius"),(typeof(BoneMasterPhase2AIPatternSO),"minRingTelegraphLead")};
+        (typeof(ArcherBossAIPatternSO),"spawnTelegraph"),(typeof(EliteChargerAIPatternSO),"spawnTelegraph"),(typeof(ArcherBossAIPatternSO),"chasePathRefreshInterval")}
+        .Concat(ExecuteOverrideUnread.SelectMany(f=>new[]{(typeof(EliteChargerAIPatternSO),f),(typeof(ArcherBossAIPatternSO),f)})).ToArray();
     // 참조 목록 칸(계획 4.1-6, 소환수 evolutions·장비 upgradeOptions): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
     private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions"),(typeof(EquipmentSO),"upgradeOptions")};
     // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).

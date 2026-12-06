@@ -39,7 +39,7 @@ public static class AllyRangeDisplay
             _visible = value;
             UnityEditor.EditorPrefs.SetBool(PrefKey, value);
             _live.RemoveWhere(b => b == null);
-            foreach (var box in _live) Apply(box, value);
+            foreach (var box in _live) Show(box, value);
 #endif
         }
     }
@@ -49,12 +49,13 @@ public static class AllyRangeDisplay
     {
         if (box == null) return;
         _live.Add(box);
-        Apply(box, Visible);
+        Show(box, Visible);
     }
 
     public static void Unregister(BaseHitBox box) => _live.Remove(box);
 
-    private static void Apply(BaseHitBox box, bool show)
+    /// <summary>상자의 그림(렌더러·마스크)만 켜거나 끈다. 등록하지 않으므로 플레이어 평타도 자기 옵션으로 쓴다.</summary>
+    internal static void Show(BaseHitBox box, bool show)
     {
         if (box == null) return;
         // 히트박스는 공격마다 생기므로 목록을 재사용해 쓰레기(GC)를 만들지 않는다.

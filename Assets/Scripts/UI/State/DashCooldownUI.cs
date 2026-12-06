@@ -1,12 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 /// <summary>
-/// 구르기(MeleeDodgeController 스택 대쉬) 사용 가능 여부 UI.
-/// 변경이 있을 때만 UI를 갱신하여 매 프레임 Draw Call / GC 발생을 최소화합니다.
-///     - 스택 핀 : 현재 남은 충전 수
-///     - CooldownFill : 회복 중인 스택의 진행률 (1→0 줄어듦)
+/// 구르기(MeleeDodgeController 스택 대쉬) 충전 표시. HUD의 스택 핀·회복 Fill과 플레이어 발밑 칸을 그린다.
+/// HUD 쪽은 값이 바뀔 때만 Image를 건드린다(Fill은 FILL_THRESHOLD 이상 변할 때).
 /// 대쉬 컴포넌트가 없는 플레이어(검사 픽스처)에는 발밑 위치만 맞추고 칸은 그리지 않는다.
 /// </summary>
 public class DashCooldownUI : MonoBehaviour
@@ -20,10 +17,6 @@ public class DashCooldownUI : MonoBehaviour
 
     [Header("쿨타임/회복 Fill Image (1→0 줄어듦)")]
     [SerializeField] private Image cooldownFill;
-
-    [Header("대쉬 아이콘 (대쉬 종류별 교체용)")]
-    [Tooltip("기본 아이콘(Dash.png)은 프리팹에 박아둔다. 나중에 대쉬 종류가 생기면 SetDashIcon 으로 교체.")]
-    [SerializeField] private Image dashIcon;
 
     [Header("플레이어 발밑 표시 (HUD 프리팹에 배치)")]
     [SerializeField] private RectTransform worldPips;
@@ -39,7 +32,6 @@ public class DashCooldownUI : MonoBehaviour
     private MeleeDodgeController _dodge;
 
     // ─── dirty 비교용 캐시 ───────────────────────────────────────────
-    private int   _lastCharges    = -1;
     private float _lastFill       = -1f;
 private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
 
@@ -73,22 +65,9 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
         // 캐시 초기화 (강제 1회 갱신)
         previousWorldCharges = -1;
         activePip = -1;
-        _lastCharges = -1;
         _lastFill    = -1f;
         _lastPipCurrent = _lastPipMax = -1;
         ForceRefresh();
-
-        Debug.Log("<color=yellow>[DashCooldownUI]</color> Initialized.");
-    }
-
-    /// <summary>
-    /// 대쉬 아이콘 스프라이트를 교체한다. 지금은 프리팹에 박힌 기본 아이콘(Dash.png)이 그대로 뜨고,
-    /// 나중에 대쉬 종류(기본 구르기 / 2스택 구르기 / 유물 대쉬 등)가 생기면 그 종류를 정하는 쪽에서
-    /// 이걸 호출해 갈아끼우면 된다. null 이면 무시(현재 아이콘 유지).
-    /// </summary>
-    public void SetDashIcon(Sprite icon)
-    {
-        if (dashIcon != null && icon != null) dashIcon.sprite = icon;
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -96,8 +75,8 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
     {
         if (_player == null)
         {
-            if (GameManager.Instance?.PLAYERCONTROLLER != null)
-                Initialize(GameManager.Instance.PLAYERCONTROLLER);
+            var player = PolishFeedback.Player;
+            if (player != null) Initialize(player);
             return;
         }
 
@@ -161,12 +140,6 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
         int   max      = _dodge.MaxCharges;
         float fill     = cur < max ? 1f - _dodge.RechargeProgress : 0f;
 
-        // 스택 숫자: 정수 비교 → GC 없음
-        if (cur != _lastCharges)
-        {
-            _lastCharges = cur;
-        }
-
         // Fill: 임계값 비교로 불필요한 갱신 제거
         if (Mathf.Abs(fill - _lastFill) > FILL_THRESHOLD)
         {
@@ -185,7 +158,6 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
             int   cur  = _dodge.CurrentCharges;
             float fill = cur < _dodge.MaxCharges ? 1f - _dodge.RechargeProgress : 0f;
 
-            _lastCharges = cur;
             _lastFill    = fill;
             if (cooldownFill != null) cooldownFill.fillAmount = fill;
             UpdatePips(cur, _dodge.MaxCharges);

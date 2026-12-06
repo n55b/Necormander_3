@@ -30,8 +30,6 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
     public MinionDataSO Minion => _minion;
     public bool IsAvailable => !_consumed && (_item != null || _minion != null);
     public float HoldSeconds => _minion != null ? disassembleHoldSeconds : 0f;
-    public string InteractionPrompt => _minion != null ? $"F: 미니언 확인 · 길게: 분해 (체력 +{minionRecycleHeal})"
-        : _item != null ? "F: 습득" : "";
 
     public static GroundItem Drop(ItemSO item, Vector3 pos, bool scatter = true)
     {

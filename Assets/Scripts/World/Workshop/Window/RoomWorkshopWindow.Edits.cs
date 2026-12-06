@@ -18,7 +18,6 @@ public sealed partial class RoomWorkshopWindow
         if(nameField!=null && nameField.isFocused) nameField.DeactivateInputField();
         EndStroke();
     }
-    private void Save() => QuickSave();
     private void Play()
     {
         EndStroke();

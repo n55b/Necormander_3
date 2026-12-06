@@ -21,8 +21,6 @@ public class RoomRewardBox : MonoBehaviour, IInteractable
 
     private void OnEnable() => SpriteVisibility.Reveal(gameObject, .2f);
 
-    public string InteractionPrompt => "Open Reward Box";
-
     private void Awake()
     {
         _animator = GetComponent<Animator>();

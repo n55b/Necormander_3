@@ -522,7 +522,6 @@ public static class SaveCompatibilityCheck
         if (scene.name != "BattleScene") return;
         SceneManager.sceneLoaded -= ConfigureBattle;
         var manager = Object.FindFirstObjectByType<GameManager>();
-        manager.testMode_DisableAutoBattle = true;
         manager.playerStateUI = null; // HP is restored even when the scene has no bound HUD.
         Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(907);
     }

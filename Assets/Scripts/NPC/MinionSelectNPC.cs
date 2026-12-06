@@ -27,8 +27,6 @@ public class MinionSelectNPC : NPCBase
     private RewardSelectionUI _ui;
     private bool _isOpen;
 
-    public override string InteractionPrompt => "F : 소환수 선택";
-
     public override bool Interact(GameObject interactor)
     {
         if (_isOpen) return false;

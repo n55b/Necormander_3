@@ -119,7 +119,6 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
 
     public override void Execute(BaseEntity entity)
     {
-        UpdatePhase(entity); // 타겟 갱신 등
         if (this.archerCurrentState == ArcherState.Transitioning) return;
 
         if (entity.Target == null)
@@ -444,6 +443,43 @@ public class ArcherBossAIPatternSO : BossAIPatternSO
         {
             StopNavAgent(entity);
         }
+    }
+
+    // 방 안에서 플레이어와 가장 먼 지점(무작위 5곳 중). 궁수만 쓰므로 BossAIPatternSO 에서 이리 내렸다.
+    private Vector2 GetTacticalPosition(BaseEntity entity, Transform target)
+    {
+        RoomInstance room = GetCurrentRoom(entity);
+        if (room == null) return entity.transform.position;
+
+        Vector2 roomCenter = room.WorldCenter;
+        Vector2 extents = new Vector2(Mathf.Max(0, room.WorldSize.x / 2f - 2f), Mathf.Max(0, room.WorldSize.y / 2f - 2f)); // 벽에서 2만큼 띄움(월드 단위)
+
+        Vector2 bestPos = entity.transform.position;
+        float maxDist = -1f;
+
+        // 방 안의 랜덤한 위치 5개를 뽑아서 그 중 플레이어와 가장 먼 위치를 선택
+        for (int i = 0; i < 5; i++)
+        {
+            float randX = Random.Range(-extents.x, extents.x);
+            float randY = Random.Range(-extents.y, extents.y);
+            Vector2 candidate = roomCenter + new Vector2(randX, randY);
+
+            float distToPlayer = Vector2.Distance(candidate, entity.Target.position);
+            if (distToPlayer > maxDist)
+            {
+                maxDist = distToPlayer;
+                bestPos = candidate;
+            }
+        }
+        
+        // 갈 수 있는 경로인지 확인(NavMesh)
+        UnityEngine.AI.NavMeshHit hit;
+        if (UnityEngine.AI.NavMesh.SamplePosition(bestPos, out hit, 2f, entity.WalkableAreas))
+        {
+            return hit.position;
+        }
+
+        return bestPos;
     }
 
     private void ShootNormalArrow(BaseEntity entity, Vector2 targetPos)

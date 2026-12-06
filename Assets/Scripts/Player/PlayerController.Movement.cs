@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public partial class PlayerController
@@ -59,41 +58,20 @@ public partial class PlayerController
         UpdateLocomotionAnimation();
     }
 
-    public enum SpeedModifierSource
+    // 걷기 배율을 거는 곳은 평타(MeleeCombatController) 하나다. 슬로우 같은 디버프는 CharacterStatus.MoveSpeedMultiplier가
+    // stat.MOVESPEED에 따로 곱한다. 값이 있는 동안은 공격 중이라 방 질주도 막는다.
+    private float? _attackWalkScale;
+
+    /// <summary>평타 준비·휘두름 동안의 걷기 배율. 0 이하는 걷기를 바로 멈춘다(준비 한 걸음 동안).</summary>
+    public void SetAttackWalkScale(float scale)
     {
-        [UnityEngine.InspectorName("근접 공격")] MeleeAttack,
-        [UnityEngine.InspectorName("스킬")] Skill,
-        [UnityEngine.InspectorName("디버프")] Debuff
+        _attackWalkScale = scale;
+        if (scale <= 0f) StopLocomotion();
     }
 
-    private Dictionary<SpeedModifierSource, float> _speedModifiers = new Dictionary<SpeedModifierSource, float>();
+    public void ClearAttackWalkScale() => _attackWalkScale = null;
 
-    public void SetSpeedModifier(SpeedModifierSource source, float multiplier)
-    {
-        _speedModifiers[source] = multiplier;
-        if (multiplier <= 0f) StopLocomotion();
-    }
-
-    public void RemoveSpeedModifier(SpeedModifierSource source)
-    {
-        if (_speedModifiers.ContainsKey(source))
-        {
-            _speedModifiers.Remove(source);
-        }
-    }
-
-    public float SpeedMultiplier
-    {
-        get
-        {
-            float total = 1.0f;
-            foreach (var mult in _speedModifiers.Values)
-            {
-                total *= mult;
-            }
-            return total;
-        }
-    }
+    public float SpeedMultiplier => _attackWalkScale ?? 1f;
 
     [SerializeField, Range(1f, 2f)] private float clearedRoomSprint = 1.45f;
     private float roomWalkScale = 1f, nextSprintTrail;
@@ -147,7 +125,7 @@ public partial class PlayerController
         // 플레이어 rb에 외부에서 속도를 쓰는 코드는 없다(피격 밀림은 위 hurtTime 분기). 남은 속도는 걷기가 매 틱 덮는다.
         if (_rb == null) return;
         var room = MapGenerator.Instance != null ? MapGenerator.Instance.CurrentRoom : null;
-        bool sprint = room != null && room.CanSprintAt(_rb.position) && !_speedModifiers.ContainsKey(SpeedModifierSource.MeleeAttack);
+        bool sprint = room != null && room.CanSprintAt(_rb.position) && !_attackWalkScale.HasValue;
         roomWalkScale = sprint ? Mathf.MoveTowards(roomWalkScale, clearedRoomSprint, Time.fixedDeltaTime * 3f) : 1f;
         float speed = stat.MOVESPEED * SpeedMultiplier * roomWalkScale;
         if (IsGameplayPaused || IsCCed || speed <= 0f)
