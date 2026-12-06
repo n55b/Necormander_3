@@ -1,3 +1,5 @@
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+// git 프로세스 실행은 제작실(영구 삭제)과 DATA 굽기만 쓴다. 배포판에는 컴파일하지 않는다.
 using System.Diagnostics;
 using System.IO;
 
@@ -18,3 +20,4 @@ internal static class ProjectGit
         return result;
     }
 }
+#endif

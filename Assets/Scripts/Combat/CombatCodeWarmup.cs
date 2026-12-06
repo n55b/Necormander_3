@@ -1,4 +1,3 @@
-#if ENABLE_MONO && !UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Diagnostics;
@@ -6,6 +5,8 @@ using System.Reflection;
 using AstroNuts.Monsters;
 
 // Acquire native entry points during dungeon entry. No hits, random rolls or gameplay events run.
+// 파일 전체를 모든 빌드에서 컴파일해 아래 typeof 대상의 이름이 바뀌면 에디터에서 바로 깨지게 한다.
+// 실행은 GameManager의 `ENABLE_MONO && !UNITY_EDITOR` 호출부에서만 한다.
 internal static class CombatCodeWarmup
 {
     private static readonly Type[] Types =
@@ -51,4 +52,3 @@ internal static class CombatCodeWarmup
         ready = true;
     }
 }
-#endif

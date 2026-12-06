@@ -1,3 +1,5 @@
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+// 초안 쓰기·복구 파일·종료 훅은 제작실 전용이다. 배포판에는 체크아웃이 없어(Authoring=false) 닿지 않으므로 컴파일하지 않는다.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -41,7 +43,7 @@ internal static class DraftStore
                     var parts=pair.Key.Split('/');
                     if(parts.Length!=3 || parts[0]!="LISTS" || !parts[2].EndsWith(".json",StringComparison.Ordinal)) continue;
                     try{ if(JObject.Parse(pair.Value) is var data && data["type"]!=null && data["removed"]?.Value<bool>()!=true) added.Add(parts[1]+"/@"+Uri.EscapeDataString(parts[2].Substring(0,parts[2].Length-5))+"/"); }
-                    catch(Exception e) when(ProjectContentStore.IsDataError(e) || e is InvalidCastException){}
+                    catch(Exception e) when(ProjectContentStore.IsDataError(e)){}
                 }
                 return values.Properties().Select(p=>p.Name).Where(k=>!byPath.ContainsKey(k) && !added.Any(a=>k.StartsWith(a,StringComparison.Ordinal))).ToArray();
             }
@@ -179,11 +181,16 @@ internal static class DraftStore
         Refields(d);
         return ProjectParameters.When(d.entry.source);
     }
-    // 막힌 문서는 건너뛰고 제목을 돌려준다. 하나 때문에 [모두 저장]·[모두 저장 후 계속]이 통째로 멈추지 않게 한다.
+    // 막히거나 저장에 실패한 문서(충돌 포함)는 건너뛰고 "제목 · 까닭"을 돌려준다. 하나 때문에 [모두 저장]·[모두 저장 후 계속]이 통째로 멈추지 않게 한다.
     internal static List<string> SaveAll()
     {
         var skipped=new List<string>();
-        foreach(var d in Unsaved.ToArray()) if(d.Blocked!=null) skipped.Add(d.entry.Title); else Save(d);
+        foreach(var d in Unsaved.ToArray())
+        {
+            if(d.Blocked is string reason){ skipped.Add(d.entry.Title+" · "+reason); continue; }
+            try{ Save(d); }
+            catch(Exception e) when(ProjectContentStore.IsDataError(e)){ skipped.Add(d.entry.Title+" · "+e.Message); }
+        }
         return skipped;
     }
     // 화면이 연 초안 하나만 live다. 다른 초안은 저장값으로 돌아간다.
@@ -346,3 +353,4 @@ internal static class DraftStore
         Application.quitting-=Flush; Application.quitting+=Flush;
     }
 }
+#endif

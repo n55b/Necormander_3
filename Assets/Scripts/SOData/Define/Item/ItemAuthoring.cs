@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || LEVEL_WORKSHOP
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,7 +7,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 
 // 아이템 편집 규칙: 확인할 것(경고), 능력치·보정 방식 조합, 수치 표시 배율, 효과 종류 목록.
-// 제작실 아이템 화면이 쓴다. 런타임이라 플레이어 빌드의 제작판에서도 돈다.
+// 제작실 아이템·장비 화면 전용이다. 에디터와 제작판(LEVEL_WORKSHOP)에만 컴파일되고 일반 배포판에는 들어가지 않는다.
 public static class ItemAuthoring
 {
     // field: 화면이 그 줄로 가는 DATA 경로(효과는 "effects/@<id>/…", 상점 진열은 "상점 진열", 빈 문자열은 줄 없음).
@@ -123,3 +124,4 @@ public static class ItemAuthoring
         return list;
     }
 }
+#endif

@@ -5,6 +5,9 @@ using UnityEngine;
 /// <summary>Import art sprites without resampling or block compression.</summary>
 public sealed class PixelSpriteImportPolicy : AssetPostprocessor
 {
+    // 규칙을 바꾸면 올린다. 값이 바뀌면 Unity가 이 후처리기를 거치는 모든 텍스처를 다시 가져오므로 아트 동기화 커밋과 섞지 않는다.
+    public override uint GetVersion() => 1;
+
     private void OnPreprocessTexture()
     {
         if (assetImporter is not TextureImporter importer ||

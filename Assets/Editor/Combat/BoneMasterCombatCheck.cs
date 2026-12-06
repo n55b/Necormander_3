@@ -76,7 +76,8 @@ public static class BoneMasterCombatCheck
             Check(Mathf.Abs(bodySprite.bounds.min.y) <= 1f / 32f,
                 $"Idle 발이 원점 위로 떠 있지 않음 (현재 Y={bodySprite.bounds.min.y:0.###})");
             var shadow = prefab.transform.Find("Shadow").GetComponent<SpriteRenderer>();
-            Check(Mathf.Abs(shadow.bounds.center.y - prefab.transform.position.y) <= 1f / 32f, "그림자 중심과 발 기준점 일치");
+            // 2026-11-25부터 바닥 그림자는 GroundShadowField가 그리고 Enemy.prefab의 Shadow 렌더러는 꺼져 있다. 켜진 옛 그림자만 발 기준점과 맞춘다.
+            Check(!shadow.enabled || Mathf.Abs(shadow.bounds.center.y - prefab.transform.position.y) <= 1f / 32f, "그림자 중심과 발 기준점 일치(켜진 Shadow 렌더러만)");
             var motions = (BoneMasterController.AttackMotion[])typeof(BoneMasterController)
                 .GetField("attackMotions", Private).GetValue(source);
             Check(motions != null && motions.Length == 5, "공격 클립 5종 경고/타격 배선");

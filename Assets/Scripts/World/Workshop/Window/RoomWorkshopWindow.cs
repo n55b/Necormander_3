@@ -295,9 +295,14 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         // 입력만 하고 '적용'을 안 누른 값. 층을 저장한 뒤에 두어 잘못된 숫자 하나가 앞 단계를 막지 않게 한다.
         if(dataField!=null) AcceptParameter();
         var skipped=DraftStore.SaveAll();
-        foreach(var entry in pages) if(entry.Title!=null && entry.Dirty()) entry.Save();
+        // 페이지 저장도 하나가 실패해도 다음 페이지를 저장한다. 실패한 페이지는 Dirty로 남아 '모두 저장 후 계속'이 나가기를 계속 막는다.
+        foreach(var entry in pages)
+            if(entry.Title!=null && entry.Dirty())
+                try{ entry.Save(); }
+                // 페이지 저장은 데이터 오류 말고도 '비교한 뒤 저장하세요'(SaveArt) 같은 InvalidOperationException을 던진다. Safe와 같이 모두 받는다.
+                catch(Exception e){ skipped.Add(entry.Title+" · "+e.Message); Debug.LogWarning("[Workshop] "+entry.Title+" · "+e.Message); }
         Draw(page);
-        Say(skipped.Count==0 ? "열린 제작 문서를 모두 저장했습니다." : "이 판에 없는 항목 때문에 저장하지 못한 문서: "+string.Join(", ",skipped));
+        Say(skipped.Count==0 ? "열린 제작 문서를 모두 저장했습니다." : "저장하지 못한 문서: "+string.Join(", ",skipped));
     }
     // 화면 전체의 키 입력. 지도 입력은 지도 페이지의 Keys(UpdateMap, Input.cs)가 맡는다.
     private void Update()
@@ -360,7 +365,8 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         var go=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
         return go!=null && go.TryGetComponent<TMP_InputField>(out var field) && field.isFocused ? field : null;
     }
-    private static bool InputFocused()=>FocusedInput()!=null;
+    // 시험 장면의 WorkshopReturn·WorkshopTuning도 같은 판정으로 플레이어 입력을 멈춘다.
+    internal static bool InputFocused()=>FocusedInput()!=null;
     private static void CommitPendingInputs()=>FocusedInput()?.DeactivateInputField();   // onEndEdit로 인라인 입력을 확정한다
 }
 #endif

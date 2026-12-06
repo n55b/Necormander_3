@@ -36,13 +36,17 @@ public sealed class WorkshopCatalog : ScriptableObject
     public Cluster[] clusters = Array.Empty<Cluster>();
     public Cluster FindCluster(string id) => Array.Find(clusters, entry => entry.id == id);
 
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+    // 원본 TTF(약 22MB)는 제작실의 자유 입력만 쓴다. 배포판에서는 필드가 없어 Resources 카탈로그가 글꼴을 끌고 들어가지 않는다.
     [Serializable] public sealed class EditableFont { public TMPro.TMP_FontAsset bitmap; public Font source; }
     public EditableFont[] editableFonts = Array.Empty<EditableFont>();
+#endif
     private readonly Dictionary<TMPro.TMP_FontAsset,TMPro.TMP_FontAsset> liveFonts = new();
 
     // Only free-form author text needs glyphs outside the shipped static atlas.
     internal TMPro.TMP_FontAsset FontForInput(TMPro.TMP_FontAsset bitmap)
     {
+#if UNITY_EDITOR || LEVEL_WORKSHOP
         if (liveFonts.TryGetValue(bitmap,out var face) && face!=null) return face;
         var entry=Array.Find(editableFonts,item=>item.bitmap==bitmap);
         if (entry?.source==null) return bitmap;
@@ -53,6 +57,9 @@ public sealed class WorkshopCatalog : ScriptableObject
         face.atlasTexture.wrapMode=TextureWrapMode.Clamp;
         liveFonts[bitmap]=face;
         return face;
+#else
+        return bitmap;   // 배포판에는 원본 TTF가 없다
+#endif
     }
 
     internal void ReleaseInputFonts()
@@ -71,6 +78,7 @@ public sealed class WorkshopCatalog : ScriptableObject
     public GameObject pouchPreview;
 
     private static WorkshopCatalog loaded;
+    private static Dictionary<string,UnityEngine.Object> buildAssets;   // 빌드 씬의 DATA 키 표(ProjectParameterBindings.assets). 카탈로그보다 먼저 본다
     private static AssetRef[] indexedAssets;
     private static Dictionary<string,UnityEngine.Object> assetsByKey;
     private static Dictionary<UnityEngine.Object,string> keysByAsset;
@@ -97,8 +105,18 @@ public sealed class WorkshopCatalog : ScriptableObject
         IndexAssets();
         return keysByAsset.TryGetValue(asset, out var key) ? key : null;
     }
+    // 빌드가 씬마다 넣은 키 표를 더한다. null이면 비운다(SubsystemRegistration).
+    internal static void AddBuildAssets(AssetRef[] table)
+    {
+        if (table == null) { buildAssets = null; return; }
+        buildAssets ??= new Dictionary<string,UnityEngine.Object>(StringComparer.Ordinal);
+        foreach (var entry in table)
+            if (entry?.asset != null && !string.IsNullOrEmpty(entry.key)) buildAssets[entry.key] = entry.asset;
+    }
     internal static UnityEngine.Object FindAsset(string key, Type type)
     {
+        // 빌드 표에 있으면 카탈로그(방 프리팹 전체)를 읽지 않는다. 없으면 예전처럼 카탈로그에서 찾는다.
+        if (key != null && buildAssets != null && buildAssets.TryGetValue(key, out var built) && type.IsInstanceOfType(built)) return built;
         IndexAssets();
         if (key != null && assetsByKey.TryGetValue(key, out var asset) && type.IsInstanceOfType(asset)) return asset;
         throw new System.IO.InvalidDataException("원본 카탈로그에 없는 그림·소리입니다. 원본 카탈로그를 다시 구우세요: " + key);

@@ -9,6 +9,10 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 /// <summary>원본을 저장하지 않고 배경 배선/대비/큰 지도와 전투 HUD 배경 크기를 검사한다.</summary>
 public static class MiniMapCheck
 {
+    // Room_Normal 7 지형이 만드는 UI 오브젝트 수의 상한. 기계와 무관한 결정적 값이다(작업_검증.md 성능 기준선, 2026-11-25 Room_Normal 7: 1,608개 → 1개 메시).
+    // 미니맵 그리기를 의도적으로 바꾸면 -Suite Performance 로그의 '{objects} UI objects'로 같은 커밋에서 고친다.
+    private const int MaxTerrainObjects = 1;
+
     [MenuItem("Tools/Map/Measure MiniMap Terrain")]
     public static void MeasureTerrain()
     {
@@ -44,6 +48,7 @@ public static class MiniMapCheck
             markerTime.Stop();
             Array.Sort(drawTimes);
             Check(objects > 0, "Terrain benchmark must draw the room");
+            Check(objects <= MaxTerrainObjects, $"{room.name} terrain must stay within {MaxTerrainObjects} UI objects (now {objects})");
             CheckTerrainPixels(uiRoot.scene);
             Debug.Log(FormattableString.Invariant(
                 $"[MiniMapCheck] {room.name}: {objects} UI objects, construction median {drawTimes[2]:F3} ms, 2000 marker updates {markerTime.Elapsed.TotalMilliseconds:F3} ms"));

@@ -188,27 +188,49 @@ public static class WorkshopBuild
         hash.TransformFinalBlock(Array.Empty<byte>(),0,0);
         return BitConverter.ToString(hash.Hash).Replace("-","");
     }
+    internal const string WorkshopProfilePath="Assets/Settings/Build Profiles/Workshop Windows.asset";
+    // 빌드 도중 Unity가 죽으면 finally가 돌지 않아 ProjectSettings에 'Level Workshop'이 남고 세이브·PlayerPrefs 경로가 바뀐다.
+    // 바꾸기 전 원래 이름을 Library에 적어 두고, 다음 에디터 로드에서 남아 있으면 되돌린다.
+    private const string PendingPlayerNames="Library/WorkshopBuild.PlayerNames.txt";
+
+    [InitializeOnLoadMethod]
+    private static void RestorePlayerNamesAfterCrash()
+    {
+        if (!File.Exists(PendingPlayerNames)) return;
+        var names=File.ReadAllLines(PendingPlayerNames);
+        if (names.Length>=2) { PlayerSettings.companyName=names[0]; PlayerSettings.productName=names[1]; }
+        File.Delete(PendingPlayerNames);
+    }
+
+    // 정의(LEVEL_WORKSHOP·UNIVERSAL_PROFILING_NO_ALLOC)와 대상은 Workshop Windows 프로필이 정한다. 활성 프로필(배포 DEMO_BUILD)이 섞이지 않는다.
+    // UNIVERSAL_PROFILING_NO_ALLOC: URP의 카메라별 샘플러 캐시가 렌더한 미리보기 카메라마다 키를 남기지 않게 한다.
+    // 이 프로필을 활성으로 만들지 않는다. 활성이면 에디터에도 LEVEL_WORKSHOP이 붙는다.
     [MenuItem("Tools/제작실/Windows 제작판 빌드")]
     public static void BuildWindows()
     {
         Bake();
-        var options=new BuildPlayerOptions {
-            scenes=EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).Append(WorkshopTrial.ScenePath).Distinct().ToArray(),
-            locationPathName="Builds/LevelWorkshop/Windows/NecromanderWorkshop.exe",target=BuildTarget.StandaloneWindows64,
-            // URP's per-camera sampler cache keeps a key for every preview camera ever rendered.
-            extraScriptingDefines=new[]{"LEVEL_WORKSHOP","UNIVERSAL_PROFILING_NO_ALLOC"}
-        };
+        var profile=AssetDatabase.LoadAssetAtPath<UnityEditor.Build.Profile.BuildProfile>(WorkshopProfilePath)
+            ?? throw new FileNotFoundException(WorkshopProfilePath);
+        // 매 빌드마다 현재 빌드 설정 장면 + 시험 장면으로 다시 채운다. 내용이 같으면 저장해도 차이가 없다.
+        profile.overrideGlobalScenes=true;
+        profile.scenes=EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).Append(WorkshopTrial.ScenePath).Distinct()
+            .Select(path=>new EditorBuildSettingsScene(path,true)).ToArray();
+        // ponytail: 회사·제품명은 프로필의 '플레이어 설정 사용자 지정'(공개 API 없음, Build Profiles 창에서만 설정)으로 옮기면 이 교체가 사라진다.
+        // 그 전까지는 전역 PlayerSettings를 잠시 바꾸고 Library 기록으로 충돌 뒤 복구를 보장한다.
         string product=PlayerSettings.productName, company=PlayerSettings.companyName;
+        File.WriteAllLines(PendingPlayerNames,new[]{company,product});
         try
         {
             PlayerSettings.companyName="Necromander";
             PlayerSettings.productName="Level Workshop";
+            var options=new BuildPlayerWithProfileOptions { buildProfile=profile, locationPathName="Builds/LevelWorkshop/Windows/NecromanderWorkshop.exe" };
             if(BuildPipeline.BuildPlayer(options).summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException("Workshop player build failed.");
         }
         finally
         {
             PlayerSettings.productName=product; PlayerSettings.companyName=company;
+            File.Delete(PendingPlayerNames);
         }
     }
 }

@@ -22,14 +22,18 @@ public static class PresentationRegressionCheck
     private const string Running = "PresentationRegressionCheck.Running";
     private static IEnumerator checks;
     private static double deadline;
+    // 'Verification.ArtDirection'은 Play 진입 때 한 번 읽어 실행 내내 고정한다. 예전에는 중간 검사(TakeRequest)가 지워서
+    // 그 뒤 검사들이 같은 실행 안에서 다른 값을 봤다(D2-083). 지우는 곳은 Exit 하나다.
+    internal static bool ArtDirection { get; private set; }
 
     static PresentationRegressionCheck()
     {
         EditorApplication.playModeStateChanged += state =>
         {
             if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running, false)) return;
+            ArtDirection = SessionState.GetBool(ArtDirectionPlayModeCheck.Request, false);
             checks = Verify();
-            deadline = EditorApplication.timeSinceStartup + (SessionState.GetBool("Verification.ArtDirection",false) ? 300 : 120);
+            deadline = EditorApplication.timeSinceStartup + (ArtDirection ? 300 : 120);
             EditorApplication.update += Tick;
         };
     }
@@ -74,6 +78,7 @@ public static class PresentationRegressionCheck
     {
         EditorApplication.update -= Tick;
         SessionState.EraseBool(Running);
+        SessionState.EraseBool(ArtDirectionPlayModeCheck.Request);
         EditorApplication.Exit(code);
     }
 
@@ -397,7 +402,7 @@ public static class PresentationRegressionCheck
                 var finalGear = ArtDirectionPlayModeCheck.VerifyFinalEquipment(camera, GameManager.Instance.PLAYERCONTROLLER);
                 try { while (finalGear.MoveNext()) yield return finalGear.Current; }
                 finally { (finalGear as IDisposable)?.Dispose(); }
-                if (SessionState.GetBool("Verification.ArtDirection", false))
+                if (ArtDirection)
                 {
                     var warning = CaptureEnemyWarning(camera);
                     try { while (warning.MoveNext()) yield return warning.Current; }
@@ -454,8 +459,37 @@ public static class PresentationRegressionCheck
                 while (hit.MoveNext()) yield return hit.Current;
                 var spread = VerifyEntryStrikeSpread();
                 while (spread.MoveNext()) yield return spread.Current;
+                // 주머니·조명·아트 방향·카메라 충격 검사를 PlayerControl 안에서 빼서 나란히 부른다. 안에 있으면 실패가
+                // PlayerControl 이름으로 보고되고 중첩 이터레이터의 finally가 돌지 않을 수 있었다(D2-047). 각자 Dispose한다.
+                using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+                {
+                    if (PouchUI.Instance != null)
+                    {
+                        var livePouch = InventoryUICheck.CheckLivePouch(pad.mouse, camera);
+                        try { while (livePouch.MoveNext()) yield return livePouch.Current; }
+                        finally { (livePouch as IDisposable)?.Dispose(); }
+                    }
+                    var lighting = LightingPanelCheck.Run(camera, pad.keyboard, pad.mouse);
+                    try { while (lighting.MoveNext()) yield return lighting.Current; }
+                    finally { (lighting as IDisposable)?.Dispose(); }
+                }
                 var controls = PlayerControlPlayModeCheck.Run(camera);
-                while (controls.MoveNext()) yield return controls.Current;
+                try { while (controls.MoveNext()) yield return controls.Current; }
+                finally { (controls as IDisposable)?.Dispose(); }
+                // 카메라 충격 검사는 바로 앞 PlayerControl의 허수아비 실타격이 남긴 화면 효과 기록을 읽는다.
+                // 그 사이에는 원래 순서대로 아트 방향 검사만 둔다.
+                using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+                {
+                    if (ArtDirection)
+                    {
+                        var direction = ArtDirectionPlayModeCheck.Verify(camera, (pressed, point) => pad.ClickWorld(camera, pressed, point));
+                        try { while (direction.MoveNext()) yield return direction.Current; }
+                        finally { (direction as IDisposable)?.Dispose(); }
+                    }
+                    var effects = CameraImpactPlayModeCheck.Run(camera);
+                    try { while (effects.MoveNext()) yield return effects.Current; }
+                    finally { (effects as IDisposable)?.Dispose(); }
+                }
                 var dodge = VerifyProjectileDodge(GameManager.Instance.PLAYERCONTROLLER);
                 while (dodge.MoveNext()) yield return dodge.Current;
                 var choices = VerifyCompanionChoices(camera);
@@ -1420,6 +1454,10 @@ public static class PresentationRegressionCheck
         Require(npc != null && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject), "village companion selector opens");
         var picker = Object.FindFirstObjectByType<RewardSelectionUI>();
         var before = LocalizationSettings.SelectedLocale;
+        // 이 검사는 카드 선택·교체로 소환수 두 칸을 바꾼다. 뒤 검사가 바뀐 장착에 기대지 않게 finally에서 되돌린다.
+        var inventory = InventoryManager.Instance;
+        var savedSlots = new MainMinionDataSO[InventoryManager.SLOT_COUNT];
+        for (int i = 0; i < savedSlots.Length; i++) savedSlots[i] = inventory.GetSummonAt(i);
         try
         {
             foreach (var language in new[] { "ko", "en" })
@@ -1432,8 +1470,16 @@ public static class PresentationRegressionCheck
                 var cards = picker.GetComponentsInChildren<RewardCard>();
                 // UI 키트(68334e74)가 선택 창의 머리글(heading)과 건너뛰기 판(RewardSkipSurface)을 뺐다. 카드 수와 글자만 본다.
                 Require(cards.Length == 3, language + " three village choices");
-                Require(labels.Any(l => l.text.Contains(language == "ko" ? "돌진 인형" : "Dash Doll")) &&
-                    labels.Any(l => l.text.Contains(language == "ko" ? "회전 난타" : "Spinning Flurry")), "localized names and skill text");
+                // 기대 문구는 카드가 받은 후보 데이터(이름·설명 첫 줄의 스킬 이름)를 지금 언어로 읽어 만든다. 콘텐츠 이름을 바꿔도 깨지지 않는다.
+                foreach (var candidate in Candidates(picker))
+                {
+                    var data = candidate.displayData;
+                    string name = data.localizedItemName != null && !data.localizedItemName.IsEmpty ? data.localizedItemName.GetLocalizedString() : data.itemName;
+                    string body = data.localizedDescription != null && !data.localizedDescription.IsEmpty ? data.localizedDescription.GetLocalizedString() : data.description;
+                    string skill = Plain(body.Split('\n')[0]);
+                    Require(labels.Any(l => Plain(l.text).Contains(name)) && labels.Any(l => Plain(l.text).Contains(skill)),
+                        $"{language} localized name '{name}' and skill text '{skill}'");
+                }
                 foreach (var label in labels) VerifyPixelLabel(label);
                 foreach (var card in cards)
                 {
@@ -1472,9 +1518,10 @@ public static class PresentationRegressionCheck
             for (float end = Time.realtimeSinceStartup + 1f; skip.gameObject.activeInHierarchy && Time.realtimeSinceStartup < end;) yield return null;
             Require(!skip.gameObject.activeInHierarchy && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject),
                 "keyboard Skip closes the picker and permits reopening");
-            var cardButton = picker.GetComponentsInChildren<RewardCard>()[2].GetComponent<Button>();
-            ExecuteEvents.Execute(cardButton.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
-            Require(InventoryManager.Instance.MainSummon != null && InventoryManager.Instance.MainSummon.minionName == "전사", "submit equips the selected companion");
+            var thirdCard = picker.GetComponentsInChildren<RewardCard>()[2];
+            var chosen = (MainMinionDataSO)Candidates(picker)[(int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(thirdCard)].rawData;
+            ExecuteEvents.Execute(thirdCard.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+            Require(chosen != null && InventoryManager.Instance.MainSummon == chosen, "submit equips the selected companion");
             var template = AssetDatabase.LoadAssetAtPath<RewardSelectionUI>("Assets/Prefabs/UI/Reward Selection/EquipmentUpgradeSelectionUI.prefab");
             var shop = Object.Instantiate(template, picker.transform.parent, false);
             try
@@ -1503,7 +1550,6 @@ public static class PresentationRegressionCheck
                 Require(Mathf.Abs(point.x-320) <= 1, "single regular reward is centered");
             }
             finally { shop.Hide(); Object.Destroy(shop.gameObject); }
-            var inventory = InventoryManager.Instance;
             LocalizationSettings.SelectedLocale = LocalizationSettings.AvailableLocales.Locales.First(l => l.Identifier.Code == "ko");
             var mage = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/IceMage Minion.asset");
             var doll = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/DashDoll Minion.asset");
@@ -1535,8 +1581,24 @@ public static class PresentationRegressionCheck
             swap.Select(MainMinionSelectionAction.ActionKind.Replace);
             Require(!swap.IsOpen && inventory.GetSummonAt(slot) == doll, "replacement equips the chosen slot");
         }
-        finally { LocalizationSettings.SelectedLocale = before; }
+        finally
+        {
+            LocalizationSettings.SelectedLocale = before;
+            // 같은 계열 중복 장착은 거부되므로 두 칸을 먼저 비우고 되돌린다.
+            for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, null);
+            for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, savedSlots[i]);
+        }
     }
+
+    private static System.Collections.Generic.List<RewardCandidate> Candidates(RewardSelectionUI picker)
+    {
+        var list = (System.Collections.Generic.List<RewardCandidate>)VerifyKit.Field(typeof(RewardSelectionUI), "_currentCandidates").GetValue(picker);
+        Require(list != null, "selection UI holds its current candidates");
+        return list;
+    }
+
+    // 리치 텍스트 태그(<fx>·<color>·키워드 <link>)를 걷어 화면 글자만 비교한다.
+    private static string Plain(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]+>", "");
 
     private static bool UsesPixelGlyphs(TextMeshProUGUI label) =>
         label.font != null && label.TryGetComponent<PixelText>(out _) && !label.enableAutoSizing &&
@@ -1579,7 +1641,7 @@ public static class PresentationRegressionCheck
             property.SetValue(null,preview);
             Time.timeScale = speed;
         }
-        if (scene == "VillageScene" && SessionState.GetBool("Verification.ArtDirection",false) && speed > 0)
+        if (scene == "VillageScene" && ArtDirection && speed > 0)
         {
             var camera = PixelArtUpscaleRig.RenderCamera;
             var brain = camera.GetComponent<CinemachineBrain>();
@@ -1618,23 +1680,7 @@ public static class PresentationRegressionCheck
         File.WriteAllBytes(path, image.EncodeToPNG());
     }
 
-    internal static Texture2D ReadFrame(RenderTexture frame, TextureFormat format = TextureFormat.RGBA32)
-    {
-        var previous = RenderTexture.active;
-        var image = new Texture2D(frame.width, frame.height, format, false);
-        try
-        {
-            RenderTexture.active = frame;
-            image.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
-            return image;
-        }
-        catch
-        {
-            Object.Destroy(image);
-            throw;
-        }
-        finally { RenderTexture.active = previous; }
-    }
+    internal static Texture2D ReadFrame(RenderTexture frame, TextureFormat format = TextureFormat.RGBA32) => VerifyKit.Read(frame, format);
 
     /// <summary>휠 한 칸은 설명을 글 한 줄만큼, 즉시 점프하지 않고 짧게 미끄러지며 내린다(SmoothWheelScroll).</summary>
     internal static IEnumerator VerifyWheelStep(ScrollRect scroll, string what)

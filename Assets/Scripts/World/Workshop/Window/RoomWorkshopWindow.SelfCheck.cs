@@ -15,7 +15,8 @@ using UnityEngine.UI;
 // folder (drafts and stamps), restores every option it touches, and shows a pass/fail list at the end.
 // The user's rooms, drafts and stamps are never read for writing: the folders are swapped before the first step.
 // -Suite Workshop (WorkshopSelfCheckMenu.RunBatch) runs it in the isolated verification copy: after the rooms it also runs the
-// status, item, monster, minion, equipment and presentation screen checks, which save to that copy's DATA, then writes Logs/Verification/workshop-self-check.txt and exits 0 or 1.
+// status, item, monster, minion, equipment, presentation and sound screen checks, which save to that copy's DATA, and exits 0 or 1.
+// In batch mode every result line is appended to Logs/Verification/workshop-self-check.txt as it happens, so a hang or crash keeps the lines so far.
 public sealed partial class RoomWorkshopWindow
 {
     internal WorkshopPreview CheckPreview => preview;
@@ -232,7 +233,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             .OrderBy(f => f).Select(f => Path.GetFileName(f) + "@" + File.GetLastWriteTimeUtc(f).Ticks + "/" + new FileInfo(f).Length));
         return List(WorkshopDrafts.Folder) + "|" + List(DraftStore.UserFolder) + "|" + List(WorkshopStamp.Folder) + "|" + WorkshopPreview.Juice + WorkshopTrial.WalkMode +
             "|" + PlayerPrefs.GetString(RoomWorkshopWindow.FavoritesKey, "") + "|" + PlayerPrefs.GetString(RoomWorkshopWindow.RecentKey, "") +
-            "|" + PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1);
+            "|" + PlayerPrefs.GetInt(RoomWorkshopWindow.StripOpenKey, 1) + "|" + PlayerPrefs.GetString(RoomWorkshopWindow.RecentWorkKey, "");
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -247,8 +248,17 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     private static RoomWorkshopWindow Window => FindObjectOfType<RoomWorkshopWindow>();
 
-    private void Pass(string name, string detail) => results.Add((true, name, detail));
-    private void Fail(string name, string detail) => results.Add((false, name, detail));
+    // -Suite Workshop reads the exit code; the list sits next to the other verification logs (relative to the project root).
+    private const string ResultFile = "Logs/Verification/workshop-self-check.txt";
+    private void Pass(string name, string detail) => Add(true, name, detail);
+    private void Fail(string name, string detail) => Add(false, name, detail);
+    // 배치에서는 줄마다 바로 파일에 덧붙인다: 점검이 멈추거나 편집기가 죽어도(스위트 시간 초과) 거기까지의 결과가 남는다(D1-017).
+    private void Add(bool ok, string name, string detail)
+    {
+        results.Add((ok, name, detail));
+        if (Application.isBatchMode) File.AppendAllText(ResultFile, Line(ok, name, detail) + "\n");
+    }
+    private static string Line(bool ok, string name, string detail) => (ok ? "통과 · " : "실패 · ") + name + (detail.Length > 0 ? " — " + detail : "");
     private void Run(string name, Func<string> body)
     {
         try
@@ -285,6 +295,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     private IEnumerator Start()
     {
+        if (Application.isBatchMode) { Directory.CreateDirectory(Path.GetDirectoryName(ResultFile)); File.Delete(ResultFile); }
         background = Application.runInBackground;
         Application.runInBackground = true;
         juice = WorkshopPreview.Juice; walk = WorkshopTrial.WalkMode;
@@ -309,24 +320,29 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null; yield return null;
 
         Run("출구 통로 · 빈 칸 표시와 경고", CheckPassages);
-        yield return RedrawChecks();
-        yield return CoverageChecks();
-        yield return StripChecks();
-        yield return TextChecks();
-        yield return EffectChecks();
-        yield return ScatterChecks();
-        yield return StampChecks();
-        yield return LibraryChecks();
-        yield return EncounterChecks();
-        yield return CameraChecks();
-        yield return LinkChecks();
-        yield return ComparisonChecks();
-        yield return PassageChecks();
-        yield return TrialGateChecks();
-        yield return TrialChecks();
-        yield return HintChecks();
-        yield return HelpChecks();
-        yield return ScreenChecks();
+        Run("계산식 · 아주 긴 부호는 거부하고 멈추지 않음", () =>
+            WorkshopMath.TryEvaluate(new string('-', 200000) + "1", out _) ? "20만 자 부호 식을 받아들였습니다." :
+            !WorkshopMath.TryEvaluate("--(1+2)*2", out double nested) || nested != 6 ? "--(1+2)*2 가 6이 아닙니다." : null);
+        // 방 묶음도 Stage로 돈다: 묶음 안의 예외 하나가 Finish까지 막아 결과 없이 스위트 시간 초과로 끝나지 않게, 실패 한 줄을 남기고 다음 묶음으로 간다(D1-018).
+        // DATA에 쓰지 않으므로 되돌리기(recover)는 하지 않는다. 시험 묶음은 씬을 세 번 오가 시간을 더 준다.
+        yield return Stage("방 · 다시 그리기", RedrawChecks(), 120, recover: false);
+        yield return Stage("방 · 레이어 표시", CoverageChecks(), 120, recover: false);
+        yield return Stage("방 · 재료 줄", StripChecks(), 120, recover: false);
+        yield return Stage("방 · 글자", TextChecks(), 120, recover: false);
+        yield return Stage("방 · 효과", EffectChecks(), 120, recover: false);
+        yield return Stage("방 · 흩뿌리기", ScatterChecks(), 120, recover: false);
+        yield return Stage("방 · 도장", StampChecks(), 120, recover: false);
+        yield return Stage("방 · 재료 목록", LibraryChecks(), 120, recover: false);
+        yield return Stage("방 · 전투 설정", EncounterChecks(), 120, recover: false);
+        yield return Stage("방 · 카메라", CameraChecks(), 120, recover: false);
+        yield return Stage("방 · 연결", LinkChecks(), 120, recover: false);
+        yield return Stage("방 · 비교", ComparisonChecks(), 120, recover: false);
+        yield return Stage("방 · 출구 통로", PassageChecks(), 120, recover: false);
+        yield return Stage("방 · 시험 관문", TrialGateChecks(), 300, recover: false);
+        yield return Stage("방 · 시험", TrialChecks(), 300, recover: false);
+        yield return Stage("방 · 상태 줄 안내", HintChecks(), 120, recover: false);
+        yield return Stage("방 · 단축키 표", HelpChecks(), 120, recover: false);
+        yield return Stage("방 · 화면 열기", ScreenChecks(), 300, recover: false);
         if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
@@ -478,6 +494,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         });
 
         var map3 = window.CheckPreview.Map(3);
+        if (map3 == null) { Fail("레이어 표시 · 통행 불가 레이어", "통행 불가 레이어가 없습니다."); yield break; }
         var spot = map3.WorldToCell(window.CheckPreview.Ground.GetCellCenterWorld(new Vector3Int(3, -3, 0)));
         var extra = new[] { spot, spot + Vector3Int.right, spot + Vector3Int.right * 2 };
         var block = ScriptableObject.CreateInstance<Tile>();
@@ -1343,6 +1360,14 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (hp.CurHP < hp.MaxHP) return "체력이 " + hp.CurHP + "/" + hp.MaxHP + "입니다.";
             return TestRoom().isCleared && Enemies() == 0 ? null : "걷기 모드가 유지되지 않았습니다.";
         });
+        // 다시 시작 = 끝난 시험 + 새 시험. 시험 세이브는 고정 폴더 하나를 시작할 때 비우므로 시험마다 GUID 폴더가 쌓이지 않는다(D1-089).
+        Run("시험 · 시험 세이브는 고정 폴더 하나(다시 시작해도 쌓이지 않음)", () =>
+        {
+            string folder = Path.Combine(Application.temporaryCachePath, "WorkshopTrial");
+            if (WorkshopTrial.SaveFolder != folder) return "시험 세이브 폴더가 " + WorkshopTrial.SaveFolder + "입니다.";
+            int left = Directory.Exists(folder) ? Directory.GetDirectories(folder).Length : 0;
+            return left == 0 ? null : "시험 세이브 폴더 안에 하위 폴더 " + left + "개가 남았습니다.";
+        });
         WorkshopTrial.WalkMode = false;
         yield return Reload(() => WorkshopTrial.Restart());
         yield return Until(() => Enemies() > 0, 10);
@@ -1536,8 +1561,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         pick.onClick.Invoke();
         var rows = window.CheckScreenMenu;
         window.CheckButton(RoomWorkshopWindow.ScreenPick)?.onClick.Invoke();
-        string[] expected = { "게임 콘텐츠", "탭/플레이어", "탭/상태이상", "탭/아이템", "탭/몬스터", "탭/소환수", "탭/장비", "탭/화면·연출", "탭/사운드" };
-        if (!rows.SequenceEqual(expected)) return "목록 행이 " + string.Join(", ", rows) + "입니다.";
+        if (!rows.SequenceEqual(WorkshopStatusCheck.ScreenMenu)) return "목록 행이 " + string.Join(", ", rows) + "입니다.";
         return window.CheckTabMenu ? "다시 눌러도 목록이 닫히지 않았습니다." : null;
     }
 
@@ -1570,20 +1594,39 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     // ---------- content screens (batch only) ----------
 
     // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck, WorkshopPresentationCheck and WorkshopSoundCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
-    // Both start from [처음 화면], which the room list header has.
+    // All seven start from [처음 화면], which the room list header has. Each starts in the workshop (Home) on the DATA the stage before restored (Stage).
     private IEnumerator ContentChecks()
     {
+        // 방 묶음(recover:false)이 시험장이나 다른 씬에서 실패·시간 초과로 끝났어도 콘텐츠 단계 일곱 개가 모두 실패하지 않게 먼저 제작실로 돌아온다.
+        yield return Home();
         if (Window == null) { Fail("콘텐츠 · 준비", "시험 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
         Window.CheckFinish();
         Window.CheckShowList();
         yield return null;
-        yield return Stage("콘텐츠 · 상태이상 화면", WorkshopStatusCheck.Run());
-        yield return Stage("콘텐츠 · 아이템 화면", WorkshopItemCheck.Run());
-        yield return Stage("콘텐츠 · 몬스터 화면", WorkshopMonsterCheck.Run(Capture("monsters")), 600);
-        yield return Stage("콘텐츠 · 플레이어·소환수 화면", WorkshopMinionCheck.Run(Capture("minions")), 600);
-        yield return Stage("콘텐츠 · 장비 화면", WorkshopEquipmentCheck.Run(Capture("equipment")), 600);
-        yield return Stage("콘텐츠 · 화면·연출 화면", WorkshopPresentationCheck.Run(Capture("presentation")), 600);
-        yield return Stage("콘텐츠 · 사운드 화면", WorkshopSoundCheck.Run(Capture("sound")), 600);
+        var stages = new (string name, Func<IEnumerator> body, float seconds)[]
+        {
+            ("콘텐츠 · 상태이상 화면", () => WorkshopStatusCheck.Run(Capture("status")), 300),
+            ("콘텐츠 · 아이템 화면", () => WorkshopItemCheck.Run(Capture("items")), 300),
+            ("콘텐츠 · 몬스터 화면", () => WorkshopMonsterCheck.Run(Capture("monsters")), 600),
+            ("콘텐츠 · 플레이어·소환수 화면", () => WorkshopMinionCheck.Run(Capture("minions")), 600),
+            ("콘텐츠 · 장비 화면", () => WorkshopEquipmentCheck.Run(Capture("equipment")), 600),
+            ("콘텐츠 · 화면·연출 화면", () => WorkshopPresentationCheck.Run(Capture("presentation")), 600),
+            ("콘텐츠 · 사운드 화면", () => WorkshopSoundCheck.Run(Capture("sound")), 600),
+        };
+        foreach (var stage in stages)
+        {
+            yield return Home();   // 앞 단계가 시험장에서 끝났으면 여기서 한 번 돌아온다(검사마다 복사하던 [편집으로] 대기를 모았다)
+            yield return Stage(stage.name, stage.body(), stage.seconds);
+        }
+    }
+    // 시험 중이거나 다른 씬이면 제작실로 돌아와 창이 뜰 때까지 기다린다. 이미 제작실이면 바로 끝난다.
+    private IEnumerator Home()
+    {
+        if (!WorkshopTrial.Active && SceneManager.GetActiveScene().name == WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading && Window != null) yield break;
+        yield return Until(() => !UnityNote.SceneLoader.IsLoading, 60);
+        if (WorkshopTrial.Active || SceneManager.GetActiveScene().name != WorkshopTrial.SceneName) WorkshopTrial.Open();
+        yield return Until(() => SceneManager.GetActiveScene().name == WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading && Window != null, 60);
+        yield return null; yield return null;
     }
     // 콘텐츠 검사의 캡처 Logs/Verification/<prefix>-<n>.png(시험 도구막대가 HUD와 겹치는지 눈으로 본다, P3 명세 위험 17).
     // 월드·HUD·제작실 캔버스가 함께 그려지는 논리 프레임(PixelArtUpscaleRig.Output.Frame)을 읽는다.
@@ -1605,13 +1648,15 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // The content checks throw at the first broken step. Their nested waits run here, not as Unity sub-coroutines,
     // so a throw at any depth ends only this stage; Dispose then runs the pending finally blocks (virtual input devices).
-    private IEnumerator Stage(string name, IEnumerator body, float seconds = 300)
+    // recover: 콘텐츠 단계(DATA에 쓴다)는 통과해도 끝에서 DATA를 시작 전 바이트로 되돌려 모든 단계가 같은 DATA에서 시작하고(X08-04),
+    // 실패하면 Recover가 시험·모달·초안까지 정리한다. 방 묶음(false)은 DATA에 쓰지 않아 실패 한 줄만 남기고 넘어간다.
+    private IEnumerator Stage(string name, IEnumerator body, float seconds = 300, bool recover = true)
     {
         var stack = new Stack<IEnumerator>();
         stack.Push(body);
         float end = Time.realtimeSinceStartup + seconds;
         string failure = null;
-        var data = DataFiles();
+        var data = recover ? DataFiles() : default;
         while (stack.Count > 0)
         {
             object current;
@@ -1625,9 +1670,18 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (current is IEnumerator nested) stack.Push(nested); else yield return current;
         }
         foreach (var open in stack) (open as IDisposable)?.Dispose();
-        if (failure == null) { Pass(name, ""); yield break; }
-        Fail(name, failure);
-        yield return Recover(data);
+        if (failure == null) Pass(name, ""); else Fail(name, failure);
+        if (!recover) yield break;
+        if (failure != null) { yield return Recover(data); yield break; }
+        // 통과한 단계가 남긴 DATA(저장해 본 값·새 콘텐츠)도 되돌린다. 단계가 직접 하던 정리 줄 대신이다. 되돌린 파일은 로그에 남겨 누수가 보이게 한다.
+        var restored = RestoreData(data);
+        if (restored.Length == 0) yield break;
+        Debug.Log("[자동 점검] " + name + " 뒤 DATA를 시작 전으로 되돌렸습니다: " + string.Join(", ", restored));
+        Window?.CheckResetContent();   // 화면 필드(balance·equipDraft 등)가 되돌리기 전 값을 쥐고 다음 단계로 가지 않게 Recover와 같이 페이지를 비운다
+        DraftStore.Clear();   // 통과한 단계는 미저장이 없다. 남은 깨끗한 초안의 저장값(published)이 되돌린 DATA와 어긋나지 않게 비운다
+        ProjectParameterBindings.ReloadCheckout();   // 원본 SO는 되돌린 DATA로 다시 적용하고 변형 SO는 새로 만든다(다음 단계는 SO를 다시 읽는다)
+        Window?.CheckShowList();
+        yield return null; yield return null;
     }
     // A content check that throws skips its own cleanup and can stop anywhere: in a trial, under the trial gate modal, with unsaved
     // Title pages and drafts, or between the files of one save (a journal left in Library/ProjectContent). Each stage must start from the
@@ -1635,13 +1689,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     // (new content in CATALOG/VARIANTS included, which -Suite ProjectContent would otherwise refuse to bake) and no pending journal.
     private IEnumerator Recover((Dictionary<string, byte[]> files, HashSet<string> folders) before)
     {
-        if (WorkshopTrial.Active || SceneManager.GetActiveScene().name != WorkshopTrial.SceneName)
-        {
-            yield return Until(() => !UnityNote.SceneLoader.IsLoading, 60);
-            WorkshopTrial.Open();
-        }
-        yield return Until(() => SceneManager.GetActiveScene().name == WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading && Window != null, 60);
-        yield return null; yield return null;
+        yield return Home();
         var window = Window;
         if (window == null) { Fail("콘텐츠 · 복구", "실패한 단계 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
         window.CheckResetContent();
@@ -1693,19 +1741,15 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         Run("안전 · 사용자 방·임시 저장·콘텐츠 초안·도장·설정 그대로", () => UserData() == userSnapshot ? null : "점검 전후로 사용자 데이터가 달라졌습니다.");
         int passed = results.Count(r => r.ok);
         string summary = $"[자동 점검] 통과 {passed} / 전체 {results.Count}";
-        var lines = new List<string> { summary };
         foreach (var r in results)
         {
-            string line = (r.ok ? "통과 · " : "실패 · ") + r.name + (r.detail.Length > 0 ? " — " + r.detail : "");
-            lines.Add(line);
+            string line = Line(r.ok, r.name, r.detail);
             if (r.ok) Debug.Log("[자동 점검] " + line); else Debug.LogWarning("[자동 점검] " + line);
         }
         if (passed == results.Count) Debug.Log(summary); else Debug.LogWarning(summary);
         if (Application.isBatchMode)
         {
-            // -Suite Workshop reads the exit code; the list sits next to the other verification logs (relative to the project root).
-            Directory.CreateDirectory("Logs/Verification");
-            File.WriteAllLines("Logs/Verification/workshop-self-check.txt", lines);
+            File.AppendAllText(ResultFile, summary + "\n");   // 줄들은 Add가 이미 썼다. 요약은 끝에 붙는다
             UnityEditor.EditorApplication.Exit(passed == results.Count ? 0 : 1);
             return;
         }

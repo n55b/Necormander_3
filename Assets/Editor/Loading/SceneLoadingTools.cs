@@ -73,13 +73,14 @@ public static class SceneLoadingTools
         bool previousBackground = Application.runInBackground;
         Application.runInBackground = true;
         // 마을 던전 입구가 체크포인트를 쓴다. 에디터의 실제 세이브는 끝나면 되돌린다.
-        string save = Path.Combine(Application.persistentDataPath, "save_data.json");
+        string save = Path.Combine(Application.persistentDataPath, SaveSystem.FileName);
         var keptSaves = new[] { save, save + ".bak" }.Select(path => (path, bytes: File.Exists(path) ? File.ReadAllBytes(path) : null)).ToArray();
         try
         {
             yield return WaitForReady();
             yield return CheckReadiness();
-            yield return CheckFailureExit();
+            yield return CheckFailureExit(false);
+            yield return CheckFailureExit(true);
             // 튜토리얼 상태는 실제 경로로만 바뀐다: 타이틀이 끄고, 튜토리얼은 새 게임처럼 Begin으로 켠다. 마을은 타이틀 다음에 들어간다.
             foreach (string destination in new[] { "StartScene", "VillageScene", "BattleScene" })
             {
@@ -232,9 +233,13 @@ public static class SceneLoadingTools
     }
 
     // 씬 준비 실패(InitializationError): 안내 뒤 로딩 잠금을 풀고 타이틀로 돌아가야 한다. 멈춘 로딩 화면에 갇히면 안 된다.
-    private static IEnumerator CheckFailureExit()
+    // stall: 오류 없이 진행률만 멈춘 경우(Start나 그 하위 코루틴의 예외). 정지 감시가 같은 실패 출구를 열어야 한다.
+    private static IEnumerator CheckFailureExit(bool stall)
     {
         var loader = SceneLoader.Instance;
+        var stallField = typeof(SceneLoader).GetField("stallSeconds", Private);
+        Check(!stall || stallField != null, "SceneLoader.stallSeconds 필드");
+        float keptStall = stall ? (float)stallField.GetValue(loader) : 0f;
         var scene = SceneManager.CreateScene("Loading failure check");
         var host = new GameObject("Failed initialization fixture");
         host.SetActive(false);
@@ -246,15 +251,31 @@ public static class SceneLoadingTools
             typeof(SceneLoader).GetMethod("Show", Private).Invoke(loader, null);
             var wait = (IEnumerator)typeof(SceneLoader).GetMethod("FinishWhenReady", Private).Invoke(loader, new object[] { scene, false, false });
             Check(wait.MoveNext(), "Start 대기");
-            typeof(GameManager).GetProperty("InitializationError").SetValue(manager, "check");
-            yield return wait;
+            if (stall)
+            {
+                // 픽스처는 mapGenerator가 없어 LoadingProgress가 0에 머문다. 오류는 넣지 않는다.
+                stallField.SetValue(loader, 0.5f);
+                float deadline = Time.realtimeSinceStartup + 10f;
+                while (wait.MoveNext())
+                {
+                    Check(Time.realtimeSinceStartup < deadline, "진행 정지 감시가 실패 출구를 연다");
+                    yield return wait.Current;
+                }
+            }
+            else
+            {
+                typeof(GameManager).GetProperty("InitializationError").SetValue(manager, "check");
+                yield return wait;
+            }
             Check((bool)typeof(SceneLoader).GetField("_loadingScene", Private).GetValue(loader), "씬 준비 실패 뒤 복귀 로드 시작");
             yield return WaitForReady();
             Check(SceneManager.GetActiveScene().name == "StartScene", "씬 준비 실패 뒤 타이틀로 복귀");
-            Debug.Log("[LoadingCheck] PASS: initialization failure returned to the title.");
+            Debug.Log(stall ? "[LoadingCheck] PASS: stalled initialization returned to the title."
+                : "[LoadingCheck] PASS: initialization failure returned to the title.");
         }
         finally
         {
+            if (stall) stallField.SetValue(loader, keptStall);
             if (host != null) Object.DestroyImmediate(host);
             if (scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
             // 복귀 로드가 시작되지 않았으면 남은 로딩 잠금을 푼다.

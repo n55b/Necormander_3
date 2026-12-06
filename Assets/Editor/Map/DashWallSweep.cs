@@ -25,7 +25,6 @@ public static class DashWallSweep
         var rb = player.GetComponent<Rigidbody2D>();
         var body = player.GetComponent<Collider2D>();
         var health = player.Stat.Health;
-        var charges = typeof(MeleeDodgeController).GetField("_currentCharges", Any);
         var effect = typeof(MeleeDodgeController).GetField("dashEffectPrefab", Any);
         var step = typeof(MeleeDodgeController).GetMethod("FixedUpdate", Any);
         object savedEffect = effect.GetValue(dodge);
@@ -102,7 +101,7 @@ public static class DashWallSweep
                             rb.linearVelocity = Vector2.zero;
                         }
                         Vector2 from = rb.position + offset;
-                        charges.SetValue(dodge, dodge.MaxCharges);
+                        dodge.RefillCharges();
                         Vector2 planned = player.GetSafeDashPosition(rb.position, dir, 4.5f) + offset;
                         if (!dodge.TryDash(dir, -1f)) { failures.Add($"{room.name} {start} dir{i}: TryDash refused"); continue; }
                         for (int t = 0; t < 60 && dodge.IsDashing; t++)
@@ -164,7 +163,6 @@ public static class DashWallSweep
         var input = typeof(PlayerController).GetField("moveInput", Any);
         var tick = typeof(PlayerController).GetMethod("FixedUpdate", Any);
         var reset = typeof(PlayerController).GetMethod("ResetLocomotion", Any);
-        var charges = typeof(MeleeDodgeController).GetField("_currentCharges", Any);
         var dashTick = typeof(MeleeDodgeController).GetMethod("FixedUpdate", Any);
         var effect = typeof(MeleeDodgeController).GetField("dashEffectPrefab", Any);
         object savedEffect = effect.GetValue(dodge);
@@ -287,7 +285,7 @@ public static class DashWallSweep
                         // 대시는 접촉 허용치보다 얇은 턱만 무시한다(그보다 깊은 턱은 걷기만 비켜 간다).
                         var ahead = Cast(flush, along, 1.5f, SkillCombatUtil.ContactTolerance);
                         if (ahead.collider != null || !map.HasGroundSupport(flush + along * 1.5f, size)) continue;
-                        charges.SetValue(dodge, dodge.MaxCharges);
+                        dodge.RefillCharges();
                         if (!dodge.TryDash(along, -1f)) continue;
                         for (int t = 0; t < 60 && dodge.IsDashing; t++) { dashTick.Invoke(dodge, null); Physics2D.Simulate(dt); }
                         float went = Vector2.Dot(rb.position + offset - flush, along);

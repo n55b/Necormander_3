@@ -14,18 +14,13 @@ using Object = UnityEngine.Object;
 
 public static class ArtDirectionPlayModeCheck
 {
-    private const string Request = "Verification.ArtDirection";
+    // PresentationRegressionCheck가 Play 진입 때 한 번 읽고(ArtDirection) Exit에서 지운다.
+    internal const string Request = "Verification.ArtDirection";
     public static void Run()
     {
         SessionState.SetBool(Request,true);
         SessionState.SetBool("Verification.CombatPolishRoom",true);
         PresentationRegressionCheck.Run();
-    }
-    internal static bool TakeRequest()
-    {
-        bool requested = SessionState.GetBool(Request,false);
-        SessionState.EraseBool(Request);
-        return requested;
     }
     private static void Check(bool ok,string label)
     {
@@ -289,7 +284,7 @@ public static class ArtDirectionPlayModeCheck
     {
         var data = AssetDatabase.FindAssets("t:EnemyMinionDataSO").Select(guid =>
             AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(AssetDatabase.GUIDToAssetPath(guid)))
-            .First(d => d.tier == EnemyTier.Boss && !d.isPhaseVariant && d.minionPrefab.GetComponent<BoneMasterController>() != null);
+            .First(d => d.tier == EnemyTier.Boss && !d.isPhaseVariant && d.minionPrefab != null && d.minionPrefab.GetComponent<BoneMasterController>() != null);
         var host = new GameObject("Boss finishing blow check");
         var encounter = host.AddComponent<BossRoomEvent>();
         var so = new SerializedObject(encounter);

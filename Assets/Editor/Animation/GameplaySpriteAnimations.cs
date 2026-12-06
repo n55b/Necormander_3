@@ -148,6 +148,7 @@ public static class GameplaySpriteAnimations
     public static void Validate()
     {
         // 검사용 복제본(프리팹 인스턴스·대시 이펙트)은 임시 씬을 활성으로 두고 만든다 — 열린 씬을 더럽히지 않는다.
+        VerifyKit.EnsureSavedActiveScene(); // 배치의 Untitled 씬 옆에는 Additive 씬을 만들 수 없다.
         var previousScene = SceneManager.GetActiveScene();
         var scratch = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         SceneManager.SetActiveScene(scratch);

@@ -72,6 +72,27 @@ public sealed class DesignerInspectorView
         catch (Exception e) when (e is IOException || e is Newtonsoft.Json.JsonException) { }   // 읽을 수 없는 문서는 게임도 기본값을 쓴다.
         return keys;
     }
+    // 플레이어 프리팹 컴포넌트 칸 중 DATA BALANCE/PLAYER가 덮는 키(ProjectPlayerTuning.Knobs의 owner 타입·필드 이름). 플레이어 생성 때 덮이므로 인스펙터 값은 반영되지 않는다.
+    // 문서 폴더의 가장 늦은 수정 시각으로 캐시한다(생성자가 문서 잠금을 잡는다). 읽지 못하는 DATA는 게임처럼 덮지 않음으로 본다.
+    private static ProjectPlayerTuning playerTuning; private static DateTime? playerStamp;
+    internal static HashSet<string> PlayerOverrides(UnityEngine.Object target)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        if (!(target is Component component) || component.GetComponentInParent<PlayerController>(true) == null) return keys;
+        string folder = Path.Combine(ProjectContentStore.Root, ProjectPlayerTuning.Document);
+        var stamp = Directory.Exists(folder) ? Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc)
+            .Append(Directory.GetLastWriteTimeUtc(folder)).Max() : DateTime.MinValue;
+        if (playerStamp != stamp)
+        {
+            playerStamp = stamp;
+            try { playerTuning = new ProjectPlayerTuning(); }
+            catch (Exception e) when (ProjectContentStore.IsDataError(e)) { playerTuning = null; }
+        }
+        if (playerTuning == null) return keys;
+        for (int k = 0; k < ProjectPlayerTuning.Knobs.Length; k++)
+            if (ProjectPlayerTuning.Knobs[k].owner == target.GetType() && playerTuning.Value(k) != null) keys.Add(ProjectPlayerTuning.Knobs[k].key);
+        return keys;
+    }
     private HashSet<string> CachedOverrides(UnityEngine.Object target)
     {
         string file = DataFile(target, null);
@@ -153,7 +174,8 @@ public sealed class DesignerInspectorView
             : "이름 위에 마우스를 올리면 단위와 설명이 나옵니다. 곡선은 클릭해서 편집합니다.", MessageType.None);
         var target = serialized.targetObject;
         bool owned = Array.Exists(OwnedByWorkshop, t => t.IsInstanceOfType(target));
-        overrides = target is ScriptableObject ? CachedOverrides(target) : new HashSet<string>();
+        if (target is ScriptableObject) overrides = CachedOverrides(target);
+        else { overridePath = null; overrides = PlayerOverrides(target); }   // SO 캐시가 플레이어 키 집합을 되돌려 주지 않게 경로를 비운다
         if (owned) KoreanEditorText.Help("회색 칸은 제작실 > 게임 콘텐츠에서 편집합니다. 프리팹·곡선처럼 제작실에 없는 칸과 읽기 전용 칸(렌즈·PPU 등)은 여기서 고칩니다.", MessageType.Info);
         else if (overrides.Count > 0) KoreanEditorText.Help("DATA가 덮어씀: " + overrides.Count + "개 항목은 제작실 값이 게임에 적용됩니다. 회색 항목은 여기서 바꿔도 반영되지 않습니다.", MessageType.Warning);
         var iterator = serialized.GetIterator();

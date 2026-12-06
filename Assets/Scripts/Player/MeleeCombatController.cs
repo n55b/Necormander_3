@@ -22,6 +22,10 @@ public partial class MeleeCombatController : MonoBehaviour
 
     private PlayerController _player;
     private float _lastAttackTime;
+
+    // 에디터 검사가 조절값 리터럴 대신 지금 로드된 값으로 단언하도록 연다(제작실 노브를 바꿔도 거짓 실패가 나지 않게).
+    internal float AttackWalkSpeedMultiplier => attackWalkSpeedMultiplier;
+    internal float LightAttackStep => _player.AttackStepDistance * lightAttackDashMultiplier;
     // 0/1/2 = 플레이어 3연타. 소환수 일격은 별도 내부 쿨타임으로 어떤 타수에도 붙는다.
     private int _comboStep = 0;
 
@@ -125,6 +129,8 @@ public partial class MeleeCombatController : MonoBehaviour
     private BaseHitBox _activeHitbox;
     private bool _preparingAttack;
     private bool _attackAnimationPlaying;
+    // 공격 애니메이션 잠금만 본다(IsAttacking은 준비 이동·히트박스까지 포함). SummonCombatPlaytest가 읽는다.
+    internal bool AttackAnimationPlaying => _attackAnimationPlaying;
     private bool _ownsAnimationLock;
 
     // 콤보 스텝을 함께 전달하는 공격 시작 이벤트 (int = comboStep 0/1/2)

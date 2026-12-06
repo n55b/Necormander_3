@@ -36,6 +36,9 @@ public static class InventoryUICheck
         }
         if (state == PlayModeStateChange.EnteredEditMode)
         {
+            // Play가 검사 도중 끝나도(수동 정지·예외) 편집 모드에서 이터레이터를 계속 돌리지 않는다.
+            EditorApplication.update -= TickRuntime;
+            _runtime = null;
             SessionState.SetBool(RuntimeKey, false);
             if (SessionState.GetBool(RuntimeBatchKey, false))
             {
@@ -72,6 +75,7 @@ public static class InventoryUICheck
 
     private static void TickRuntime()
     {
+        if (!EditorApplication.isPlaying) { EditorApplication.update -= TickRuntime; return; }
         try { if (_runtime != null && _runtime.MoveNext()) return; }
         catch (Exception error) { SessionState.SetBool(RuntimeKey + ".Failed", true); Debug.LogException(error); }
         EditorApplication.update -= TickRuntime;
@@ -150,8 +154,9 @@ public static class InventoryUICheck
         finally
         {
             ui.SetOpen(false);
+            // TryAdd는 빈 칸이 없으면 목록 끝에 칸을 붙인다. 스냅숏 뒤의 칸과 원래 빈 칸에 들어간 것을 모두 비운다.
             for(int i=bag.SlotCount-1;i>=0;i--)
-                if(i<snapshot.Length && snapshot[i]==null && bag.Get(i)!=null) bag.RemoveAt(i);
+                if((i>=snapshot.Length || snapshot[i]==null) && bag.Get(i)!=null) bag.RemoveAt(i);
         }
     }
 
@@ -242,7 +247,7 @@ public static class InventoryUICheck
         yield return null;
         var cell = pouchUI.GetComponentsInChildren<PouchSlotUI>().First(c => c.Item.name == "HermesContract");
         ExecuteEvents.Execute(cell.gameObject, pointer, ExecuteEvents.pointerClickHandler);
-        Check(((TMP_Text)Read(pouchUI, "detailTitle")).text == "헤르메스와의 계약서류", "실제 UI 클릭으로 상세 선택");
+        Check(((TMP_Text)Read(pouchUI, "detailTitle")).text == cell.Item.DisplayName, "실제 UI 클릭으로 상세 선택");
         var sort = ((Button[])Read(pouchUI, "sortButtons"))[1];
         ExecuteEvents.Execute(sort.gameObject, pointer, ExecuteEvents.pointerClickHandler);
         Check((int)Read(pouchUI, "_sort") == 1, "프리팹 정렬 버튼 영구 이벤트 연결");
@@ -259,6 +264,7 @@ public static class InventoryUICheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("플레이를 끈 뒤 검사하세요.");
         InventoryUISetup.Validate();
+        VerifyKit.EnsureSavedActiveScene();   // 배치(-executeMethod)의 Untitled 씬 위에는 Additive 씬을 만들 수 없다
         var previous = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         SceneManager.SetActiveScene(scene);
@@ -285,6 +291,8 @@ public static class InventoryUICheck
             var data = host.AddComponent<DataManager>(); gm.dataManager = data;
             var registry = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
             Field(data, "growthRegistry", registry);
+            // 일반방 골드 검사가 0 + 0으로 통과하지 않게 실제 상점 데이터를 연결한다.
+            Field(data, "shopRegistry", AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset"));
             pouch = host.AddComponent<ItemPouch>(); ItemPouch.Instance = pouch; Call(pouch, "OnEnable");
             var popup = host.AddComponent<UIPopUpManager>(); Singleton<UIPopUpManager>(popup);
             ItemSO Item(string id) => AssetDatabase.LoadAssetAtPath<ItemSO>("Assets/SOData/Items/" + id + ".asset");
@@ -346,10 +354,11 @@ public static class InventoryUICheck
             ground.OnHoldComplete(host); Check(ground.IsAvailable, "아이템 분해 호출도 무효");
             Clear();
             int drops = Drops(scene);
+            int goldBefore = inventory.GOLD;
             var reward = host.AddComponent<RewardManager>();
             reward.RequestClearReward(RoomType.Normal);
             Check(Drops(scene) == drops + 1, "일반방 아이템 정확히 1개 드랍");
-            Check(inventory.GOLD == 200, "기존 일반방 골드 유지");
+            Check(RewardManager.NormalClearGold > 0 && inventory.GOLD == goldBefore + RewardManager.NormalClearGold, "일반방 골드 = 상점 데이터의 normalClearGold(" + RewardManager.NormalClearGold + ")");
             foreach (var item in registry.items.Where(i => i != null)) pouch.TryAdd(item);
             Add("Whetstone", 8); Add("ClothArmor", 5); Add("LightBoots", 3);
             foreach (var world in scene.GetRootGameObjects().Where(g => g.GetComponent<GroundItem>() != null)) world.SetActive(false);
@@ -459,7 +468,8 @@ public static class InventoryUICheck
                 foreach (var map in maps)
                 {
                     var hudMap = (RectTransform)map.transform.Find("Image_MiniMap");
-                    Check(hudMap.sizeDelta == new Vector2(120, 100) && hudMap.anchorMin == Vector2.one, name + " 고정 크기 미니맵 우측 상단 배치");
+                    // MiniMap.prefab은 80×67 바탕의 1.5배(120×100.5)다. MiniMapCheck와 같은 기준을 쓴다.
+                    Check(Vector2.Distance(hudMap.sizeDelta, new Vector2(80, 67) * 1.5f) < .01f && hudMap.anchorMin == Vector2.one, name + " 고정 크기 미니맵 우측 상단 배치");
                 }
                 Debug.Log("[InventoryUICheck] SCENE PASS: " + name);
             }
@@ -478,7 +488,6 @@ public static class InventoryUICheck
         Check(picker.transform.Find("MinionSelection/Skip/Label").GetComponent<TextMeshProUGUI>().text.Contains("1초"), "스킵 문구도 1초");
         Check(picker.transform.Find("MinionSelection/Replace/Label").GetComponent<TextMeshProUGUI>().text.Contains("1초"), "교체 문구도 1초");
         float distance = 1.25f;
-        Check(Mathf.Approximately(distance, 1.25f), "기본 드랍 거리 1.25");
         var origin = new Vector3(10000, 10000, 0);
         Check(!GroundItem.TryFindNearbyDropPoint(origin, origin + Vector3.right * 100, distance, out _), "바닥 준비 전에는 드랍 실패/원본 보존");
         var sources = new System.Collections.Generic.List<NavMeshBuildSource> {
@@ -549,10 +558,8 @@ public static class InventoryUICheck
         Canvas.ForceUpdateCanvases();
         foreach (var label in Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsSortMode.None)) label.ForceMeshUpdate();
         camera.Render();
-        var previous = RenderTexture.active; RenderTexture.active = texture;
-        var output = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
-        output.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0); output.Apply();
-        System.IO.File.WriteAllBytes(path, output.EncodeToPNG());
-        RenderTexture.active = previous; Object.DestroyImmediate(output);
+        var output = VerifyKit.Read(texture);
+        try { System.IO.File.WriteAllBytes(path, output.EncodeToPNG()); }
+        finally { Object.DestroyImmediate(output); }
     }
 }

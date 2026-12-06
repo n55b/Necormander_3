@@ -92,6 +92,8 @@ public class PlayerSkillController : MonoBehaviour
     private readonly MainMinionDataSO[] _slotData = new MainMinionDataSO[InventoryManager.SLOT_COUNT];
     private readonly SummonFieldAgent[] _fieldAgents = new SummonFieldAgent[InventoryManager.SLOT_COUNT];
     private float _swapReadyTime;
+    // 검사가 교대 쿨타임을 읽고(되돌리기 단언) 0으로 비운다. 런타임은 TrySwapSummon만 쓴다.
+    internal float SwapReadyTime { get => _swapReadyTime; set => _swapReadyTime = value; }
 
     private static int InventoryActiveSlot => InventoryManager.Instance != null ? InventoryManager.Instance.ActiveSummonSlot : 0;
     public int ActiveSlot => InventoryActiveSlot;

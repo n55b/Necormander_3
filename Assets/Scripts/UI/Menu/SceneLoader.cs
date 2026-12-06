@@ -22,8 +22,8 @@ namespace UnityNote
         [SerializeField] private Sprite[] loadingSprites;
         [SerializeField] private Image progressFill;
         [SerializeField] private TMP_Text loadingText;
-        [Tooltip("모든 초기화가 끝난 뒤 로딩 화면을 유지할 실시간 초. 준비 대기 제한 시간이 아니다.")]
-        [SerializeField] private float waitChangeDelay = 0.5f;
+        [SerializeField, Tooltip("씬 준비 진행률이 이 실시간 초 동안 멈추면 실패로 보고 타이틀로 돌아간다. 저사양에서 오탐하면 늘린다")]
+        private float stallSeconds = 30f;
 
         [SerializeField, Range(.06f, .5f)] private float fadeSeconds = .18f;
         private static readonly int FadeId = Shader.PropertyToID("_ScenePaletteFade");
@@ -278,13 +278,25 @@ namespace UnityNote
 
             if (manager != null)
             {
+                // 정지 감시: Start나 그 하위 코루틴이 예외로 멈추면 오류도 준비 완료도 오지 않는다.
+                // 실제로 돈 프레임만 세고 한 프레임은 0.1초까지만 더한다. 한 프레임에 여러 번 MoveNext하는 검사,
+                // 에디터 일시정지·중단점·동기 NavMesh 굽기 같은 긴 프레임을 정지로 오인하지 않기 위해서다.
+                float last = -1f, stalled = 0f;
+                int frame = -1;
                 while (manager != null && !manager.IsPlayerReady)
                 {
-                    SetProgress(0.3f + 0.7f * manager.LoadingProgress);
-                    if (!string.IsNullOrEmpty(manager.InitializationError))
+                    float p = manager.LoadingProgress;
+                    SetProgress(0.3f + 0.7f * p);
+                    if (p != last) { last = p; stalled = 0f; }
+                    else if (Time.frameCount != frame) stalled += Mathf.Min(Time.unscaledDeltaTime, .1f);
+                    frame = Time.frameCount;
+                    string error = manager.InitializationError;
+                    if (string.IsNullOrEmpty(error) && stalled >= stallSeconds)
+                        error = $"씬 준비가 {stallSeconds:0}초 동안 진행되지 않았습니다(진행률 {p:P0}). 앞선 예외 로그를 확인하세요.";
+                    if (!string.IsNullOrEmpty(error))
                     {
                         // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.
-                        yield return ReturnAfterFailure(manager.InitializationError);
+                        yield return ReturnAfterFailure(error);
                         yield break;
                     }
                     yield return null;

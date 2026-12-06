@@ -12,9 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c68622cc18fdaed4b985ad963474ace7, type: 3}
   m_Name: Monster LionMask Pattern
   m_EditorClassIdentifier: 
-  applySlowOnHit: 1
-  slowReduction: 0.3
-  slowDuration: 3
   pushRadius: 0.8
   pushStrength: 2
   spawnTelegraph: 1

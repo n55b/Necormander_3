@@ -21,7 +21,13 @@ internal static class TileScrollRenderCheck
         float speed = Time.timeScale;
         var suppressed = new List<Renderer>();
         var canvases = new List<Canvas>();
-        var texture = new Texture2D(PixelViewport.Width, PixelViewport.Height,TextureFormat.RGB24,false);
+        // 월드 렌더 타깃은 실제 뷰포트 해상도를 따른다(640×360 고정이 아니다). 타깃 크기로 읽고,
+        // 논리 픽셀로 정한 테두리·선 길이 문턱은 rt.height/360 배율로 키운다.
+        var rt = camera.targetTexture;
+        float scale = rt.height / 360f;
+        int margin = Mathf.CeilToInt(4 * scale);
+        float lineLimit = 24 * scale;
+        var texture = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
         int cracks = 0, streak = 0, peak = 0;
         try
         {
@@ -50,7 +56,7 @@ internal static class TileScrollRenderCheck
                     var prior = RenderTexture.active;
                     try
                     {
-                        RenderTexture.active = camera.targetTexture;
+                        RenderTexture.active = rt;
                         texture.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);
                         texture.Apply();
                     }
@@ -58,10 +64,10 @@ internal static class TileScrollRenderCheck
                     var pixels = texture.GetPixels32();
                     if (basis == null) { basis = pixels; continue; }
                     int width = texture.width, longest = 0, holes = 0;
-                    for (int y=4; y<texture.height-4; y++)
+                    for (int y=margin; y<texture.height-margin; y++)
                     {
                         int run=0;
-                        for (int x=4; x<width-4; x++)
+                        for (int x=margin; x<width-margin; x++)
                         {
                             int i=x+y*width;
                             bool hole = tilesOnly && Magenta(pixels[i]);
@@ -99,7 +105,7 @@ internal static class TileScrollRenderCheck
             Object.Destroy(texture);
         }
         Debug.Log($"[TileScroll] {scene}: camera fractions 0..0.99, vertical and diagonal; internal holes={cracks}, new horizontal yellow run={streak}");
-        if (cracks>0 || streak>=24) throw new InvalidOperationException($"{scene} tile scroll: {cracks} holes, {streak}px yellow line");
+        if (cracks>0 || streak>=lineLimit) throw new InvalidOperationException($"{scene} tile scroll: {cracks} holes, {streak}px yellow line");
     }
     private static bool Yellow(Color32 c) => c.r>=145 && c.g>=140 && c.b<110 && Math.Abs(c.r-c.g)<80;
     private static bool Magenta(Color32 c) => c.r>=245 && c.b>=245 && c.g<=8;

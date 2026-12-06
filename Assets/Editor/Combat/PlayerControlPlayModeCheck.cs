@@ -17,19 +17,7 @@ public static class PlayerControlPlayModeCheck
         var dodge = player.GetComponent<MeleeDodgeController>();
         var body = player.GetComponent<Rigidbody2D>();
         Require(input.currentActionMap?.name == "Player", "player action map is enabled");
-        var previousSettings = InputSystem.settings;
-        var settings = UnityEngine.Object.Instantiate(previousSettings);
-        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-        settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
-        InputSystem.settings = settings;
-        var keyboard = InputSystem.AddDevice<Keyboard>();
-        var mouse = InputSystem.AddDevice<Mouse>();
-        if (input.user.valid)
-        {
-            InputUser.PerformPairingWithDevice(keyboard, input.user);
-            InputUser.PerformPairingWithDevice(mouse, input.user);
-        }
+        var pad = new VirtualInput(player);
 
         var swings = new List<int>();
         bool swingDuringDodge = false;
@@ -45,28 +33,12 @@ public static class PlayerControlPlayModeCheck
             lastSwingVelocity = body.linearVelocity;
         }
         melee.OnAttackExecuted += OnSwing;
-        Vector2 pointer = new(Screen.width / 2f, Screen.height / 2f);
-        void Keys(params Key[] keys)
-        {
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
-            InputSystem.Update();
-        }
-        void Left(bool pressed)
-        {
-            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left, pressed));
-            InputSystem.Update();
-        }
+        void Keys(params Key[] keys) => pad.Keys(keys);
+        void Left(bool pressed) => pad.Left(pressed);
 
         try
         {
-            if (PouchUI.Instance != null)
-            {
-                var test = InventoryUICheck.CheckLivePouch(mouse, camera);
-                try { while(test.MoveNext()) yield return test.Current; }
-                finally { (test as IDisposable)?.Dispose(); }
-            }
-            var lighting = LightingPanelCheck.Run(camera,keyboard,mouse);
-            while (lighting.MoveNext()) yield return lighting.Current;
+            // 주머니·조명 검사는 PresentationRegressionCheck가 이 검사 앞에서 따로 부른다(실패가 제 이름으로 보고되게).
             VerifyNearMissAssist(melee);
             var panel = SkillExplainUI.Instance;
             panel.SetOpen(true);
@@ -94,7 +66,7 @@ public static class PlayerControlPlayModeCheck
             player.SetInputBlocked(false);
             var move = input.actions.FindAction("Player/Move", true);
             Require(player.MoveInput == Vector2.right, $"held movement restores: input={player.MoveInput}, " +
-                $"action={move.ReadValue<Vector2>()}, phase={move.phase}, D={keyboard.dKey.isPressed}, " +
+                $"action={move.ReadValue<Vector2>()}, phase={move.phase}, D={pad.keyboard.dKey.isPressed}, " +
                 $"blocked={player.IsInputBlocked}, dead={player.Stat.IsDead}, CC={player.IsCCed}");
             yield return null;
             yield return null;
@@ -114,7 +86,8 @@ public static class PlayerControlPlayModeCheck
             wait = Until(() => swings.Count == 1, "tapped directional attack swings after its step");
             while (wait.MoveNext()) yield return wait.Current;
             Vector2 step = lastSwingPosition - stepStart;
-            const float expectedStep = 0.30f;
+            // 조절값(제작실 노브)을 바꿔도 거짓 실패하지 않게 지금 로드된 값으로 단언한다. 조준 보정이 생기면 이 단언이 실패하는 게 맞다.
+            float expectedStep = melee.LightAttackStep;
             Require(Vector2.Distance(step, Vector2.right * expectedStep) < .015f && lastSwingVelocity.sqrMagnitude < .001f,
                 $"directional step is complete at swing start: {step}, velocity={lastSwingVelocity}");
             Require(Vector2.Distance(lastSwingVisualPosition, lastSwingPosition) < .04f && melee.IsAimingAttack,
@@ -122,16 +95,22 @@ public static class PlayerControlPlayModeCheck
             Vector2 swingAim = melee.CurrentAttackDir;
             float facing = player.transform.localScale.x;
             float normalSpeed = player.Stat.MOVESPEED;
-            Keys(Key.W);
-            wait = Until(() => body.linearVelocity.y > normalSpeed * .2f, "attack accepts upward movement");
-            while (wait.MoveNext()) yield return wait.Current;
-            Require(melee.IsAimingAttack && body.position.y > lastSwingPosition.y &&
-                    body.linearVelocity.magnitude <= normalSpeed * .251f, "walk slowly during swing");
-            Keys(Key.S);
-            wait = Until(() => body.linearVelocity.y < -normalSpeed * .2f, "steer back during the same swing");
-            while (wait.MoveNext()) yield return wait.Current;
-            Require(melee.IsAimingAttack && melee.CurrentAttackDir == swingAim && player.transform.localScale.x == facing &&
-                    body.linearVelocity.magnitude <= normalSpeed * .251f, "changing movement keeps swing aim and speed limit");
+            float walk = melee.AttackWalkSpeedMultiplier;
+            // 배율이 0이면 휘두르는 동안 서 있으므로 Until 문턱도 0이 되어 끝나지 않는다. 걷기 단언 둘을 건너뛴다.
+            if (walk <= 0f) Debug.Log("[PlayerControlPlayModeCheck] SKIP walk during swing: attackWalkSpeedMultiplier = 0");
+            else
+            {
+                Keys(Key.W);
+                wait = Until(() => body.linearVelocity.y > normalSpeed * walk * .8f, "attack accepts upward movement");
+                while (wait.MoveNext()) yield return wait.Current;
+                Require(melee.IsAimingAttack && body.position.y > lastSwingPosition.y &&
+                        body.linearVelocity.magnitude <= normalSpeed * (walk + .001f), $"walk slowly during swing (x{walk})");
+                Keys(Key.S);
+                wait = Until(() => body.linearVelocity.y < -normalSpeed * walk * .8f, "steer back during the same swing");
+                while (wait.MoveNext()) yield return wait.Current;
+                Require(melee.IsAimingAttack && melee.CurrentAttackDir == swingAim && player.transform.localScale.x == facing &&
+                        body.linearVelocity.magnitude <= normalSpeed * (walk + .001f), "changing movement keeps swing aim and speed limit");
+            }
             Keys();
             wait = Until(() => !melee.IsAttacking, "directional tap finishes");
             while (wait.MoveNext()) yield return wait.Current;
@@ -164,7 +143,7 @@ public static class PlayerControlPlayModeCheck
             while (swings.Count < 2 && Time.unscaledTime < comboDeadline)
             {
                 yield return null;
-                if (!mouse.leftButton.isPressed) Left(true);
+                if (!pad.mouse.leftButton.isPressed) Left(true);
             }
             Require(swings.Count >= 2, "attack held through dodge starts and advances the combo");
             Left(false);
@@ -190,7 +169,7 @@ public static class PlayerControlPlayModeCheck
             player.transform.position = target.transform.position + Vector3.left * 1.2f;
             for (int i = 0; i < 12; i++) yield return null;
             var screen = camera.WorldToScreenPoint(target.transform.position);
-            pointer = PixelViewport.GameToScreenPoint(screen, PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
+            pad.pointer = PixelViewport.GameToScreenPoint(screen, PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
             int hits = 0;
             void OnDamage(int amount, DamageType type, string label, bool critical)
             {
@@ -208,26 +187,70 @@ public static class PlayerControlPlayModeCheck
                 while (wait.MoveNext()) yield return wait.Current;
             }
             finally { health.TakeDamageEvent -= OnDamage; }
-            if (ArtDirectionPlayModeCheck.TakeRequest())
-            {
-                var direction = ArtDirectionPlayModeCheck.Verify(camera, (pressed, point) =>
-                {
-                    pointer = PixelViewport.GameToScreenPoint(camera.WorldToScreenPoint(point), PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
-                    Left(pressed);
-                });
-                while (direction.MoveNext()) yield return direction.Current;
-            }
-            var effects = CameraImpactPlayModeCheck.Run(camera);
-            while (effects.MoveNext()) yield return effects.Current;
+            // 아트 방향·카메라 충격 검사는 PresentationRegressionCheck가 이 검사 바로 뒤에 부른다(허수아비 타격 기록을 이어 읽는다).
             Debug.Log($"[PlayerControlPlayModeCheck] PASS: directional step {step.x:F3} before swing, " +
                 "charge dodge, held combo, preparation cancel and stationary scarecrow hit.");
         }
         finally
         {
             melee.OnAttackExecuted -= OnSwing;
+            pad.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 검사용 가상 키보드·마우스. 배치에서 포커스와 상관없이 입력이 들어가도록 설정을 바꾸고 플레이어의 PlayerInput 사용자와 짝짓는다.
+    /// Dispose가 장치와 입력 설정을 되돌린다. 마을 검사들이 같은 준비를 나눠 쓴다.
+    /// </summary>
+    internal sealed class VirtualInput : IDisposable
+    {
+        public readonly Keyboard keyboard;
+        public readonly Mouse mouse;
+        public Vector2 pointer = new(Screen.width / 2f, Screen.height / 2f);
+        private readonly InputSettings previous, settings;
+
+        public VirtualInput(PlayerController player)
+        {
+            previous = InputSystem.settings;
+            settings = UnityEngine.Object.Instantiate(previous);
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+            InputSystem.settings = settings;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            var input = player.GetComponent<PlayerInput>();
+            if (input.user.valid)
+            {
+                InputUser.PerformPairingWithDevice(keyboard, input.user);
+                InputUser.PerformPairingWithDevice(mouse, input.user);
+            }
+        }
+
+        public void Keys(params Key[] keys)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+            InputSystem.Update();
+        }
+
+        public void Left(bool pressed)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left, pressed));
+            InputSystem.Update();
+        }
+
+        // 월드 위치를 640×360 프레임에서 실제 화면 좌표로 바꿔 누른다(아트 방향 검사의 클릭).
+        public void ClickWorld(Camera camera, bool pressed, Vector3 point)
+        {
+            pointer = PixelViewport.GameToScreenPoint(camera.WorldToScreenPoint(point), PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
+            Left(pressed);
+        }
+
+        public void Dispose()
+        {
             InputSystem.RemoveDevice(keyboard);
             InputSystem.RemoveDevice(mouse);
-            InputSystem.settings = previousSettings;
+            InputSystem.settings = previous;
             UnityEngine.Object.Destroy(settings);
         }
     }

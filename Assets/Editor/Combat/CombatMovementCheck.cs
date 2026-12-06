@@ -258,8 +258,7 @@ public static class CombatMovementCheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         float previousTimeScale = Time.timeScale;
@@ -524,9 +523,7 @@ public static class CombatMovementCheck
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
 
-        // 새 배치 에디터는 이름 없는 씬으로 시작해서 Additive 생성이 금지된다. 기존 씬을 읽기만 한다.
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         var previous = MapGenerator.Instance;
@@ -559,7 +556,8 @@ public static class CombatMovementCheck
             Vector2 start = Offset + new Vector2(.25f, .25f);
             wall.SetTile(new Vector3Int(4, 0, 0), tile);
             float distance = map.GetDistanceBeforeWall(start, Vector2.right, 5f, .1f);
-            Check(distance > 1.6f && distance < 1.66f, "콜라이더 없는 Wall 앞에서 몸통 폭만큼 정지");
+            // 벽 면(x=2.0)까지 1.75, 여유 0.1을 빼고 0.1 걸음으로 내리면 정확히 1.6이다(float로 1.8-0.1-0.1 == 1.6f). 예전 > 1.6f는 이 값을 떨어뜨렸다.
+            Check(distance >= 1.599f && distance < 1.66f, "콜라이더 없는 Wall 앞에서 몸통 폭만큼 정지 (" + distance + ")");
             Vector2 landing = SkillCombatUtil.GetSafeDestination(start, Vector2.right, 5f, .1f);
             Check(landing.x < Offset.x + 1.91f, "벽 뒤 Ground로 착지 불가");
             distance = map.GetDistanceBeforeWall(Offset + new Vector2(.25f, .55f), Vector2.right, 5f, .1f);
@@ -684,8 +682,7 @@ public static class CombatMovementCheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         var previousMap = MapGenerator.Instance;

@@ -116,6 +116,11 @@ public static class PixelDensityAudit
         PixelMotionBoards.Write(ProjectVerification.Output);
         File.WriteAllText(Output, JsonUtility.ToJson(report, true));
         Debug.Log($"[PixelDensityAudit] {report.sources.Count} sources, {report.instances.Count} placements, {Output}");
+        // 재가져오기가 PPU를 기본값으로 되돌린 원본(예: 해태 재익스포트의 PPU 32 리셋). 보고서를 먼저 남기고 실패시킨다.
+        var mismatched = report.sources.Where(a => a.importedPPU != 0 && a.recordedPPU != 0 && !Mathf.Approximately(a.importedPPU, a.recordedPPU))
+            .Select(a => $"{a.asset} | imported {a.importedPPU} | manifest {a.recordedPPU}").ToArray();
+        if (mismatched.Length > 0)
+            throw new InvalidDataException($"Imported PPU differs from the ARTIST manifest ({mismatched.Length}):\n" + string.Join("\n", mismatched));
     }
 
     private static IEnumerable<string> Paths(string filter) =>

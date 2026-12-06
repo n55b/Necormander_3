@@ -59,7 +59,8 @@ public partial class MeleeCombatController
         _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack);
     }
 
-    private void ExecuteMeleeAttack()
+    // internal: 가상 입력이 닿지 않을 때 SummonCombatPlaytest가 직접 부른다. 이름은 바꾸지 않는다.
+    internal void ExecuteMeleeAttack()
     {
         // 일시정지·모달 중의 누름은 남기지 않는다. 버튼을 누른 채 창을 닫아도 다시 눌러야 공격한다.
         if (PlayerController.IsCombatPointerBlocked || PlayerController.IsGameplayPaused)

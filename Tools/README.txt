@@ -7,6 +7,8 @@ Invoke-UnityVerification.ps1
   예시  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Baseline
   성능  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Performance
   던전  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Dungeon
+  기획 값  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Presentation,Workshop -DataOverlay Tools/Verification/DesignerValues
+        (-DataOverlay는 복사본 DATA 위에 <폴더>/DATA를 덮는다. 검사가 원본 에셋 값을 가정하지 않는지 본다.)
   항목별 명령과 검사 범위는 Docs/Maintenance/작업_검증.md에서 확인한다.
 
 Build-VectorUi.py
@@ -19,3 +21,4 @@ Verification
   Invoke-PixelRenderPlayer.ps1  출력과 프레임 시간을 측정한다.
   Invoke-CrowdMatrix.ps1  장면 전환·층 진행·광역 처치·혼전을 측정한다.
   Compare-CombatPolish.ps1  전후 측정의 장치·표본을 검증해 CSV로 비교한다. 스위트가 부르지 않아 직접 실행한다.
+  DesignerValues  -DataOverlay용 픽스처. 플레이어 근접·대쉬, 상태이상, 카메라, 공격 소리를 원본과 다른 값으로 저장한 DATA다.

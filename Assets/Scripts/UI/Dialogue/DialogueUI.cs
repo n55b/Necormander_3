@@ -155,6 +155,7 @@ public class DialogueUI : Singleton<DialogueUI>
     private PixelText greetingTypography;
     private List<DialogueLine> _lines;
     private int _index;
+    internal int Index => _index;
     private Action _onComplete;
 
     private Coroutine _typing;

@@ -342,6 +342,10 @@ public static class ProjectParameters
                     if(!fields.TryGetValue(p.Key,out var f)) throw new InvalidDataException("이 판에 없는 항목 "+p.Key+" · 제작판을 갱신하세요");
                     f.Parse((string)p.Value);
                 }
+                // 저장 뒤 참조가 삭제 표시한 콘텐츠를 가리키면 안 된다(빌드 검증과 같은 규칙). 이 문서 자신의 삭제 표시는 뺀다.
+                var removed=ProjectStructure.RemovedIds(); removed.Remove(entry.id);
+                var saved=Values(merged);
+                ProjectStructure.RequireNoRemovedReference(document,fields.Values,f=>(string)saved[f.path] ?? Original(target,f),removed);
             });
         }
         catch{ ProjectStructure.Apply(entry,basis); Apply(target,Values(basis)); throw; }

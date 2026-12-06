@@ -28,7 +28,7 @@ internal static class ProjectFloorData
         var saved=ProjectContentStore.Save(Key(floor),basis,next,merged=>{
             var copy=new WorkshopFloor{scenario=floor.scenario,floor=floor.floor};
             Read(copy,merged);
-            var catalog=UnityEngine.Resources.Load<WorkshopCatalog>("WorkshopCatalog");
+            var catalog=WorkshopCatalog.Shared;
             if(copy.tutorialOrder.Any(id=>catalog.FindRoom(id)==null)) throw new InvalidDataException("튜토리얼 방을 찾을 수 없습니다.");
         });
         Read(floor,saved);

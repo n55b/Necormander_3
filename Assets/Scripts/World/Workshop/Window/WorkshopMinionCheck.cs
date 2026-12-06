@@ -3,7 +3,6 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEditor;
@@ -24,7 +23,7 @@ using Object = UnityEngine.Object;
 // P4-4b: 24~29(새 소환수 생성 창의 꺼짐·켜짐과 DATA, 진화 형태가 막는 삭제·참조 버튼, 새 소환수 삭제·세이브 해석·복원, [시험 짝] 창과 F6 시험장의 두 칸·도구막대 소환수 실황,
 // [활성 칸 바꾸기]는 스왑 경로가 아님, 시험 중 칸 고르기·같은 계열 맞바꾸기, 편집으로 복귀).
 // 원본 소환수 변경은 원본값으로 되돌려 저장하고 만든 스킬 변형·새 소환수는 지운다.
-// 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 dash.json은 없고 summons.json은 시작할 때와 같으며(기획 값이 있으면 그대로) 미저장이 없다.
+// 캡처 minions-<n>은 자동 점검이 Logs/Verification에 남긴다. DATA는 시작 스냅숏과 비교하고(기획 값이 있어도 돈다) 단계 뒤 복원은 자동 점검의 Stage가 맡는다. 끝나면 미저장이 없다.
 public static class WorkshopMinionCheck
 {
     private static readonly string[] OldTitles={"클리어 방 질주 배율","피격 밀림 거리","조준 보정 각도","거리 보정 한도","공격 중 걷기 배율"};
@@ -33,8 +32,6 @@ public static class WorkshopMinionCheck
 
     public static IEnumerator Run(Action<string> capture=null)
     {
-        // 앞 단계(몬스터 시험)가 시험장에서 멈췄으면 제작실로 돌아와서 시작한다(이 검사의 실패로 번지지 않게)
-        if(WorkshopTrial.Active){ Click("편집으로"); yield return WorkshopStatusCheck.Workshop(); }
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
         var knobs=ProjectPlayerTuning.Knobs;
         var prefab=WorkshopCatalog.Shared.playerPrefab;
@@ -42,11 +39,10 @@ public static class WorkshopMinionCheck
         string FileOf(string name)=>Path.Combine(folder,name);
         string Read(string name)=>File.Exists(FileOf(name)) ? File.ReadAllText(FileOf(name)) : null;
         string movement=Read("movement.json"), melee=Read("melee.json");
-        // summons.json은 기획 값(예: 12/04 교대 쿨 8초)이 있을 수 있다. 시작 내용을 기억해 두고 끝에 같은지 본다.
-        string summonsBefore=Read("summons.json");
-        var summonsBase=JObject.Parse(summonsBefore ?? "{}");
-        Require(Read("dash.json")==null && !summonsBase.ContainsKey("playerDashAttackSource") && !summonsBase.ContainsKey("swapTriggersSkill"),
-            "starts without dash.json and without the two summon keys this check writes ("+summonsBase.ToString(Newtonsoft.Json.Formatting.None)+")");
+        // 기획 값(예: 12/04 교대 쿨 8초)이 있을 수 있어 비어 있다고 가정하지 않는다. 이 검사가 쓰는 두 파일의 시작 내용을 기억해 바뀐 키만 본다.
+        var dashBase=WorkshopStatusCheck.Json(FileOf("dash.json")); var summonsBase=WorkshopStatusCheck.Json(FileOf("summons.json"));
+        string[] Changed(JObject start,string name)=>WorkshopStatusCheck.Changed(start,FileOf(name));
+        string[] summonKeys={"playerDashAttackSource","swapTriggersSkill"};
         // 1. 처음 화면 → 게임 콘텐츠 → 허브 타일 '플레이어': 플레이어 화면, 켜진 탭은 허브, 위치 "게임 콘텐츠 › 플레이어"
         Click("처음 화면"); yield return Frames();
         yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
@@ -85,34 +81,36 @@ public static class WorkshopMinionCheck
         // 3. 대쉬 속도 + 한 칸 → 민트·[원본] → 원본 → 다시 +, 소환수 규칙: 고르기(대기 소환수)·켜기(끔), 파생 줄은 대쉬 묶음 값
         int speed=Index("dashSpeed"), duration=Index("dashDuration"), charges=Index("maxCharges");
         double prefabSpeed=Convert.ToDouble(ProjectPlayerTuning.Default(speed,prefab)), dashTime=Convert.ToDouble(ProjectPlayerTuning.Default(duration,prefab));
-        string raised=WorkshopUI.Shown(prefabSpeed+.5);
+        // 첫 +는 지금 보이는 값(DATA dash.json에 기획 값이 있으면 그 값)에서 한 칸 오른다. [원본] 뒤의 +부터는 프리팹 값에서 오른다.
+        var startSpeed=new ProjectPlayerTuning().Value(speed);
+        string raised=WorkshopUI.Shown((startSpeed!=null ? (double)startSpeed : prefabSpeed)+.5);
         Click("플레이어 묶음/대쉬"); yield return Frames();
-        Press("대쉬 속도"); yield return Frames();
+        Step("대쉬 속도"); yield return Frames();
         Require(Value("대쉬 속도")==raised && Caption("대쉬 속도").color==WorkshopUI.Mint && Child<Button>("대쉬 속도","원본")!=null,
             "+ raises the dash speed by one step ("+Value("대쉬 속도")+") and marks the row");
         Require(window.CheckButton("미저장")!=null,"the change counts as unsaved");
-        Child<Button>("대쉬 속도","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("대쉬 속도","원본")); yield return Frames();
         Require(Value("대쉬 속도")==WorkshopUI.Shown(prefabSpeed) && Caption("대쉬 속도").color==WorkshopUI.Paper && !Named("대쉬 속도").Find("원본").gameObject.activeSelf,
             "[원본] restores the prefab value and hides itself");
-        Press("대쉬 속도"); yield return Frames();
+        Step("대쉬 속도"); yield return Frames();
         Click("플레이어 묶음/소환수 규칙"); yield return Frames();
         string reach=WorkshopUI.Shown((prefabSpeed+.5)*dashTime);
         string derived=Text("파생");
         Require(derived.Contains("= "+reach+" 유닛"),"the derived line uses the draft dash values ("+derived+")");
-        Child<Button>("대쉬 공격을 내는 소환수","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("대쉬 공격을 내는 소환수","값")); yield return Frames();
         Click("값/대기 소환수"); yield return Frames();
         Require(Value("대쉬 공격을 내는 소환수")=="대기 소환수 ▼" && Caption("대쉬 공격을 내는 소환수").color==WorkshopUI.Mint,"the picker writes the standby summon");
         Require(Text("파생")==derived,"picking a summon leaves the derived line");
-        Child<Button>("스왑 때 대쉬 공격","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("스왑 때 대쉬 공격","값")); yield return Frames();
         Require(Value("스왑 때 대쉬 공격")=="꺼짐" && Caption("스왑 때 대쉬 공격").color==WorkshopUI.Mint,"the toggle turns the swap attack off");
         capture?.Invoke("3");
         // 4. 저장: 새 파일 두 개에 바꾼 값만, 옛 두 파일은 그대로, 상태 줄 "다음 플레이어 생성부터"
         Click("프로젝트에 저장"); yield return Frames();
-        var dash=JObject.Parse(Read("dash.json") ?? "{}");
-        Require(dash.Count==1 && dash["dashSpeed"]?.Type is JTokenType.Float or JTokenType.Integer && Math.Abs((double)dash["dashSpeed"]-(prefabSpeed+.5))<1e-4,
-            "dash.json holds the dash speed only ("+dash.ToString(Newtonsoft.Json.Formatting.None)+")");
-        var summons=JObject.Parse(Read("summons.json") ?? "{}");
-        Require(summons.Count==summonsBase.Count+2 && (string)summons["playerDashAttackSource"]=="StandbySummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
+        var dash=WorkshopStatusCheck.Json(FileOf("dash.json"));
+        Require(Changed(dashBase,"dash.json").SequenceEqual(new[]{"dashSpeed"}) && dash["dashSpeed"]?.Type is JTokenType.Float or JTokenType.Integer && Math.Abs((double)dash["dashSpeed"]-(prefabSpeed+.5))<1e-4,
+            "saving changes the dash speed only in dash.json ("+dash.ToString(Newtonsoft.Json.Formatting.None)+")");
+        var summons=WorkshopStatusCheck.Json(FileOf("summons.json"));
+        Require(Changed(summonsBase,"summons.json").All(summonKeys.Contains) && (string)summons["playerDashAttackSource"]=="StandbySummon" && summons["swapTriggersSkill"]?.Type==JTokenType.Boolean &&
             !(bool)summons["swapTriggersSkill"],"summons.json holds the picked source by name and the toggle as a bool ("+summons.ToString(Newtonsoft.Json.Formatting.None)+")");
         Require(Read("movement.json")==movement && Read("melee.json")==melee,"saving leaves movement.json and melee.json as they were");
         Require(window.CheckNotice.Contains("다음 플레이어 생성부터") && window.CheckButton("미저장")==null,"the status line says when it applies ("+window.CheckNotice+")");
@@ -127,10 +125,12 @@ public static class WorkshopMinionCheck
             new ProjectPlayerTuning().ApplyTo(clone);
             var dodge=clone.GetComponentInChildren<MeleeDodgeController>(true);
             var skills=clone.GetComponentInChildren<PlayerSkillController>(true);
-            Require((float)Field(dodge,"dashSpeed")==(float)(prefabSpeed+.5),"ApplyTo writes the dash speed ("+Field(dodge,"dashSpeed")+")");
+            // 필드는 ProjectPlayerTuning의 표(Knobs)가 가리키는 것을 읽는다: 필드 이름이 바뀌면 2의 표 검사가 먼저 잡는다
+            object Tuned(Component owner,string key)=>ProjectPlayerTuning.Field(Index(key)).GetValue(owner);
+            Require((float)Tuned(dodge,"dashSpeed")==(float)(prefabSpeed+.5),"ApplyTo writes the dash speed ("+Tuned(dodge,"dashSpeed")+")");
             Require(dodge.DashAttackSource==MeleeDodgeController.PlayerDashAttackSource.StandbySummon,"ApplyTo writes the dash attack source");
-            Require(!(bool)Field(skills,"swapTriggersSkill"),"ApplyTo writes the swap toggle");
-            Require((int)Field(dodge,"maxCharges")==(int)ProjectPlayerTuning.Default(charges,prefab),"values without DATA keep the prefab value");
+            Require(!(bool)Tuned(skills,"swapTriggersSkill"),"ApplyTo writes the swap toggle");
+            Require(new ProjectPlayerTuning().Value(charges)!=null || (int)Tuned(dodge,"maxCharges")==(int)ProjectPlayerTuning.Default(charges,prefab),"values without DATA keep the prefab value");
         }
         finally { Object.Destroy(holder); }
         // 6. 모르는 키: 실행 중에는 그 값만 건너뛰고, 저장과 빌드 검증은 거부한다 → 키를 지우고 세 값을 원본으로 저장 → 새 파일 두 개 없음
@@ -148,13 +148,15 @@ public static class WorkshopMinionCheck
         Require(window.CheckNotice.Contains("제작판을 갱신하세요") && Read("summons.json").Contains("zzz"),"saving refuses and keeps the unknown key ("+window.CheckNotice+")");
         File.WriteAllText(FileOf("summons.json"),ProjectContentStore.Json(summons));
         Click("플레이어 묶음/대쉬"); yield return Frames();
-        Child<Button>("대쉬 속도","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("대쉬 속도","원본")); yield return Frames();
         Click("플레이어 묶음/소환수 규칙"); yield return Frames();
-        Child<Button>("대쉬 공격을 내는 소환수","원본").onClick.Invoke(); yield return Frames();
-        Child<Button>("스왑 때 대쉬 공격","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("대쉬 공격을 내는 소환수","원본")); yield return Frames();
+        Press(Child<Button>("스왑 때 대쉬 공격","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        Require(Read("dash.json")==null && JToken.DeepEquals(JObject.Parse(Read("summons.json") ?? "{}"),summonsBase),
-            "resetting the three values and saving removes dash.json and returns summons.json to its start");
+        // [원본]은 프리팹 값이라 그 키를 지운다(기획 값이 있었어도). 다른 키는 시작 그대로다
+        Require(!WorkshopStatusCheck.Json(FileOf("dash.json")).ContainsKey("dashSpeed") && Changed(dashBase,"dash.json").All(k=>k=="dashSpeed") &&
+            !summonKeys.Any(WorkshopStatusCheck.Json(FileOf("summons.json")).ContainsKey) && Changed(summonsBase,"summons.json").All(summonKeys.Contains),
+            "resetting the three values and saving drops their keys and keeps the rest of dash.json and summons.json");
         Require(Read("movement.json")==movement && Read("melee.json")==melee && window.CheckButton("미저장")==null,"the old files stay and nothing is unsaved");
         Click("플레이어 묶음/이동·공격"); yield return Frames();   // 다음 검사·화면 묶음이 첫 묶음에서 시작하게
         Debug.Log("[Workshop minions] PASS ApplyTo, lenient read and strict validation");
@@ -203,7 +205,7 @@ public static class WorkshopMinionCheck
         // 9. 자동 공격 탭: 피해 배율 + 한 칸 = +0.1, 요약 본문의 1타 줄이 초안을 따른다, Ctrl+Z 두 번
         Click("소환수 탭/자동 공격"); yield return Frames();
         float multiplier=fighter.finisher.damageMultiplier;
-        Child<Button>("finisher/damageMultiplier","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("finisher/damageMultiplier","+")); yield return Frames();
         Require(Mathf.Abs(fighter.finisher.damageMultiplier-(multiplier+.1f))<1e-4f,"+ steps the auto attack multiplier by 0.1 ("+multiplier+"→"+fighter.finisher.damageMultiplier+")");
         Require(Text("요약 본문").Contains("1타 = 공격력 × "+WorkshopUI.Shown(multiplier+.1)),"the summary follows the draft: "+Text("요약 본문"));
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
@@ -222,7 +224,7 @@ public static class WorkshopMinionCheck
         Click("evolutions/×/1"); yield return Frames();
         var caption=Named("evolutions").Cast<Transform>().Select(c=>c.GetComponent<TMP_Text>()).First(t=>t!=null);
         Require(draft.values["evolutions"]?.ToString()==knightId && caption.color==WorkshopUI.Mint,"× drops the warrior and marks the row");
-        Child<Button>("evolutions","추가").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("evolutions","추가")); yield return Frames();
         var options=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
         Require(options.SequenceEqual(new[]{"추가/"+warrior.minionName}),"the add picker offers only the warrior: "+string.Join(", ",options));
         capture?.Invoke("10");
@@ -240,7 +242,7 @@ public static class WorkshopMinionCheck
         Require(Label("표/"+knightId+"/skill").color==warn && Label("표/"+championId+"/skill").color==warn && Label("표/"+fighterId+"/skill").color!=warn,
             "the shared knight·champion skill is yellow and the fighter's is not");
         var breaker=knight.minionSkill; float cooldown=breaker.cooldownTime;
-        Child<Button>("표/"+knightId+"/skill:cooldownTime","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("표/"+knightId+"/skill:cooldownTime","값")); yield return Frames();
         var cell=Child<TMP_InputField>("표/"+knightId+"/skill:cooldownTime","값 입력");
         cell.text="8"; cell.onEndEdit.Invoke(cell.text); yield return Frames();
         var skill=DraftStore.All.Single(d=>d.entry.source==breaker);
@@ -255,18 +257,16 @@ public static class WorkshopMinionCheck
         // 12. 저장: 전사 자동 공격 피해 배율 0.6 → DATA에 그 키, 상태 줄 "바로" → 원본으로 저장 → 키 없음
         yield return Select(fighterId);
         Click("소환수 탭/자동 공격"); yield return Frames();
-        string folder=Path.Combine(ProjectContentStore.Root,Draft(fighter).entry.Document), file=Path.Combine(folder,"parameters.json");
-        bool existed=Directory.Exists(folder);
-        Child<Button>("finisher/damageMultiplier","값").onClick.Invoke(); yield return Frames();
+        string file=Path.Combine(ProjectContentStore.Root,Draft(fighter).entry.Document,"parameters.json");
+        Press(Child<Button>("finisher/damageMultiplier","값")); yield return Frames();
         var typed=Child<TMP_InputField>("finisher/damageMultiplier","값 입력");
         typed.text="0.6"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(File.Exists(file) && (string)JObject.Parse(File.ReadAllText(file))["finisher/damageMultiplier"]=="0.6","the auto attack multiplier is saved to DATA");
         Require(window.CheckNotice.Contains("바로"),"the status line says it applies right away ("+window.CheckNotice+")");
-        Child<Button>("finisher/damageMultiplier","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("finisher/damageMultiplier","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("finisher/damageMultiplier"),"the original button and save drop the key");
-        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
         capture?.Invoke("12");
         // 13. 이름: 전사(번역 있음)는 번역 Note가 보이고 [번역 열기]가 없다. 이름 칸 → 경고 없음, 위치 끝이 새 이름.
         // 기사(번역·itemName 없음)는 이름 칸이 카드 제목이 되고 '카드 이름이 이름과 다름' 경고가 없다
@@ -303,7 +303,7 @@ public static class WorkshopMinionCheck
         // 스킬 탭의 그림 칸은 live가 아닌 스킬 초안의 값을 보인다(살아 있는 스킬은 저장값 그대로): [기본] → '비어 있음' → 변경 취소(스킬 초안)
         Click("소환수 탭/스킬"); yield return Frames();
         var icon=knight.minionSkill.icon;
-        Child<Button>("icon","기본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("icon","기본")); yield return Frames();
         Require(icon!=null && knight.minionSkill.icon==icon && Named("icon").GetComponentsInChildren<TMP_Text>().Any(t=>t.text=="비어 있음"),
             "the skill tab icon row shows the skill draft while the skill keeps its saved icon");
         Click("변경 취소"); yield return Frames();
@@ -333,7 +333,7 @@ public static class WorkshopMinionCheck
         var skillRows=Detail().Cast<Transform>().Select(t=>t.name).Where(skillPaths.Contains).ToHashSet();
         Require(skillEditable.Count>0 && skillRows.SetEquals(skillEditable),"skill rows are its editable fields; missing: "+string.Join(",",skillEditable.Except(skillRows))+" extra: "+string.Join(",",skillRows.Except(skillEditable)));
         WorkshopStatusCheck.VerifyText("minion skill tab");
-        Child<Button>("cooldownTime","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("cooldownTime","+")); yield return Frames();
         var skillDraft=DraftStore.All.Single(d=>d.entry.source==breaker);
         Require(skillDraft.Dirty && !skillDraft.live && !Draft(knight).Dirty && GameObject.Find("스킬 미저장")!=null,"skill edits go to the skill draft only and light the unsaved dot");
         capture?.Invoke("15");
@@ -350,8 +350,7 @@ public static class WorkshopMinionCheck
         Click("스킬 전용 복제"); yield return Frames();
         Require(Texts().Any(t=>t.text.Contains("소환수의 변경값을 저장한 뒤")) && Folders().Length==folders.Length,"an unsaved minion blocks the split and makes no folder");
         DraftStore.Revert(knightDraft); yield return Frames();
-        string knightFolder=Path.Combine(ProjectContentStore.Root,knightDraft.entry.Document), knightFile=Path.Combine(knightFolder,"parameters.json");
-        bool knightExisted=Directory.Exists(knightFolder);
+        string knightFile=Path.Combine(ProjectContentStore.Root,knightDraft.entry.Document,"parameters.json");
         Click("스킬 전용 복제"); yield return Frames();
         var made=Folders().Except(folders).ToArray();
         Require(made.Length==1,"the split makes one new content folder ("+made.Length+")");
@@ -366,10 +365,9 @@ public static class WorkshopMinionCheck
         Require(Warnings()==0,"the shared skill warning is gone ("+Warnings()+" · "+FirstWarning()+")");
         capture?.Invoke("16");
         Click("소환수 탭/기본"); yield return Frames();
-        Child<Button>("minionSkill","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("minionSkill","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(knight.minionSkill==breaker && (!File.Exists(knightFile) || !JObject.Parse(File.ReadAllText(knightFile)).ContainsKey("minionSkill")),"the shared skill is saved back");
-        if(!knightExisted && Directory.Exists(knightFolder) && !Directory.EnumerateFiles(knightFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(knightFolder,true);
         var split=ProjectContentVariants.Entries.Single(e=>e.id==splitId);
         DraftStore.Forget(split.Document); ProjectContentVariants.Purge(split,fresh:true);
         yield return WorkshopStatusCheck.Tab("탭/아이템");
@@ -377,7 +375,7 @@ public static class WorkshopMinionCheck
         Require(!ProjectContentVariants.Entries.Any(e=>e.id==splitId) && !Directory.Exists(made[0]) && Live()==knight && Warnings()==1,"the split skill is gone after the cleanup");
         Debug.Log("[Workshop minions] PASS split a shared skill for one minion");
         // 17. 스킬 보기: 5행, 필터 공유 2행·안 씀 0행 → [복제](안 씀) → 삭제 저장(목록에서 빠짐) → 삭제됨 필터 → 복원 저장 → 다시 삭제 저장 → 파일까지 지우기
-        //     (격리 복사본은 Git이 없어 막힘과 이유를 보고 화면이 하는 정리를 같은 순서로 한다, 최근 작업에서 빠짐)
+        //     (화면의 두 번 누름, 최근 작업에서 빠짐)
         Click("소환수 보기/스킬"); yield return Frames();
         Require(GameObject.Find("Skill detail")!=null && Live()==breaker,"the skill view opens the knight's skill");
         Require(SkillRows().Length==5,"the skill view lists five skills ("+SkillRows().Length+")");
@@ -404,31 +402,16 @@ public static class WorkshopMinionCheck
         Require(!File.Exists(copyRemoved) && !ProjectStructure.IsRemoved(DraftStore.Find(copy.Document).files),"restoring the skill saves without the mark");
         Click("스킬 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
+        // 격리 복사본은 Workshop 실행 동안 DATA를 커밋한 Git 저장소라(ps1) 새 스킬은 막는 까닭이 없다. 화면의 두 번 누름 경로를 실제로 돈다(D1-015).
         string blocker=ProjectContentVariants.PurgeBlocker(copy.id);
-        if(blocker==null)
-        {   // 편집 중인 Git 체크아웃: 두 번 눌러 지운다
-            Click("스킬 영구 삭제"); yield return Frames();
-            Click("스킬 영구 삭제"); yield return Frames();
-        }
-        else
-        {   // 막힘과 이유를 보고 검사가 폴더를 지운다. 화면이 하는 정리(R21)를 같은 순서로 한다
-            var purge=WorkshopStatusCheck.Find("스킬 영구 삭제");
-            Require(purge!=null && purge.gameObject.activeInHierarchy && !purge.interactable && Texts().Any(t=>t.text==blocker),"purge is blocked with its reason: "+blocker);
-            capture?.Invoke("17");
-            Directory.Delete(copyFolder,true);
-            ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(copy.Document);
-            // 화면 밖에서 지운 콘텐츠의 최근 작업은 누를 때 최근 목록에서 빠지고 알린다(화면의 영구 삭제는 바로 뺀다)
-            Click("처음 화면"); yield return Frames();
-            Click("최근 작업/"+copy.Document); yield return Frames();
-            Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+copy.Document)==null,
-                "a recent chip of a deleted skill is dropped with a notice");
-            yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
-            yield return WorkshopStatusCheck.Tab("탭/소환수");
-        }
+        Require(blocker==null,"purge is open in the verification copy: "+blocker);
+        capture?.Invoke("17");
+        Click("스킬 영구 삭제"); yield return Frames();
+        Click("스킬 영구 삭제"); yield return Frames();
         Require(!Directory.Exists(copyFolder) && !ProjectContentVariants.Entries.Any(e=>e.id==copy.id),"the purged folder is gone");
         Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+copy.Document+"\t"),"the purged skill leaves the recent list");
         Click("소환수 필터/전체"); yield return Frames();
-        Debug.Log("[Workshop minions] PASS skill view filters, copy, delete, restore and purge ("+(blocker ?? "purged")+")");
+        Debug.Log("[Workshop minions] PASS skill view filters, copy, delete, restore and purge");
         // 18. 쓰는 스킬(Dash Doll의 스킬) 삭제는 막히고 참조 버튼이 그 소환수를 연다(기본 탭)
         var dashSkill=dash.minionSkill;
         yield return Select(Id(dashSkill),"스킬/");
@@ -448,7 +431,7 @@ public static class WorkshopMinionCheck
         Click("소환수 탭/대쉬"); yield return Frames();
         Require(Text("대쉬 배지")=="발동 가능" && Label("대쉬 배지").color==WorkshopUI.Mint && Text("요약 본문").StartsWith("대쉬 공격: 발동 가능",StringComparison.Ordinal),
             "the fighter's dash attack can hit: "+Text("대쉬 배지")+" · "+Text("요약 본문"));
-        Child<Button>("dashModifier/hitCount","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("dashModifier/hitCount","값")); yield return Frames();
         var hits=Child<TMP_InputField>("dashModifier/hitCount","값 입력");
         hits.text="0"; hits.onEndEdit.Invoke(hits.text); yield return Frames();
         Require(fighter.dashModifier.hitCount==0 && Text("대쉬 배지")=="연출만" && Text("요약 본문").StartsWith("대쉬 공격: 연출만",StringComparison.Ordinal),
@@ -476,7 +459,7 @@ public static class WorkshopMinionCheck
         var iceDraft=Draft(ice);
         foreach(var (typed,state) in new[]{("0","연출만"),("1","발동 가능")})
         {
-            Child<Button>("표/"+iceId+"/dashModifier/hitCount","값").onClick.Invoke(); yield return Frames();
+            Press(Child<Button>("표/"+iceId+"/dashModifier/hitCount","값")); yield return Frames();
             var cell=Child<TMP_InputField>("표/"+iceId+"/dashModifier/hitCount","값 입력");
             cell.text=typed; cell.onEndEdit.Invoke(cell.text); yield return Frames();
             Require(!iceDraft.live && ice.dashModifier.hitCount==1 && Label("표/"+iceId+"/상태").text==state,
@@ -504,9 +487,10 @@ public static class WorkshopMinionCheck
             (Texts().FirstOrDefault(t=>t.text.StartsWith("대표 상태",StringComparison.Ordinal))?.text ?? "(none)"));
         WorkshopStatusCheck.VerifyText("minion standby");
         var draft=Draft(knight);
-        Child<Button>(chance,"+").onClick.Invoke(); yield return Frames();
-        Require(Mathf.Abs(knight.standbyInfusions[0].chance-.51f)<1e-4f,"+ steps the chance by one percent point ("+knight.standbyInfusions[0].chance+")");
-        Child<Button>(chance,"값").onClick.Invoke(); yield return Frames();
+        float chance0=knight.standbyInfusions[0].chance;
+        Press(Child<Button>(chance,"+")); yield return Frames();
+        Require(Mathf.Abs(knight.standbyInfusions[0].chance-(chance0+.01f))<1e-4f,"+ steps the chance by one percent point ("+chance0+"→"+knight.standbyInfusions[0].chance+")");
+        Press(Child<Button>(chance,"값")); yield return Frames();
         var typed=Child<TMP_InputField>(chance,"값 입력");
         typed.text="40"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
         Require(draft.values[chance]?.ToString()=="0.4" && Named("대기/"+orig).GetComponentInChildren<TMP_Text>().text=="효과 1 · 평타 40% 취약",
@@ -541,12 +525,12 @@ public static class WorkshopMinionCheck
             Texts().Any(t=>t.text=="현현 효과 없음 · 현현해 있어도 평타에 묻는 효과가 없습니다"),"the fighter has no standby card and says so");
         capture?.Invoke("22");
         // 23. 일괄 30% → 미리보기 줄 = 행 있는 소환수의 행(6) → Esc는 미리보기를 떠나지 않음 → [취소]는 아무것도 바꾸지 않음 → 다시 미리보기 → [적용]: 그 6개 초안만 "0.3", 전사는 깨끗 → 모두 되돌림
-        Child<Button>("일괄 확률","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("일괄 확률","값")); yield return Frames();
         var bulk=Child<TMP_InputField>("일괄 확률","값 입력");
         bulk.text="30"; bulk.onEndEdit.Invoke(bulk.text); yield return Frames();
         Click("일괄 미리보기"); yield return Frames();
         int lines=Texts().Count(t=>t.name=="일괄 줄");
-        Require(GameObject.Find("Standby bulk")!=null && lines==withRows.Sum(m=>m.standbyInfusions.Count) && lines==6,"the preview lists every standby row ("+lines+")");
+        Require(GameObject.Find("Standby bulk")!=null && lines==withRows.Sum(m=>m.standbyInfusions.Count),"the preview lists every standby row ("+lines+")");
         WorkshopStatusCheck.VerifyText("minion standby bulk");
         capture?.Invoke("23");
         yield return WorkshopItemCheck.Press(Key.Escape);
@@ -643,7 +627,7 @@ public static class WorkshopMinionCheck
         Click("소환수 복원"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!File.Exists(removed) && Listed(made.id) && !DraftStore.Unsaved.Any(),"restoring saves without the mark and the growth list holds it again");
-        // 만든 새 소환수 정리(격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다. 화면이 하는 정리를 같은 순서로 한다)
+        // 만든 새 소환수 정리(Forget + Purge(fresh). 화면의 영구 삭제 경로는 17의 스킬이 본다)
         yield return Select(iceId);
         // Purge가 체크아웃을 다시 묶으면 화면이 카탈로그를 다시 읽기 전까지 변형 목록이 비므로 둘을 먼저 찾는다(Purge는 id·문서만 쓴다)
         var both=ProjectContentVariants.Entries.Where(e=>e.id==made.id || e.id==shown.id).ToArray();
@@ -688,17 +672,17 @@ public static class WorkshopMinionCheck
         Click("소환수 실황"); yield return Frames();
         Require(GameObject.Find("Trial summons")!=null && Label("실황/슬롯").text=="칸1 "+ice.minionName+"(활성) · 칸2 "+dash.minionName,"the panel shows the slots: "+Label("실황/슬롯").text);
         Require(Label("실황/대쉬").text=="다음 대쉬 공격: "+ice.minionName,"the active ice mage makes the next dash attack: "+Label("실황/대쉬").text);
-        Require(Label("실황/대기").text.StartsWith("현현 효과: 평타 50% 빙결",StringComparison.Ordinal),"the active ice mage's effect rides on the swings: "+Label("실황/대기").text);
+        Require(Label("실황/대기").text.StartsWith(Riding(ice),StringComparison.Ordinal),"the active ice mage's effect rides on the swings: "+Label("실황/대기").text);
         capture?.Invoke("27");
         // 28. [활성 칸 바꾸기]: 칸 2(Dash Doll)가 현현해 평타 50% 기절·다음 대쉬 공격 → 다시 칸 1. 스왑 재사용 시각이 그대로다(Space 교대 경로가 아님)
         var skills=GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerSkillController>();
-        float ready=(float)Field(skills,"_swapReadyTime");
+        float ready=skills.SwapReadyTime;
         Click("활성 칸 바꾸기"); yield return Frames();
-        Require(inventory.ActiveSummonSlot==1 && Label("실황/대기").text.StartsWith("현현 효과: 평타 50% 기절",StringComparison.Ordinal) &&
+        Require(inventory.ActiveSummonSlot==1 && Label("실황/대기").text.StartsWith(Riding(dash),StringComparison.Ordinal) &&
             Label("실황/대쉬").text=="다음 대쉬 공격: "+dash.minionName,"switching makes slot 2 active: "+Label("실황/대기").text+" · "+Label("실황/대쉬").text);
         capture?.Invoke("28");
         Click("활성 칸 바꾸기"); yield return Frames();
-        Require(inventory.ActiveSummonSlot==0 && (float)Field(skills,"_swapReadyTime")==ready,"switching back restores slot 1 without the swap cooldown");
+        Require(inventory.ActiveSummonSlot==0 && skills.SwapReadyTime==ready,"switching back restores slot 1 without the swap cooldown");
         // 28b. 시험 중 칸 고르기: 칸 2에 다른 계열 → 칸 2에 얼음 마법사(칸 1과 같은 계열이면 맞바꿈) → 원래대로. 시험 짝·지급 목록이 따라오고 활성 칸은 1 그대로다
         var third=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().SelectMany(g=>g.minionDatas).OfType<MainMinionDataSO>()
             .First(m=>m!=null && !InventoryManager.IsSameFamily(m,ice) && !InventoryManager.IsSameFamily(m,dash));
@@ -737,11 +721,11 @@ public static class WorkshopMinionCheck
         return data;
     }
     private static string Id(ScriptableObject data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static ScriptableObject Live()=>DraftStore.All.SingleOrDefault(d=>d.live)?.entry.source;
     private static Transform Detail()=>GameObject.Find("Minion detail").transform.Find("Content");
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
-    private static TMP_Text Label(string name)=>Texts().Single(t=>t.name==name);
+    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
+    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
     private static string ButtonText(string button)=>WorkshopStatusCheck.Find(button)?.GetComponentInChildren<TMP_Text>().text;
     // 목록 행("소환수/<GUID>"), 위에서 아래 순.
     private static Button[] ListRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
@@ -762,14 +746,13 @@ public static class WorkshopMinionCheck
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름 앞부분(소환수 보기 "소환수/", 스킬 보기 "스킬/").
     private static IEnumerator Select(string id,string prefix="소환수/")
     {
-        bool Shown()=>ListRows().Any(r=>r.name==prefix+id);
-        for(int n=0;n<5 && !Shown();n++){ Click("소환수 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<5 && !Shown();n++){ Click("소환수 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("소환수 이전 쪽","소환수 다음 쪽",()=>ListRows().Any(r=>r.name==prefix+id));
         Click(prefix+id); yield return Frames();
     }
 
     private static int Index(string key)=>Array.FindIndex(ProjectPlayerTuning.Knobs,n=>n.key==key);
-    private static object Field(Component owner,string name)=>owner.GetType().GetField(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).GetValue(owner);
+    // 도구막대 소환수 실황의 현현 효과 줄 머리(WorkshopReturn과 같은 꼴, 문구는 데이터의 DescribeShort).
+    private static string Riding(MainMinionDataSO m)=>"현현 효과: "+string.Join(", ",m.standbyInfusions.Where(x=>x!=null && x.IsActive).Select(x=>x.DescribeShort()));
     // 플레이어 화면의 줄 이름(= 제목), 위에서 아래 순.
     private static string[] Rows()
     {
@@ -777,22 +760,13 @@ public static class WorkshopMinionCheck
         return Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && titles.Contains(t.name))
             .OrderBy(t=>-t.anchoredPosition.y).Select(t=>t.name).ToArray();
     }
-    private static void Press(string row)=>Child<Button>(row,"+").onClick.Invoke();
+    private static void Step(string row)=>Press(Child<Button>(row,"+"));
     private static string Value(string row)=>Child<Button>(row,"값").GetComponentInChildren<TMP_Text>().text;
     private static TMP_Text Caption(string row)=>Named(row).Cast<Transform>().Select(c=>c.GetComponent<TMP_Text>()).First(t=>t!=null && t.text==row);
     private static string Text(string name)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.gameObject.activeInHierarchy && t.name==name).text;
-    private static RectTransform Named(string name)
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active objects named '"+name+"'");
-        return found[0];
-    }
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Named(parent).Cast<Transform>().Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
+    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
+    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
+    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     private static void Click(string name)=>WorkshopStatusCheck.Click(name);
     private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)

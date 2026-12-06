@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,7 +12,6 @@ using UnityEngine.InputSystem.LowLevel;
 public static class SummonCombatPlaytest
 {
     private const string Key = "SummonCombatPlaytest.Pending";
-    private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string ResultPath = "Logs/SummonPlaytest.txt";
     private static readonly Stack<IEnumerator> routines = new();
     private static double _waitUntil;
@@ -159,7 +157,7 @@ public static class SummonCombatPlaytest
     }
     private static IEnumerator TapLeft()
     {
-        if (_direct) { typeof(MeleeCombatController).GetMethod("ExecuteMeleeAttack", Any).Invoke(P.GetComponent<MeleeCombatController>(), null); yield return 0.1f; yield break; }
+        if (_direct) { P.GetComponent<MeleeCombatController>().ExecuteMeleeAttack(); yield return 0.1f; yield break; }
         Mouse_(1); yield return 0.05f; Mouse_(0); yield return 0.05f;
     }
 
@@ -327,7 +325,7 @@ public static class SummonCombatPlaytest
         enemy.SetActive(true);
         yield return 2.5f;
         enemyHealth.Heal(enemyHealth.MaxHP);
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[1] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[1] = 0f;
         yield return TapRight();
         yield return 0.25f;
         Check(skills.GetSummonCooldownRemaining(1) > 0f && Casters(ice.minionName) > 0, "스왑 후 우클릭 = 활성 소환수");
@@ -336,7 +334,7 @@ public static class SummonCombatPlaytest
         yield return 1f;
         Check(inv.ActiveSummonSlot == 1, "(전제) 얼음 마법사 활성");
         // 쿨타임을 비워 바로 시전
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[1] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[1] = 0f;
         enemyHealth.Heal(enemyHealth.MaxHP);
         float damageBefore = damageReceived;
         yield return TapRight();
@@ -363,7 +361,7 @@ public static class SummonCombatPlaytest
         // ── 자동 공격 ──
         int onSlot = inv.ActiveSummonSlot;
         var a0 = skills.GetFieldAgent(onSlot); var a1 = skills.GetFieldAgent(1 - onSlot); // a0 = 활성, a1 = 비활성
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[onSlot] = Time.time + 30f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[onSlot] = Time.time + 30f;
         int c0 = a0.AutoAttackCount, c1 = a1.AutoAttackCount;
         float damageBeforeAuto = damageReceived;
         yield return 4.5f;
@@ -412,7 +410,7 @@ public static class SummonCombatPlaytest
         yield return 2f;
         var active = skills.GetFieldAgent(inv.ActiveSummonSlot);
         a0.transform.position = player.transform.position + Vector3.up * 1.9f; a1.transform.position = player.transform.position + Vector3.down * 1.9f;
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[inv.ActiveSummonSlot] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[inv.ActiveSummonSlot] = 0f;
         yield return TapRight();
         Check(active.IsLinking, "우클릭 시 활성 소환수 연계 시작");
         enemy.SetActive(false);
@@ -434,13 +432,13 @@ public static class SummonCombatPlaytest
             // 1마리만 장착해도 필드에 현현한 소환수의 대쉬 공격(판정 또는 연출)이 LShift 대쉬에 붙는다.
             bool expectDashAttack = dashMinion.dashModifier != null
                 && (dodge.CanDealPlayerDashAttack(dashMinion) || (dashMinion.dashAnim != null && dashMinion.dashAnim.HasVisual));
-            typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+            dodge.RefillCharges();
             yield return 0.3f;
             int castersBefore = Casters(dashMinion.minionName);
             // 앞 대쉬가 물리 틱 없이 남아 있으면 정리하고 시작한다(아래 LShift 점검과 같은 처리).
-            if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
+            if (dodge.IsDashing) VerifyKit.Method(typeof(MeleeDodgeController), "EndDash").Invoke(dodge, null);
             bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
-            float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
+            float travel = (float)VerifyKit.Field(typeof(MeleeDodgeController), "_dashTravelDuration").GetValue(dodge);
             bool invincible = player.Stat.Health.Invincible;
             yield return 0.02f;
             int castersAfter = Casters(dashMinion.minionName);
@@ -462,7 +460,7 @@ public static class SummonCombatPlaytest
             yield return 0.3f;
             var onField = inv.MainSummon; var benched = skills.StandbySummon;
             var fSaved = onField.standbyInfusions; var bSaved = benched.standbyInfusions;
-            var apply = typeof(MeleeCombatController).GetMethod("ApplyStandbyInfusion", Any);
+            var apply = VerifyKit.Method(typeof(MeleeCombatController), "ApplyStandbyInfusion");
             List<StatusType> Roll(int swing)
             {
                 object[] a = { new DamageInfo(10f), swing };
@@ -531,7 +529,7 @@ public static class SummonCombatPlaytest
             Check(!skills.HasEnemyInSwapRange(), "(전제) 스왑 범위 안에 적 없음");
             bool swapped = skills.TrySwapSummon();
             // 에디터가 포커스를 잃으면 게임 프레임이 거의 안 돈다. 두 소환수의 한 프레임을 직접 돌려 교대 결과만 확인한다.
-            var tick = typeof(SummonFieldAgent).GetMethod("Update", Any);
+            var tick = VerifyKit.Method(typeof(SummonFieldAgent), "Update");
             tick.Invoke(outAgent, null); tick.Invoke(inAgent, null);
             yield return 0.05f;
             float gap = Vector2.Distance(inAgent.transform.position, oldPos);
@@ -540,12 +538,12 @@ public static class SummonCombatPlaytest
             Check(gap < 0.6f && outAgent.IsBenched && inAgent.IsVisualVisible, $"적 없음: 새 소환수가 스왑 전 소환수 자리에 나타남 (거리 {gap:F2}, 이전 {oldPos}, 새 {(Vector2)inAgent.transform.position}, 플레이어 {(Vector2)player.transform.position})");
         }
 
-        // ── LShift 대쉬 공격 = 현현(필드에 있는) 소환수 ──
+        // ── 대쉬 공격 = 현현(필드에 있는) 소환수. TryDash를 직접 불러 소환수 선택만 본다(LShift 입력 경로는 아래 평타 캔슬이 본다) ──
         {
             var prefabDodge = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<MeleeDodgeController>();
             Check(prefabDodge != null && prefabDodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon
                   && dodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon,
-                $"LShift 대쉬 공격 기본값 = 현현 소환수 (프리팹 {prefabDodge?.DashAttackSource}, 플레이 중 {dodge.DashAttackSource})");
+                $"대쉬 공격 기본값 = 현현 소환수 (프리팹 {prefabDodge?.DashAttackSource}, 플레이 중 {dodge.DashAttackSource})");
             var prevSource = dodge.DashAttackSource;
             dodge.DashAttackSource = MeleeDodgeController.PlayerDashAttackSource.ActiveSummon;
             ClearSlots(inv);
@@ -556,14 +554,14 @@ public static class SummonCombatPlaytest
                 var fieldMinion = inv.MainSummon;
                 var benched = inv.GetSummonAt(1 - inv.ActiveSummonSlot) as MainMinionDataSO;
                 Check(fieldMinion != null && benched != null && benched != fieldMinion && dodge.GetPlayerDashAttackMinion() == fieldMinion,
-                    $"LShift 대쉬 공격 대상 = 현현 소환수 ({fieldMinion?.minionName}, 대기 {benched?.minionName})");
+                    $"대쉬(직접 호출) 공격 대상 = 현현 소환수 ({fieldMinion?.minionName}, 대기 {benched?.minionName})");
                 // 앞 대쉬가 물리 틱 없이 남아 있으면(일시정지 등) 정리하고 시작한다.
-                if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
+                if (dodge.IsDashing) VerifyKit.Method(typeof(MeleeDodgeController), "EndDash").Invoke(dodge, null);
                 Out($"INFO timeScale={Time.timeScale} 일시정지={PlayerController.IsGameplayPaused}");
                 int fieldBefore = Casters(fieldMinion.minionName), benchBefore = Casters(benched.minionName);
-                typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+                dodge.RefillCharges();
                 bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
-                float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
+                float travel = (float)VerifyKit.Field(typeof(MeleeDodgeController), "_dashTravelDuration").GetValue(dodge);
                 yield return 0.02f;
                 Check(dashed && Casters(fieldMinion.minionName) > fieldBefore && Casters(benched.minionName) == benchBefore
                       && dodge.LastDashAttackMinion == fieldMinion, $"대쉬: 현현 소환수({fieldMinion.minionName}) 대쉬 공격만 발동 (dashed={dashed}, 현현 {fieldBefore}->{Casters(fieldMinion.minionName)}, 대기 {benchBefore}->{Casters(benched.minionName)}, last={dodge.LastDashAttackMinion?.minionName})");
@@ -579,11 +577,11 @@ public static class SummonCombatPlaytest
         enemy.SetActive(true);
         // ── 평타 중 대쉬 캔슬 ──
         yield return TapLeft();
-        typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+        dodge.RefillCharges();
         if (_direct) { if (melee.IsAttacking) dodge.TryDash(Vector2.right, player.transform.localScale.x); }
         else Press(UnityEngine.InputSystem.Key.LeftShift);
         yield return 0.03f;
-        Check(dodge.IsDashing && !melee.IsInvokingAttackLock(), "LShift 대쉬가 평타 캔슬");
+        Check(dodge.IsDashing && !melee.IsInvokingAttackLock(), _direct ? "대쉬(직접 호출)가 평타 캔슬" : "LShift 대쉬가 평타 캔슬");
         ReleaseKeys();
         yield return 0.5f;
 
@@ -626,14 +624,14 @@ public static class SummonCombatPlaytest
         else
         {
             string id = FirstDialogueId();
-            if (id == null) Out("UNVERIFIED 대화: 재생할 대사 ID 없음");
+            if (id == null) Check(false, "대화: DialogueUI 표에 재생할 대사 ID 없음");
             else
             {
                 dialogue.Play(id);
                 yield return 0.5f;
                 Check(dialogue.IsPlaying, $"대화 재생: {id}");
                 int activeSlot = inv.ActiveSummonSlot;
-                var startedIndex = typeof(DialogueUI).GetField("_index", Any).GetValue(dialogue);
+                int startedIndex = dialogue.Index;
                 for (int i = 0; i < 80 && dialogue.IsPlaying; i++) yield return TapSpace();
                 Check(!dialogue.IsPlaying, $"Space 로 대사 끝까지 넘김 (시작 인덱스 {startedIndex})");
                 Check(inv.ActiveSummonSlot == activeSlot && skills.SwapCooldownRemaining <= 0f, "대화 중과 닫는 Space 에서 스왑 안 됨");
@@ -664,30 +662,17 @@ public static class SummonCombatPlaytest
         return Mathf.Max(floor, cd);
     }
 
-    
-private static void ClearSwap(PlayerSkillController skills) =>
-        typeof(PlayerSkillController).GetField("_swapReadyTime", Any).SetValue(skills, 0f);
+        private static void ClearSwap(PlayerSkillController skills) => skills.SwapReadyTime = 0f;
 
     private static bool running0(MainMinionDataSO data) => Casters(data.minionName) > 0;
 
-    private static bool IsInvokingAttackLock(this MeleeCombatController melee) =>
-        (bool)typeof(MeleeCombatController).GetField("_attackAnimationPlaying", Any).GetValue(melee);
+    private static bool IsInvokingAttackLock(this MeleeCombatController melee) => melee.AttackAnimationPlaying;
 
+    // 대사는 CSV(Assets/Data/Dialogue)에서 DialogueTableSO로 옮겨졌다. 이 씬의 DialogueUI가 실제로 읽는 표에서 첫 대사를 고른다.
     private static string FirstDialogueId()
     {
-        foreach (var guid in AssetDatabase.FindAssets("t:TextAsset", new[] { "Assets/Data/Dialogue" }))
-        {
-            var path = AssetDatabase.GUIDToAssetPath(guid);
-            if (!path.EndsWith(".csv")) continue;
-            var lines = AssetDatabase.LoadAssetAtPath<TextAsset>(path).text.Split('\n');
-            foreach (var line in lines.Skip(1))
-            {
-                var id = line.Split(',')[0].Trim();
-                if (id.Length > 0 && id != "id" && !id.StartsWith("#") && DialogueUI.Instance != null
-                    && new SerializedObject(DialogueUI.Instance).FindProperty("table").objectReferenceValue is DialogueTableSO table
-                    && table.Get(id)?.Count > 0) return id;
-            }
-        }
-        return null;
+        if (DialogueUI.Instance == null) return null;
+        var table = new SerializedObject(DialogueUI.Instance).FindProperty("table").objectReferenceValue as DialogueTableSO;
+        return table == null ? null : table.AllIds.FirstOrDefault(id => table.Get(id)?.Count > 0);
     }
 }

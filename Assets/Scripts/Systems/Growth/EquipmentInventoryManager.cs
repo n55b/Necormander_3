@@ -382,8 +382,14 @@ public class EquipmentInventoryManager : MonoBehaviour
         return sum;
     }
 
+    // 세이브의 장비를 해석하지 못해 시작 장비로 대신 들었을 때의 원본 기록과 그 대체 인스턴스.
+    // 플레이어가 장비를 바꾸면(EquipEquipment·UpgradeTo가 새 인스턴스를 만든다) 대체가 끝나 원본을 더 되쓰지 않는다.
+    private EquipmentSaveData _unresolved;
+    private EquipmentInstance _substitute;
+
     public void SaveToData(SaveData data)
     {
+        if (_unresolved != null && _equipped == _substitute) { data.equipment = _unresolved; return; }
         data.equipment = _equipped != null && _equipped.baseData != null
             ? new EquipmentSaveData { equipmentSOName = _equipped.baseData.name, enhanceLevel = _equipped.enhanceLevel,
                 serendipityElapsed = _serendipityElapsed, moveBuffRemaining = _moveBuffRemaining }
@@ -393,17 +399,23 @@ public class EquipmentInventoryManager : MonoBehaviour
     internal void LoadFromData(SaveData data, GrowthRegistrySO registry)
     {
         if (data == null || registry == null) return;
+        _unresolved = null;
+        _substitute = null;
         var saved = data.equipment;
         var so = registry.ResolveSavedEquipment(saved?.equipmentSOName);
         if (so == null)
         {
             if (saved != null && !string.IsNullOrEmpty(saved.equipmentSOName))
-                Debug.LogWarning($"[EquipmentInventoryManager] Unknown saved equipment '{saved.equipmentSOName}'. Using starting equipment.");
+            {
+                Debug.LogWarning($"[EquipmentInventoryManager] Unknown saved equipment '{saved.equipmentSOName}'. Using starting equipment and keeping the saved entry.");
+                _unresolved = saved;
+            }
             so = registry.startingEquipment;
             saved = null;
         }
         // 세이브의 enhanceLevel은 읽지 않는다: 강화 레벨은 장비의 upgradeStage다(EquipmentInstance.Roll).
         EquipEquipment(so != null ? EquipmentInstance.Roll(so) : null);
+        if (_unresolved != null) _substitute = _equipped;
         if (so != null && so.serendipity && saved != null)
         {
             _serendipityElapsed = Mathf.Clamp(saved.serendipityElapsed, 0f, so.guaranteedProcSeconds);

@@ -170,22 +170,32 @@ public partial class GameManager : MonoBehaviour
             Debug.Log("<b>[GameManager]</b> No save data found. Starting from Floor 1.");
         }
 
-        if (WorkshopTrial.Active)
+        // DATA 층 설정이 없는 방을 가리키면 CreateSettings가 던진다. Awake 밖으로 새면 InitializeGame을 건너뛰고
+        // 안내 없이 반쯤 초기화되므로 InitializationError로 SceneLoader의 실패 출구에 넘긴다(애셋 설정으로 조용히 대체하지 않는다).
+        try
         {
-            currentFloor = WorkshopTrial.FloorTest?.FloorNumber ?? 1;
-            debugForcedElite = WorkshopTrial.PlannedElite;
-            debugEliteArena = WorkshopTrial.FloorTest?.scenario == WorkshopFloor.Scenario.Elite;
-            if (WorkshopTrial.FloorTest != null && currentStageMapData != null)
-                currentStageMapData = workshopMapData = WorkshopTrial.FloorTest.CreateSettings(currentStageMapData, WorkshopTrial.Library);
-        }
-        else
-        {
-            currentFloor = ResolveStartingFloor(currentFloor);
-            if(currentStageMapData!=null && gameObject.scene.name=="BattleScene")
+            if (WorkshopTrial.Active)
             {
-                projectFloor=ProjectFloorData.ForGame(currentFloor,debugEliteArena);
-                if(projectFloor!=null) currentStageMapData=workshopMapData=projectFloor.CreateSettings(currentStageMapData,Resources.Load<WorkshopCatalog>("WorkshopCatalog"));
+                currentFloor = WorkshopTrial.FloorTest?.FloorNumber ?? 1;
+                debugForcedElite = WorkshopTrial.PlannedElite;
+                debugEliteArena = WorkshopTrial.FloorTest?.scenario == WorkshopFloor.Scenario.Elite;
+                if (WorkshopTrial.FloorTest != null && currentStageMapData != null)
+                    currentStageMapData = workshopMapData = WorkshopTrial.FloorTest.CreateSettings(currentStageMapData, WorkshopTrial.Library);
             }
+            else
+            {
+                currentFloor = ResolveStartingFloor(currentFloor);
+                if(currentStageMapData!=null && gameObject.scene.name=="BattleScene")
+                {
+                    projectFloor=ProjectFloorData.ForGame(currentFloor,debugEliteArena);
+                    if(projectFloor!=null) currentStageMapData=workshopMapData=projectFloor.CreateSettings(currentStageMapData,WorkshopCatalog.Shared);
+                }
+            }
+        }
+        catch (System.Exception e)
+        {
+            InitializationError = "층 설정을 만들지 못해 씬 입장을 중단합니다: " + e.Message;
+            Debug.LogException(e, this);
         }
 
         InitializeGame();
@@ -255,6 +265,8 @@ public partial class GameManager : MonoBehaviour
 
     private IEnumerator Start()
     {
+        // Awake의 층 설정이 실패했으면 덮어쓰지 않은 애셋 값으로 맵을 만들지 않는다. SceneLoader가 오류를 보고 돌아간다.
+        if (!string.IsNullOrEmpty(InitializationError)) yield break;
         // Let Unity finish activating the incoming scene before the first room prefab is submitted.
         if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
         if (mapGenerator == null)

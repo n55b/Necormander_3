@@ -1152,177 +1152,184 @@ public System.Action OnMapGenerated;
         using var totalTiming = MeasureGeneration("전체 생성 소요(프레임 대기 포함)", summary: true);
         IsMapGenerationCompleted = false;
         _isGenerating = true;
-
-        const int MaxAttempts = 15;
-        int attempts = 0;
-        DungeonLayout layout = null;
-        int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
-        var mode = TutorialFlow.IsRunning ? DungeonLayoutMode.Tutorial
-            : GameManager.Instance != null && GameManager.Instance.debugEliteArena ? DungeonLayoutMode.EliteArena
-            : IsBossFloor() ? DungeonLayoutMode.Boss : DungeonLayoutMode.Normal;
-        var planner = new DungeonLayoutPlanner(generationData, prefabData);
-        if (WorkshopTrial.RoomTest) layout = WorkshopTrial.Layout();
-        else if (WorkshopTrial.Active) layout = WorkshopTrial.PlannedFloor;
-        while (layout == null && attempts < MaxAttempts)
+        // 본문에서 직접 던지는 예외(문 연결·출구 포탈·미니맵·플레이어 배치·OnMapGenerated 구독자)가 플래그를 true로 남기면
+        // GenerateMap이 조용히 무시되고 WorldFloorMask가 그 타일맵을 영영 갱신하지 않는다. 성공 경로의 해제는 IsBuilding이 읽으므로
+        // OnMapGenerated 앞에 그대로 둔다. ponytail: Unity가 따로 돌리는 하위 IEnumerator의 예외는 바깥을 재개하지 않아 finally도 돌지 않는다(SceneLoader 정지 감시가 출구).
+        try
         {
-            _placementAttempt = ++attempts;
-            using var placementTiming = MeasureGeneration($"0단계 방 배치 · 시도 {attempts}", summary: true);
-            if (planner.TryPlan(mode, floor, FloorElite?.dedicatedRoomPrefab, random,
-                PrefabDiagnosticContext, out layout, out string error)) break;
-
-            Debug.LogWarning($"[Map] seed={LastLayoutSeed} mode={mode} attempt={attempts}: {error}");
-            if (mode == DungeonLayoutMode.Tutorial) break;
-            yield return null;
-        }
-
-        if (layout == null)
-        {
-            Debug.LogError($"[Map] seed={LastLayoutSeed} mode={mode}: no valid layout after {attempts} attempt(s).");
-            _isGenerating = false;
-            yield break;
-        }
-
-        SetupTilemapLayers();
-        ClearExistingMap();
-        if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
-        using (MeasureGeneration("0.Instantiate accepted layout"))
-        {
-            double deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-            for (int i = 0; i < layout.Rooms.Count; i++)
+            const int MaxAttempts = 15;
+            int attempts = 0;
+            DungeonLayout layout = null;
+            int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+            var mode = TutorialFlow.IsRunning ? DungeonLayoutMode.Tutorial
+                : GameManager.Instance != null && GameManager.Instance.debugEliteArena ? DungeonLayoutMode.EliteArena
+                : IsBossFloor() ? DungeonLayoutMode.Boss : DungeonLayoutMode.Normal;
+            var planner = new DungeonLayoutPlanner(generationData, prefabData);
+            if (WorkshopTrial.RoomTest) layout = WorkshopTrial.Layout();
+            else if (WorkshopTrial.Active) layout = WorkshopTrial.PlannedFloor;
+            while (layout == null && attempts < MaxAttempts)
             {
-                yield return CreateRoomAtGrid(layout.Rooms[i]);
-                if (Time.realtimeSinceStartupAsDouble >= deadline)
-                {
-                    GenerationProgress = .1f * (i + 1) / layout.Rooms.Count;
-                    yield return null;
-                    deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-                }
+                _placementAttempt = ++attempts;
+                using var placementTiming = MeasureGeneration($"0단계 방 배치 · 시도 {attempts}", summary: true);
+                if (planner.TryPlan(mode, floor, FloorElite?.dedicatedRoomPrefab, random,
+                    PrefabDiagnosticContext, out layout, out string error)) break;
+
+                Debug.LogWarning($"[Map] seed={LastLayoutSeed} mode={mode} attempt={attempts}: {error}");
+                if (mode == DungeonLayoutMode.Tutorial) break;
+                yield return null;
             }
-            if (mode == DungeonLayoutMode.Tutorial)
-                _tutorialLastRoom = _allRooms[_allRooms.Count - 1];
-        }
 
-        // 배치 간격(spacing)에 맞춰 방들의 물리적 위치 재조정 및 병합 (단계별 분리)
-        float spacing = generationData.gridSpacing;
-        int mergedRooms = 0;
-        GenerationProgress = 0.1f;
-        using (MeasureGeneration($"1단계 타일 병합 · {_allRooms.Count}개 방", summary: true))
-        {
-            double frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-            foreach (var room in _allRooms)
+            if (layout == null)
             {
-                using (MeasureGeneration($"1.Merge room={room.name} grid={room.gridPosition}"))
-                {
-                    room.transform.position = new Vector3(room.gridPosition.x * spacing, room.gridPosition.y * spacing, 0);
-                    room.SnapToGrid(generationData.gridUnit);
-                    yield return room.MergeTilesForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap,
-                        globalUnsteppableTilemap, generationData.RoomMergeBudgetSeconds);
-                }
-                GenerationProgress = 0.1f + 0.3f * ++mergedRooms / Mathf.Max(1, _allRooms.Count);
+                Debug.LogError($"[Map] seed={LastLayoutSeed} mode={mode}: no valid layout after {attempts} attempt(s).");
+                yield break;
+            }
 
-                if (mergedRooms < _allRooms.Count && Time.realtimeSinceStartupAsDouble >= frameDeadline)
+            SetupTilemapLayers();
+            ClearExistingMap();
+            if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
+            using (MeasureGeneration("0.Instantiate accepted layout"))
+            {
+                double deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                for (int i = 0; i < layout.Rooms.Count; i++)
                 {
-                    using (MeasureGeneration("1.WAIT frame budget"))
+                    yield return CreateRoomAtGrid(layout.Rooms[i]);
+                    if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    {
+                        GenerationProgress = .1f * (i + 1) / layout.Rooms.Count;
                         yield return null;
-                    frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                        deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                    }
                 }
+                if (mode == DungeonLayoutMode.Tutorial)
+                    _tutorialLastRoom = _allRooms[_allRooms.Count - 1];
             }
-        }
 
-        // 문 스폰 및 텔레포트 매핑 연동
-        using (MeasureGeneration("2단계 문/텔레포터 연결", summary: true))
-        {
-            foreach (var room in _allRooms)
-                foreach (var anchor in room.anchors) if (anchor != null) anchor.isUsed = false;
-            foreach (var link in layout.Doors)
+            // 배치 간격(spacing)에 맞춰 방들의 물리적 위치 재조정 및 병합 (단계별 분리)
+            float spacing = generationData.gridSpacing;
+            int mergedRooms = 0;
+            GenerationProgress = 0.1f;
+            using (MeasureGeneration($"1단계 타일 병합 · {_allRooms.Count}개 방", summary: true))
             {
-                if (!ApplyGridDoorLink(link))
+                double frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                foreach (var room in _allRooms)
                 {
-                    ClearExistingMap();
-                    _isGenerating = false;
-                    yield break;
+                    using (MeasureGeneration($"1.Merge room={room.name} grid={room.gridPosition}"))
+                    {
+                        room.transform.position = new Vector3(room.gridPosition.x * spacing, room.gridPosition.y * spacing, 0);
+                        room.SnapToGrid(generationData.gridUnit);
+                        yield return room.MergeTilesForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap,
+                            globalUnsteppableTilemap, generationData.RoomMergeBudgetSeconds);
+                    }
+                    GenerationProgress = 0.1f + 0.3f * ++mergedRooms / Mathf.Max(1, _allRooms.Count);
+
+                    if (mergedRooms < _allRooms.Count && Time.realtimeSinceStartupAsDouble >= frameDeadline)
+                    {
+                        using (MeasureGeneration("1.WAIT frame budget"))
+                            yield return null;
+                        frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                    }
                 }
-                yield return null;
             }
-            UpdateAllRoomDepths();
-            using (MeasureGeneration("2.WAIT for door activation"))
-                yield return null;
-        }
 
-        // 최종 가공
-        GenerationProgress = 0.6f;
-        using (MeasureGeneration("3단계 특수 방/출구", summary: true))
-        {
-            using (MeasureGeneration("3.SpawnTutorialExitPortal"))
-                SpawnTutorialExitPortal();
-            using (MeasureGeneration("3.WAIT for special room activation"))
-                yield return null;
-        }
-
-        GenerationProgress = 0.7f;
-        using (MeasureGeneration("4단계 벽 충돌 갱신", summary: true))
-        {
-            yield return SetupFinalColliders();
-            using (MeasureGeneration("4.WAIT between collision and navigation"))
-                yield return null;
-        }
-
-        GenerationProgress = 0.8f;
-        using (MeasureGeneration("5단계 NavMesh/미니맵 마무리", summary: true))
-        {
-            yield return BakeNavMesh();
-            GenerationProgress = 0.9f;
-            yield return null;
-
-            RoomInstance spawnRoom = _allRooms.Find(r => r.roomType == RoomType.Spawn);
-
-            // 생성 완료 후 모든 방의 문을 기본 개방 상태로 설정하여 자유로운 이동 및 텔레포터 활성화 보장
-            using (MeasureGeneration("5.Open all doors"))
+            // 문 스폰 및 텔레포트 매핑 연동
+            using (MeasureGeneration("2단계 문/텔레포터 연결", summary: true))
             {
                 foreach (var room in _allRooms)
-                    room.SetDoorsOpen(true);
+                    foreach (var anchor in room.anchors) if (anchor != null) anchor.isUsed = false;
+                foreach (var link in layout.Doors)
+                {
+                    if (!ApplyGridDoorLink(link))
+                    {
+                        ClearExistingMap();
+                        yield break;
+                    }
+                    yield return null;
+                }
+                UpdateAllRoomDepths();
+                using (MeasureGeneration("2.WAIT for door activation"))
+                    yield return null;
             }
 
-            // 스폰 방 위치로 미니맵 카메라 정밀 포커싱 초기화
-            if (spawnRoom != null)
+            // 최종 가공
+            GenerationProgress = 0.6f;
+            using (MeasureGeneration("3단계 특수 방/출구", summary: true))
             {
-                using (MeasureGeneration("5.MiniMap focus"))
-                    UpdateMiniMapCameraFocus(spawnRoom);
+                using (MeasureGeneration("3.SpawnTutorialExitPortal"))
+                    SpawnTutorialExitPortal();
+                using (MeasureGeneration("3.WAIT for special room activation"))
+                    yield return null;
             }
 
-            using (MeasureGeneration("5.PlacePlayerAtSpawn"))
-                PlacePlayerAtSpawn();
-
-            CurrentGridLayout = layout;
-            yield return null;
-            RoomShadowCasters.Bind(this);
-            yield return null;
-            GenerationProgress = 0.92f;
-            yield return WallContactShadows.BuildForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap);
-            GenerationProgress = 0.95f;
-            _animActiveRooms.Clear();
-            foreach (var room in _allRooms)
+            GenerationProgress = 0.7f;
+            using (MeasureGeneration("4단계 벽 충돌 갱신", summary: true))
             {
-                yield return room.FinalizeAnimatedCells(true);
+                yield return SetupFinalColliders();
+                using (MeasureGeneration("4.WAIT between collision and navigation"))
+                    yield return null;
             }
-            GenerationProgress = 0.97f;
-            if (globalGroundTilemap != null)
-                yield return WorldFloorMask.Attach(globalGroundTilemap).PrepareGeneratedFloor();
-            _isGenerating = false;
-            IsMapGenerationCompleted = true;
-            UpdateTileAnimationScope(_currentRoom);
-            using (MeasureGeneration("5.OnMapGenerated subscribers"))
-                OnMapGenerated?.Invoke();
 
-            // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
-            // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이
-            //  통째로 스킵되어 맵이 텅 비어 보였다. 이제 위치도 마지막이고 내부도 try-catch라 생성엔 절대 영향 없음.)
-            using (MeasureGeneration("5.DumpMapToLog (optional)"))
-                DumpMapToLog();
+            GenerationProgress = 0.8f;
+            using (MeasureGeneration("5단계 NavMesh/미니맵 마무리", summary: true))
+            {
+                yield return BakeNavMesh();
+                GenerationProgress = 0.9f;
+                yield return null;
+
+                RoomInstance spawnRoom = _allRooms.Find(r => r.roomType == RoomType.Spawn);
+
+                // 생성 완료 후 모든 방의 문을 기본 개방 상태로 설정하여 자유로운 이동 및 텔레포터 활성화 보장
+                using (MeasureGeneration("5.Open all doors"))
+                {
+                    foreach (var room in _allRooms)
+                        room.SetDoorsOpen(true);
+                }
+
+                // 스폰 방 위치로 미니맵 카메라 정밀 포커싱 초기화
+                if (spawnRoom != null)
+                {
+                    using (MeasureGeneration("5.MiniMap focus"))
+                        UpdateMiniMapCameraFocus(spawnRoom);
+                }
+
+                using (MeasureGeneration("5.PlacePlayerAtSpawn"))
+                    PlacePlayerAtSpawn();
+
+                CurrentGridLayout = layout;
+                yield return null;
+                RoomShadowCasters.Bind(this);
+                yield return null;
+                GenerationProgress = 0.92f;
+                yield return WallContactShadows.BuildForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap);
+                GenerationProgress = 0.95f;
+                _animActiveRooms.Clear();
+                foreach (var room in _allRooms)
+                {
+                    yield return room.FinalizeAnimatedCells(true);
+                }
+                GenerationProgress = 0.97f;
+                if (globalGroundTilemap != null)
+                    yield return WorldFloorMask.Attach(globalGroundTilemap).PrepareGeneratedFloor();
+                _isGenerating = false;
+                IsMapGenerationCompleted = true;
+                UpdateTileAnimationScope(_currentRoom);
+                using (MeasureGeneration("5.OnMapGenerated subscribers"))
+                    OnMapGenerated?.Invoke();
+
+                // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
+                // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이
+                //  통째로 스킵되어 맵이 텅 비어 보였다. 이제 위치도 마지막이고 내부도 try-catch라 생성엔 절대 영향 없음.)
+                using (MeasureGeneration("5.DumpMapToLog (optional)"))
+                    DumpMapToLog();
+            }
+
+            Debug.Log($"[Map] 생성 완료 · seed={LastLayoutSeed} · {mode} · 방 {_allRooms.Count}개 · 재시도 {attempts - 1}회");
+            GenerationProgress = 1f;
         }
-
-        Debug.Log($"[Map] 생성 완료 · seed={LastLayoutSeed} · {mode} · 방 {_allRooms.Count}개 · 재시도 {attempts - 1}회");
-        GenerationProgress = 1f;
+        finally
+        {
+            _isGenerating = false;
+        }
     }
 
     private IEnumerator CreateRoomAtGrid(DungeonLayout.Room planned)

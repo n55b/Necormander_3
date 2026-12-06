@@ -12,6 +12,8 @@ public class TMPTextEffectPlayer : MonoBehaviour
     private Vector2[] offsets=Array.Empty<Vector2>();
     private readonly List<TextEffectRange> parsed = new();
     private readonly List<Span> spans = new();
+    // 재생 중인 첫 효과의 프리셋. Span은 비공개라 검사에는 프리셋만 연다.
+    internal TextMotionLibrary.Preset PlayingPreset => spans.Count > 0 ? spans[0].preset : null;
     private string authoredMarkup;
     private bool revealComplete;
     private bool ownsPose;

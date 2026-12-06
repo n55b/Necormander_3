@@ -19,7 +19,7 @@ using Object = UnityEngine.Object;
 // P5-3: 9~13(강화 선택지 후보·얻을 수 없음 행, 얻는 길 [열기]·시작 장비 줄, 선택지를 비운 가지, 단계 줄로 본 요약·다음 강화 비용·단계 경고, [시작 장비로] 왕복).
 // 13은 성장 레지스트리 문서(BALANCE/REGISTRY)에 쓰고 원본값으로 되돌려 저장한다.
 // P5-4: 14~20(빈 장비·복사 장비 생성, 연결로 얻을 수 없음 해제, 참조·시작 장비 삭제 막힘, 삭제 → retired 해석 → 복원, F6 시험 장착·손·장비 패널 강화 ±, 편집으로 복귀).
-// 만든 새 장비(CATALOG/VARIANTS)는 Purge(fresh)로 지운다(격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다).
+// 만든 새 장비(CATALOG/VARIANTS)는 Purge(fresh)로 지운다(화면의 영구 삭제 경로는 아이템·소환수 검사가 본다).
 // 원본 변경은 원본값으로 되돌려 저장한다. 캡처 equipment-<n>은 자동 점검이 Logs/Verification에 남긴다. 끝나면 미저장이 없다.
 public static class WorkshopEquipmentCheck
 {
@@ -27,8 +27,6 @@ public static class WorkshopEquipmentCheck
 
     public static IEnumerator Run(Action<string> capture=null)
     {
-        // 앞 단계가 시험장에서 멈췄으면 제작실로 돌아와서 시작한다(이 검사의 실패로 번지지 않게)
-        if(WorkshopTrial.Active){ Click("편집으로"); yield return WorkshopStatusCheck.Workshop(); }
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
         var gauntlet=Load("Gauntlet"); var viper=Load("Viper"); var sc=Load("ViperSC"); var serendipity=Load("Serendipity");
         var viperAS=Load("ViperAS"); var marionette=Load("Marionette");
@@ -70,16 +68,16 @@ public static class WorkshopEquipmentCheck
 
         // 3. 타격당 배율 + 한 칸 = 1.1(초안·살아 있는 SO·민트), 요약은 접촉 1회라 '타격당'이 없다가 접촉 + 뒤 생긴다 → Ctrl+Z 세 번(셋째는 없음 안내)
         var draft=Draft(gauntlet);
-        float perHit=gauntlet.basicDamagePerHit;
-        Child<Button>("basicDamagePerHit","+").onClick.Invoke(); yield return Frames();
+        float perHit=gauntlet.basicDamagePerHit; int hits=gauntlet.basicHitsPerContact;
+        Press(Child<Button>("basicDamagePerHit","+")); yield return Frames();
         Require(draft.values["basicDamagePerHit"]?.ToString()=="1.1" && Mathf.Abs(gauntlet.basicDamagePerHit-1.1f)<1e-4f && Caption("basicDamagePerHit").color==WorkshopUI.Mint,
             "+ steps the per-hit multiplier to 1.1 ("+draft.values["basicDamagePerHit"]+" · "+gauntlet.basicDamagePerHit+")");
         Require(!Text("요약 본문").Contains("타격당 ×1.1"),"one hit per contact keeps the per-hit line out: "+Text("요약 본문"));
-        Child<Button>("basicHitsPerContact","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("basicHitsPerContact","+")); yield return Frames();
         Require(Text("요약 본문").Contains("타격당 ×1.1"),"two hits per contact show the per-hit line: "+Text("요약 본문"));
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(gauntlet.basicDamagePerHit==perHit && gauntlet.basicHitsPerContact==1 && !draft.Dirty,"two Ctrl+Z restore both values");
+        Require(gauntlet.basicDamagePerHit==perHit && gauntlet.basicHitsPerContact==hits && !draft.Dirty,"two Ctrl+Z restore both values");
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"a third Ctrl+Z says nothing is left");
         capture?.Invoke("3");
@@ -87,11 +85,11 @@ public static class WorkshopEquipmentCheck
         // 4. 콤보 배율 z(라벨 3타 배율)에 2를 넣으면 z만 바뀌고, [원본]이 1.5와 키 없음으로 되돌린다
         var combo=gauntlet.comboMultipliers;
         Require(Caption("comboMultipliers/z").text=="3타 배율","the z row reads 3타 배율 ("+Caption("comboMultipliers/z").text+")");
-        Child<Button>("comboMultipliers/z","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("comboMultipliers/z","값")); yield return Frames();
         var typed=Child<TMP_InputField>("comboMultipliers/z","값 입력");
         typed.text="2"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
         Require(gauntlet.comboMultipliers.z==2f && gauntlet.comboMultipliers.x==combo.x && gauntlet.comboMultipliers.y==combo.y,"typing 2 sets z only ("+gauntlet.comboMultipliers+")");
-        Child<Button>("comboMultipliers/z","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("comboMultipliers/z","원본")); yield return Frames();
         Require(gauntlet.comboMultipliers.z==combo.z && !draft.values.ContainsKey("comboMultipliers/z"),"[원본] restores z and drops the key");
         capture?.Invoke("4");
         Debug.Log("[Workshop equipment] PASS one step, summary, undo and the combo vector row");
@@ -105,7 +103,7 @@ public static class WorkshopEquipmentCheck
             hands.Select(a=>a.title).OrderBy(t=>t,StringComparer.Ordinal).SequenceEqual(new[]{"Viper","ViperAS","ViperSC"}) &&
             hands.All(a=>a.preview!=null && BaseOf((AnimatorOverrideController)a.asset)==BaseOf(body)),
             "the catalog holds the three hand AOCs: "+string.Join(", ",hands.Select(a=>a.title+"="+a.key)));
-        Child<Button>("handAnimationOverride","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("handAnimationOverride","값")); yield return Frames();
         var choices=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid")
             .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ThenBy(b=>((RectTransform)b.transform).anchoredPosition.x).Select(b=>b.name).ToArray();
         Require(choices.SequenceEqual(new[]{"값/(없음)","값/Viper","값/ViperAS","값/ViperSC"}),"the hand picker offers none and the three hands: "+string.Join(", ",choices));
@@ -115,7 +113,7 @@ public static class WorkshopEquipmentCheck
         Require(Named("handAnimationOverride").Find("손 미리보기/Fit/Art")?.GetComponent<Image>()?.sprite==scHand.preview,"the hand preview shows the baked ViperSC hand");
         Require(Text("요약 본문").Contains("손 ViperSC"),"the summary names the hand: "+Text("요약 본문"));
         capture?.Invoke("5");
-        Child<Button>("handAnimationOverride","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("handAnimationOverride","원본")); yield return Frames();
         Require(gauntlet.handAnimationOverride==null && !draft.values.ContainsKey("handAnimationOverride"),"[원본] clears the hand and drops the key");
         Debug.Log("[Workshop equipment] PASS hand AOC catalog, picker and preview");
 
@@ -126,9 +124,9 @@ public static class WorkshopEquipmentCheck
         foreach(string leaf in new[]{"effect/statType","effect/value","effect/isPercent","effect/valuePerLevel","label"}) Named(prefix+"/"+leaf);
         Require(Caption(prefix+"/label").text=="메모","the label row reads 메모");
         string phrase=Text("패시브/"+statId+"/문구");
-        Require(phrase=="지금 단계 0: 공격 +5","the card phrase reads the stage-0 stat ("+phrase+")");
+        Require(phrase=="지금 단계 0: "+stat.Describe(0),"the card phrase reads the stage-0 stat ("+phrase+")");
         float raised=stat.effect.value+.1f;   // 고정치 공격은 단위가 없어 한 칸 0.1(아이템 능력치 보정과 같은 Step)
-        Child<Button>(prefix+"/effect/value","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>(prefix+"/effect/value","+")); yield return Frames();
         Require(Text("패시브/"+statId+"/문구")=="지금 단계 0: 공격 +"+WorkshopUI.Shown(raised),"the phrase follows the draft: "+Text("패시브/"+statId+"/문구"));
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(Text("패시브/"+statId+"/문구")==phrase && !draft.Dirty,"Ctrl+Z restores the phrase");
@@ -163,10 +161,11 @@ public static class WorkshopEquipmentCheck
         Require(!Offered("상태이상형") && Offered("교대 템포") && Offered("반응 추격"),
             "the add menu offers 교대 템포·반응 추격 and no status passive");
         Click("패시브 종류/교대 템포"); yield return Frames();
-        var tempo=gauntlet.passives.Last();
-        Require(tempo is EquipmentSwapTempoPassive t0 && t0.buffDuration==3f && t0.effects.Count==1 && t0.effects[0].statType==StatType.BasicAttackMultiplier,"the swap tempo passive starts at 3s, basic attack +0.2");
+        var tempo=gauntlet.passives.Last(); var fresh=new EquipmentSwapTempoPassive();   // 새 카드는 클래스 기본값으로 시작한다
+        Require(tempo is EquipmentSwapTempoPassive t0 && t0.buffDuration==fresh.buffDuration && t0.effects.Count==fresh.effects.Count && t0.effects[0].statType==fresh.effects[0].statType,
+            "the swap tempo passive starts at the class defaults ("+fresh.buffDuration+"s, "+fresh.effects[0].statType+")");
         Named("passives/@"+tempo.id+"/buffDuration"); Named("passives/@"+tempo.id+"/effects/0/value");
-        Require(Text("패시브/"+tempo.id+"/문구").Contains("교대 후 3초 동안"),"the card says when it fires: "+Text("패시브/"+tempo.id+"/문구"));
+        Require(Text("패시브/"+tempo.id+"/문구").Contains(fresh.Describe(0)),"the card says when it fires: "+Text("패시브/"+tempo.id+"/문구"));
         Require(!window.CheckEquipmentWarnings.Any(w=>w.Contains("이벤트 버프")),"a filled swap tempo passive has no warning: "+string.Join(",",window.CheckEquipmentWarnings));
         WorkshopStatusCheck.VerifyText("equipment passives");
         Click("변경 취소"); yield return Frames();
@@ -175,17 +174,17 @@ public static class WorkshopEquipmentCheck
 
         // 8. 저장: 접촉당 타격 2 → parameters.json에 그 키 하나·상태 줄 반영 시점 → 원본으로 저장 → 키 없음. 이름 "건틀렛Q" → 위치·행 글 → 되돌림.
         // 탭/아이템 → 탭/장비가 건틀렛을 되살리고 ← 뒤로가 아이템으로
-        string folder=Path.Combine(ProjectContentStore.Root,draft.entry.Document), file=Path.Combine(folder,"parameters.json");
-        bool existed=Directory.Exists(folder);
-        Child<Button>("basicHitsPerContact","+").onClick.Invoke(); yield return Frames();
+        string file=Path.Combine(ProjectContentStore.Root,draft.entry.Document,"parameters.json");
+        var start=WorkshopStatusCheck.Json(file);
+        Press(Child<Button>("basicHitsPerContact","+")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        var saved=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
-        Require(saved.Count==1 && (string)saved["basicHitsPerContact"]=="2","parameters.json holds the hit count only ("+saved.ToString(Newtonsoft.Json.Formatting.None)+")");
+        var saved=WorkshopStatusCheck.Json(file);
+        Require(WorkshopStatusCheck.Changed(start,file).SequenceEqual(new[]{"basicHitsPerContact"}) && (string)saved["basicHitsPerContact"]==(hits+1).ToString(),
+            "saving changes the hit count only ("+saved.ToString(Newtonsoft.Json.Formatting.None)+")");
         Require(window.CheckNotice.Contains("평타·손 모양"),"the status line says when it applies ("+window.CheckNotice+")");
-        Child<Button>("basicHitsPerContact","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("basicHitsPerContact","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("basicHitsPerContact"),"the original button and save drop the key");
-        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
         string renamed=gauntlet.equipmentName+"Q";
         Child<TMP_InputField>("equipmentName","값").text=renamed; yield return Frames();
         Require(gauntlet.equipmentName==renamed && window.CheckLocation.EndsWith(" › "+renamed,StringComparison.Ordinal),"the location follows the new name ("+window.CheckLocation+")");
@@ -211,7 +210,7 @@ public static class WorkshopEquipmentCheck
         Click("upgradeOptions/×/1"); yield return Frames();
         Require(viperDraft.values["upgradeOptions"]?.ToString()==Id(sc) && viper.upgradeOptions.Length==1 && viper.upgradeOptions[0]==sc,"× drops AS from the draft and the live options");
         foreach(var lost in branch) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
-        Child<Button>("upgradeOptions","추가").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("upgradeOptions","추가")); yield return Frames();
         var offered=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
         Require(offered.ToHashSet().SetEquals(new[]{viperAS,serendipity,marionette}.Select(x=>"추가/"+x.equipmentName)),"the add picker offers AS, serendipity and marionette: "+string.Join(", ",offered));
         capture?.Invoke("9");
@@ -244,32 +243,36 @@ public static class WorkshopEquipmentCheck
 
         // 12. 건틀렛 요약 공격 +5 · 다음 강화 바이퍼 250 G → 단계당 값 1, 단계 + 세 번 → 단계 3 · 공격 +8 · 325 G · 선택지 단계 경고 → Ctrl+Z → 원래.
         // 바이퍼는 SC·AS 275 G, 세렌디피티는 최종 장비. 단계 미리보기는 upgradeStage 슬라이더 줄이 한다(요약 열 슬라이더 없음)
-        string brief=Text("요약 본문");
-        Require(brief.Contains("공격 +5") && brief.Contains("다음 강화: "+viper.equipmentName+" · 250 G (상점당 1회)"),"the gauntlet summary: "+brief);
+        // 다음 강화 비용 = 상점 레지스트리의 기본 비용 + 단계 × 단계당 비용(EnhanceShopNPC.CurrentCost와 같은 식)
+        var shop=ProjectParameterBindings.Registries().OfType<ShopRegistrySO>().First();
+        string Cost(int stage)=>(shop.enhanceCost+stage*shop.enhanceCostPerLevel)+" G";
+        // 실행 취소가 패시브 목록을 다시 읽으면 7의 stat은 옛 객체일 수 있어 살아 있는 패시브를 그때그때 읽는다
+        string Phrase(int stage)=>gauntlet.passives.First(x=>x.id==statId).Describe(stage);
+        string brief=Text("요약 본문"), stage0=Phrase(0);
+        Require(brief.Contains(stage0) && brief.Contains("다음 강화: "+viper.equipmentName+" · "+Cost(0)+" (상점당 1회)"),"the gauntlet summary: "+brief);
         string perLevel=prefix+"/effect/valuePerLevel";
-        Child<Button>(perLevel,"값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>(perLevel,"값")); yield return Frames();
         var level=Child<TMP_InputField>(perLevel,"값 입력");
         level.text="1"; level.onEndEdit.Invoke(level.text); yield return Frames();
-        for(int i=0;i<3;i++){ Child<Button>("upgradeStage","+").onClick.Invoke(); yield return Frames(); }
+        for(int i=0;i<3;i++){ Press(Child<Button>("upgradeStage","+")); yield return Frames(); }
         brief=Text("요약 본문");
-        Require(gauntlet.upgradeStage==3 && brief.Contains("단계 3") && brief.Contains("공격 +8") && brief.Contains("다음 강화: "+viper.equipmentName+" · 325 G"),"the stage-3 summary: "+brief);
+        Require(gauntlet.upgradeStage==3 && brief.Contains("단계 3") && brief.Contains(Phrase(3)) && Phrase(3)!=stage0 && brief.Contains("다음 강화: "+viper.equipmentName+" · "+Cost(3)),"the stage-3 summary: "+brief);
         Require(window.CheckEquipmentWarnings.Contains("선택지 단계가 높지 않음"),"the stage-1 viper option warns at stage 3: "+string.Join(",",window.CheckEquipmentWarnings));
         capture?.Invoke("12");
         for(int i=0;i<4 && draft.Dirty;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         brief=Text("요약 본문");
-        Require(!draft.Dirty && gauntlet.upgradeStage==0 && brief.Contains("공격 +5") && brief.Contains(" · 250 G") && !window.CheckEquipmentWarnings.Contains("선택지 단계가 높지 않음"),
+        Require(!draft.Dirty && gauntlet.upgradeStage==0 && brief.Contains(stage0) && brief.Contains(" · "+Cost(0)) && !window.CheckEquipmentWarnings.Contains("선택지 단계가 높지 않음"),
             "Ctrl+Z restores stage 0: "+brief);
         yield return Select(Id(viper));
-        Require(Text("요약 본문").Contains("다음 강화: "+sc.equipmentName+", "+viperAS.equipmentName+" · 275 G"),"the viper summary: "+Text("요약 본문"));
+        Require(Text("요약 본문").Contains("다음 강화: "+sc.equipmentName+", "+viperAS.equipmentName+" · "+Cost(viper.upgradeStage)),"the viper summary: "+Text("요약 본문"));
         yield return Select(Id(serendipity));
         Require(Text("요약 본문").EndsWith("\n최종 장비",StringComparison.Ordinal),"the serendipity summary ends final: "+Text("요약 본문"));
         Debug.Log("[Workshop equipment] PASS stage slider summary, next upgrade cost and the stage warning");
 
         // 13. 바이퍼 [시작 장비로] → 성장 레지스트리 문서에 바이퍼 id(바로 저장)·건틀렛 '얻을 수 없음' → 건틀렛 [시작 장비로] → 키 없음(원본과 같음)·경고 없음·미저장 없음
         var growth=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().First();
-        string growthFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(growth)).Document), growthFile=Path.Combine(growthFolder,"parameters.json");
-        bool growthExisted=Directory.Exists(growthFolder);
-        JObject GrowthSaved()=>File.Exists(growthFile) ? JObject.Parse(File.ReadAllText(growthFile)) : new JObject();
+        string growthFile=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(growth)).Document,"parameters.json");
+        JObject GrowthSaved()=>WorkshopStatusCheck.Json(growthFile);
         yield return Select(Id(viper));
         Click("시작 장비"); yield return Frames();
         Require(growth.startingEquipment==viper && (string)GrowthSaved()["startingEquipment"]==Id(viper),"[시작 장비로] saves the viper as the start ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
@@ -280,7 +283,6 @@ public static class WorkshopEquipmentCheck
         Click("시작 장비"); yield return Frames();
         Require(growth.startingEquipment==gauntlet && !GrowthSaved().ContainsKey("startingEquipment") && !window.CheckEquipmentWarnings.Contains("얻을 수 없음"),
             "the gauntlet start matches the original and drops the key ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
-        if(!growthExisted && Directory.Exists(growthFolder) && !Directory.EnumerateFiles(growthFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(growthFolder,true);
         Require(!DraftStore.Unsaved.Any(),"equipment tree check leaves nothing unsaved");
         Debug.Log("[Workshop equipment] PASS starting equipment round trip");
 
@@ -322,7 +324,7 @@ public static class WorkshopEquipmentCheck
         Click("경고/0"); yield return Frames();
         Require(Mathf.Approximately(((RectTransform)Detail()).anchoredPosition.y,-Named("강화 전").anchoredPosition.y) && ((RectTransform)Detail()).anchoredPosition.y>0,
             "the warning scrolls the obtain row to the top");
-        Child<Button>("icon","아이콘").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("icon","아이콘")); yield return Frames();
         var sheet=WorkshopCatalog.Shared.assets.Select(a=>a?.asset as Sprite).Where(s=>s!=null && s.texture==gauntlet.icon.texture).Select(s=>"아이콘/"+s.name).ToHashSet();
         var offeredIcons=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
         Require(offeredIcons.Length>0 && offeredIcons.All(sheet.Contains),"the empty icon offers the equipment icon sheet: "+string.Join(", ",offeredIcons.Take(4)));
@@ -355,7 +357,7 @@ public static class WorkshopEquipmentCheck
         yield return Select(Id(marionette));
         copy=(EquipmentSO)ProjectContentVariants.Entries.Single(e=>e.id==blank.id).source;   // 새 장비를 만들면(15) 체크아웃을 다시 묶어 변형 SO가 새로 만들어진다
         string blankBrief=RowOf(blank.id).brief;
-        Child<Button>("upgradeOptions","추가").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("upgradeOptions","추가")); yield return Frames();
         Click("추가/QA 빈 장비"); yield return Frames();
         Require(marionette.upgradeOptions.Contains(copy) && RowOf(blank.id).stripe==WorkshopUI.Mint && RowOf(blank.id).brief!=blankBrief,
             "linking the blank under the marionette makes it obtainable ("+RowOf(blank.id).brief+")");
@@ -363,6 +365,21 @@ public static class WorkshopEquipmentCheck
         Require(!marionette.upgradeOptions.Contains(copy) && !Draft(marionette).Dirty && RowOf(blank.id).stripe==Warn && RowOf(blank.id).brief==blankBrief,
             "Ctrl+Z unlinks it and the warning returns");
         Debug.Log("[Workshop equipment] PASS linking a new equipment clears the unobtainable warning");
+
+        // 16b. 저장하지 않은 참조도 삭제를 막는다(D1-021): 마리오네트 선택지에 'QA 빈 장비'를 넣고 저장하지 않은 채 빈 장비를 고르면
+        //      마리오네트 초안은 live가 아니게 되고 살아 있는 SO는 저장값으로 돌아간다. 그래도 [장비 삭제]는 마리오네트 초안의 강화 선택지가 막는다 → 마리오네트 Ctrl+Z
+        string marionetteDoc=Draft(marionette).entry.Document;
+        Press(Child<Button>("upgradeOptions","추가")); yield return Frames();
+        Click("추가/QA 빈 장비"); yield return Frames();
+        Require(Draft(marionette).Dirty,"the marionette holds the unsaved link");
+        yield return Select(blank.id);
+        Click("장비 삭제"); yield return Frames();
+        Require(WorkshopStatusCheck.Find("참조/"+marionetteDoc+"/upgradeOptions")?.gameObject.activeInHierarchy==true && !ProjectStructure.IsRemoved(DraftStore.Find(blank.Document).files),
+            "an unsaved upgrade option blocks deleting the blank");
+        yield return Select(Id(marionette));
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!Draft(marionette).Dirty && !marionette.upgradeOptions.Contains(copy),"Ctrl+Z on the marionette drops the unsaved link");
+        Debug.Log("[Workshop equipment] PASS an unsaved reference blocks the delete");
 
         // 17. 바이퍼 삭제는 건틀렛의 강화 선택지가 막고 참조 버튼은 건틀렛의 강화 선택지 줄로 간다. 건틀렛 삭제는 성장 레지스트리의 시작 장비가 막는다
         yield return Select(Id(viper));
@@ -380,7 +397,7 @@ public static class WorkshopEquipmentCheck
         Debug.Log("[Workshop equipment] PASS delete blocks and the reference button");
 
         // 18. 'QA 빈 장비' 삭제 → 저장: removed.json, 목록·바인딩된 성장 목록에서 빠지고 세이브 키는 사본으로 풀린다(retired), 삭제 안내·영구 삭제 줄
-        //     → 복원 → 저장 → 다시 목록. 정리: 두 새 장비 Forget + Purge(fresh, 격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다) → 탭 왕복 → 없음
+        //     → 복원 → 저장 → 다시 목록. 정리: 두 새 장비 Forget + Purge(fresh) → 탭 왕복 → 없음
         yield return Select(blank.id);
         Click("장비 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
@@ -453,7 +470,7 @@ public static class WorkshopEquipmentCheck
     }
     // 경고 줄의 첫 경고 제목(없으면 "").
     private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
-    private static TMP_Text Label(string name)=>Texts().Single(t=>t.name==name);
+    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
 
     private static EquipmentSO Load(string name)
     {
@@ -462,10 +479,10 @@ public static class WorkshopEquipmentCheck
         return data;
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static ScriptableObject Live()=>DraftStore.All.SingleOrDefault(d=>d.live)?.entry.source;
     private static Transform Detail()=>GameObject.Find("Equipment detail").transform.Find("Content");
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
+    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     // PlayerEquipmentVisualController.GetBaseController와 같은 판정(카탈로그 굽기와 같다).
     private static RuntimeAnimatorController BaseOf(RuntimeAnimatorController controller)
     {
@@ -478,26 +495,15 @@ public static class WorkshopEquipmentCheck
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다.
     private static IEnumerator Select(string id)
     {
-        bool Shown()=>ListRows().Any(r=>r.name=="장비/"+id);
-        for(int n=0;n<5 && !Shown();n++){ Click("장비 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<5 && !Shown();n++){ Click("장비 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("장비 이전 쪽","장비 다음 쪽",()=>ListRows().Any(r=>r.name=="장비/"+id));
         Click("장비/"+id); yield return Frames();
     }
     // 줄의 라벨(FieldRow가 줄의 첫 자식으로 만든다).
     private static TMP_Text Caption(string row)=>Named(row).Cast<Transform>().Select(c=>c.GetComponent<TMP_Text>()).First(t=>t!=null);
     private static string Text(string name)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.gameObject.activeInHierarchy && t.name==name).text;
-    private static RectTransform Named(string name)
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active objects named '"+name+"'");
-        return found[0];
-    }
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Named(parent).Cast<Transform>().Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
+    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
+    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
+    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     private static void Click(string name)=>WorkshopStatusCheck.Click(name);
     private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)

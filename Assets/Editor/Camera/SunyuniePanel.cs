@@ -1,15 +1,12 @@
 using static KoreanEditorText;
 using System;
 using System.Collections.Generic;
-using System.IO;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
 
 public sealed class SunyuniePanel : EditorWindow
 {
-    // 탭: 화면(렌즈·PPU·해상도·출력 정보, 플레이어 기본값 · DATA 보기) · 연출(기존 연출 원본·미리보기 버튼, 수치는 제작실) · 아트.
+    // 탭: 화면(렌즈·PPU·해상도·출력 정보, 플레이어 값은 제작실로 가는 버튼) · 연출(기존 연출 원본·미리보기 버튼, 수치는 제작실) · 아트.
     // 옛 수치 탭(던전·상태이상·UI 소리·글자 모션·분위기·GPU 입자·피해 숫자, 화면 탭의 카메라 수치)은 제작실로 옮겼다(이관 계획 부록 F):
     // 던전 = 모든 수치 WORLD/GENERATION, 상태이상 = 상태이상 화면, UI 소리 = 사운드 화면 UI 보기, 나머지 = 화면·연출 화면, 시험 중 값은 튜닝 F7.
     private static readonly string[] Pages = { "화면", "연출", "아트" };
@@ -117,46 +114,7 @@ public sealed class SunyuniePanel : EditorWindow
         {
             if (Button("제작실에서 플레이어 수치 편집")) WorkshopBuild.OpenInPlayMode();
         }
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab");
-        if (prefab == null) return;
-        // DATA 파일의 모든 키를 돈다(키 = 컴포넌트 필드 이름, 목록은 런타임 ProjectPlayerTuning.Knobs). 키가 없는 값은 프리팹 값을 쓴다.
-        var authored = Array.ConvertAll(new Component[] { prefab.GetComponent<PlayerController>(), prefab.GetComponent<MeleeCombatController>(),
-            prefab.GetComponent<MeleeDodgeController>(), prefab.GetComponent<PlayerSkillController>() }, c => c != null ? new SerializedObject(c) : null);
-        var folder = Path.Combine(ProjectContentStore.Root, "BALANCE", "PLAYER");
-        var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : Array.Empty<string>();
-        if (files.Length == 0) Label("DATA", "없음 · 모두 프리팹 값");
-        Array.Sort(files, StringComparer.Ordinal);
-        foreach (var path in files)
-        {
-            var json = ReadPlayerData(Path.GetFileName(path));
-            if (json == null) { Label(Path.GetFileName(path), "읽을 수 없음"); continue; }
-            foreach (var pair in json)
-            {
-                SerializedProperty property = null;
-                foreach (var owner in authored)
-                    if (owner != null && (property = owner.FindProperty(pair.Key)) != null) break;
-                var field = property?.serializedObject.targetObject.GetType().GetField(pair.Key,
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                string caption = field != null ? DesignerInspectorLabels.Describe(field).label : pair.Key;
-                string data = pair.Value is JValue { Type: JTokenType.Float or JTokenType.Integer } number ? ((float)number).ToString("0.###")
-                    : pair.Value.Type == JTokenType.String ? (string)pair.Value : pair.Value.ToString(Formatting.None);
-                string authoredValue = property == null ? "필드 없음" : property.propertyType switch
-                {
-                    SerializedPropertyType.Float => property.floatValue.ToString("0.###"),
-                    SerializedPropertyType.Integer => property.intValue.ToString(),
-                    SerializedPropertyType.Boolean => property.boolValue ? "true" : "false",
-                    SerializedPropertyType.Enum => property.enumNames[property.enumValueIndex],
-                    _ => property.propertyType.ToString(),
-                };
-                Label(caption, $"DATA {data} · 프리팹 {authoredValue}");
-            }
-        }
-    }
-
-    private static JObject ReadPlayerData(string file)
-    {
-        try { return JObject.Parse(File.ReadAllText(Path.Combine(ProjectContentStore.Root, "BALANCE", "PLAYER", file))); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        // 덮어쓴 칸은 플레이어 프리팹 인스펙터가 회색·경고로 보인다(DesignerInspectorView.PlayerOverrides). 여기서 DATA를 따로 읽지 않는다.
     }
 
     private void DrawSharedAsset(string path)

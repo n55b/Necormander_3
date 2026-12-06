@@ -98,7 +98,8 @@ internal static class ProjectContentVariants
         return created;
     }
     internal static void Retitle(Entry entry,string title){ entry.title=title; Name(entry.source,title); }
-    // 영구 삭제는 Git에 한 번도 커밋되지 않은 새 콘텐츠만(D12). null이면 지울 수 있다.
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+    // 영구 삭제는 Git에 한 번도 커밋되지 않은 새 콘텐츠만(D12). null이면 지울 수 있다. git을 부르므로 제작실 전용이다.
     internal static string PurgeBlocker(string id,string checkout=null)
     {
         checkout??=ProjectDataConnection.Checkout;
@@ -130,6 +131,7 @@ internal static class ProjectContentVariants
         if(Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
         ProjectParameterBindings.ReloadCheckout();
     }
+#endif
     internal static void Bind(Entry[] sources)
     {
         foreach(var definition in Definitions())

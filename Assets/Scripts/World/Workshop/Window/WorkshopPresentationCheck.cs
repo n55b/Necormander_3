@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using TMPro;
@@ -30,7 +29,6 @@ public static class WorkshopPresentationCheck
 {
     public static IEnumerator Run(Action<string> capture=null)
     {
-        if(WorkshopTrial.Active){ Click("편집으로"); yield return WorkshopStatusCheck.Workshop(); }
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
         var camera=Load<CameraSettingsSO>("Assets/Resources/CameraSettings.asset");
         var feedback=Load<FeedbackCatalog>("Assets/Resources/FeedbackCatalog.asset");
@@ -77,7 +75,7 @@ public static class WorkshopPresentationCheck
         yield return Select(feedbackDoc,first.key);
         var feedbackDraft=Draft(feedback);
         var clock=Stopwatch.StartNew();
-        Child<Button>(first.key+"/intensity","+").onClick.Invoke();
+        Press(Child<Button>(first.key+"/intensity","+"));
         clock.Stop();
         Require(feedbackDraft.Dirty,"+ on the effect intensity writes the feedback draft");
         Debug.Log("[Workshop presentation] live write on the feedback catalog took "+clock.ElapsedMilliseconds+" ms ("+ProjectParameters.Fields(feedback).Count+" fields)");
@@ -118,10 +116,10 @@ public static class WorkshopPresentationCheck
         Color32 stroke=camera.vectorIndicatorStroke;
         // 방향 표시가 쓰는 공용 재질은 외곽선 색을 따로 들고 있다. 하나 만들어 두고 초안 쓰기가 재질도 다시 칠하는지 본다(ProjectParameters.Reflect).
         var shape=PixelVectorShape.Create("QA vector stroke",PixelVectorShape.Kind.Locator,Color.white,0);
-        Child<Button>("vectorIndicatorStroke","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("vectorIndicatorStroke","값")); yield return Frames();
         var cell=PaletteCell(stroke);
         Color32 picked=cell.GetComponent<Image>().color;
-        cell.onClick.Invoke(); yield return Frames();
+        Press(cell); yield return Frames();
         string expectedColor="#"+ColorUtility.ToHtmlStringRGB((Color)picked)+stroke.a.ToString("X2");
         Color32 live=camera.vectorIndicatorStroke;
         Require((string)cameraDraft.values["vectorIndicatorStroke"]==expectedColor && live.r==picked.r && live.g==picked.g && live.b==picked.b && live.a==stroke.a,
@@ -133,7 +131,7 @@ public static class WorkshopPresentationCheck
         Require(((string)cameraDraft.values["vectorIndicatorStroke"]).EndsWith("80",StringComparison.Ordinal),"the alpha slider writes 80 ("+cameraDraft.values["vectorIndicatorStroke"]+")");
         capture?.Invoke("5");
         Click("색 닫기"); yield return Frames();
-        Child<Button>("vectorIndicatorStroke","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("vectorIndicatorStroke","원본")); yield return Frames();
         Require(!cameraDraft.values.ContainsKey("vectorIndicatorStroke") && ((Color32)camera.vectorIndicatorStroke).Equals(stroke),"[원본으로] removes the color key");
         Debug.Log("[Workshop presentation] PASS color row, palette, alpha and revert");
 
@@ -141,7 +139,7 @@ public static class WorkshopPresentationCheck
         Click("연출 보기/UI 스타일"); yield return Frames();
         yield return Select(skinDoc,"windowOpen");
         float offset=skin.windowOpen.startOffset.y;
-        Child<Button>("windowOpen/startOffset/y","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("windowOpen/startOffset/y","+")); yield return Frames();
         Require(skin.windowOpen.startOffset.y>offset,"+ raises windowOpen.startOffset.y ("+offset+" → "+skin.windowOpen.startOffset.y+")");
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(Mathf.Approximately(skin.windowOpen.startOffset.y,offset) && !Draft(skin).Dirty,"Ctrl+Z restores the float vector axis");
@@ -150,7 +148,7 @@ public static class WorkshopPresentationCheck
         string presetKey="presets/@"+Uri.EscapeDataString(swatched.id);
         yield return Select(motionDoc,presetKey);
         int swatch=swatched.swatches[0].x;
-        Child<Button>(presetKey+"/swatches/0/x","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>(presetKey+"/swatches/0/x","+")); yield return Frames();
         Require(motion.Find(swatched.id).swatches[0].x==swatch+1,"+ steps the int vector element by one ("+swatch+" → "+motion.Find(swatched.id).swatches[0].x+")");
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(motion.Find(swatched.id).swatches[0].x==swatch && !Draft(motion).Dirty,"Ctrl+Z restores the int vector element");
@@ -159,7 +157,7 @@ public static class WorkshopPresentationCheck
 
         // 10. 글자 모션 견본: 프리셋 묶음 → [▶] → 견본 라벨의 TMPTextEffectPlayer가 그 프리셋을 재생한다.
         Click("글자/재생"); yield return Frames();
-        Require(PlayingPreset(Named("글자 견본").GetComponent<TMPTextEffectPlayer>())==swatched.id,"▶ plays "+swatched.id+" on the sample label");
+        Require(Named("글자 견본").GetComponent<TMPTextEffectPlayer>().PlayingPreset?.id==swatched.id,"▶ plays "+swatched.id+" on the sample label");
         capture?.Invoke("10");
         Debug.Log("[Workshop presentation] PASS text motion sample");
 
@@ -167,13 +165,13 @@ public static class WorkshopPresentationCheck
         Click("연출 보기/화면"); yield return Frames();
         yield return Select(cameraDoc,"#연속 명중 줌");
         string file=Path.Combine(ProjectContentStore.Root,cameraDoc,"parameters.json");
-        Require(!File.Exists(file),"the camera document starts without values");
-        Child<Button>("comboZoomMaxPixels","+").onClick.Invoke(); yield return Frames();
+        var cameraStart=WorkshopStatusCheck.Json(file);   // 기획 값이 있을 수 있어 비어 있다고 가정하지 않는다
+        Press(Child<Button>("comboZoomMaxPixels","+")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        var saved=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
-        Require(saved.Count==1 && (string)saved["comboZoomMaxPixels"]==(camera.comboZoomMaxPixels).ToString() && window.CheckStatusLine.Contains("바로"),
+        var saved=WorkshopStatusCheck.Json(file);
+        Require(WorkshopStatusCheck.Changed(cameraStart,file).SequenceEqual(new[]{"comboZoomMaxPixels"}) && (string)saved["comboZoomMaxPixels"]==(camera.comboZoomMaxPixels).ToString() && window.CheckStatusLine.Contains("바로"),
             "saving writes one key and says when it applies ("+saved.ToString(Newtonsoft.Json.Formatting.None)+" · "+window.CheckStatusLine+")");
-        Child<Button>("comboZoomMaxPixels","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("comboZoomMaxPixels","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("comboZoomMaxPixels"),"saving the original removes the key");
         capture?.Invoke("7");
@@ -202,10 +200,10 @@ public static class WorkshopPresentationCheck
         var sample=Named("스킨 견본");
         Require(sample.GetComponent<UISkinPart>()?.role==UISkinRole.WindowFrame && Texts().Any(t=>t.text.StartsWith("쓰는 곳: ",StringComparison.Ordinal)),"the window frame group shows its sample and uses");
         Color32 frame=skin.windowFrame.color;
-        Child<Button>("windowFrame/color","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("windowFrame/color","값")); yield return Frames();
         var other=PaletteCell(frame);
         Color32 chosen=other.GetComponent<Image>().color;
-        other.onClick.Invoke(); yield return Frames();
+        Press(other); yield return Frames();
         Color32 painted=sample.GetComponent<Image>().color;
         Require(painted.r==chosen.r && painted.g==chosen.g && painted.b==chosen.b,"the sample repaints with the new role color ("+painted+" / "+chosen+")");
         capture?.Invoke("9");
@@ -240,7 +238,7 @@ public static class WorkshopPresentationCheck
         Click("연출 보기/화면"); yield return Frames();
         yield return Select(cameraDoc,"#연속 명중 줌");
         int zoom=camera.comboZoomMaxPixels;
-        Child<Button>("comboZoomMaxPixels","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("comboZoomMaxPixels","+")); yield return Frames();
         Require(camera.comboZoomMaxPixels==zoom+1 && DraftStore.Recent.FirstOrDefault()==(cameraDoc,"comboZoomMaxPixels"),"the unsaved camera edit leads the recent fields");
         Click("시험 F6");
         if(!WorkshopTrial.Active) Click("시험 F6");   // 경고가 있으면 첫 F6은 경고만 알린다
@@ -249,7 +247,7 @@ public static class WorkshopPresentationCheck
         Click("튜닝 F7"); yield return Frames();
         Require(GameObject.Find("Tuning F7")!=null && Label("튜닝/최근/0/이름").text.StartsWith("카메라·화면 › ",StringComparison.Ordinal),
             "[튜닝 F7] opens on the recent tab with the camera field first: "+Label("튜닝/최근/0/이름").text);
-        Child<Button>("튜닝/최근/0","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("튜닝/최근/0","+")); yield return Frames();
         Require(camera.comboZoomMaxPixels==zoom+2 && Draft(camera).Dirty && Label("튜닝/결과").text.Contains("미저장"),
             "+ on the recent row tunes the trial world and stays unsaved ("+camera.comboZoomMaxPixels+" · "+Label("튜닝/결과").text+")");
         capture?.Invoke("14");
@@ -264,12 +262,40 @@ public static class WorkshopPresentationCheck
         string playerFolder=Path.Combine(ProjectContentStore.Root,"BALANCE","PLAYER");
         string PlayerData()=>Directory.Exists(playerFolder) ? string.Join("|",Directory.GetFiles(playerFolder).OrderBy(f=>f,StringComparer.Ordinal).Select(f=>f+"="+File.ReadAllText(f))) : "";
         string playerData=PlayerData();
-        bool playerExisted=Directory.Exists(playerFolder);
-        var playerFiles=playerExisted ? Directory.GetFiles(playerFolder).ToDictionary(f=>f,f=>File.ReadAllText(f)) : new Dictionary<string,string>();   // 16의 Ctrl+S 뒤 되돌린다
-        Child<Button>("튜닝/플레이어/dashSpeed","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("튜닝/플레이어/dashSpeed","+")); yield return Frames();
         Require((float)dashField.GetValue(dodge)>dash && PlayerData()==playerData,"F7 player + changes the live dash speed and leaves BALANCE/PLAYER alone ("+dash+" → "+dashField.GetValue(dodge)+")");
         capture?.Invoke("15");
         Debug.Log("[Workshop presentation] PASS F7 player knob on the live player");
+
+        // 15b. 입력 격리(D1-007, X14-1): 제작실 입력 칸에 포커스가 있는 동안 플레이어 입력(Player 맵 전체)이 꺼져 Space 교대·Esc 옵션·Tab 지도·WASD가 새지 않는다.
+        //      대조군: 포커스 없이 Tab이 지도를 열고 닫는다. 가상 키가 오지 않으면(배치·포커스) 키 주입은 '입력 경로 미검증'으로만 남기고 상태 단언은 본다.
+        var player=GameManager.Instance.PLAYERCONTROLLER;
+        var pi=player.GetComponent<PlayerInput>();
+        Require(pi!=null && pi.inputIsActive,"the player input starts active");
+        var map=Object.FindFirstObjectByType<MapUIManager>();
+        bool routed=false;
+        if(map!=null && !map.IsMapOpen)
+        {
+            yield return WorkshopItemCheck.Press(Key.Tab);
+            routed=map.IsMapOpen;
+            if(routed){ yield return WorkshopItemCheck.Press(Key.Tab); Require(!map.IsMapOpen,"Tab closes the map again (control)"); }
+        }
+        if(!routed) Debug.LogWarning("[Workshop presentation] 15b 입력 경로 미검증: 포커스 없는 Tab이 지도를 열지 않았습니다. 상태 단언만 봅니다.");
+        float typedFrom=(float)dashField.GetValue(dodge);
+        Press(Child<Button>("튜닝/플레이어/dashSpeed","값")); yield return Frames(2);
+        Require(!pi.inputIsActive,"a focused tuning field turns the player input off");
+        var summons=InventoryManager.Instance;
+        int slot=summons!=null ? summons.ActiveSummonSlot : -1;
+        Vector3 standing=player.transform.position;
+        // Esc는 TMP 입력 칸의 취소라 포커스를 끝낸다. 그 뒤의 키는 다시 게임 키이므로 Esc를 맨 끝에 누른다(2026-12-06 첫 실행: Esc 뒤 Tab이 지도를 열었다).
+        yield return WorkshopItemCheck.Press(Key.Space);
+        yield return WorkshopItemCheck.Press(Key.Tab);
+        yield return WorkshopItemCheck.Press(Key.Escape);
+        Require((summons!=null ? summons.ActiveSummonSlot : -1)==slot && SceneOptionManager.Instance?.isOptionOpen!=true && map?.IsMapOpen!=true &&
+            (player.transform.position-standing).sqrMagnitude<1e-4f,"Space, Esc and Tab do nothing while typing (slot "+slot+", option "+SceneOptionManager.Instance?.isOptionOpen+", map "+map?.IsMapOpen+")");
+        UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null); yield return Frames(2);
+        Require(pi.inputIsActive && (float)dashField.GetValue(dodge)==typedFrom,"leaving the field turns the player input back on and keeps the value");
+        Debug.Log("[Workshop presentation] PASS input isolation while typing"+(routed ? "" : " (input path unverified)"));
 
         // 16. 장면 조명: 미리보기가 없을 때의 전역 값(빛 1·블룸 .53/1.35·하이라이트) → 미리보기(방위 +40, 햇빛 색, 빛 1.3) → [던전 조명 저장]은 카메라 초안의 미저장(14)이 막는다
         //     → 최근 줄 − 두 번으로 깨끗하게 → 저장 = 키 groundShadowAngle·sunColor·sunIntensity, 미리보기 없음, 전역 값이 저장 전 미리보기와 같다(1e-3)
@@ -282,22 +308,25 @@ public static class WorkshopPresentationCheck
         bool Same(Vector4[] a,Vector4[] b)=>a.Zip(b,(x,y)=>Mathf.Max(Mathf.Abs(x.x-y.x),Mathf.Abs(x.y-y.y),Mathf.Abs(x.z-y.z),Mathf.Abs(x.w-y.w))).All(d=>d<1e-3f);
         string Shown(Vector4[] v)=>string.Join(" ",v.Select(x=>x.ToString("F3")));
         var start=Globals();
-        Require(Mathf.Abs(start[0].x-1)<1e-3f && Mathf.Abs(start[3].x-.53f)<1e-3f && Mathf.Abs(start[3].y-1.35f)<1e-3f && Mathf.Abs(start[2].w-camera.sunHighlight*camera.sunIntensity)<1e-3f,
+        // 기대값은 카메라 설정의 장면 기본값에서 읽는다(기획 값이 바꿨을 수 있다)
+        Require(Mathf.Abs(start[0].x-camera.sunIntensity)<1e-3f && Mathf.Abs(start[3].x-camera.bloomThreshold)<1e-3f && Mathf.Abs(start[3].y-camera.bloomRadius)<1e-3f &&
+            Mathf.Abs(start[2].w-camera.sunHighlight*camera.sunIntensity)<1e-3f,
             "without a preview the renderers use the scene defaults: "+Shown(start));
         var original=LightingPreview.From(camera);
         var look=LightingPreview.From(camera); look.azimuth+=40; look.sun=new Color(1,.8f,.6f); look.intensity=1.3f;
         LightingPreview.Active=look; yield return Frames();
         var previewed=Globals();
+        var beforeLight=WorkshopStatusCheck.Json(file);
         Click("튜닝/던전 조명 저장"); yield return Frames();
-        Require(LightingPreview.Active==look && !File.Exists(file) && Label("튜닝/결과").text.Contains("저장하지 않은 변경"),
+        Require(LightingPreview.Active==look && WorkshopStatusCheck.Changed(beforeLight,file).Length==0 && Label("튜닝/결과").text.Contains("저장하지 않은 변경"),
             "an unsaved camera draft blocks saving the scene lighting: "+Label("튜닝/결과").text);
         Click("튜닝 탭/최근"); yield return Frames();
-        Child<Button>("튜닝/최근/0","−").onClick.Invoke(); Child<Button>("튜닝/최근/0","−").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("튜닝/최근/0","−")); Press(Child<Button>("튜닝/최근/0","−")); yield return Frames();
         Require(!Draft(camera).Dirty && camera.comboZoomMaxPixels==zoom,"two − steps clean the camera draft ("+camera.comboZoomMaxPixels+")");
         Click("튜닝 탭/조명"); yield return Frames();
         Click("튜닝/던전 조명 저장"); yield return Frames(3);
-        var written=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
-        Require(written.Properties().Select(p=>p.Name).OrderBy(n=>n,StringComparer.Ordinal).SequenceEqual(new[]{"groundShadowAngle","sunColor","sunIntensity"}) && LightingPreview.Active==null &&
+        var written=WorkshopStatusCheck.Json(file);
+        Require(WorkshopStatusCheck.Changed(beforeLight,file).SequenceEqual(new[]{"groundShadowAngle","sunColor","sunIntensity"}) && LightingPreview.Active==null &&
             Label("튜닝/결과").text.StartsWith("던전 조명을 저장했습니다",StringComparison.Ordinal),
             "saving writes the changed lighting keys and drops the preview ("+written.ToString(Newtonsoft.Json.Formatting.None)+" · "+Label("튜닝/결과").text+")");
         var after=Globals();
@@ -305,19 +334,15 @@ public static class WorkshopPresentationCheck
         capture?.Invoke("16");
         LightingPreview.Active=original;
         Click("튜닝/던전 조명 저장"); yield return Frames(3);
-        Require(!File.Exists(file) && LightingPreview.Active==null && Same(Globals(),start),"saving the original look removes the keys and restores the start: "+Shown(Globals()));
-        // F7 Ctrl+S: 미저장 최근 초안이 없으니 15의 플레이어 값만 BALANCE/PLAYER에 저장한다 → 파일을 처음 상태로 되돌린다
+        Require(WorkshopStatusCheck.Changed(beforeLight,file).Length==0 && LightingPreview.Active==null && Same(Globals(),start),"saving the original look removes the keys and restores the start: "+Shown(Globals()));
+        // F7 Ctrl+S: 미저장 최근 초안이 없으니 15의 플레이어 값만 BALANCE/PLAYER에 저장한다(파일은 자동 점검의 Stage가 단계 뒤에 되돌린다)
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.S);
         string dashFile=Path.Combine(playerFolder,"dash.json");
-        var dashSaved=File.Exists(dashFile) ? JObject.Parse(File.ReadAllText(dashFile)) : new JObject();
+        var dashSaved=WorkshopStatusCheck.Json(dashFile);
         Require(Label("튜닝/결과").text=="저장됨 · 플레이어" && dashSaved["dashSpeed"]!=null && Math.Abs((double)dashSaved["dashSpeed"]-(float)dashField.GetValue(dodge))<1e-3,
             "F7 Ctrl+S saves the tuned player value ("+Label("튜닝/결과").text+" · "+dashSaved.ToString(Newtonsoft.Json.Formatting.None)+")");
-        foreach(string path in Directory.GetFiles(playerFolder)) if(!playerFiles.ContainsKey(path)) File.Delete(path);
-        foreach(var pair in playerFiles) File.WriteAllText(pair.Key,pair.Value);
-        if(!playerExisted) Directory.Delete(playerFolder,true);
-        Require(PlayerData()==playerData,"the player files are back to the start");
         Click("튜닝 탭/최근"); yield return Frames();
-        Child<Button>("튜닝/최근/0","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("튜닝/최근/0","+")); yield return Frames();
         Require(camera.comboZoomMaxPixels==zoom+1 && Draft(camera).Dirty,"the recent row tunes the camera again");
         Debug.Log("[Workshop presentation] PASS scene lighting defaults, unsaved guard, save and save back");
 
@@ -451,21 +476,11 @@ public static class WorkshopPresentationCheck
         }
         return used;
     }
-    // TMPTextEffectPlayer가 재생 중인 첫 프리셋 id(비공개 spans를 읽는다).
-    private static string PlayingPreset(TMPTextEffectPlayer player)
-    {
-        var spans=(IList)typeof(TMPTextEffectPlayer).GetField("spans",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(player);
-        if(spans==null || spans.Count==0) return null;
-        var preset=spans[0].GetType().GetField("preset",BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public).GetValue(spans[0]) as TextMotionLibrary.Preset;
-        return preset?.id;
-    }
     // 그 묶음 행("연출/<문서>|<키>")이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다.
     private static IEnumerator Select(string document,string key)
     {
         string id="연출/"+document+"|"+key;
-        bool Shown()=>Active(id)!=null;
-        for(int n=0;n<20 && !Shown() && Active("연출 이전 쪽")?.interactable==true;n++){ Click("연출 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<20 && !Shown() && Active("연출 다음 쪽")?.interactable==true;n++){ Click("연출 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("연출 이전 쪽","연출 다음 쪽",()=>Active(id)!=null);
         Click(id); yield return Frames();
     }
 
@@ -477,27 +492,13 @@ public static class WorkshopPresentationCheck
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
     private static string Doc(Object data)=>ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(data))+"/"+Id(data);
-    private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
-    private static TMP_Text Label(string name)
-    {
-        var found=Texts().Where(t=>t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active labels named '"+name+"'");
-        return found[0];
-    }
-    private static RectTransform Named(string name)
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active objects named '"+name+"'");
-        return found[0];
-    }
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Named(parent).Cast<Transform>().Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
+    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
+    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
+    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
+    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
+    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     private static void Click(string name)=>WorkshopStatusCheck.Click(name);
     private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)

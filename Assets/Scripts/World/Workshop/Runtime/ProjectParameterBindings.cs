@@ -19,6 +19,8 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         public string Title=>string.IsNullOrEmpty(title)?source.name:title;
     }
     public Entry[] entries;
+    // 이 씬 DATA가 쓰는 그림·음원 키만(빌드가 채운다, ProjectContentBuild.UsedAssets). 키 하나 때문에 원본 카탈로그 전체(방 프리팹·글꼴)를 읽지 않게 한다.
+    public WorkshopCatalog.AssetRef[] assets;
     internal static Entry[] CreatorCatalog { get; private set; }
     private static readonly HashSet<ScriptableObject> loaded=new();
     private static readonly Dictionary<string,Entry> byId=new();
@@ -58,6 +60,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     private void Awake()
     {
         if(gameObject.scene.name==WorkshopTrial.SceneName) CreatorCatalog=entries;
+        WorkshopCatalog.AddBuildAssets(assets);
         Bind(entries);
     }
     private void OnDestroy()
@@ -68,11 +71,16 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     {
         // parameters.json이 없어도 구조 파일(LISTS·MEMBERS·removed.json)만 있는 문서가 있다.
         if(e.source==null || loaded.Contains(e.source) || !Directory.Exists(Path.Combine(ProjectContentStore.Root,e.Document))) return;
-        if(ProjectContentStore.TryReadPublished(e.Document,()=>{
-            var files=ProjectParameters.Snapshot(e.Document);
-            try{ ProjectStructure.Apply(e,files); ProjectParameters.Apply(e.source,ProjectParameters.Values(files)); }
-            catch{ ProjectStructure.Apply(e,ProjectStructure.None); throw; }   // 틀린 문서는 구조도 남기지 않는다
-        }))loaded.Add(e.source);
+        // 데이터 밖의 예외(코드 결함)도 이 문서만 건너뛴다. Bind가 끊기면 Rebuild가 안 돌아 삭제한 항목이 되살아난다.
+        try
+        {
+            if(ProjectContentStore.TryReadPublished(e.Document,()=>{
+                var files=ProjectParameters.Snapshot(e.Document);
+                try{ ProjectStructure.Apply(e,files); ProjectParameters.Apply(e.source,ProjectParameters.Values(files)); }
+                catch{ ProjectStructure.Apply(e,ProjectStructure.None); throw; }   // 틀린 문서는 구조도 남기지 않는다
+            }))loaded.Add(e.source);
+        }
+        catch(Exception error){ Debug.LogException(error); }
     }
     // 미리 적용한 SO를 적용됨으로 표시한다. 그러지 않으면 제작판 시험 씬의 Awake→Bind→Load가 디스크 값으로 다시 덮는다.
     internal static void MarkLoaded(ScriptableObject source){ if(source!=null) loaded.Add(source); }
@@ -80,6 +88,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
     private static void Reset()
     {
         ProjectParameters.Restore();ProjectStructure.Restore();ProjectContentVariants.Release();loaded.Clear();byId.Clear();bySource.Clear();CreatorCatalog=null;
+        WorkshopCatalog.AddBuildAssets(null);
     }
     internal static void ReloadCheckout()
     {
@@ -114,6 +123,14 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         if(group==null) return null;
         var so=AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
         return so!=null && so.GetType().Assembly==typeof(WorkshopRoom).Assembly ? new Entry{id=id,group=group,source=so} : null;
+    }
+    // 원본 문서 경로(<group>/<guid>)의 엔트리. 에셋을 다른 폴더로 옮기면 그룹이 바뀌므로 어디로 옮길지 알린다.
+    internal static Entry EntryForDocument(string document)
+    {
+        var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
+        if(entry==null) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
+        if(entry.Document!=document) throw new InvalidDataException("DATA/"+document+" → DATA/"+entry.Document+" 로 옮기세요(에셋 폴더가 바뀌었습니다)");
+        return entry;
     }
     // strict: 빌드 검증. 아니면 틀린 문서 하나만 경고하고 건너뛴다(다른 판에서 만든 문서).
     public static Entry[] Published(bool strict=false)
@@ -172,8 +189,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         bool structured=false;
         foreach(string document in Documents())
             Document(document,()=>{
-                var entry=EntryFor(document.Substring(document.LastIndexOf('/')+1));
-                if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다. "+document);
+                var entry=EntryForDocument(document);
                 var files=ProjectParameters.Snapshot(document);
                 var found=Structured(entry,files,()=>Dependencies(entry,ProjectParameters.Values(files)));
                 foreach(string path in files.Keys.Where(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)))
@@ -237,6 +253,10 @@ public sealed class ProjectParameterBindings : MonoBehaviour
         ScriptableObject Registry(string id)=>Array.Find(published,e=>e.id==id)?.source;
         // 편집 모드에는 DATA가 적용돼 있지 않다. 시작 아이템·장비는 Growth 문서 값, 없으면 에셋 값이다.
         static string AssetId(UnityEngine.Object asset)=>asset!=null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(asset)) : null;
+        // 참조 칸의 지금 값: 문서 값, 없으면 에셋 배선(GUID). 삭제 표시한 콘텐츠를 가리키면 거부한다(삭제 표시한 항목 자신도 본다).
+        var removed=ProjectStructure.RemovedIds();
+        static string Wired(ProjectParameters.Field f)=>f.IsReferenceList ? string.Join(",",((Array)f.read() ?? Array.Empty<object>()).Cast<UnityEngine.Object>().Select(AssetId).Where(id=>id!=null)) :
+            f.IsReference ? AssetId((UnityEngine.Object)f.read()) ?? "" : null;
         var starting=new HashSet<string>(published.Where(e=>e.source is GrowthRegistrySO).SelectMany(e=>{
             var values=ProjectParameters.Values(ProjectParameters.Snapshot(e.Document)); var growth=(GrowthRegistrySO)e.source;
             return new[]{(string)values["startingItem"] ?? AssetId(growth.startingItem),(string)values["startingEquipment"] ?? AssetId(growth.startingEquipment)};
@@ -252,6 +272,7 @@ public sealed class ProjectParameterBindings : MonoBehaviour
                     if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(entry.Document+"/"+pair.Key);
                     if(field.readOnly || !(field.IsReference || field.IsReferenceList))field.Parse((string)pair.Value);
                 }
+                ProjectStructure.RequireNoRemovedReference(entry.Document,fields.Values,f=>(string)values[f.path] ?? Wired(f),removed);
             });
         }
         foreach(var entry in published){ var files=ProjectParameters.Snapshot(entry.Document); Check(entry,ProjectParameters.Values(files),files); }
@@ -264,6 +285,10 @@ public sealed class ProjectParameterBindings : MonoBehaviour
             // 변형의 구조 파일은 원본 에셋에 잠시 적용해 검사한다. 삭제 표시·시작 아이템 판정은 변형 id로 한다.
             Check(new Entry{id=def.id,group=ProjectContentVariants.Folder,source=template.source,title=def.title},values,def.files);
         }
+        // 문서가 없는 에셋의 배선(예: 바이퍼의 강화 선택지)도 삭제 표시한 콘텐츠를 가리키면 안 된다. 삭제 표시가 있을 때만 전체를 훑는다.
+        if(removed.Count>0)
+            foreach(var entry in All().Where(e=>!Array.Exists(published,p=>p.id==e.id)))
+                ProjectStructure.RequireNoRemovedReference(entry.Document,ProjectParameters.Fields(entry.source),Wired,removed);
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void ApplyInEditor()

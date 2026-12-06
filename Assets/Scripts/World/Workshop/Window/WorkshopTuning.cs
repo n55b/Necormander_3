@@ -6,7 +6,6 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Kind = ProjectPlayerTuning.Kind;
 
@@ -323,8 +322,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
     private void Update()
     {
         var keys=Keyboard.current;
-        var selected=EventSystem.current!=null ? EventSystem.current.currentSelectedGameObject : null;
-        bool typing=selected!=null && selected.TryGetComponent<TMP_InputField>(out var input) && input.isFocused;
+        bool typing=RoomWorkshopWindow.InputFocused();
         if(keys!=null && !typing)
         {
             if(keys.f7Key.wasPressedThisFrame) Toggle();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -83,9 +84,10 @@ internal sealed class ProjectDataBakeFixture : IDisposable
     {
         foreach (var asset in assets) files[AssetDatabase.GetAssetPath(asset)] = File.ReadAllBytes(AssetDatabase.GetAssetPath(asset));
     }
-    internal string Variant(ScriptableObject template, string title, JObject parameters = null, bool? autoJoin = null)
+    // id는 "0000"으로 시작해 실제 DATA의 굽지 않은 변형보다 앞선다. 부분 굽기가 레지스트리 순서를 바꾸면 거부되므로(X12-5) 픽스처 굽기가 무작위로 막히지 않게 한다.
+    internal string Variant(ScriptableObject template, string title, JObject parameters = null, bool? autoJoin = null, string id = null)
     {
-        string id = System.Guid.NewGuid().ToString("N");
+        id ??= "0000" + System.Guid.NewGuid().ToString("N").Substring(4);
         var definition = new JObject { ["template"] = Guid(template), ["title"] = title };
         if (autoJoin != null) definition["autoJoin"] = autoJoin.Value;
         Write(Variants + "/" + id, "definition.json", definition);
@@ -141,6 +143,14 @@ public static class ProjectDataBakeCheck
         Require(Application.isBatchMode && Application.companyName == "NecromanderVerification", "Run in the isolated verification project.");
         GitGuard();
         var data = DataFiles();
+        Store();
+        Loading();
+        Moved();
+        RemovedReference();
+        Order();
+        Rollback();
+        BuildAssets();
+        SaveKeys();
         using (var fixture = new ProjectDataBakeFixture())
         {
             var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
@@ -214,8 +224,11 @@ public static class ProjectDataBakeCheck
         var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/Warrior Minion.asset");
         var ui = AssetDatabase.LoadAssetAtPath<UISoundSettings>("Assets/Resources/UI/UISoundSettings.asset");
         var a = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.First(r => r.asset is AudioClip);
-        Require(fighter != null && fighter.sounds.Count == 4 && fighter.sounds.All(s => !string.IsNullOrEmpty(s.id)) && warrior != null && warrior.soundProfile == null && ui != null,
-            "the fighter profile has four keyed sounds, the warrior has no sound profile override and the UI sound settings exist");
+        Require(fighter != null && fighter.sounds.Count > 0 && fighter.sounds.All(s => !string.IsNullOrEmpty(s.id)) && warrior != null && ui != null,
+            "the fighter profile has keyed sounds and the UI sound settings exist");
+        int n = fighter.sounds.Count;
+        var profile = warrior.soundProfile;
+        string profileName = profile != null ? profile.name : "(없음)";
         fixture.Keep(fighter, warrior, ui);
         int windows = ui.windows.Count;
         string row = System.Guid.NewGuid().ToString("N").Substring(0, 12), window = System.Guid.NewGuid().ToString("N").Substring(0, 12);
@@ -230,15 +243,15 @@ public static class ProjectDataBakeCheck
             Require(plan.Any(i => i.document == document && i.error == null), "(b) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
         string path = profiles + title + ".asset";
         Require(plan.First(i => i.document == variantDoc).changes.Any(c => c.StartsWith("새 에셋 " + path, StringComparison.Ordinal)) &&
-            plan.First(i => i.document == warriorDoc).changes.Any(c => c.EndsWith("(soundProfile): (없음) → 새 콘텐츠 " + title, StringComparison.Ordinal)),
+            plan.First(i => i.document == warriorDoc).changes.Any(c => c.EndsWith("(soundProfile): " + profileName + " → 새 콘텐츠 " + title, StringComparison.Ordinal)),
             "(b) preview names the new profile next to the originals and the warrior's override: " + string.Join(" | ", plan.First(i => i.document == warriorDoc).changes));
-        Require(Throws(() => ProjectDataBake.Execute(new[] { warriorDoc }, requireCleanGit: false), "함께 고르세요") && warrior.soundProfile == null,
+        Require(Throws(() => ProjectDataBake.Execute(new[] { warriorDoc }, requireCleanGit: false), "함께 고르세요") && warrior.soundProfile == profile,
             "(b) the warrior alone is refused while its sound profile is an unbaked variant");
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { variantDoc, warriorDoc, uiDoc }, requireCleanGit: false));
         var baked = AssetDatabase.LoadAssetAtPath<EntitySoundProfile>(path);
-        Require(baked != null && baked.sounds.Count == 5 && baked.sounds.Take(4).Select(s => s.id).SequenceEqual(fighter.sounds.Select(s => s.id)) &&
-            baked.sounds[4].id == row && baked.sounds[4].trigger == SoundTrigger.OnHurt && baked.sounds[4].clips.SequenceEqual(new[] { (AudioClip)a.asset }),
-            "(b) " + path + " has the fighter's four sounds and the new hurt sound");
+        Require(baked != null && baked.sounds.Count == n + 1 && baked.sounds.Take(n).Select(s => s.id).SequenceEqual(fighter.sounds.Select(s => s.id)) &&
+            baked.sounds[n].id == row && baked.sounds[n].trigger == SoundTrigger.OnHurt && baked.sounds[n].clips.SequenceEqual(new[] { (AudioClip)a.asset }),
+            "(b) " + path + " has the fighter's sounds and the new hurt sound");
         Require(warrior.soundProfile == baked, "(b) the warrior's .asset sound profile is the new asset");
         Require(ui.windows.Count == windows + 1 && ui.windows[windows].id == window && ui.windows[windows].uiName == "QA", "(b) the UI sound settings .asset has the new window");
         foreach (string folder in new[] { variantDoc, warriorDoc, uiDoc }.Select(d => Path.Combine(ProjectContentStore.Root, d)))
@@ -258,20 +271,24 @@ public static class ProjectDataBakeCheck
         var camera = AssetDatabase.LoadAssetAtPath<CameraSettingsSO>("Assets/Resources/CameraSettings.asset");
         var sounds = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets.Where(r => r.asset is AudioClip).ToArray();
         var preset = motion.presets.FirstOrDefault(p => p.swatches is { Length: > 0 });
-        Require(charger != null && charger.AttackSound == null && feedback != null && feedback.effects.Length > 0 && preset != null && particles != null &&
-            particles.decorativePixelBudget.z != 9000 && camera != null && camera.sunIntensity != 1.2f && camera.groundShadowLength != 2 && sounds.Length >= 2,
-            "the charger has no attack sound, a preset has swatches and the catalog lists sounds (re-bake it after adding sounds)");
+        Require(charger != null && feedback != null && feedback.effects.Length > 0 && preset != null && particles != null && camera != null && sounds.Length >= 3,
+            "a preset has swatches and the catalog lists sounds (re-bake it after adding sounds)");
         fixture.Keep(charger, feedback, motion, particles, camera);
-        var (a, b) = (sounds[0], sounds[1]);
+        // 쓸 값은 지금 값과 다르게 고른다(기획이 같은 값으로 바꿔도 검사 전제가 깨지지 않게). 그림자 길이는 넓힌 범위(0~2.75)의 값을 쓴다.
+        string attackNow = charger.AttackSound != null ? charger.AttackSound.name : "(없음)";
+        var (a, b) = (sounds.First(s => s.asset != charger.AttackSound), sounds.Last(s => s.asset != charger.AttackSound));
+        float sun = Other(camera.sunIntensity, 1.2f, 1.4f), shadow = Other(camera.groundShadowLength, 2f, 2.5f);
+        int budget = particles.decorativePixelBudget.z == 9000 ? 9001 : 9000;
         var effect = feedback.effects[0];
         int swatchX = preset.swatches[0].x == 3 ? 4 : 3;
         string clipsKey = "effects/@" + Uri.EscapeDataString(effect.id) + "/audio/clips";
         string chargerDoc = fixture.Parameters(charger, new JObject { ["impactColor"] = "#FF336680", ["AttackSound"] = a.key });
         string feedbackDoc = fixture.Parameters(feedback, new JObject { ["chestOpenOffset/y"] = "0.7", [clipsKey] = a.key + "," + b.key });
         string motionDoc = fixture.Parameters(motion, new JObject { ["presets/@" + Uri.EscapeDataString(preset.id) + "/swatches/0/x"] = swatchX.ToString() });
-        string particlesDoc = fixture.Parameters(particles, new JObject { ["decorativePixelBudget/z"] = "9000" });
+        string particlesDoc = fixture.Parameters(particles, new JObject { ["decorativePixelBudget/z"] = budget.ToString(CultureInfo.InvariantCulture) });
         // P6-3: 장면 조명 기본값(F7 [던전 조명 저장]이 쓰는 칸)과 넓힌 그림자 길이 범위(0~2.75).
-        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF", ["sunIntensity"] = "1.2", ["groundShadowLength"] = "2" });
+        string cameraDoc = fixture.Parameters(camera, new JObject { ["vectorIndicatorStroke"] = "#112233FF", ["sunIntensity"] = sun.ToString(CultureInfo.InvariantCulture),
+            ["groundShadowLength"] = shadow.ToString(CultureInfo.InvariantCulture) });
         string[] documents = { chargerDoc, feedbackDoc, motionDoc, particlesDoc, cameraDoc };
 
         var plan = ProjectDataBake.Plan();
@@ -279,7 +296,7 @@ public static class ProjectDataBakeCheck
             Require(plan.Any(i => i.document == document && i.error == null), "(a) preview lists " + document + ": " + plan.FirstOrDefault(i => i.document == document)?.error);
         var chargerChanges = plan.First(i => i.document == chargerDoc).changes;
         Require(chargerChanges.Any(c => c.EndsWith("(impactColor): #" + ColorUtility.ToHtmlStringRGBA(charger.impactColor) + " → #FF336680", StringComparison.Ordinal)) &&
-            chargerChanges.Any(c => c.EndsWith("(AttackSound): (없음) → " + a.title, StringComparison.Ordinal)),
+            chargerChanges.Any(c => c.EndsWith("(AttackSound): " + attackNow + " → " + a.title, StringComparison.Ordinal)),
             "(a) preview shows the color as #RRGGBBAA and the sound by its catalog title: " + string.Join(" | ", chargerChanges));
         var feedbackChanges = plan.First(i => i.document == feedbackDoc).changes;
         Require(feedbackChanges.Any(c => c.Contains("(" + clipsKey + "): ") && c.EndsWith(" → " + a.title + "," + b.title, StringComparison.Ordinal)),
@@ -292,9 +309,9 @@ public static class ProjectDataBakeCheck
             File.ReadAllText(AssetDatabase.GetAssetPath(charger)).Contains("AttackSound: {fileID: 8300000, guid: " + a.key), "(a) the charger .asset has the color and the sound reference");
         Require(Mathf.Approximately(feedback.chestOpenOffset.y, .7f) && feedback.effects[0].audio.clips.SequenceEqual(new[] { clipA, (AudioClip)b.asset }),
             "(a) the feedback .asset has the chest offset and the two-clip list");
-        Require(motion.Find(preset.id).swatches[0].x == swatchX && particles.decorativePixelBudget.z == 9000 && stroke.r == 0x11 && stroke.g == 0x22 && stroke.b == 0x33 && stroke.a == 255,
+        Require(motion.Find(preset.id).swatches[0].x == swatchX && particles.decorativePixelBudget.z == budget && stroke.r == 0x11 && stroke.g == 0x22 && stroke.b == 0x33 && stroke.a == 255,
             "(a) the int vector element, the int vector field and the camera color are baked");
-        Require(Mathf.Approximately(camera.sunIntensity, 1.2f) && Mathf.Approximately(camera.groundShadowLength, 2f),
+        Require(Mathf.Approximately(camera.sunIntensity, sun) && Mathf.Approximately(camera.groundShadowLength, shadow),
             "(a) the camera .asset has the scene light intensity and the widened shadow length (" + camera.sunIntensity + ", " + camera.groundShadowLength + ")");
         foreach (string document in documents)
             Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, document)), "(a) baked document removed " + document);
@@ -323,8 +340,9 @@ public static class ProjectDataBakeCheck
         var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
         var viper = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Viper.asset");
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
-        Require(gauntlet != null && viper != null && gauntlet.upgradeOptions.SequenceEqual(new[] { viper }) && growth.equipments.Contains(viper),
-            "the gauntlet upgrades into the viper only, and the viper is in the growth list");
+        Require(gauntlet != null && viper != null && growth.equipments.Contains(viper), "the gauntlet and the viper exist, and the viper is in the growth list");
+        var start = gauntlet.upgradeOptions.ToArray();   // 지금 강화 선택지. 새 장비는 그 끝에 붙는다
+        string startIds = string.Concat(start.Select(o => ProjectDataBakeFixture.Guid(o) + ","));
         fixture.Keep(gauntlet, growth);
         const string title = "QA 굽기 장비";
         string variant = fixture.Variant(viper, title, new JObject { ["upgradeStage"] = "2" });
@@ -332,15 +350,15 @@ public static class ProjectDataBakeCheck
         string viperId = ProjectDataBakeFixture.Guid(viper);
         string gauntletDoc = fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + viperId });
         Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an upgrade list with the same id twice");
-        fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = viperId + "," + variant });
-        ProjectParameterBindings.WithPublished(() => Require(gauntlet.upgradeOptions.Length == 2 && gauntlet.upgradeOptions[0] == viper &&
-            gauntlet.upgradeOptions[1] != null && gauntlet.upgradeOptions[1].name == "content_" + variant && gauntlet.upgradeOptions[1].equipmentName == title,
+        fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = startIds + variant });
+        ProjectParameterBindings.WithPublished(() => Require(gauntlet.upgradeOptions.Length == start.Length + 1 && gauntlet.upgradeOptions.Take(start.Length).SequenceEqual(start) &&
+            gauntlet.upgradeOptions[^1] != null && gauntlet.upgradeOptions[^1].name == "content_" + variant && gauntlet.upgradeOptions[^1].equipmentName == title,
             "(a) the published bindings put the variant copy at the end of the gauntlet's upgrade options"));
         var plan = ProjectDataBake.Plan();
         var gauntletItem = plan.FirstOrDefault(i => i.document == gauntletDoc);
-        Require(gauntletItem != null && gauntletItem.error == null && gauntletItem.changes.Any(c => c.Contains("(upgradeOptions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+        Require(gauntletItem != null && gauntletItem.error == null && gauntletItem.changes.Any(c => c.Contains("(upgradeOptions): ") && c.EndsWith("새 콘텐츠 " + title, StringComparison.Ordinal)) &&
             plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new upgrade option: " + (gauntletItem?.error ?? string.Join(" | ", gauntletItem?.changes ?? new List<string>())));
-        Require(Throws(() => ProjectDataBake.Execute(new[] { gauntletDoc }, requireCleanGit: false), "함께 고르세요") && gauntlet.upgradeOptions.Length == 1,
+        Require(Throws(() => ProjectDataBake.Execute(new[] { gauntletDoc }, requireCleanGit: false), "함께 고르세요") && gauntlet.upgradeOptions.SequenceEqual(start),
             "(a) the gauntlet alone is refused while its upgrade options point at an unbaked variant");
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { gauntletDoc, variantDoc }, requireCleanGit: false));
         string path = weapons + title + ".asset";
@@ -348,39 +366,45 @@ public static class ProjectDataBakeCheck
         Require(baked != null && baked.equipmentName == title && baked.upgradeStage == 2 && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
             "(a) " + path + " carries its title as equipmentName, stage 2 and the save alias");
         Require(growth.equipments.Contains(baked) && growth.ResolveSavedEquipment("content_" + variant) == baked, "(a) the new equipment joined the growth list and its old save key resolves");
-        Require(gauntlet.upgradeOptions.SequenceEqual(new[] { viper, baked }), "(a) the gauntlet's .asset upgrade options are the viper and the new asset");
+        Require(gauntlet.upgradeOptions.SequenceEqual(start.Append(baked)), "(a) the gauntlet's .asset upgrade options are its options and the new asset");
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, gauntletDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
         Require(!ProjectDataBake.Plan().Any(i => i.document == gauntletDoc || i.document == variantDoc), "(a) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS equipment (a) upgrade reference list and equipment variant name");
 
-        // (b) 마리오네트: 발동형 패시브를 더하고 원래 둘째 행(공격 속도)을 지우며, 손을 바이퍼-SC 폴더의 AOC로, 3타 배율을 2로 바꾼다.
+        // (b) 마리오네트: 발동형 패시브를 더하고 원래 둘째 행을 지우며, 손을 지금과 다른 손 AOC(카탈로그)로, 3타 배율을 지금과 다른 값으로 바꾼다.
         var marionette = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Marionette.asset");
-        const string keep = "43d85f25fc0a", gone = "94fbfd0ed604", hand = "38ccdd6faf1def442befdfe5bc560887";
-        var viperSC = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(AssetDatabase.GUIDToAssetPath(hand));
-        Require(marionette != null && marionette.passives.Select(p => p.id).SequenceEqual(new[] { keep, gone }) && viperSC != null &&
-            Path.GetFileName(Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(hand))) == "ViperSC" && marionette.handAnimationOverride != viperSC &&
-            Mathf.Approximately(marionette.comboMultipliers.z, 1.5f), "the marionette has two keyed passives, another hand and a 1.5 third-hit multiplier");
+        Require(marionette != null && marionette.passives.Count >= 2 && marionette.passives.Take(2).All(p => p != null && !string.IsNullOrEmpty(p.id)),
+            "the marionette has two keyed passives");
+        string keep = marionette.passives[0].id, gone = marionette.passives[1].id;
+        var keepType = marionette.passives[0].GetType();
+        var handRef = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath).assets
+            .FirstOrDefault(r => r.asset is AnimatorOverrideController && r.asset != marionette.handAnimationOverride);
+        Require(handRef != null, "the catalog lists a hand other than the marionette's");
+        string hand = handRef.key, handNow = marionette.handAnimationOverride != null ? marionette.handAnimationOverride.name : "(없음)";
+        var viperSC = (AnimatorOverrideController)handRef.asset;
+        float firstHit = marionette.comboMultipliers.x, thirdHit = marionette.comboMultipliers.z, third = Other(thirdHit, 2f, 2.5f);
         fixture.Keep(marionette);
         string row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
         string marionetteDoc = ProjectDataBakeFixture.Document(marionette);
         fixture.Write(marionetteDoc, "LISTS/passives/" + row + ".json", new JObject { ["type"] = nameof(EquipmentTriggerBuffPassive), ["order"] = 2 });
         fixture.Write(marionetteDoc, "LISTS/passives/" + gone + ".json", new JObject { ["removed"] = true });
-        fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand, ["comboMultipliers/z"] = "2" });
+        fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand,
+            ["comboMultipliers/z"] = third.ToString(CultureInfo.InvariantCulture) });
         var marionetteItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == marionetteDoc);
         var changes = marionetteItem?.changes ?? new List<string>();
         // 제작실이 저장해 둔 마리오네트 문서에 새 행이 있으면 추가 줄은 '패시브 추가 N개 · …' 한 줄로 묶인다.
         Require(marionetteItem != null && marionetteItem.error == null &&
             changes.Any(c => c.StartsWith("패시브 추가 ", StringComparison.Ordinal) && c.Contains(nameof(EquipmentTriggerBuffPassive))) &&
-            changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): ViperHand → " + hand)) &&
-            changes.Any(c => c.Contains("(comboMultipliers/z): 1.5 → 2")),
+            changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): " + handNow + " → " + hand)) &&
+            changes.Any(c => c.Contains("(comboMultipliers/z): " + thirdHit.ToString(CultureInfo.InvariantCulture) + " → " + third.ToString(CultureInfo.InvariantCulture))),
             "(b) preview shows the passive rows, the hand and the third-hit multiplier: " + (marionetteItem?.error ?? string.Join(" | ", changes)));
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { marionetteDoc }, requireCleanGit: false));
-        Require(marionette.passives.Any(p => p is EquipmentStatPassive && p.id == keep) && marionette.passives.All(p => p?.id != gone) &&
+        Require(marionette.passives.Any(p => p != null && p.GetType() == keepType && p.id == keep) && marionette.passives.All(p => p?.id != gone) &&
             marionette.passives.FirstOrDefault(p => p?.id == row) is EquipmentTriggerBuffPassive trigger && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
             File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row),
             "(b) the .asset passives keep the stat row, drop " + gone + " and add the new trigger buff (+30%): " + string.Join(", ", marionette.passives.Select(p => p?.GetType().Name + " " + p?.id)));
-        Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, 2f) && Mathf.Approximately(marionette.comboMultipliers.x, 1f),
-            "(b) the .asset hand is the ViperSC override and the third-hit multiplier is 2");
+        Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, third) && Mathf.Approximately(marionette.comboMultipliers.x, firstHit),
+            "(b) the .asset hand is the chosen override and the third-hit multiplier is the written value");
         string marionetteFolder = Path.Combine(ProjectContentStore.Root, marionetteDoc);
         Require(!Directory.Exists(marionetteFolder) || !Directory.EnumerateFiles(marionetteFolder, "*", SearchOption.AllDirectories).Any(), "(b) baked document removed");
         Debug.Log("[ProjectDataBakeCheck] PASS equipment (b) passive LISTS, hand override and combo multiplier");
@@ -392,6 +416,12 @@ public static class ProjectDataBakeCheck
         fixture.Keep(viperAS);
         string asDoc = fixture.Write(ProjectDataBakeFixture.Document(viperAS), "removed.json", new JObject { ["removed"] = true });
         fixture.Parameters(viperAS, new JObject { ["basicDamagePerHit"] = "0.9" });
+        // (X12-2) 문서가 없는 에셋 배선(바이퍼와 (a)에서 복제한 장비의 강화 선택지)이 삭제 표시한 바이퍼-AS를 가리키면 빌드 검증이 거부한다. 먼저 DATA로 그 칸에서 뺀다.
+        var wired = new[] { viper, baked }.Where(e => e.upgradeOptions.Contains(viperAS)).ToArray();
+        if (wired.Length > 0)
+            Require(Throws(ProjectParameterBindings.ValidatePublished, "삭제 표시한 콘텐츠"), "(c) an asset upgrade option pointing at the removed equipment is refused");
+        foreach (var e in wired)
+            fixture.Parameters(e, new JObject { ["upgradeOptions"] = string.Join(",", e.upgradeOptions.Where(o => o != viperAS).Select(ProjectDataBakeFixture.Guid)) });
         var asItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == asDoc);
         Require(asItem != null && asItem.error == null && asItem.changes.Any(l => l.Contains("삭제 표시는 굽지 않습니다")),
             "(c) preview says the equipment's delete mark stays: " + (asItem?.error ?? string.Join(" | ", asItem?.changes ?? new List<string>())));
@@ -414,24 +444,25 @@ public static class ProjectDataBakeCheck
         var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
         var warrior = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Warrior Minion.asset");
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
-        Require(fighter != null && knight != null && warrior != null && fighter.evolutions.SequenceEqual(new[] { knight, warrior }) && growth.minionDatas.Contains(knight),
-            "the fighter evolves into the knight and the warrior, and the knight is in the growth list");
+        Require(fighter != null && knight != null && growth.minionDatas.Contains(knight), "the fighter and the knight exist, and the knight is in the growth list");
+        var start = fighter.evolutions.ToArray();   // 지금 진화 목록. 새 진화형은 그 끝에 붙는다
+        string startIds = string.Concat(start.Select(o => ProjectDataBakeFixture.Guid(o) + ","));
         fixture.Keep(fighter, growth);
         const string title = "QA 굽기 진화형";
         string variant = fixture.Variant(knight, title, new JObject { ["isEvolvedForm"] = "True" });
         string variantDoc = ProjectDataBakeFixture.Variants + "/" + variant;
-        string knightId = ProjectDataBakeFixture.Guid(knight), warriorId = ProjectDataBakeFixture.Guid(warrior);
+        string knightId = ProjectDataBakeFixture.Guid(knight);
         string fighterDoc = fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + knightId });
         Require(Throws(ProjectParameterBindings.ValidatePublished, "두 번"), "(a) the build check refuses an evolution list with the same id twice");
-        fixture.Parameters(fighter, new JObject { ["evolutions"] = knightId + "," + warriorId + "," + variant });
-        ProjectParameterBindings.WithPublished(() => Require(fighter.evolutions.Length == 3 && fighter.evolutions[0] == knight && fighter.evolutions[1] == warrior &&
-            fighter.evolutions[2] != null && fighter.evolutions[2].name == "content_" + variant && fighter.evolutions[2].minionName == title,
+        fixture.Parameters(fighter, new JObject { ["evolutions"] = startIds + variant });
+        ProjectParameterBindings.WithPublished(() => Require(fighter.evolutions.Length == start.Length + 1 && fighter.evolutions.Take(start.Length).SequenceEqual(start) &&
+            fighter.evolutions[^1] != null && fighter.evolutions[^1].name == "content_" + variant && fighter.evolutions[^1].minionName == title,
             "(a) the published bindings put the variant copy at the end of the fighter's evolutions"));
         var plan = ProjectDataBake.Plan();
         var fighterItem = plan.FirstOrDefault(i => i.document == fighterDoc);
-        Require(fighterItem != null && fighterItem.error == null && fighterItem.changes.Any(c => c.Contains("(evolutions): ") && c.EndsWith(",새 콘텐츠 " + title, StringComparison.Ordinal)) &&
+        Require(fighterItem != null && fighterItem.error == null && fighterItem.changes.Any(c => c.Contains("(evolutions): ") && c.EndsWith("새 콘텐츠 " + title, StringComparison.Ordinal)) &&
             plan.Any(i => i.document == variantDoc && i.error == null), "(a) preview names the new evolution: " + (fighterItem?.error ?? string.Join(" | ", fighterItem?.changes ?? new List<string>())));
-        Require(Throws(() => ProjectDataBake.Execute(new[] { fighterDoc }, requireCleanGit: false), "함께 고르세요") && fighter.evolutions.Length == 2,
+        Require(Throws(() => ProjectDataBake.Execute(new[] { fighterDoc }, requireCleanGit: false), "함께 고르세요") && fighter.evolutions.SequenceEqual(start),
             "(a) the fighter alone is refused while its evolutions point at an unbaked variant");
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { fighterDoc, variantDoc }, requireCleanGit: false));
         string path = main + title + ".asset";
@@ -440,7 +471,7 @@ public static class ProjectDataBakeCheck
             (baked.rewardItemData.localizedItemName == null || baked.rewardItemData.localizedItemName.IsEmpty) && baked.formerAssetNames.SequenceEqual(new[] { "content_" + variant }),
             "(a) " + path + " carries its title as minionName only, no card name or translation, and the save alias");
         Require(growth.minionDatas.Contains(baked) && growth.ResolveSavedMinion("content_" + variant) == baked, "(a) the new minion joined the growth list and its old save key resolves");
-        Require(fighter.evolutions.SequenceEqual(new[] { knight, warrior, baked }), "(a) the fighter's .asset evolutions are the knight, the warrior and the new asset");
+        Require(fighter.evolutions.SequenceEqual(start.Append(baked)), "(a) the fighter's .asset evolutions are its evolutions and the new asset");
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, fighterDoc)) && !Directory.Exists(Path.Combine(ProjectContentStore.Root, variantDoc)), "(a) baked documents removed");
         Require(!ProjectDataBake.Plan().Any(i => i.document == fighterDoc || i.document == variantDoc), "(a) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (a) evolution reference list and minion variant name");
@@ -468,22 +499,24 @@ public static class ProjectDataBakeCheck
         Require(!ProjectDataBake.Plan().Any(i => i.document == knightDoc || i.document == skillDoc), "(b) nothing left to bake");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (b) skill variant and minion reference");
 
-        // (c) 현현 효과 LISTS(현현 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 원래 행을 지운다.
+        // (c) 현현 효과 LISTS(현현 효과 탭의 카드 추가·삭제가 남기는 DATA): 얼음 마법사에 새 행(취약 25%)을 더하고 첫 원래 행을 지운다. 행 수는 그대로다.
         var ice = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "IceMage Minion.asset");
-        Require(ice != null && ice.standbyInfusions.Count == 1 && !string.IsNullOrEmpty(ice.standbyInfusions[0].id), "the ice mage has one keyed standby effect");
+        Require(ice != null && ice.standbyInfusions.Count >= 1 && ice.standbyInfusions.All(i => !string.IsNullOrEmpty(i.id)), "the ice mage has keyed standby effects");
         fixture.Keep(ice);
+        int infusions = ice.standbyInfusions.Count;
         string gone = ice.standbyInfusions[0].id, row = System.Guid.NewGuid().ToString("N").Substring(0, 12);
         string iceDoc = ProjectDataBakeFixture.Document(ice);
-        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
+        fixture.Write(iceDoc, "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = infusions });
         fixture.Write(iceDoc, "LISTS/standbyInfusions/" + gone + ".json", new JObject { ["removed"] = true });
         fixture.Parameters(ice, new JObject { ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Vulnerable), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
         var iceItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == iceDoc);
         Require(iceItem != null && iceItem.error == null && iceItem.changes.Contains("현현 효과 추가 1개 · " + nameof(MinionStandbyInfusion)) && iceItem.changes.Contains("현현 효과 삭제 " + gone),
             "(c) preview shows the added and the removed standby row: " + (iceItem?.error ?? string.Join(" | ", iceItem?.changes ?? new List<string>())));
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { iceDoc }, requireCleanGit: false));
-        Require(ice.standbyInfusions.Count == 1 && ice.standbyInfusions[0].id == row && ice.standbyInfusions[0].status == StatusType.Vulnerable &&
-            Mathf.Approximately(ice.standbyInfusions[0].chance, 0.25f) && File.ReadAllText(AssetDatabase.GetAssetPath(ice)).Contains("id: " + row),
-            "(c) the .asset standby list is the new row (취약 25%) only");
+        Require(ice.standbyInfusions.Count == infusions && ice.standbyInfusions.All(i => i.id != gone) &&
+            ice.standbyInfusions.SingleOrDefault(i => i.id == row) is { status: StatusType.Vulnerable } added && Mathf.Approximately(added.chance, 0.25f) &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(ice)).Contains("id: " + row),
+            "(c) the .asset standby list drops the first row and ends with the new row (취약 25%)");
         string iceFolder = Path.Combine(ProjectContentStore.Root, iceDoc);
         Require(!Directory.Exists(iceFolder) || !Directory.EnumerateFiles(iceFolder, "*", SearchOption.AllDirectories).Any(), "(c) baked document removed");
         Debug.Log("[ProjectDataBakeCheck] PASS minions (c) standby LISTS");
@@ -690,6 +723,200 @@ public static class ProjectDataBakeCheck
             Require(!growth.items.Contains(c) && growth.ResolveSavedItem(c.name) == c, "(e) removed original still resolves its save key"));
     }
 
+    // 지금 값과 다른 쓸 값: preferred가 지금 값이면 alternative. 기획이 값을 바꿔도 '쓴 값 ≠ 지금 값' 전제가 깨지지 않는다.
+    private static float Other(float now, float preferred, float alternative) => Mathf.Approximately(now, preferred) ? alternative : preferred;
+    private static GrowthRegistrySO Growth() => AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>(SaveKeyAliases.GrowthPath);
+
+    // (X12-6) 저장 복구 기록의 before와 디스크가 다르면(그사이 밖에서 바뀜) 디스크 값을 두고 기록을 pending.conflict-*.json으로 옮긴다. 문서는 계속 읽힌다.
+    // 읽지 못하는 기록도 옆으로 옮긴다. (X12-7) 값 파일이 없는 저장은 칸 단위로 합친다(모든 칸을 되돌린 저장이 동료가 고친 칸과 통째로 충돌하지 않는다).
+    private static void Store()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        string document = "QA/STORE-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
+        string folder = Path.Combine(ProjectContentStore.Root, document), file = Path.Combine(folder, "parameters.json");
+        string state = Path.Combine(ProjectContentStore.State, document), journal = Path.Combine(state, "pending.json");
+        int Conflicts() => Directory.GetFiles(state, "pending.conflict-*.json").Length;
+        try
+        {
+            fixture.Write(document, "parameters.json", new JObject { ["z"] = "1" });
+            string disk = File.ReadAllText(file);
+            Directory.CreateDirectory(state);
+            File.WriteAllText(journal, new JArray(new JObject { ["file"] = "parameters.json", ["before"] = "{}\n", ["after"] = "{\"y\": \"1\"}\n" }).ToString());
+            ProjectContentStore.RecoverPending();
+            Require(File.ReadAllText(file) == disk && !File.Exists(journal) && Conflicts() == 1,
+                "(X12-6) a journal that meets an outside change keeps the disk file and moves the journal aside");
+            ProjectContentStore.RecoverPending();
+            Require(ProjectParameters.Snapshot(document)["parameters.json"] == disk, "(X12-6) the document reads again after the conflict");
+            File.WriteAllText(journal, "{");
+            Require(ProjectParameters.Snapshot(document)["parameters.json"] == disk && !File.Exists(journal) && Conflicts() == 2, "(X12-6) an unreadable journal is moved aside");
+
+            var basis = new Dictionary<string, string> { ["parameters.json"] = ProjectContentStore.Json(new JObject { ["a"] = "1" }) };
+            fixture.Write(document, "parameters.json", new JObject { ["a"] = "1", ["b"] = "2" });
+            ProjectContentStore.Save(document, basis, new Dictionary<string, string>(), _ => { });
+            Require(JToken.DeepEquals(JToken.Parse(File.ReadAllText(file)), new JObject { ["b"] = "2" }), "(X12-7) reverting every field keeps the field a teammate added");
+            fixture.Write(document, "parameters.json", new JObject { ["a"] = "1" });
+            ProjectContentStore.Save(document, basis, new Dictionary<string, string>(), _ => { });
+            Require(!File.Exists(file), "(X12-7) reverting the last field deletes the value file");
+        }
+        finally { if (Directory.Exists(state)) Directory.Delete(state, true); }
+        Debug.Log("[ProjectDataBakeCheck] PASS store journal conflict and field merge");
+    }
+
+    // (X12-8) 문자열이 아닌 배열 원소는 데이터 오류라 그 문서만 기본값이다. 다른 문서의 복구 기록이 깨져도 바인딩이 끝까지 돌아 삭제 표시가 적용된다.
+    private static void Loading()
+    {
+        Require(!ProjectContentStore.TryReadPublished("QA/cast", () => JArray.Parse("[{}]").Values<string>().ToList()), "(X12-8) a non-string array element is a data error");
+        using var fixture = new ProjectDataBakeFixture();
+        var growth = Growth();
+        var picks = growth.items.Where(i => i != null && i != growth.startingItem).Distinct().Take(2).ToArray();
+        Require(picks.Length == 2, "two items besides the starting item");
+        fixture.Write(ProjectDataBakeFixture.Document(picks[0]), "removed.json", new JObject { ["removed"] = true });
+        string other = fixture.Parameters(picks[1], new JObject { ["maxStack"] = picks[1].maxStack.ToString(CultureInfo.InvariantCulture) });
+        string state = Path.Combine(ProjectContentStore.State, other);
+        Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state, "pending.json"), "[1]");
+        try { ProjectParameterBindings.WithPublished(() => Require(!growth.items.Contains(picks[0]), "(X12-8) the removed item stays out of the growth list")); }
+        finally { if (Directory.Exists(state)) Directory.Delete(state, true); }
+        Debug.Log("[ProjectDataBakeCheck] PASS loading isolates one bad document");
+    }
+
+    // (X12-10) 에셋을 다른 폴더(그룹)로 옮기면 문서가 어디로 가야 하는지 알린다.
+    private static void Moved()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>("Assets/SOData/Equipment/Weapons/Gauntlet.asset");
+        fixture.Write("BALANCE/ITEMS/" + ProjectDataBakeFixture.Guid(gauntlet), "parameters.json", new JObject { ["upgradeStage"] = "1" });
+        Require(Throws(() => ProjectParameterBindings.Published(strict: true), "DATA/" + ProjectDataBakeFixture.Document(gauntlet) + " 로 옮기세요"),
+            "(X12-10) a document under the wrong group names its new place");
+        Debug.Log("[ProjectDataBakeCheck] PASS moved asset document");
+    }
+
+    // (X12-2) 저장·빌드한 DATA의 참조 칸이 삭제 표시한 콘텐츠를 가리키면 거부한다.
+    private static void RemovedReference()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        const string weapons = "Assets/SOData/Equipment/Weapons/";
+        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
+        var growth = Growth();
+        // 지금 장비는 모두 강화 트리에 걸려 있어(얻을 수 없는 장비 0) 아무도 가리키지 않는 장비가 없다. 지울 장비를 가리키는 다른 장비는
+        // 그 선택지만 뺀 문서를 써서, 건틀렛 문서만 걸리게 한다(에셋 배선도 검사하므로 문서로 덮는다).
+        var all = AssetDatabase.FindAssets("t:EquipmentSO").Select(g => AssetDatabase.LoadAssetAtPath<EquipmentSO>(AssetDatabase.GUIDToAssetPath(g))).Where(e => e != null).ToArray();
+        var target = growth.equipments.FirstOrDefault(e => e != null && e != gauntlet && e != growth.startingEquipment);
+        Require(gauntlet != null && target != null, "the gauntlet and another equipment that is not the starting one");
+        foreach (var other in all.Where(o => o != gauntlet && o.upgradeOptions.Contains(target)))
+            fixture.Parameters(other, new JObject { ["upgradeOptions"] = string.Join(",", other.upgradeOptions.Where(o => o != null && o != target).Select(ProjectDataBakeFixture.Guid)) });
+        fixture.Write(ProjectDataBakeFixture.Document(target), "removed.json", new JObject { ["removed"] = true });
+        string gauntletDoc = fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = ProjectDataBakeFixture.Guid(target) });
+        Require(Throws(ProjectParameterBindings.ValidatePublished, gauntletDoc + "/upgradeOptions · 삭제 표시한"), "(X12-2) an upgrade option pointing at removed equipment is refused");
+        Debug.Log("[ProjectDataBakeCheck] PASS reference to removed content");
+    }
+
+    // (X12-5) 부분 굽기가 레지스트리 순서를 바꾸면 거부한다: 실행 중 목록 = 원래 내용 + 그 밖의 항목(id 순)이고, 구운 항목은 원래 내용 끝으로 간다.
+    private static void Order()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        var growth = Growth();
+        var item = growth.items.First(i => i != null && i != growth.startingItem);
+        fixture.Variant(item, "QA 순서 앞", autoJoin: false);
+        string late = fixture.Variant(item, "QA 순서 뒤", autoJoin: false, id: "ffff" + System.Guid.NewGuid().ToString("N").Substring(4));
+        Require(Throws(() => ProjectDataBake.Execute(new[] { ProjectDataBakeFixture.Variants + "/" + late }, requireCleanGit: false), "순서가 달라집니다") &&
+            !growth.items.Any(i => i != null && i.itemName == "QA 순서 뒤"), "(X12-5) baking a later id alone is refused while an earlier one stays unbaked");
+        Debug.Log("[ProjectDataBakeCheck] PASS partial bake keeps registry order");
+    }
+
+    // (X12-3) 저장 직전 실패: 새 에셋을 지우고 원본·레지스트리를 굽기 전으로 되돌리며(변경 표시 없음) DATA는 그대로다. 다시 구우면 된다.
+    // 정상 굽기는 굽기가 바꾼 에셋만 저장한다(다른 창에서 고치던 에셋의 변경 표시가 남는다).
+    private static void Rollback()
+    {
+        using var fixture = new ProjectDataBakeFixture();
+        var growth = Growth();
+        var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
+        var templates = ProjectContentVariants.Definitions().Select(d => d.template).ToHashSet(StringComparer.Ordinal);
+        var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i) && !templates.Contains(ProjectDataBakeFixture.Guid(i))).Distinct().ToList();
+        var a = picks.FirstOrDefault(i => i.effects.Count > 0 && !string.IsNullOrEmpty(i.effects[0].id));
+        Require(a != null && picks.Count >= 2, "a shop item with a keyed effect and no new content, and another shop item");
+        var b = picks.First(i => i != a);
+        // 굽기와 무관한 에셋은 DATA 문서가 없는 것으로 고른다. 문서가 있는 원본(예: 기획 값을 저장한 CameraSettings)은 굽기 뒤 바인딩 재적용이 다시 쓰고 변경 표시를 지운다.
+        var unrelated = growth.items.FirstOrDefault(i => i != null && i != a && i != b &&
+            !Directory.Exists(Path.Combine(ProjectContentStore.Root, ProjectDataBakeFixture.Document(i))));
+        Require(unrelated != null, "an item with no DATA document");
+        fixture.Keep(growth, shop, a, unrelated);
+        foreach (var asset in new UnityEngine.Object[] { growth, shop, a }) AssetDatabase.SaveAssetIfDirty(asset);
+        int effects = a.effects.Count;
+        var items = growth.items.ToList(); var pool = shop.itemPool.ToList();
+        string added = System.Guid.NewGuid().ToString("N").Substring(0, 12), docA = ProjectDataBakeFixture.Document(a);
+        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemRoomEntryShieldEffect), ["order"] = effects });
+        fixture.Write(docA, "MEMBERS/" + ProjectDataBakeFixture.Guid(shop) + "/itemPool.json", new JObject { ["included"] = false });
+        string variantDoc = ProjectDataBakeFixture.Variants + "/" + fixture.Variant(b, "QA 굽기 되돌리기", autoJoin: false);
+        string path = ProjectDataBake.Plan().First(i => i.document == variantDoc).changes.First(c => c.StartsWith("새 에셋 ", StringComparison.Ordinal)).Substring(5).Split(" · ")[0];
+        string[] documents = { docA, variantDoc };
+        ProjectDataBake.BeforeSaveForCheck = () => throw new IOException("qa rollback");
+        try { Require(Throws(() => ProjectDataBake.Execute(documents, requireCleanGit: false), "qa rollback"), "(X12-3) the failing bake throws"); }
+        finally { ProjectDataBake.BeforeSaveForCheck = null; }
+        Require(!File.Exists(path) && AssetDatabase.LoadAssetAtPath<ItemSO>(path) == null, "(X12-3) the copied asset is deleted");
+        Require(a.effects.Count == effects && a.effects.All(e => e.id != added) && growth.items.SequenceEqual(items) && shop.itemPool.SequenceEqual(pool),
+            "(X12-3) the original's effects and the registry lists are as before");
+        Require(!EditorUtility.IsDirty(a) && !EditorUtility.IsDirty(growth) && !EditorUtility.IsDirty(shop), "(X12-3) the restored assets are not left dirty");
+        Require(documents.All(d => Directory.Exists(Path.Combine(ProjectContentStore.Root, d))), "(X12-3) the DATA documents stay");
+        EditorUtility.SetDirty(unrelated);
+        Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(documents, requireCleanGit: false));
+        Require(AssetDatabase.LoadAssetAtPath<ItemSO>(path) != null && a.effects.Any(e => e.id == added) && !shop.itemPool.Contains(a), "(X12-3) the bake runs again after the failure");
+        Require(EditorUtility.IsDirty(unrelated), "(X12-3) a bake saves only the assets it changed");
+        EditorUtility.ClearDirty(unrelated);
+        Debug.Log("[ProjectDataBakeCheck] PASS bake rollback before save");
+    }
+
+    // (X09-8) 빌드 씬은 DATA가 쓰는 그림·음원 키만 담고, 그 표를 카탈로그보다 먼저 본다.
+    private static void BuildAssets()
+    {
+        var catalog = AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath);
+        var clip = catalog.assets.First(r => r.asset is AudioClip);
+        var used = ProjectContentBuild.UsedAssets(catalog, new[] { new JObject { ["a"] = clip.key + ",," + clip.key, ["b"] = "12" }.ToString() });
+        Require(used.Length == 1 && used[0].key == clip.key && used[0].asset == clip.asset && used[0].title == null && used[0].preview == null,
+            "(X09-8) the build table keeps each used catalog key once, without title or preview");
+        try
+        {
+            WorkshopCatalog.AddBuildAssets(new[] { new WorkshopCatalog.AssetRef { key = "qa-build-key", asset = clip.asset } });
+            Require(WorkshopCatalog.FindAsset("qa-build-key", typeof(AudioClip)) == clip.asset, "(X09-8) a key in the build table resolves without the catalog");
+        }
+        finally { WorkshopCatalog.AddBuildAssets(null); }
+        Debug.Log("[ProjectDataBakeCheck] PASS build asset table");
+    }
+
+    // (X11-S8) 에셋 이름(= 세이브 키)을 바꾸면 옛 이름이 별칭으로 남는다. (X11-S9) 지금 에셋은 키 충돌이 없고, 심은 충돌은 보고된다.
+    private static void SaveKeys()
+    {
+        var growth = Growth();
+        var conflicts = SaveKeyAliases.SaveKeyConflicts(growth);
+        Require(conflicts.Count == 0, "(X11-S9) current assets have no save key conflicts: " + string.Join(" | ", conflicts.Take(5)));
+        var two = growth.items.Where(i => i != null).Distinct().Take(2).ToArray();
+        var former = two[0].formerAssetNames;
+        try
+        {
+            two[0].formerAssetNames = (former ?? Array.Empty<string>()).Append(two[1].name).ToArray();
+            Require(SaveKeyAliases.SaveKeyConflicts(growth).Any(c => c.Contains(two[1].name)), "(X11-S9) an alias equal to another item's name is reported");
+        }
+        finally { two[0].formerAssetNames = former; }
+
+        using var fixture = new ProjectDataBakeFixture();
+        var item = growth.items.First(i => i != null && i != growth.startingItem);
+        fixture.Keep(item);
+        string old = item.name;
+        former = item.formerAssetNames;
+        try
+        {
+            Require(string.IsNullOrEmpty(AssetDatabase.RenameAsset(AssetDatabase.GetAssetPath(item), old + " QA")), "rename the item");
+            Require(item.formerAssetNames.Contains(old) && growth.ResolveSavedItem(old) == item, "(X11-S8) the old name is kept as a save alias");
+        }
+        finally
+        {
+            AssetDatabase.RenameAsset(AssetDatabase.GetAssetPath(item), old);
+            item.formerAssetNames = former;
+            AssetDatabase.SaveAssetIfDirty(item);
+        }
+        Debug.Log("[ProjectDataBakeCheck] PASS save key aliases");
+    }
+
     // 커밋하지 않은 DATA 변경이 있으면 막고, 커밋하면 연다.
     private static void GitGuard()
     {
@@ -704,6 +931,16 @@ public static class ProjectDataBakeCheck
             Git(repo, "add -A");
             Git(repo, "-c user.name=qa -c user.email=qa@example.invalid commit -q -m qa");
             Require(ProjectDataBake.GitBlocker(repo) == null, "committed DATA is not blocked");
+            // (X12-4) 구울 에셋도 깨끗해야 한다. 고친 .asset은 굽기 대상으로 넘겼을 때만 막는다(경로에 빈칸이 있어도).
+            Directory.CreateDirectory(Path.Combine(repo, "Assets"));
+            string asset = Path.Combine(repo, "Assets", "x y.asset");
+            File.WriteAllText(asset, "a\n");
+            Git(repo, "add -A");
+            Git(repo, "-c user.name=qa -c user.email=qa@example.invalid commit -q -m asset");
+            File.WriteAllText(asset, "b\n");
+            Require(ProjectDataBake.GitBlocker(repo, new[] { "Assets/x y.asset" })?.Contains("x y.asset") == true, "(X12-4) a modified target asset blocks the bake");
+            Require(ProjectDataBake.GitBlocker(repo) == null, "(X12-4) a modified asset that is not a target does not block");
+            Git(repo, "checkout -q -- .");
             // 영구 삭제(D12): Git에 한 번도 올리지 않은 새 콘텐츠 폴더만 지울 수 있다.
             string id = System.Guid.NewGuid().ToString("N");
             string variant = Path.Combine(repo, "DATA", "CATALOG", "VARIANTS", id);
@@ -727,7 +964,7 @@ public static class ProjectDataBakeCheck
     private static void Git(string directory, string arguments)
     {
         using var git = Process.Start(new ProcessStartInfo("git", arguments) { WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true });
+            RedirectStandardOutput = false, RedirectStandardError = true });   // 표준 출력을 읽지 않으므로 받지 않는다(가득 차면 git이 멈춘다)
         string error = git.StandardError.ReadToEnd();
         git.WaitForExit();
         Require(git.ExitCode == 0, "git " + arguments + ": " + error);

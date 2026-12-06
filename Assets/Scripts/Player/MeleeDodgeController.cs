@@ -64,6 +64,8 @@ public class MeleeDodgeController : MonoBehaviour
     private DashAfterimage _afterimage;
 
     public int CurrentCharges => _currentCharges;
+    // 검사가 대시를 연달아 낼 수 있게 충전만 가득 채운다. 회복 타이머는 건드리지 않는다.
+    internal void RefillCharges() => _currentCharges = MaxCharges;
 
     private void Awake()
     {

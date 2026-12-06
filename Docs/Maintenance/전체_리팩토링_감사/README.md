@@ -195,9 +195,10 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 ### X07 씬 전환·암전 실패 출구 — medium
 - **무엇**: `SceneLoader` 실패 분기가 로딩 플래그를 되돌리고 [타이틀로](시험 중이면 제작실로) 출구를 준다. `Fader` 암전 콜백을 try/catch로 감싼다. `GameManager.Start`에 진행이 멈췄을 때의 타임아웃을 둔다. `CreateSettings`를 try로 감싼다. 맵 생성이 실패하면 새 시드로 재시도하고 `_isGenerating`은 finally에서 내린다. 층 가림 중 `cullingMask` 저장에 가드를 둔다. (Phase 3) 미사용 `Fader` UI/Sprite 모드·신호 방송, `SceneLoader`의 죽은 필드·`SceneNames`·`LoadScene`을 지운다.
 - **왜**: 방 앵커 오류 같은 콘텐츠 결함 하나가 버튼 없는 검은 화면과 모든 씬 이동 거부로 이어진다(B-019/C-002 confirmed). 문 이동 중 NRE 하나가 암전 소프트락이 된다(B-028/C-023, B-031 plausible). `waitChangeDelay` 툴팁은 '유지 시간 조절'을 약속하지만 실제 효과가 없다.
-- **효과**: 하드락·소프트락 경로 5개가 회복 가능한 오류로 바뀌고, 맵 생성 실패는 대부분 재시도로 풀린다. 잔재를 지우면 `Fader`가 약 100~150줄 줄고 씬 전환 진입점이 2개에서 1개가 된다.
+- **효과**: 하드락·소프트락 경로 5개가 회복 가능한 오류로 바뀐다. 맵 생성 실패는 재시도로 풀리지 않는다(정상 플레이에서 닿지 않고 자식 코루틴의 예외는 재시도 루프가 잡지 못해 X07-4를 미뤘다). 대신 진행 정지 감시가 타이틀로 돌려보낸다. 잔재를 지우면 `Fader`가 약 100~150줄 줄고 씬 전환 진입점이 2개에서 1개가 된다.
 - **작업량**: M + M · **선행**: X02와 `GameManager.cs`가 겹치므로 그 다음에 한다.
 - **검증**: Run Scene Transition Check, `-Suite Dungeon`, `-Suite World`, `-Suite Save`, 앵커를 깬 방 복사본으로 제작실 시험 복귀 수동 확인, `-Suite RenderBudget`(TravelStage, 잔재 단계).
+- **진행(Phase 1 wave 2, 2026-12-06)**: `SceneLoader.stallSeconds`(30초) 진행 정지 감시가 같은 실패 출구로 보낸다(X07-1, 검사 `CheckFailureExit(true)`). 층 설정 생성 예외를 `InitializationError`로 바꾼다(X07-2). `_isGenerating`을 finally에서 내린다(X07-3). 층 가림의 `cullingMask` 저장 가드(X07-5). 죽은 `waitChangeDelay` 삭제(X07-6). 미룸: 새 시드 재시도(X07-4), `OptionManager` 정적 리셋(X07-7, X10), 잔재 필드(X07-8, Phase 3).
 
 ### X08 검증망 복구와 신뢰성 — medium
 - **무엇**:
@@ -214,6 +215,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 스위트가 다시 회귀 신호가 된다. 거짓 실패 원인 약 20곳과 고정 상수 약 15개가 사라진다. 검사 약 100개(SummonCombatPlaytest 86개 포함)가 자동 회귀망에 들어간다. 성능 판정이 0곳에서 2곳으로 는다. 검사 헬퍼 중복이 약 400~500줄 준다(추정).
 - **작업량**: M × 6 (L) · **선행**: 이후 모든 Phase의 신호이므로 D2-025는 Phase 0에 한다. 성능 상한은 기준 장치를 정하고 측정 파일에 GPU·CPU 모델을 남긴 뒤 둔다. `InternalsVisibleTo`는 X12·X30과 같이 쓴다.
 - **검증**: 기획 값 하나를 저장한 격리 복사본에서 `-Suite Baseline,Presentation,Workshop,ProjectContent,Save`를 돌린다. 한 단계에서 일부러 예외를 내 결과 파일이 남는지 본다. fileID 하나를 일부러 끊은 복사본에서 Baseline이 FAIL하는지 본다.
+- **진행(Phase 1 wave 1·2, 2026-12-06)**: 러너 증분 요약·try/finally 보관·자식 프로세스 종료(X08-01), 자동 점검 결과 줄 단위 기록·방 묶음 `Stage`(X08-02), `-DataOverlay` 기획 값 픽스처(X08-03), 단계 경계 DATA 복원과 스냅숏 비교(X08-04), 조절값 리터럴 제거(X08-05·07), `AssemblyInfo.cs`의 `InternalsVisibleTo`와 `VerifyKit`(X08-06), 검사 도구 `Press`·`Page`·비활성 버튼 거부(X08-08), 검증 복사본 git으로 영구 삭제 경로(X08-09), Combat·World에 메뉴 검사 8개(X08-10, `CombatMovementCheck.Run`은 콜라이더 없는 Wall 기대가 낡아 보류), InventoryUICheck 단언(X08-12), 검사 정리(X08-13), Baseline 하위 에셋 참조·`GetComponent` 가짜 null 래칫·중복 키·PPU 불일치 실패(X08-14), 미니맵 오브젝트 상한(X08-15a). 남음: 프레임 시간 상한(X08-15b, 기준 장치 측정 뒤), 중복 헬퍼·리플렉션 정리(X08-16, X28).
 
 ### X09 빌드 경계: 배포판에서 개발·저작 코드와 에셋 빼기 — medium
 - **무엇**:
@@ -229,6 +231,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 일반 배포판이 약 22.7MB 준다(비압축, Build Report로 확인할 것). 배포판에서 저작 코드 약 600줄 이상과 `Process` 의존이 빠진다. 경계 위반이 Baseline에서 컴파일 오류로 드러난다.
 - **작업량**: M × 3 + L · **선행**: X01. 조건부 직렬화 필드는 카탈로그를 다시 구운 뒤 값 손실이 없는지 확인한다. 회사명을 바꾸면 세이브 경로 이전 코드가 필요하다. asmdef 분할은 X30에서 측정한 뒤 정한다.
 - **검증**: 오프라인 컴파일 5종(editor·qa·player-ws·release·creator)과 `NECRO_RENDER_BENCH` 변형, `-Suite Baseline -CompareTo`, `-Suite RenderBudget`(Build Report에 `Galmuri*.ttf`·DOTween이 없는지), `-Suite Typography`, `-Suite Workshop`, `-Suite ProjectContent`.
+- **진행(Phase 1 wave 2, 2026-12-06)**: Baseline `CompilePlayerScripts`(배포·제작판·벤치, X09-1), `BuildWindows`의 Build Report 검사(Galmuri TTF·DOTween, X09-2), `ReleaseLogFilter` 제작판 제외(X09-3), `CombatCodeWarmup` 상시 컴파일(X09-4), `ItemAuthoring`·`DraftStore`·`ProjectGit`·영구 삭제·편집 글꼴 `#if`(X09-5~7), 빌드용 자산 키 표(X09-8), DOTween 삭제(X09-9), 제작판 빌드 프로필 `Workshop Windows.asset`(X09-10, 회사·제품명 교체는 프로필의 플레이어 설정 덮어쓰기를 Unity 창에서 켤 때까지 남김·충돌 복구 표식 추가). 남음: 회사·제품명·번들 ID 결정(X09-11), Galmuri 실제 제외 확인은 `-Suite Windows`.
 
 ### X10 Unity null·정적 상태 규약 — medium
 - **무엇**: `GetComponent<T>() ?? …` 21곳과 UnityEngine.Object에 쓴 `?.`를 `TryGetComponent`·`!= null`로 바꾼다. 정리 없는 수제 싱글턴에 `OnDestroy` 해제를 넣는다. 실패를 기억하는 캐시는 `SubsystemRegistration`에서 리셋한다. 팔레트 경로는 상수 하나로 모은다. `CameraRoomBounds`는 씬 언로드 때 정리한다. `PouchUI`는 Instance 소유를 확인한다. 제작실 창의 정적 상태는 `ResetSession`에서 비우고, 시험 임시 폴더를 정리한다.
@@ -236,6 +239,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 에디터·빌드 차이 위험 21곳이 사라진다. 팔레트 경로가 8곳에서 1곳이 된다. 보일러플레이트 약 40줄이 준다. 제작실 미리보기가 게임 주머니의 입력 차단을 바꾸는 경로가 사라지고, 시험마다 임시 폴더가 쌓이지 않는다.
 - **작업량**: M + M + S · **선행**: X16·X21과 같은 줄을 만지므로 그보다 먼저 한다. 치환 21곳은 한 커밋에 모은다.
 - **검증**: 오프라인 컴파일, `-Suite Combat`, `-Suite CombatPolish`, `-Suite Presentation`, `-Suite Workshop`, `-Suite Baseline`. 자동 점검을 같은 세션에서 2회 연속 실행해 결과가 같은지 본다.
+- **진행(Phase 1 wave 2, 2026-12-06)**: 재발 가드만 먼저 넣었다. Baseline `CaptureAssets`가 `GetComponent<T>() ??`/`?.`(여러 줄 포함)를 세고 파일별 상한 `KnownFakeNull`(지금 39개 파일 59곳)을 넘으면 실패한다(X10-0a). 주머니 `OnDestroy` 해제(X10-5 일부), 시험 세이브를 고정 폴더 하나로(X10-10). 치환과 정적 리셋은 wave 3이며, 고친 파일은 상한 줄을 줄인다.
 
 ### X11 세이브 무손실 — medium
 - **무엇**: 해석하지 못한 이름 키는 원문을 보관했다가 다시 쓴다. 에셋 이름을 바꾸면 `formerAssetNames`를 자동으로 기록한다(`OnWillMoveAsset`). 레지스트리가 없으면 저장을 금지한다. 포탈 저장이 실패하면 안내한다. 에디터 세이브 파일을 분리한다. 시험 세이브 폴더와 남은 `.tmp`는 지운다.
@@ -243,6 +247,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 영구 유실 경로 4종이 일시적 표시 누락으로 바뀐다. 에셋을 고치면 회복된다.
 - **작업량**: M · **선행**: X02 다음(같은 `SaveSystem`·`GameManager`). 보물을 퇴역하면(6.3) 보물 처리는 뺀다.
 - **검증**: `-Suite Save`(새 케이스: 레지스트리에 없는 이름 로드 → 저장 → 원문 유지), `-Suite ProjectContent`(`formerAssetNames`·`content_<id>`).
+- **진행(Phase 1 wave 2, 2026-12-06)**: 해석하지 못한 소환수·아이템·보물·장비 원문 보관(S1~S3), 레지스트리 없으면 저장 거부·포탈 실패 안내(S4·S5), 에디터 세이브 `save_data.editor.json`(S6, 옮기지 않음), 저장 성공 때 남은 `.tmp` 정리(S7), 이름 변경 자동 기록 `SaveKeyRenameRecorder`(S8), 빌드의 세이브 키 충돌 거부(S9). 검사는 `SaveCompatibilityCheck`와 `ProjectDataBakeCheck.SaveKeys`.
 
 ### X12 제작실 DATA 무결성: 저장·굽기·삭제 참조·계약 — medium
 - **무엇**:
@@ -256,6 +261,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 굽기 커밋에 대상 파일만 들어가고, 실패해도 untracked 에셋이 남지 않는다. 기본값 고착과 거짓 충돌이 없어진다. 입력 때문에 프로세스가 죽는 경로가 사라진다.
 - **작업량**: M × 5 + S (L) · **선행**: X05 다음. 빌드를 막는 검사이므로 현재 DATA에 위반이 있는지 먼저 확인한다.
 - **검증**: `-Suite ProjectContent`(삭제 id 참조 거부, 부분 굽기 순서, 굽기 실패 롤백, 저널 외부 변경, 전부 되돌린 저장 케이스 추가), `-Suite Workshop`, `-Suite Save`, Tools/기획/개발용 검사.
+- **진행(Phase 1 wave 2, 2026-12-06)**: 미저장 초안 참조까지 보는 삭제 막기와 저장·빌드 검증의 삭제 참조 거부(X12-1·2), 굽기 롤백·대상 `.asset` Git 검사·부분 굽기 순서 거부(X12-3~5, 새 에셋은 `AssetDatabase.CopyAsset` 대신 파일 복사 + 가져오기: CopyAsset이 다른 창의 변경 에셋까지 저장했다), 저널 충돌 시 디스크 우선·`pending.conflict-<시각>.json`(X12-6), 빈 `parameters.json`·필드별 병합(X12-7), 문서별 오류 격리(X12-8·9), 옮긴 문서 위치 안내(X12-10), 계산식 깊이 제한(X12-12), 플레이어 덮어쓰기 회색 표시(X12-13), Sunyunie 플레이어 표 제거(X12-14). 남음: `[MovedFrom]` 대체 경로(X12-11, 첫 요소 클래스 이름 변경 때), X12-15 묶음.
 
 ### X13 방 편집 무결성과 조립 단일화 — medium
 - **무엇**: 방 초안의 원본 판(revision) 검사를 되살린다. 방을 지우기 전에 영향받는 초안과 튜토리얼 순서를 확인하고 막는다. 배치 규칙은 하나의 함수로 모아 클릭·붙여넣기·방향키·도장·저장 창이 모두 거치게 한다. 규칙은 고정 적은 일반 전투 방만, 걸을 수 있는 바닥, ±512, 카탈로그 타일, 태그와 방 이벤트 일치다. F6 시험용 `ApplyToGame`과 프리팹 저장용 `Apply`를 하나로 합친다. 실행 취소 상한 200, compact JSON, 복구 파일 디바운스, `SetTiles` 일괄, 배치물 증분 반영을 넣는다.
@@ -271,6 +277,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: 시험 중에 입력한 값이 플레이 상태를 오염시키지 않는다. 배포판 `PlayerController`는 바뀌지 않는다.
 - **작업량**: S · **선행**: `PlayerInput` 메서드명은 바꾸지 않는다.
 - **검증**: `-Suite Workshop`(F7 입력 중 플레이어·적 상태 불변 단언), `-Suite Presentation`.
+- **진행(Phase 1 wave 2, 2026-12-06)**: 입력 칸 포커스 동안 `WorkshopReturn`이 플레이어 `PlayerInput`을 끄고 되살린다(X14-1, 검사 `WorkshopPresentationCheck` 15b). F7 오버레이가 같은 포커스 판정을 쓴다(X14-2). `StatusDebugKeys` 삭제(X14-3, 결정 2026-12-06). 단축키 카드에서 1~5를 빼고 F4·F5·F9를 에디터·개발 빌드에만 적는다(X14-4). 남음: `DialogueUI`·`ShopPopupUI`의 `Keyboard.current` 직접 읽기(X14-6, X04와 함께).
 
 ### X15 저장소·패키지·아트 파이프라인 위생 — medium
 - **무엇**:
@@ -285,6 +292,7 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 - **효과**: `.asset` 939개의 diff·merge·grep이 되살아난다. 저장소가 약 31MB 줄고, 배포판 Resources가 약 742KB 준다. 조용히 두부 글자가 되는 일이 없어진다. 동기화가 멈추는 경로 2개가 사라지고, 리로드당 해시가 약 9MB에서 0에 가깝게 준다(추정).
 - **작업량**: S + M + S + S + S · **선행**: renormalize는 열린 브랜치를 병합한 뒤 하고 다른 변경과 섞지 않는다. 동적 TMP 글리프 잡음은 커밋에 섞지 않는다. 패키지를 빼면 Library 재임포트 시간이 든다.
 - **검증**: `git check-attr diff merge text Assets/Resources/WorkshopCatalog.asset`, 오프라인 컴파일, `-Suite Baseline -CompareTo`, `-Suite ArtDirection`, `-Suite RenderBudget`(빌드 크기), Tools > UI > Rebuild Pixel Font Atlases와 `-Suite Typography`·`UIResolution`, `-Suite ProjectContent`(재직렬화). manifest를 일부러 깨고 Unity를 재시작해 자동 회복을 수동 확인한다.
+- **진행(Phase 1 wave 1·2, 2026-12-06)**: `.gitattributes`(X15-1, 커밋 18038528), manifest의 newtonsoft 직접 의존(X15-2), 아틀라스 넘침 예외·주석 글자 제외·저장된 글자 합집합 삭제(X15-3a~c, 다시 굽기는 wave 4), ARTIST 동기화 시작 실패 자동 회복·거부 원본 재시도 억제(X15-4a·b), URP의 없는 렌더러 항목 삭제(X15-5), LionMask 중복 키 정리(X15-6, Unity가 읽던 0.5/3 유지, 근거는 부록 B-126)와 Baseline 중복 키 가드. 남음: SO 일괄 재직렬화(X15-7, wave 4), 패키지·에셋 제거(X15-9, Phase 3).
 
 ### X16 피해 파이프라인(CharacterHealth·히트박스·투사체·보스 판정) — medium
 - **무엇**:
@@ -437,6 +445,8 @@ high는 아니지만 플레이어에게 바로 보이고 고치는 비용이 매
 | **3 삭제·단순화** | 죽은 코드·잔재·중복을 걷어낸다 | X15(패키지·에셋), X21(공통 기반·죽은 칸), X28, X29, X07(잔재) | ① Baseline 비교에 의도한 삭제만 나온다. ② 오프라인 컴파일 5종 0 errors. ③ 옛 v2 세이브가 읽힌다(퇴역 필드는 무시). ④ 퇴역본이 Legacy에 `.txt`로 있고 거부 규칙이 맞다. ⑤ [작업·검증표](../작업_검증.md)와 AGENTS.md의 경로가 실제와 맞다 | `-Suite Baseline -CompareTo`, `-Suite Save,Combat,Dungeon,Workshop,ProjectContent,ArtDirection,RenderBudget`, 오프라인 컴파일 5종 |
 | **4 성능·장기 구조** | 측정한 병목만 고치고 결합을 줄인다 | X27, X30 | ① 같은 장비·시드·입력의 전후 p95·p99·최장 프레임이 남아 있고, 측정 파일에 GPU·CPU 모델이 있다. ② 개선되지 않은 항목은 되돌리거나 미측정으로 표시했다 | `-Suite RenderBudget,Performance,CombatPolish,ArtDirection`, `-Suite Baseline -CompareTo` |
 
+Phase 1 진행(2026-12-06): wave 1·2(X07, X08 대부분, X09 대부분, X10 가드, X11, X12, X14, X15-1~6)를 마쳤다. 각 테마의 **진행** 줄을 본다. wave 3(X10 치환·정적 리셋, X13 T10·T11)과 wave 4(아틀라스 다시 굽기, SO 재직렬화, 문서 마감)가 남았다.
+
 Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 → X06 → 2.1 표. 앞 둘이 다음 단계의 검사 신호를 만든다. X03과 X04는 서로 독립이다.
 
 ---
@@ -477,14 +487,14 @@ Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 �
 | `VillageDebugLoadout` | 이관 계획은 시험 로드아웃으로 합치기로 했다. 감사는 삭제 또는 출시 가드를 제안한다 | 197 |
 | 보물 시스템(세이브 필드 읽기는 유지) | 이관 계획 '남기는 것'에 있다(레지스트리와 Save 호환 검사가 씀). 감사 근거는 얻는 경로가 없고, 옛 세이브에서만 보너스가 되살아난다는 것이다 | 180 (A 100 + B 80, 겹침 포함) |
 | `NearestTargetFinder` | 아군 BaseEntity 계획이 없을 때만 지운다 | 94 |
-| `StatusDebugKeys` | 감사 안에서 의견이 갈린다(X14) | 64 |
+| `StatusDebugKeys` | **처리됨**(2026-12-06 삭제 결정, X14-3) | 64 |
 | `DamageInfo` 은퇴 필드와 `DamageCategory.Parry` | 이관 계획 L4는 Parry 열거 값(정수 직렬화)과 `bypassGuard`(이름 있는 인자 호출 21곳)를 남기기로 했다 | 20 |
 
 ### 5.4 서드파티·에셋·용량
 
 | 대상 | 양 | 근거 |
 |---|---|---|
-| DOTween(`Assets/Plugins/Demigiant` 42개 파일, `DOTweenSettings.asset`, `DOTWEEN` define) | 2,225줄, 약 741KB | `DG.Tweening` 참조 0, `#if DOTWEEN` 0 |
+| DOTween(`Assets/Plugins/Demigiant` 42개 파일, `DOTweenSettings.asset`, `DOTWEEN` define) | 2,225줄, 약 741KB | `DG.Tweening` 참조 0, `#if DOTWEEN` 0 · **삭제됨**(Phase 1 X09-9, 2026-12-06) |
 | 로컬 패치 `com.unity.2d.animation` tgz와 패치, `com.unity.feature.2d` | 26.8MB | SpriteSkin·SpriteResolver·SpriteLibrary 사용 0 |
 | `Lit2DSceneTemplate.scenetemplate` | 3.9MB | 참조가 자기 자신뿐 |
 | `Resources/Sprites/Old` png 9개 | 205KB(배포판에 포함됨) | GUID·`Resources.Load` 참조 0 |
@@ -535,7 +545,7 @@ Phase 0 안의 순서: D2-025(검증망) → X01 → X02 → X03·X04 → X05 �
 | 4 | `DesignerInspectorLabels` 본체를 배포판에서 제외(B-T09) | 이관 계획 9장: '한글 라벨 사전은 모든 빌드에 넣는다(54KB)' | 크기 이득이 작다. 기존 결정을 유지하고 중복 키 경고(B-149)만 넣어도 위험은 낮다 |
 | 5 | `DamageCategory.Parry`·`bypassGuard` 삭제(B-T17) | 이관 계획 L4: Parry는 정수 직렬화 때문에, `bypassGuard`는 호출 21곳 때문에 남긴다 | 기존 결정을 유지하고 `isRedirected`·`isRanged`만 지운다 |
 | 6 | `RewardCategory` 죽은 값 삭제(B-T16) | 이관 계획 L4: Metamorphosis 열거 값은 정수 직렬화 때문에 남긴다 | 감사 방식(번호를 명시한 뒤 삭제)이면 직렬화 값이 유지된다. 조건부로 일치한다 |
-| 7 | `StatusDebugKeys` 삭제(B-T01) | 감사 안 D1-T18·D2 테마9: 포커스 검사와 `LEVEL_WORKSHOP` 가드로 확장. 이관 계획 5.4는 제작실 시험용 상태이상 부여를 따로 만들었다 | 삭제하고 단축키 카드에서 해당 키를 빼는 쪽이 코드가 가장 적다 |
+| 7 | `StatusDebugKeys` 삭제(B-T01) | 감사 안 D1-T18·D2 테마9: 포커스 검사와 `LEVEL_WORKSHOP` 가드로 확장. 이관 계획 5.4는 제작실 시험용 상태이상 부여를 따로 만들었다 | 삭제하고 단축키 카드에서 해당 키를 빼는 쪽이 코드가 가장 적다 · **결정(2026-12-06): 삭제**(X14-3) |
 | 8 | 튜토리얼 사망 재시작(H08) | 감사 안: B는 튜토리얼을 다시 열자, D2는 플래그를 풀고 마을로 보내자 | **결정(2026-12-05): B.** 튜토리얼에서 죽고 재시작하면 튜토리얼을 다시 연다(`GameOverManager.RestartGame`) |
 | 9 | 무적 소유권(H04) | 감사 안: A는 잠금 카운트, D2는 만료 시각 또는 카운트 | 잠금 카운트 하나로 정한다. **적용(2026-12-05)**: 소유자 잠금 |
 | 10 | `DialogueTrigger` | 감사 안: B는 파일과 `RoomInstance` 훅을 함께 삭제, C는 훅 때문에 파일을 유지하고 분기 3줄만 삭제 | B를 따른다(훅도 함께 지우면 C의 이유가 사라진다) |

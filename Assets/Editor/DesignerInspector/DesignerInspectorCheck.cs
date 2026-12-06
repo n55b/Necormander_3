@@ -76,10 +76,38 @@ public static class DesignerInspectorCheck
         CheckDefaults();
         CheckStatusBalance();
         CheckDataOverride();
+        CheckPlayerOverrides();
         Directory.CreateDirectory("Logs");
         string summary = $"[DesignerInspector] PASS: {objects} objects / {types.Count} types / {fields.Count} unique visible fields; labels read-only, Undo, nested fields, multi-edit, defaults.";
         File.WriteAllText("Logs/Designer-inspector-coverage.txt", summary + "\n\n" + report);
         Debug.Log(summary);
+    }
+
+    // 플레이어 프리팹: DATA BALANCE/PLAYER가 덮는 칸은 인스펙터가 회색이다. 기대값은 DATA에서 읽는다(키를 고정하지 않는다).
+    // 소환수 교대 쿨다운처럼 덮인 칸이 있는 컴포넌트가 하나는 있어야 이 검사가 의미가 있다. 덮인 칸이 없는 자식(주먹 Hand)은 비어야 한다.
+    private static void CheckPlayerOverrides()
+    {
+        var player = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab");
+        Require(player != null, "플레이어 프리팹 누락");
+        var tuning = new ProjectPlayerTuning();
+        HashSet<string> Expected(Component c) => new HashSet<string>(Enumerable.Range(0, ProjectPlayerTuning.Knobs.Length)
+            .Where(k => ProjectPlayerTuning.Knobs[k].owner == c.GetType() && tuning.Value(k) != null).Select(k => ProjectPlayerTuning.Knobs[k].key), StringComparer.Ordinal);
+        var owners = ProjectPlayerTuning.Knobs.Select(n => n.owner).Distinct().Select(t => player.GetComponentInChildren(t, true)).Where(c => c != null).ToArray();
+        Require(owners.Any(c => Expected(c).Count > 0), "DATA BALANCE/PLAYER가 덮는 플레이어 칸이 없음(검사 전제)");
+        foreach (var c in owners)
+            Require(DesignerInspectorView.PlayerOverrides(c).SetEquals(Expected(c)), "플레이어 DATA 덮어쓰기 표시가 다름: " + c.GetType().Name + " " +
+                string.Join(",", DesignerInspectorView.PlayerOverrides(c)) + " ≠ " + string.Join(",", Expected(c)));
+        // 기대값이 같은 Knobs 표에서 나오므로 위 비교만으로는 키 철자가 틀려도 통과한다. 회색 키는 인스펙터가 실제로 그리는 직렬화 칸이어야 한다.
+        foreach (var c in owners)
+        {
+            var serialized = new SerializedObject(c);
+            foreach (string key in DesignerInspectorView.PlayerOverrides(c))
+                Require(serialized.FindProperty(key) != null, "DATA 덮어쓰기 키가 직렬화 칸이 아님(회색 표시가 안 걸림): " + c.GetType().Name + "." + key);
+        }
+        var hand = player.GetComponentsInChildren<PlayerHandAimController>(true).FirstOrDefault(h => h.name == "Hand");
+        if (hand != null) Require(DesignerInspectorView.PlayerOverrides(hand).SetEquals(Expected(hand)), "주먹(Hand) 덮어쓰기 표시가 DATA와 다름");
+        var outside = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab")?.GetComponentInChildren<MonoBehaviour>(true);
+        Require(outside == null || DesignerInspectorView.PlayerOverrides(outside).Count == 0, "플레이어 밖 컴포넌트는 덮어쓰기 표시가 없어야 함");
     }
 
     private static void CheckStatusBalance()

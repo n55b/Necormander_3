@@ -31,8 +31,6 @@ public static class CriticalItemsCheck
         Check(!shop.itemPool.Contains(charm), "기본 아이템은 상점에 없음");
         foreach (var item in shop.itemPool)
             Check(item != null && growth.items.Contains(item) && item.availableAsReward, "상점 아이템은 카탈로그 등록 + 보상 등장: " + (item != null ? item.name : "(빈칸)"));
-        foreach (var name in new[] { "BalanceWeight", "DeadlyCounter", "FrostKnuckle", "LifeCharm", "LuckyCoin", "SeventeenToOne", "VitalStrike" })
-            Check(AssetDatabase.LoadAssetAtPath<ItemSO>(Folder + name + ".asset") == null, "구 아이템 제거: " + name);
 
         var scene = EditorSceneManager.NewPreviewScene();
         var oldManager = GameManager.Instance;

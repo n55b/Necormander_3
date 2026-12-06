@@ -196,7 +196,6 @@ MonoBehaviour:
   - {fileID: 2032107100, guid: 23684b101aa9ad54f8d59513429c085c, type: 3}
   progressFill: {fileID: 6010564527771602628}
   loadingText: {fileID: 8185883450094433496}
-  waitChangeDelay: 0.5
 --- !u!1 &5634046316713078649
 GameObject:
   m_ObjectHideFlags: 0

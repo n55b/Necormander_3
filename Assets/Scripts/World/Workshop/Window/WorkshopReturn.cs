@@ -16,6 +16,7 @@ public sealed class WorkshopReturn : MonoBehaviour
     private RectTransform itemPanel; private TMP_Text giveResult; private int itemMode, itemPage;   // 방식 0 넣기, 1 빼기
     private const int ItemsPerPage=15;
     private RectTransform foePanel; private int foePage;
+    private PlayerInput muted;   // 입력 칸 포커스 동안 이 컴포넌트가 끈 플레이어 입력
     private const int FoesPerPage=12;                                  // 3열×4행: 다섯째 줄 자리(y106)가 [모두 제거]다
     private readonly List<GameObject> spawned=new();                   // 적 패널·F6이 소환한 적. [모두 제거]는 이것만 지운다(허수아비는 남는다)
     private RectTransform summonPanel; private TMP_Text summonResult; private float summonRefresh; private TMP_Text[] summonLines;   // 소환수 패널(실황 세 줄은 0.25초마다 글자만)
@@ -383,7 +384,7 @@ public sealed class WorkshopReturn : MonoBehaviour
         // ApplyStatus는 내성(기절 뒤 3초)·슈퍼아머·사망이면 조용히 돌아간다. 연달아 눌러 안 걸리는 것이 고장처럼 보이지 않게 숫자로 보인다.
         statusResult=WorkshopUI.Label(statusPanel,"",4,90,188,11,8);
     }
-    // StatusDebugKeys(UNITY_EDITOR·DEVELOPMENT_BUILD 전용)와 달리 제작판 릴리스에서도 컴파일된다.
+    // 제작판 릴리스에서도 컴파일된다.
     // 출혈은 실제 공격처럼 플레이어 공격력을 기억시킨다(CharacterHealth의 power 계산과 같다). 반환: 부여 뒤 실제로 그 상태인 대상 수 / 대상 수.
     internal static (int hit,int total) ApplyStatus(StatusType type,int target)
     {
@@ -415,10 +416,21 @@ public sealed class WorkshopReturn : MonoBehaviour
         var mouse=Mouse.current;
         if(mouse!=null){ if(mouse.leftButton.wasPressedThisFrame) dragging=Inside(); if(!mouse.leftButton.isPressed) dragging=false; }
         if(summonPanel!=null && Time.unscaledTime>=summonRefresh){ summonRefresh=Time.unscaledTime+.25f; RefreshSummons(); }
+        // 입력 칸에 쓰는 동안 Player 맵 전체(WASD·Space 교대·Esc 옵션·Tab 지도·F 상호작용)를 끈다. 다시 켜면 Move의 initial state check가 누른 방향을 되살린다.
+        bool typing=RoomWorkshopWindow.InputFocused();
+        if(typing && muted==null)
+        {
+            var pc=GameManager.Instance!=null ? GameManager.Instance.PLAYERCONTROLLER : null;
+            if(pc!=null && pc.TryGetComponent(out muted) && muted.inputIsActive) muted.DeactivateInput(); else muted=null;
+        }
+        else if(!typing) Unmute();
         var keys=Keyboard.current;
         if (keys==null) return;
         if (keys.f6Key.wasPressedThisFrame) WorkshopTrial.Open();
     }
+    // 우리가 끈 PlayerInput만 다시 켠다(다른 소유자가 끈 입력은 건드리지 않는다). 장면 전환·시험 종료로 이 컴포넌트가 꺼질 때도 켠다.
+    private void Unmute(){ if(muted!=null && muted.isActiveAndEnabled) muted.ActivateInput(); muted=null; }
+    private void OnDisable()=>Unmute();
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetBlockers(){ blockers.Clear(); dragging=false; }
 }

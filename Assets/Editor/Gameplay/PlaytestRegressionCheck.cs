@@ -18,12 +18,14 @@ public static class PlaytestRegressionCheck
     private const string Key = "PlaytestRegressionCheck.Running";
     private static IEnumerator checks;
     private static int passed;
-    private static double deadline;
+    // 도메인 리로드가 켜져 있어 정적 마감은 Play 진입 때 사라진다. Play 진입 자체가 실패해도 끝나도록 SessionState에 둔다.
+    private const string Deadline = Key + ".Deadline";
     public static void Run()
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("새 batchmode 에디터에서만 실행하세요.");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SessionState.SetBool(Key, true);
+        SessionState.SetFloat(Deadline, (float)EditorApplication.timeSinceStartup + 180);
         EditorApplication.update += Tick;
         EditorApplication.EnterPlaymode();
     }
@@ -36,11 +38,12 @@ public static class PlaytestRegressionCheck
     private static void Resume() { if (SessionState.GetBool(Key, false)) EditorApplication.update += Tick; }
     private static void Tick()
     {
-        if (!EditorApplication.isPlaying) return;
         try
         {
-            if (checks == null) { deadline = EditorApplication.timeSinceStartup + 120; checks = SessionState.GetBool(Key + ".Threats", false) ? CheckThreats() : Check(); }
-            if (EditorApplication.timeSinceStartup > deadline) throw new TimeoutException("검사 120초 초과");
+            if (EditorApplication.timeSinceStartup > SessionState.GetFloat(Deadline, float.MaxValue))
+                throw new TimeoutException("검사 180초 초과(Play 진입 포함)");
+            if (!EditorApplication.isPlaying) return;
+            if (checks == null) checks = SessionState.GetBool(Key + ".Threats", false) ? CheckThreats() : Check();
             if (!checks.MoveNext()) Finish(0);
         }
         catch (Exception e) { Debug.LogException(e); Finish(1); }
@@ -52,6 +55,7 @@ public static class PlaytestRegressionCheck
         MapGenerator.Instance = null;
         SessionState.EraseBool(Key);
         SessionState.EraseBool(Key + ".Threats");
+        SessionState.EraseFloat(Deadline);
         EditorApplication.update -= Tick;
         EditorApplication.Exit(code);
     }
@@ -199,7 +203,7 @@ public static class PlaytestRegressionCheck
         var uncovered = Average(pixels, camera, new Vector2(-.5f, 0));
         var covered = Average(pixels, camera, new Vector2(.5f, 0));
         var hole = Average(pixels, camera, new Vector2(.5f, .43f));
-        System.IO.File.WriteAllBytes("Logs/Playtest-occlusion.png", pixels.EncodeToPNG());
+        PresentationRegressionCheck.SaveFrame(pixels, "Playtest-occlusion");
         Debug.Log($"[PlaytestRegression] render uncovered={uncovered}, covered={covered}, hole={hole}");
         Require(uncovered.b > .9f && uncovered.r < .05f && uncovered.g < .05f, "가리지 않은 몸은 원래 색 그대로");
         Require(covered.b > .28f && covered.g < .18f, "밝은 테두리 없이 실제 플레이어의 파란색이 비침");
@@ -251,7 +255,7 @@ public static class PlaytestRegressionCheck
         var impactGroup = impact.GetComponent<SortingGroup>();
         Require(impactGroup != null && impactGroup.sortingOrder > playerGroup.sortingOrder &&
             impactGroup.sortingOrder < blocker.sortingOrder, "분리된 타격 연출도 피해자 바로 위와 전경 사물 사이에 정렬됨");
-        System.IO.File.WriteAllBytes("Logs/World-depth-behind.png", pixels.EncodeToPNG());
+        PresentationRegressionCheck.SaveFrame(pixels, "World-depth-behind");
         Object.Destroy(pixels);
 
         // Move the contact before moving the art to verify the same rule for animated offsets.
@@ -262,7 +266,7 @@ public static class PlaytestRegressionCheck
         Require(feet.b > .9f && feet.r < .1f, "발 기준점이 앞으로 지나가면 같은 그림도 사물 앞에 표시됨");
         Require(impactGroup.sortingOrder > playerGroup.sortingOrder,
             "피해자가 사물 앞으로 이동할 때 타격 연출의 깊이도 갱신됨");
-        System.IO.File.WriteAllBytes("Logs/World-depth-in-front.png", pixels.EncodeToPNG());
+        PresentationRegressionCheck.SaveFrame(pixels, "World-depth-in-front");
         Object.Destroy(pixels);
         impact.gameObject.SetActive(false);
         playerSprite.gameObject.SetActive(false); blocker.gameObject.SetActive(false);
@@ -276,7 +280,7 @@ public static class PlaytestRegressionCheck
         var arrows = Get<List<SpriteRenderer>>(arrowManager, "_arrows");
         Require(arrows.Count == 1 && arrows[0].enabled && PixelVectorShape.IsApplied(arrows[0]), "화면 밖 적 벡터 화살표 표시 + 중복 초기화 방지");
         pixels = Read(camera.targetTexture);
-        System.IO.File.WriteAllBytes("Logs/Playtest-arrow.png", pixels.EncodeToPNG());
+        PresentationRegressionCheck.SaveFrame(pixels, "Playtest-arrow");
         Require(pixels.GetPixels().Count(IsArrowFill) > 20, "실제 URP 출력에 화살표 색상 픽셀 존재");
         Object.Destroy(pixels);
         indicator.transform.position = Vector3.up * 8;
@@ -385,7 +389,7 @@ public static class PlaytestRegressionCheck
         Require(!gauge.IsFilling && frame.GetPixel(540, 145).r > .8f && frame.GetPixel(540, 145).g > .8f && frame.GetPixel(540, 145).b < .1f,
             "머리 위 벡터 게이지가 카운터 색으로 채워짐");
         Require(frame.GetPixel(208, 59).r > .45f, "회전한 궁수 화살의 벡터 화살촉이 실제 프레임에 표시됨");
-        System.IO.File.WriteAllBytes("Logs/Playtest-vector-effects.png", frame.EncodeToPNG());
+        PresentationRegressionCheck.SaveFrame(frame, "Playtest-vector-effects");
         var cameraSettings = new SerializedObject(CameraSettingsSO.Instance);
         var strokeWidth = cameraSettings.FindProperty(nameof(CameraSettingsSO.vectorTelegraphStrokePixels));
         int originalWidth = strokeWidth.intValue;
@@ -660,12 +664,7 @@ public static class PlaytestRegressionCheck
         var sr = new GameObject(name).AddComponent<SpriteRenderer>(); sr.sprite = Sprite.Create(tex, new Rect(0, 0, w, h), Vector2.one * .5f, 32);
         sr.color = color; sr.sharedMaterial = mat; return sr;
     }
-    private static Texture2D Read(RenderTexture rt)
-    {
-        var old = RenderTexture.active; RenderTexture.active = rt;
-        var image = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); image.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); image.Apply();
-        RenderTexture.active = old; return image;
-    }
+    private static Texture2D Read(RenderTexture rt) => VerifyKit.Read(rt, TextureFormat.RGB24);
     private static Color Average(Texture2D image, Camera camera, Vector2 point)
     {
         var p = camera.WorldToScreenPoint(point); Color color = Color.clear;

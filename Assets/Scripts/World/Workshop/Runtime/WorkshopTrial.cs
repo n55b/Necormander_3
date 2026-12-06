@@ -134,8 +134,15 @@ public static class WorkshopTrial
         TutorialFlow.IsRunning=floor?.scenario==WorkshopFloor.Scenario.Tutorial;
         Cursor=cursor;
         previousLook=LightingPreview.Active; previousRandom=UnityEngine.Random.state;
-        SaveFolder=Path.Combine(Application.temporaryCachePath,"WorkshopTrial",Guid.NewGuid().ToString("N"));
+        // 시험 세이브 폴더 하나를 시작마다 비운다: 다시 하기(End+Begin)도 빈 세이브로 시작하고, 이전 실행·충돌이 남긴 폴더도 여기서 치운다.
+        // 검증 격리 복사본은 제품 이름이 달라(Invoke-UnityVerification.ps1) temporaryCachePath를 공유하지 않는다. SaveSystem.Save가 폴더를 다시 만든다.
+        SaveFolder=Path.Combine(Application.temporaryCachePath,"WorkshopTrial");
+        try { if (Directory.Exists(SaveFolder)) Directory.Delete(SaveFolder,true); }
+        catch (IOException e) { Debug.LogWarning($"[WorkshopTrial] 시험 세이브 폴더를 비우지 못했습니다: {e.Message}"); }
+        catch (UnauthorizedAccessException e) { Debug.LogWarning($"[WorkshopTrial] 시험 세이브 폴더를 비우지 못했습니다: {e.Message}"); }
+#if UNITY_EDITOR || LEVEL_WORKSHOP
         if (ProjectContentStore.Authoring) DraftStore.Preview(true);   // 미저장 초안으로 시험한다. End가 저장값으로 되돌린다
+#endif
         Active=true;
         SceneManager.sceneLoaded+=Loaded;
         UnityEngine.Random.InitState(Seed);
@@ -162,7 +169,9 @@ public static class WorkshopTrial
         UnityEngine.Random.state=previousRandom; LightingPreview.Active=previousLook;
         TutorialFlow.IsRunning=previousTutorial;
         Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null;
+#if UNITY_EDITOR || LEVEL_WORKSHOP
         DraftStore.Preview(false);
+#endif
     }
 
     internal static DungeonLayout Layout()

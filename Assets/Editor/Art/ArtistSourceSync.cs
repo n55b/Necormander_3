@@ -22,7 +22,10 @@ public static class ArtistSourceSync
         public string[] requiredTags;
         public bool UsesTagContract => kind == "native" && requiredTags != null && requiredTags.Length > 0;
     }
-    [Serializable] private sealed class Stamp { public string source, input, output; }
+    // rejected: 서명 검사(캔버스·프레임 계약, 스프라이트 ID 등)에서 거부된 '원본 해시@manifest 시각'(RejectKey).
+    // 원본이나 manifest가 바뀌면 키가 달라져 다시 시도하고, Unity 쪽(프리팹·import)만 고친 경우는 [ARTIST 변경 확인]이 풀어 준다.
+    // 예전 state.json에는 이 칸이 없지만 JsonUtility가 null로 읽으므로 그대로 호환된다.
+    [Serializable] private sealed class Stamp { public string source, input, output, rejected; }
     [Serializable] private sealed class History { public Stamp[] stamps; }
     private sealed class Export { public Entry entry; public string input; public byte[] bytes; }
 
@@ -37,7 +40,7 @@ public static class ArtistSourceSync
     private static readonly Dictionary<string, Stamp> Stamps = new(StringComparer.OrdinalIgnoreCase);
     private static FileSystemWatcher watcher;
     private static Task<Export> work;
-    private static string workingSource;
+    private static string workingSource, workingInput;
     private static double readyAt;
     private static bool rescan;
     private static DateTime manifestTime;
@@ -51,39 +54,40 @@ public static class ArtistSourceSync
         EditorApplication.delayCall += Start;
     }
 
+    // Start는 delayCall로 한 번만 불린다. 그래서 manifest가 없거나 깨져 있어도 감시와 Tick은 먼저 살려 둔다.
+    // 고쳐 저장하면 watcher → Tick의 rescan이 manifest를 다시 읽는다(manifestTime이 MinValue로 남아 있으므로).
+    // Tick이 VectorUiSourceSync.Tick도 부르므로, 여기서 멈추면 벡터 UI 빌드까지 세션 내내 멈춘다.
     internal static void Start()
     {
-        if (!File.Exists(ManifestPath)) return;
-        try
+        if (watcher != null || !Directory.Exists(Root)) return;
+        ReadHistory();
+        watcher = new FileSystemWatcher(Root)
         {
-            ReadManifest();
-            ReadHistory();
-            Status = $"{Sources.Count}개 원본 감시 중";
-            watcher = new FileSystemWatcher(Root)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                EnableRaisingEvents = true
-            };
-            watcher.Changed += FileChanged;
-            watcher.Created += FileChanged;
-            watcher.Deleted += FileChanged;
-            watcher.Renamed += (_, args) =>
-            {
-                Changed.Enqueue(args.OldFullPath);
-                Changed.Enqueue(args.FullPath);
-            };
-            watcher.Error += (_, _) => Changed.Enqueue(ManifestPath);
-            EditorApplication.update += Tick;
-            AssemblyReloadEvents.beforeAssemblyReload += Stop;
-            EditorApplication.quitting += Stop;
-            CheckAll();
-        }
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            EnableRaisingEvents = true
+        };
+        watcher.Changed += FileChanged;
+        watcher.Created += FileChanged;
+        watcher.Deleted += FileChanged;
+        watcher.Renamed += (_, args) =>
+        {
+            Changed.Enqueue(args.OldFullPath);
+            Changed.Enqueue(args.FullPath);
+        };
+        watcher.Error += (_, _) => Changed.Enqueue(ManifestPath);
+        EditorApplication.update += Tick;
+        AssemblyReloadEvents.beforeAssemblyReload += Stop;
+        EditorApplication.quitting += Stop;
+        try { ReadManifest(); }
         catch (Exception exception)
         {
-            Stop();
             ReportError(exception);
+            // 벡터 원본의 시작 점검은 비트맵 manifest와 무관하다. 여기서 건너뛰면 꺼져 있던 동안 고친 SVG가 세션 내내 안 굽힌다.
+            VectorUiSourceSync.CheckAll();
+            return;
         }
+        QueueAll();
     }
 
     internal static void Stop()
@@ -122,6 +126,7 @@ public static class ArtistSourceSync
         Sources.Clear();
         foreach (var item in validated) Sources.Add(item.Key, item.Value);
         manifestTime = File.GetLastWriteTimeUtc(ManifestPath);
+        Status = $"{Sources.Count}개 원본 감시 중";
     }
 
     private static string ResolveInside(string root, string relative)
@@ -156,12 +161,24 @@ public static class ArtistSourceSync
         if (watcher == null && !Application.isBatchMode)
         {
             Start();
-            return;
+            if (watcher == null) return;
         }
+        // 사람이 직접 누른 확인은 거부 기록을 푼다(리로드마다 부르는 Start는 QueueAll만 써서 거부를 유지한다).
+        bool cleared = false;
+        foreach (var stamp in Stamps.Values)
+            if (stamp.rejected != null) { stamp.rejected = null; cleared = true; }
+        if (cleared) SaveHistory();
+        QueueAll();
+    }
+
+    private static void QueueAll()
+    {
         rescan = true;
         VectorUiSourceSync.CheckAll();
         readyAt = EditorApplication.timeSinceStartup;
     }
+
+    private static string RejectKey(string input) => input + "@" + manifestTime.Ticks;
 
     [Serializable] private class VectorLinks { public VectorLink[] entries; }
     [Serializable] private class VectorLink { public string svg, guid; public long fileId; }
@@ -220,15 +237,25 @@ public static class ArtistSourceSync
                 if (!work.IsCompleted) return;
                 var complete = work;
                 work = null;
-                var export = complete.GetAwaiter().GetResult();
-                if (File.GetLastWriteTimeUtc(ManifestPath) != manifestTime)
+                try
                 {
-                    rescan = true;
-                    return;
+                    var export = complete.GetAwaiter().GetResult();
+                    if (File.GetLastWriteTimeUtc(ManifestPath) != manifestTime)
+                    {
+                        rescan = true;
+                        return;
+                    }
+                    // A second save may have happened while Aseprite was exporting the first one.
+                    if (Digest(File.ReadAllBytes(workingSource)) == export.input) Apply(export);
+                    else Pending.Add(workingSource);
                 }
-                // A second save may have happened while Aseprite was exporting the first one.
-                if (Digest(File.ReadAllBytes(workingSource)) == export.input) Apply(export);
-                else Pending.Add(workingSource);
+                // 계약 위반만 거부로 기록한다. Aseprite 없음·시간 초과·'별도 변경' 충돌(IOException)은 기록하지 않아,
+                // 실행 파일을 지정하거나 충돌을 정리한 뒤 다시 시도된다.
+                catch (InvalidDataException exception)
+                {
+                    Reject();
+                    ReportError(exception);
+                }
                 return;
             }
             if (rescan)
@@ -251,6 +278,12 @@ public static class ArtistSourceSync
                 var bytes = File.ReadAllBytes(source);
                 var input = Digest(bytes);
                 bool known = Stamps.TryGetValue(entry.source, out var stamp);
+                // 거부된 원본을 리로드마다 다시 내보내고(Aseprite 실행·강제 import 2회) 같은 경고를 반복하지 않게 한다.
+                if (known && stamp.rejected == RejectKey(input))
+                {
+                    Status = "거부된 원본 대기 · " + entry.source + " (원본을 고치거나 [모든 원본의 변경 확인])";
+                    continue;
+                }
                 if (input == (known ? stamp.input : entry.sourceSha256))
                 {
                     var target = Path.Combine(Project, entry.asset);
@@ -259,6 +292,7 @@ public static class ArtistSourceSync
                     continue;
                 }
                 workingSource = source;
+                workingInput = input;
                 string executable = entry.kind == "png" ? FindAseprite() : null;
                 Status = "내보내는 중 · " + entry.source;
                 work = Task.Run(() => Stage(entry, input, bytes, executable));
@@ -344,12 +378,33 @@ public static class ArtistSourceSync
                 throw;
             }
         }
+        // 새 Stamp의 rejected는 null이라 예전 거부 기록도 여기서 풀린다.
         Stamps[entry.source] = new Stamp { source = entry.source, input = export.input, output = outputHash };
+        SaveHistory();
+        Status = "반영 완료 · " + entry.source;
+        Debug.Log("[ARTIST] " + Status);
+    }
+
+    // 지금 내보내던 원본(workingSource·workingInput)을 거부로 기록한다. 마지막 반영값(input·output)은 그대로 둔다.
+    private static void Reject()
+    {
+        if (!Sources.TryGetValue(workingSource, out var entry)) return;
+        bool known = Stamps.TryGetValue(entry.source, out var stamp);
+        Stamps[entry.source] = new Stamp
+        {
+            source = entry.source,
+            input = known ? stamp.input : entry.sourceSha256,
+            output = known ? stamp.output : entry.assetSha256,
+            rejected = RejectKey(workingInput)
+        };
+        SaveHistory();
+    }
+
+    private static void SaveHistory()
+    {
         Directory.CreateDirectory(Cache);
         ReplaceFile(Path.Combine(Cache, "state.json"), System.Text.Encoding.UTF8.GetBytes(
             JsonUtility.ToJson(new History { stamps = Stamps.Values.ToArray() })));
-        Status = "반영 완료 · " + entry.source;
-        Debug.Log("[ARTIST] " + Status);
     }
 
     private static HashSet<string> AssetSignature(Entry entry)

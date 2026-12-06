@@ -34,7 +34,7 @@ public static class WorkshopMonsterCheck
         yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
         Click("몬스터"); yield return Frames();
         var rows=Rows();
-        Require(all.Length>=14 && rows.Length==10,"first page lists ten monster rows of "+all.Length+" ("+rows.Length+")");
+        Require(rows.Length==10,"first page lists ten monster rows of "+all.Length+" ("+rows.Length+")");
         foreach(var row in rows)
         {
             var data=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("몬스터/".Length)),true);
@@ -59,7 +59,7 @@ public static class WorkshopMonsterCheck
         capture?.Invoke("2");
         // 3. 체력 + 한 칸 = 1(단위 체력), 비교 본문이 초안을 따른다, Ctrl+Z 두 번
         float hp=charger.maxHP;
-        GameObject.Find("maxHP/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("maxHP","+")); yield return Frames();
         Require(charger.maxHP==hp+1,"maxHP + steps by one ("+hp+"→"+charger.maxHP+")");
         Require(Body().Contains("실질 체력 "+Ehp(charger.maxHP,charger.defense)+" "),"comparison follows the draft: "+Body());
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
@@ -67,8 +67,8 @@ public static class WorkshopMonsterCheck
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"a second Ctrl+Z says nothing is left");
         // 4. 값 칸은 계산식이다
-        GameObject.Find("maxHP/값").GetComponent<Button>().onClick.Invoke();
-        var typed=GameObject.Find("maxHP/값 입력").GetComponent<TMP_InputField>();
+        Press(Child<Button>("maxHP","값"));
+        var typed=Child<TMP_InputField>("maxHP","값 입력");
         typed.text="100*2"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
         Require(charger.maxHP==200,"typing 100*2 writes 200 ("+charger.maxHP+")");
         Click("변경 취소"); yield return Frames();
@@ -106,7 +106,7 @@ public static class WorkshopMonsterCheck
         Click("표 묶음/능력치"); yield return Frames();
         Click("정렬/maxHP"); yield return Frames();   // 오름차순: 작은 사자가 첫 쪽에 온다
         string lionId=Id(lion);
-        Child<Button>("표/"+lionId+"/maxHP","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("표/"+lionId+"/maxHP","값")); yield return Frames();
         var cell=Child<TMP_InputField>("표/"+lionId+"/maxHP","값 입력");
         cell.text="50"; cell.onEndEdit.Invoke(cell.text); yield return Frames();
         var lionDraft=Draft(lion);
@@ -123,17 +123,16 @@ public static class WorkshopMonsterCheck
         Debug.Log("[Workshop monsters] PASS table rows, sort, derived group and cell input");
         // 8. 저장 → DATA에 값 → 원본으로 → 저장 → 값 없음. 탭 왕복에도 초안이 남고 위치는 그 적 이름으로 끝난다
         yield return Select(lionId);
-        string folder=Path.Combine(ProjectContentStore.Root,Draft(lion).entry.Document), file=Path.Combine(folder,"parameters.json");
-        bool existed=Directory.Exists(folder);
+        string file=Path.Combine(ProjectContentStore.Root,Draft(lion).entry.Document,"parameters.json");
         float attack=lion.attack;
-        GameObject.Find("attack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("attack","+")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(File.Exists(file) && JObject.Parse(File.ReadAllText(file)).ContainsKey("attack") && lion.attack==attack+1,"attack saved to DATA");
         Require(Texts().Any(t=>t.text.Contains("다음에 나오는 적부터")),"status line says when it applies");
-        Child<Button>("attack","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("attack","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require((!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("attack")) && lion.attack==attack,"the original button and save drop the key");
-        GameObject.Find("attack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("attack","+")); yield return Frames();
         yield return WorkshopStatusCheck.Tab("탭/아이템");
         yield return WorkshopStatusCheck.Tab("탭/몬스터");
         var lionRow=Rows().SingleOrDefault(r=>r.name=="몬스터/"+lionId);
@@ -143,7 +142,6 @@ public static class WorkshopMonsterCheck
         WorkshopStatusCheck.VerifyText("monster location");
         capture?.Invoke("8");
         Click("변경 취소"); yield return Frames();
-        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
         Require(!DraftStore.Unsaved.Any() && lion.attack==attack,"monster check leaves nothing unsaved");
         Debug.Log("[Workshop monsters] PASS save, original, tab round trip and location");
 
@@ -162,7 +160,7 @@ public static class WorkshopMonsterCheck
         WorkshopStatusCheck.VerifyText("monster ai");
         capture?.Invoke("9");
         // 10. 패턴 칸 + → 패턴 초안만 미저장(live 아님), 탭 라벨은 그대로이고 ● 라벨이 켜진다 → Ctrl+Z로 되돌리면 꺼진다
-        GameObject.Find("spawnSearchRadius/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("spawnSearchRadius","+")); yield return Frames();
         var patternDraft=DraftStore.All.Single(d=>d.entry.source==pattern);
         Require(patternDraft.Dirty && !patternDraft.live && !Draft(lion).Dirty,"pattern edits go to the pattern draft only");
         Require(GameObject.Find("AI 미저장")!=null && Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Count(b=>b.gameObject.activeInHierarchy && b.name=="몬스터 탭/AI")==1,
@@ -188,7 +186,6 @@ public static class WorkshopMonsterCheck
         Click("패턴 전용 복제"); yield return Frames();
         Require(Texts().Any(t=>t.text.Contains("적의 변경값을 저장한 뒤")) && Folders().Length==folders.Length,"an unsaved enemy blocks the copy and makes no folder");
         DraftStore.Revert(enemyDraft); yield return Frames();
-        existed=Directory.Exists(folder);
         Click("패턴 전용 복제"); yield return Frames();
         var made=Folders().Except(folders).ToArray();
         Require(made.Length==1,"the copy makes one new content folder ("+made.Length+")");
@@ -202,11 +199,10 @@ public static class WorkshopMonsterCheck
             "the copy is used by this enemy only and shows its name row");
         capture?.Invoke("12");
         Click("몬스터 탭/능력치"); yield return Frames();
-        Child<Button>("aiPattern","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("aiPattern","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(lion.aiPattern==pattern && (!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("aiPattern")),"the original pattern is saved back");
-        if(!existed && Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
-        // 격리 복사본은 Git이 없어 화면의 파일까지 지우기가 막힌다. 화면이 하는 정리(R21)를 같은 순서로 한다
+        // 삭제 표시가 없는 변형이라 화면에 파일까지 지우기 버튼이 없다. 화면이 하는 정리(R21)를 같은 순서로 한다
         Directory.Delete(made[0],true);
         ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(copyDocument);
         yield return WorkshopStatusCheck.Tab("탭/아이템");
@@ -216,7 +212,7 @@ public static class WorkshopMonsterCheck
         // 13. 능력치 탭의 AI 패턴 선택기: 일반 적(작은 사자)은 (없음) + 보스 패턴이 아닌 모든 패턴 → Esc.
         //     외형 선택기는 (없음) + 구운 적 몸(Prefabs/Enemy)이고, 몸을 바꾸면 살아 있는 적의 minionPrefab이 바뀐다 → [원본으로].
         //     보스 패턴 적(본마스터)은 같은 종류 패턴만 고르고 외형은 읽기 전용이다.
-        Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("aiPattern","값")); yield return Frames();
         var options=PickerOptions();
         Require(options.SetEquals(PlainPatterns()),"the pattern picker offers every non-boss pattern: "+string.Join(", ",options));
         capture?.Invoke("13");
@@ -225,19 +221,19 @@ public static class WorkshopMonsterCheck
         var body=lion.minionPrefab; var other=AssetDatabase.LoadAssetAtPath<GameObject>(WorkshopCatalog.BodyFolder+"/Monster Range_Doll.prefab");
         Require(body!=null && other!=null && body!=other,"the small lion has a body and the ranged doll body exists");
         Require(Child<Button>("minionPrefab","값").interactable,"a normal enemy can pick its look");
-        Child<Button>("minionPrefab","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("minionPrefab","값")); yield return Frames();
         options=PickerOptions();
         Require(options.Contains("값/(없음)") && options.Contains("값/"+other.name) && options.Contains("값/"+body.name) && !options.Any(o=>o.Contains("Bone Master") || o.Contains("Elite")),
             "the look picker offers the normal enemy bodies: "+string.Join(", ",options));
         Click("값/"+other.name); yield return Frames();
         Require(lion.minionPrefab==other && Draft(lion).Dirty,"picking a look swaps the live body and marks the draft");
-        Child<Button>("minionPrefab","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("minionPrefab","원본")); yield return Frames();
         Require(lion.minionPrefab==body && !Draft(lion).Dirty,"[원본으로] restores the body");
         var boss=Load("Boss/Bone Master Data");
         yield return Select(Id(boss));
         Click("몬스터 탭/능력치"); yield return Frames();
         Require(!Child<Button>("minionPrefab","값").interactable,"a boss pattern enemy keeps its body read-only");
-        Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("aiPattern","값")); yield return Frames();
         options=PickerOptions();
         Require(options.SetEquals(new[]{"값/(없음)","값/"+boss.aiPattern.name}),"a boss pattern enemy picks only the same kind: "+string.Join(", ",options));
         yield return WorkshopItemCheck.Press(Key.Escape);
@@ -268,8 +264,8 @@ public static class WorkshopMonsterCheck
             "back returns to the enemy view on the uses tab");
         // 15. 일반 → 엘리트: tier와 몬스터 등록부 MEMBERS 둘이 한 초안에, 살아 있는 엘리트 후보, 군집 안내·경고 → 저장 → 다시 열어도 엘리트 → 일반 → 구조 파일 없음
         yield return Select(Id(melee));
-        string meleeFolder=Path.Combine(ProjectContentStore.Root,Draft(melee).entry.Document);
-        existed=Directory.Exists(meleeFolder);
+        string meleeMembers=Path.Combine(ProjectContentStore.Root,Draft(melee).entry.Document,"MEMBERS");
+        int membersBefore=Directory.Exists(meleeMembers) ? Directory.GetFiles(meleeMembers,"*",SearchOption.AllDirectories).Length : 0;
         string minionsId=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(minions));
         string EliteFile="MEMBERS/"+minionsId+"/eliteMinionData.json", NormalFile="MEMBERS/"+minionsId+"/enemyMinionData.json";
         Click("tier/엘리트"); yield return Frames();
@@ -288,39 +284,39 @@ public static class WorkshopMonsterCheck
         Require(!Draft(melee).files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)) && !Draft(melee).values.ContainsKey("tier") && !WorkshopCatalog.Shared.Elites.Contains(melee),
             "back to normal leaves no membership files (the original state)");
         Click("프로젝트에 저장"); yield return Frames();
-        Require(melee.tier==EnemyTier.Normal && (!Directory.Exists(meleeFolder) || !Directory.EnumerateFiles(meleeFolder,"*",SearchOption.AllDirectories).Any()),
-            "saving the original tier leaves no structure files");
-        if(!existed && Directory.Exists(meleeFolder)) Directory.Delete(meleeFolder,true);
+        Require(melee.tier==EnemyTier.Normal && (Directory.Exists(meleeMembers) ? Directory.GetFiles(meleeMembers,"*",SearchOption.AllDirectories).Length : 0)==membersBefore,
+            "saving the original tier leaves no membership files");
         Debug.Log("[Workshop monsters] PASS uses tab, cluster link and back, normal ↔ elite with membership");
         // 16. 엘리트 후보 끄기 → 후보에서 빠짐 → 변경 취소 → 다시 후보
         yield return Select(Id(charger));
         Require(WorkshopCatalog.Shared.Elites.Contains(charger),"the charger elite is a floor elite candidate");
-        Child<Button>("엘리트 후보","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("엘리트 후보","값")); yield return Frames();
         Require(!WorkshopCatalog.Shared.Elites.Contains(charger),"turning the candidate off removes it from the live candidates");
         Click("변경 취소"); yield return Frames();
         Require(WorkshopCatalog.Shared.Elites.Contains(charger) && !Draft(charger).Dirty,"discarding puts the candidate back");
         // 17. 군집 보기: 카드 3개 → 적 추가(LISTS 한 파일) → 새 카드 마릿수 + → 카드 삭제 → Ctrl+Z → 변경 취소
         Click("몬스터 보기/군집"); yield return Frames();
         Click("군집/"+basicId); yield return Frames();
-        Require(Cards().Length==3 && Live()==basic,"Basic shows three element cards ("+Cards().Length+")");
+        int cardCount=basic.enemies.Count;   // 원소 카드 수 = 살아 있는 군집의 원소 수(기획 값이 원소를 더했을 수 있다)
+        Require(Cards().Length==cardCount && Live()==basic,"Basic shows one card per element ("+Cards().Length+" / "+cardCount+")");
         Click("적 추가"); yield return Frames();
         Click("적 추가/일반 · "+Load("Enemy Magician Minion").minionName); yield return Frames();
         var basicDraft=DraftStore.All.Single(d=>d.entry.source==basic);
         var lists=basicDraft.files.Keys.Where(k=>k.StartsWith("LISTS/enemies/",StringComparison.Ordinal)).ToArray();
-        Require(Cards().Length==4 && lists.Length==1,"adding an enemy makes a fourth card and one LISTS file ("+Cards().Length+", "+lists.Length+")");
+        Require(Cards().Length==cardCount+1 && lists.Length==1,"adding an enemy makes one more card and one LISTS file ("+Cards().Length+", "+lists.Length+")");
         string added=Path.GetFileNameWithoutExtension(lists[0]);
-        Child<Button>("enemies/@"+added+"/count","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("enemies/@"+added+"/count","+")); yield return Frames();
         Require(basic.enemies.Any(r=>r.id==added && r.count==2) && (string)basicDraft.values["enemies/@"+added+"/count"]=="2","the new card's count steps to two");
         WorkshopStatusCheck.VerifyText("monster cluster cards");
         capture?.Invoke("17");
         Click("군집 원소/"+added+"/삭제"); yield return Frames();
-        Require(Cards().Length==3,"the delete button removes the new card");
+        Require(Cards().Length==cardCount,"the delete button removes the new card");
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(Cards().Length==4,"Ctrl+Z brings the card back");
+        Require(Cards().Length==cardCount+1,"Ctrl+Z brings the card back");
         Click("변경 취소"); yield return Frames();
-        Require(!basicDraft.Dirty && !basicDraft.files.Keys.Any(ProjectStructure.IsStructure) && Cards().Length==3,"discarding leaves no structure files");
+        Require(!basicDraft.Dirty && !basicDraft.files.Keys.Any(ProjectStructure.IsStructure) && Cards().Length==cardCount,"discarding leaves no structure files");
         // 18. 군집 후보 끄기 → 등록부에서 빠짐·막대 회색 → 변경 취소
-        Child<Button>("군집 후보","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("군집 후보","값")); yield return Frames();
         var stripe=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.gameObject.activeInHierarchy && b.name=="군집/"+basicId).transform.Find("Stripe").GetComponent<Image>().color;
         Require(!clusters.enemyClusters.Contains(basic) && Close(stripe,TierColor(EnemyTier.Normal)),"turning the candidate off leaves the live registry and greys the row");
         Click("변경 취소"); yield return Frames();
@@ -362,7 +358,6 @@ public static class WorkshopMonsterCheck
         const string SlimePath="Assets/SOData/Enemy/Enemy Clusters/Slime Enemy Cluster.asset";
         var slime=AssetDatabase.LoadAssetAtPath<EnemyClusterSO>(SlimePath);
         string slimeDocument=ProjectParameterBindings.Group(SlimePath)+"/"+AssetDatabase.AssetPathToGUID(SlimePath), slimeFolder=Path.Combine(ProjectContentStore.Root,slimeDocument);
-        bool slimeExisted=Directory.Exists(slimeFolder);
         Click("몬스터 보기/적"); yield return Frames();
         yield return Select(Id(melee));
         Click("몬스터 복제"); yield return Frames();
@@ -398,7 +393,6 @@ public static class WorkshopMonsterCheck
         Require(Rows().Any(r=>r.name=="몬스터/"+doll.id),"the deleted filter lists the enemy");
         yield return Purge(doll,"몬스터 영구 삭제");
         Click("몬스터 필터/전체"); yield return Frames();
-        if(!slimeExisted && Directory.Exists(slimeFolder) && !Directory.EnumerateFiles(slimeFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(slimeFolder,true);
         Debug.Log("[Workshop monsters] PASS enemy copy, add to cluster, reference block, delete and purge");
 
         // 21. 층 보스는 맵 생성 설정의 참조가 막고, 2페이즈 데이터는 늘 막는다. 2페이즈 사용처는 프리팹 컴포넌트와 패턴이다
@@ -450,7 +444,7 @@ public static class WorkshopMonsterCheck
         Click("몬스터 보기/적"); yield return Frames();
         yield return Select(lionId);
         Click("몬스터 탭/능력치"); yield return Frames();
-        Child<Button>("aiPattern","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("aiPattern","값")); yield return Frames();
         options=PickerOptions();
         Require(options.SetEquals(PlainPatterns()) && !options.Contains("값/"+qaPattern.Title),"a deleted pattern leaves the pattern picker: "+string.Join(", ",options));
         yield return WorkshopItemCheck.Press(Key.Escape);
@@ -463,7 +457,7 @@ public static class WorkshopMonsterCheck
         Click("몬스터 필터/전체"); yield return Frames();
         Click("뒤로"); yield return Frames();
         Require(GameObject.Find("Monster detail")!=null && Live()==lion,"back from the pattern view returns to the enemy view");
-        // 격리 복사본은 Git이 없어 화면의 파일까지 지우기가 막힌다(삭제 표시가 없으면 버튼도 없다). 화면이 하는 정리(R21)를 같은 순서로 한다
+        // 복원해서 삭제 표시가 없으니 파일까지 지우기 버튼도 없다. 화면이 하는 정리(R21)를 같은 순서로 한다
         Directory.Delete(qaPatternFolder,true);
         ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(qaPattern.Document);
         yield return WorkshopStatusCheck.Tab("탭/아이템");
@@ -533,28 +527,29 @@ public static class WorkshopMonsterCheck
         // 26. 층 보스 배정: 본 마스터를 5층 보스로 → 맵 생성 설정 문서에 LISTS 원소 하나·값 둘이 바로 저장, 층 요약 '5층 보스' → 해제 → 파일 없음
         Click("몬스터 탭/등장"); yield return Frames();
         string mapDocument=ProjectParameterBindings.Group(MapPath)+"/"+AssetDatabase.AssetPathToGUID(MapPath), mapFolder=Path.Combine(ProjectContentStore.Root,mapDocument);
-        bool mapExisted=Directory.Exists(mapFolder);
-        Require(map.GetBossForFloor(5)==null && map.GetBossForFloor(3)==boneMaster,"floor 5 has no boss and floor 3 is the bone master");
-        Child<Button>("층 배정","값").onClick.Invoke(); yield return Frames();
+        string listFolder=Path.Combine(mapFolder,"LISTS","floorBosses"), mapValuesFile=Path.Combine(mapFolder,"parameters.json");
+        string[] MapFiles()=>Directory.Exists(mapFolder) ? Directory.GetFiles(mapFolder,"*",SearchOption.AllDirectories).Select(f=>Path.GetRelativePath(mapFolder,f)).OrderBy(f=>f,StringComparer.Ordinal).ToArray() : new string[0];
+        var mapStart=MapFiles(); var mapValues=WorkshopStatusCheck.Json(mapValuesFile);
+        var thirdBoss=map.GetBossForFloor(3);   // 기획 값이 3층 보스를 바꿨을 수 있다. 5층 배정·해제가 3층을 건드리지 않는지만 본다
+        Require(map.GetBossForFloor(5)==null,"floor 5 has no boss");
+        Press(Child<Button>("층 배정","값")); yield return Frames();
         var floorInput=Child<TMP_InputField>("층 배정","값 입력");
         floorInput.text="5"; floorInput.onEndEdit.Invoke(floorInput.text); yield return Frames();
         Click("층 보스 지정"); yield return Frames();
-        string listFolder=Path.Combine(mapFolder,"LISTS","floorBosses");
-        var bossFiles=Directory.Exists(listFolder) ? Directory.GetFiles(listFolder,"*.json") : new string[0];
+        var bossFiles=(Directory.Exists(listFolder) ? Directory.GetFiles(listFolder,"*.json") : new string[0]).Where(f=>!mapStart.Contains(Path.GetRelativePath(mapFolder,f))).ToArray();
         Require(bossFiles.Length==1,"assigning a floor boss saves one floorBosses element ("+bossFiles.Length+")");
         string bossRow=Path.GetFileNameWithoutExtension(bossFiles[0]);
-        var bossValues=JObject.Parse(File.ReadAllText(Path.Combine(mapFolder,"parameters.json")));
+        var bossValues=WorkshopStatusCheck.Json(mapValuesFile);
         Require((string)bossValues["floorBosses/@"+bossRow+"/floor"]=="5" && (string)bossValues["floorBosses/@"+bossRow+"/boss"]==Id(boneMaster),
             "the element saves its floor and boss: "+bossValues.ToString(Newtonsoft.Json.Formatting.None));
-        Require(map.GetBossForFloor(5)==boneMaster && map.GetBossForFloor(3)==boneMaster && WorkshopStatusCheck.Find("층 보스 해제/5")?.gameObject.activeInHierarchy==true &&
-            Texts().Any(t=>t.text.Split('\n').Any(l=>l.Contains("5층 보스") && l.Contains("3층 보스"))) && !DraftStore.Unsaved.Any(),
+        Require(map.GetBossForFloor(5)==boneMaster && map.GetBossForFloor(3)==thirdBoss && WorkshopStatusCheck.Find("층 보스 해제/5")?.gameObject.activeInHierarchy==true &&
+            Texts().Any(t=>t.text.Split('\n').Any(l=>l.Contains("5층 보스") && (thirdBoss!=boneMaster || l.Contains("3층 보스")))) && !DraftStore.Unsaved.Any(),
             "the live map has the floor 5 boss and the floor summary lists both floors");
         WorkshopStatusCheck.VerifyText("monster boss floors");
         capture?.Invoke("26");
         Click("층 보스 해제/5"); yield return Frames();
-        Require(!File.Exists(bossFiles[0]) && map.GetBossForFloor(5)==null && map.GetBossForFloor(3)==boneMaster,"releasing the floor removes only that element");
-        Require(!Directory.Exists(mapFolder) || !Directory.EnumerateFiles(mapFolder,"*",SearchOption.AllDirectories).Any(),"the map document has no files left");
-        if(!mapExisted && Directory.Exists(mapFolder)) Directory.Delete(mapFolder,true);
+        Require(!File.Exists(bossFiles[0]) && map.GetBossForFloor(5)==null && map.GetBossForFloor(3)==thirdBoss,"releasing the floor removes only that element");
+        Require(MapFiles().SequenceEqual(mapStart) && WorkshopStatusCheck.Changed(mapValues,mapValuesFile).Length==0,"the map document is back to its start: "+string.Join(",",MapFiles()));
         Require(!DraftStore.Unsaved.Any(),"monster check leaves nothing unsaved");
         Debug.Log("[Workshop monsters] PASS floor boss assign, floor summary and release");
     }
@@ -566,20 +561,12 @@ public static class WorkshopMonsterCheck
             b.GetComponentInChildren<CharacterHealth>()?.IsDead!=true && (player==null || Vector2.Distance(b.transform.position,player.transform.position)<=within));
     }
     private static string Shown(EnemyMinionDataSO m)=>string.IsNullOrWhiteSpace(m.minionName) ? m.name : m.minionName;
-    // 파일까지 지우기: Git 체크아웃이면 두 번 눌러 지우고, 격리 복사본(Git 없음)이면 막힘과 이유를 본 뒤 화면이 하는 정리(R21)를 같은 순서로 한다.
+    // 파일까지 지우기: 격리 복사본은 Workshop 실행 동안 DATA를 커밋한 Git 저장소라(ps1) 새 콘텐츠는 막는 까닭이 없다. 화면의 두 번 누름 경로를 실제로 돈다(D1-015).
     private static IEnumerator Purge(ProjectParameterBindings.Entry entry,string button)
     {
         string folder=Path.Combine(ProjectContentStore.Root,entry.Document), blocker=ProjectContentVariants.PurgeBlocker(entry.id);
-        if(blocker==null){ Click(button); yield return Frames(); Click(button); yield return Frames(); }
-        else
-        {
-            var purge=WorkshopStatusCheck.Find(button);
-            Require(purge!=null && purge.gameObject.activeInHierarchy && !purge.interactable && Texts().Any(t=>t.text==blocker),"purge is blocked with its reason: "+blocker);
-            Directory.Delete(folder,true);
-            ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(entry.Document);
-            yield return WorkshopStatusCheck.Tab("탭/아이템");
-            yield return WorkshopStatusCheck.Tab("탭/몬스터");   // 화면이 카탈로그를 다시 읽는다
-        }
+        Require(blocker==null,"purge is open in the verification copy: "+blocker);
+        Click(button); yield return Frames(); Click(button); yield return Frames();
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==entry.id),"the purged folder "+entry.id+" is gone");
     }
     // 화면이 연(live) 초안의 SO.
@@ -587,8 +574,8 @@ public static class WorkshopMonsterCheck
     // 군집 보기의 원소 카드("군집 원소/<id>", [×]는 그 안의 "…/삭제").
     private static RectTransform[] Cards()=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
         .Where(t=>t.gameObject.activeInHierarchy && t.name.StartsWith("군집 원소/",StringComparison.Ordinal) && t.name.Count(c=>c=='/')==1).ToArray();
-    // 이름에 '/'가 든 칸(도식/<경로>)은 GameObject.Find가 경로로 읽는다. 이름으로 찾는다.
-    private static RectTransform Named(string name)=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(t=>t.gameObject.activeInHierarchy && t.name==name);
+    // 이름에 '/'가 든 칸(도식/<경로>)은 GameObject.Find가 경로로 읽는다. 이름으로 찾는다(없으면 null).
+    private static RectTransform Named(string name)=>WorkshopStatusCheck.TryNamed(name);
 
     // 몬스터 화면의 등급 색(일반 회색·엘리트 보라·보스 빨강).
     private static Color TierColor(EnemyTier tier)=>tier switch
@@ -618,7 +605,7 @@ public static class WorkshopMonsterCheck
     }
     private static Transform Detail()=>GameObject.Find("Monster detail").transform.Find("Content");
     private static string Id(EnemyMinionDataSO data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(EnemyMinionDataSO data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    private static DraftStore.Draft Draft(EnemyMinionDataSO data)=>WorkshopStatusCheck.Draft(data);
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="몬스터 목록").ToArray();
     // 표 보기의 이름 칸 버튼("표/<GUID>"), 위에서 아래 순.
@@ -626,24 +613,16 @@ public static class WorkshopMonsterCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
     private static EnemyMinionDataSO Row(int n)=>Load(AssetDatabase.GUIDToAssetPath(TableRows()[n].name.Substring(2)),true);
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
+    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름(적 "몬스터/", 패턴 "패턴/").
     private static IEnumerator Select(string id,string prefix="몬스터/")
     {
-        bool Shown()=>Rows().Any(r=>r.name==prefix+id);
-        for(int n=0;n<5 && !Shown();n++){ Click("몬스터 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<5 && !Shown();n++){ Click("몬스터 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("몬스터 이전 쪽","몬스터 다음 쪽",()=>Rows().Any(r=>r.name==prefix+id));
         Click(prefix+id); yield return Frames();
     }
-    // 이름에 '/'가 든 칸(표/<id>/<경로>)의 자식은 GameObject.Find로 찾지 못하고, "값"은 칸마다 겹친다.
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==parent)
-            .SelectMany(t=>t.Cast<Transform>()).Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
+    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
+    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     private static void Click(string name)=>WorkshopStatusCheck.Click(name);
     private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)

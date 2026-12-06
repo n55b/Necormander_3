@@ -98,6 +98,7 @@ public static class MinionSelectNPCSetup
     private static void VerifyEvolutionTree()
     {
         // 열린 씬을 더럽히지 않게 임시 씬을 활성으로 두고 만든다(진화 연출 등 부수 생성물도 임시 씬에만 생긴다).
+        VerifyKit.EnsureSavedActiveScene(); // 배치의 Untitled 씬 옆에는 Additive 씬을 만들 수 없다.
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         SceneManager.SetActiveScene(scene);

@@ -68,8 +68,9 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
     {
         if (!UnityNote.SceneLoader.FloorIsCovered || camera != sceneCamera) return;
         // The presentation shader outputs a single palette color at full fade. Keep Camera.main available for setup.
+        // EndCamera가 한 번 빠져도 이미 0으로 가린 마스크를 원래 값으로 저장하지 않는다(월드 카메라가 영구히 검게 남는다).
+        if (coveredCamera != camera) previousMask = camera.cullingMask;
         coveredCamera = camera;
-        previousMask = camera.cullingMask;
         camera.cullingMask = 0;
     }
 
