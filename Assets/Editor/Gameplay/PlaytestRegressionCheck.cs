@@ -140,6 +140,7 @@ public static class PlaytestRegressionCheck
         CheckWaves();
         var pots = CheckBombPots();
         while (pots.MoveNext()) yield return pots.Current;
+        var d = DamagePipelineCheck.Run(); while (d.MoveNext()) yield return d.Current;
 
         var corpse = new GameObject("Missing death clip", typeof(SpriteRenderer));
         var renderer = corpse.GetComponent<SpriteRenderer>();
@@ -623,13 +624,13 @@ public static class PlaytestRegressionCheck
         var cluster = ScriptableObject.CreateInstance<EnemyClusterSO>();
         var enemy = ScriptableObject.CreateInstance<EnemyMinionDataSO>();
         cluster.enemies.Add(new EnemyCount { enemyData = enemy, count = 3 });
-        Call(roomEvent, "AppendWaveEnemies", cluster, 1, .5f);
-        Call(roomEvent, "AppendWaveEnemies", cluster, 2, .5f);
+        Call(roomEvent, "AppendWaveEnemies", cluster, 1, .5f, new System.Random(1));
+        Call(roomEvent, "AppendWaveEnemies", cluster, 2, .5f, new System.Random(1));
         Require(Get<List<EnemyCount>>(roomEvent, "_toSpawn").Count == 4, "합친 웨이브는 각 웨이브별 반올림 총수 유지");
         Get<List<EnemyCount>>(roomEvent, "_toSpawn").Clear();
         ActiveAugment.Apply(new AugmentOffer { penalty = new AugmentPenalty { kind = AugmentPenaltyKind.EnemyCountEarlyWaves, value = 2, waveLimit = 1 } });
-        Call(roomEvent, "AppendWaveEnemies", cluster, 1, 1f);
-        Call(roomEvent, "AppendWaveEnemies", cluster, 2, 1f);
+        Call(roomEvent, "AppendWaveEnemies", cluster, 1, 1f, new System.Random(1));
+        Call(roomEvent, "AppendWaveEnemies", cluster, 2, 1f, new System.Random(1));
         Require(Get<List<EnemyCount>>(roomEvent, "_toSpawn").Count == 8, "첫 웨이브 한정 증강은 합쳐도 한 번만 적용");
         ActiveAugment.ClearPenalty();
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Map/Room Map Prefabs/Tutorial/Tutorial_02.prefab");

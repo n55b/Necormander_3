@@ -65,13 +65,13 @@ public sealed partial class RoomWorkshopWindow
         }
         if(q.Length>0 || minionFilter!="전체") return ByName(rows).ToArray();
         var bySource=rows.ToDictionary(e=>(ScriptableObject)e.source);
-        var children=new HashSet<ScriptableObject>(rows.SelectMany(e=>(Main(e).evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null && c!=e.source)));
+        var children=new HashSet<ScriptableObject>(rows.SelectMany(e=>Evolutions(e).Where(c=>c!=null && c!=e.source)));
         var tree=new List<Entry>();
         void Add(Entry e,int depth)
         {
             if(minionDepth.ContainsKey(e)) return;
             tree.Add(e); minionDepth[e]=depth;
-            foreach(var c in Main(e).evolutions ?? Array.Empty<MainMinionDataSO>()) if(c!=null && bySource.TryGetValue(c,out var child)) Add(child,depth+1);
+            foreach(var c in Evolutions(e)) if(c!=null && bySource.TryGetValue(c,out var child)) Add(child,depth+1);
         }
         foreach(var root in ByName(rows.Where(e=>!children.Contains(e.source)))) Add(root,0);
         foreach(var rest in ByName(rows.Where(e=>!minionDepth.ContainsKey(e)))) Add(rest,0);
@@ -295,8 +295,7 @@ public sealed partial class RoomWorkshopWindow
             ("폭·반지름",248,56,null),("상태이상",306,58,null),("밀침",366,34,null),("상태",402,70,null),("강화",490,48,"enhanceSteps/0/dashDamageMultiplier"),("⚠",604,22,"⚠")},
     };
     // 칸의 글: 초안이 있으면 그 값(표에서 고친 값이 파생 열·정렬에 반영된다), 없으면 SO 값(= 저장값).
-    private static string Raw(Entry e,string path)=>DraftStore.Find(e.Document) is DraftStore.Draft d && d.byPath.TryGetValue(path,out var f) ? d.Value(f) :
-        ProjectParameters.Fields(e.source).FirstOrDefault(x=>x.path==path)?.Text();
+    private static string Raw(Entry e,string path)=>DraftStore.Pending(e.Document,path) ?? ProjectParameters.Fields(e.source).FirstOrDefault(x=>x.path==path)?.Text();
     // 구역 충격파: 런타임 MinionActionSkillSO.UsesZones와 같은 조건(판정 프리팹·박스 크기는 Unity 값).
     private static bool SkillZones(Entry skill)=>skill?.source is MinionActionSkillSO a && On(Raw(skill,"useHitBox")) && a.hitBoxPrefab!=null &&
         Number(Raw(skill,"zoneCount"))>1 && Number(Raw(skill,"hitBoxSize/x"))>0 && Number(Raw(skill,"hitBoxSize/y"))>0;

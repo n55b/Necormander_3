@@ -3,16 +3,11 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// 구르기 사용 가능 여부 UI.
+/// 구르기(MeleeDodgeController 스택 대쉬) 사용 가능 여부 UI.
 /// 변경이 있을 때만 UI를 갱신하여 매 프레임 Draw Call / GC 발생을 최소화합니다.
-///
-/// ▸ MeleeDodgeController 있을 때 (스택 구르기)
-///     - ChargeText : "2" 형태로 현재 스택 표시
+///     - 스택 핀 : 현재 남은 충전 수
 ///     - CooldownFill : 회복 중인 스택의 진행률 (1→0 줄어듦)
-///
-/// ▸ MeleeDodgeController 없을 때 (기본 1스택 구르기)
-///     - ChargeText : "1" / "0" 표시
-///     - CooldownFill : 쿨타임 진행률 (1→0 줄어듦)
+/// 대쉬 컴포넌트가 없는 플레이어(검사 픽스처)에는 발밑 위치만 맞추고 칸은 그리지 않는다.
 /// </summary>
 public class DashCooldownUI : MonoBehaviour
 {
@@ -106,10 +101,7 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
             return;
         }
 
-        if (_dodge != null)
-            UpdateMeleeMode();
-        else
-            UpdateBasicMode();
+        if (_dodge != null) UpdateMeleeMode();
     }
 
     private void OnEnable() => Canvas.willRenderCanvases += UpdateWorldPips;
@@ -131,10 +123,10 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
         worldPips.gameObject.SetActive(visible);
         if (!visible) return;
         worldPips.localPosition = point;
-        if (worldPipFills == null) return;
-        int current = _dodge != null ? _dodge.CurrentCharges : (_player.DashCooldownProgress >= 1f ? 1 : 0);
-        int max = _dodge != null ? _dodge.MaxCharges : 1;
-        float progress = _dodge != null ? _dodge.RechargeProgress : _player.DashCooldownProgress;
+        if (worldPipFills == null || _dodge == null) return;
+        int current = _dodge.CurrentCharges;
+        int max = _dodge.MaxCharges;
+        float progress = _dodge.RechargeProgress;
         if (current != previousWorldCharges)
         {
             refill = current > previousWorldCharges;
@@ -185,30 +177,6 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
         UpdatePips(cur, max);
     }
 
-    // ─── 기본 1스택 구르기 모드 ──────────────────────────────────────
-    private void UpdateBasicMode()
-    {
-        float progress = _player.DashCooldownProgress; // 0=쿨직후, 1=사용가능
-        bool  ready    = progress >= 1f;
-        int   charge   = ready ? 1 : 0;
-        float fill     = ready ? 0f : 1f - progress;
-
-        // 스택 숫자: 0 또는 1만 바뀜 → 정수 비교
-        if (charge != _lastCharges)
-        {
-            _lastCharges = charge;
-        }
-
-        // Fill
-        if (Mathf.Abs(fill - _lastFill) > FILL_THRESHOLD)
-        {
-            _lastFill = fill;
-            if (cooldownFill != null)
-                cooldownFill.fillAmount = fill;
-        }
-        UpdatePips(charge, 1);
-    }
-
     // ─── 강제 전체 갱신 (Initialize 후 1회) ──────────────────────────
     private void ForceRefresh()
     {
@@ -221,18 +189,6 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
             _lastFill    = fill;
             if (cooldownFill != null) cooldownFill.fillAmount = fill;
             UpdatePips(cur, _dodge.MaxCharges);
-        }
-        else if (_player != null)
-        {
-            float progress = _player.DashCooldownProgress;
-            bool  ready    = progress >= 1f;
-            int   charge   = ready ? 1 : 0;
-            float fill     = ready ? 0f : 1f - progress;
-
-            _lastCharges = charge;
-            _lastFill    = fill;
-            if (cooldownFill != null) cooldownFill.fillAmount = fill;
-            UpdatePips(charge, 1);
         }
     }
 

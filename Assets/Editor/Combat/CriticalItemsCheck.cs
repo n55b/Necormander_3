@@ -92,7 +92,29 @@ public static class CriticalItemsCheck
                 var reward = RewardProcessor.PickRandomItem(data);
                 Check(reward != null && reward != charm && growth.items.Contains(reward) && reward.availableAsReward, "방 보상은 카탈로그의 보상 등장 아이템만");
             }
-            Debug.Log($"[CriticalItemsCheck] PASS: catalog {growth.items.Count} / shop {shop.itemPool.Count} invariants + starting item, fresh/load/reload, room heal, crit stats, 100 reward rolls.");
+            // 보상 후보 판정은 하나다: '이 등급 이하 보상 아이템이 있다'(증강 아이템 카드)와 실제 뽑기(PickRandomItem)가 같다.
+            // 주머니가 없을 때와 보상 아이템을 최대 중첩까지 채운 주머니에서 둘 다 본다.
+            void SameCandidates(string state)
+            {
+                foreach (ItemTier tier in Enum.GetValues(typeof(ItemTier)))
+                    Check(RewardProcessor.HasRewardItem(data, tier) == (RewardProcessor.PickRandomItem(data, tier) != null),
+                        $"보상 후보 판정 = 실제 뽑기({state}, 등급 {tier})");
+            }
+            SameCandidates("주머니 없음");
+            ItemPouch.Instance = pouch;
+            foreach (var item in growth.items.Where(i => i.availableAsReward))
+                while (pouch.CanAdd(item) && pouch.TryAdd(item)) { }
+            SameCandidates("최대 중첩");
+            ItemPouch.Instance = null;
+
+            // 상점 후보는 유효한 상품 전체다. 진열 수는 ShopNPC.stockCount 하나가 정한다(예전엔 여기서도 5로 잘랐다).
+            Set(data, "shopRegistry", shop);
+            Check(shop.itemPool.Distinct().Count() == shop.itemPool.Count, "상점 목록 중복 없음");
+            Check(RewardProcessor.GenerateShopRoom(data).Count == shop.itemPool.Count(RewardProcessor.CanOfferItem),
+                "상점 후보 수 = 팔 수 있는 상점 목록 수");
+
+            Debug.Log($"[CriticalItemsCheck] PASS: catalog {growth.items.Count} / shop {shop.itemPool.Count} invariants + starting item, fresh/load/reload, room heal, crit stats, 100 reward rolls, " +
+                      "reward candidate rule, uncapped shop candidates.");
         }
         finally
         {

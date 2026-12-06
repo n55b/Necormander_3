@@ -24,7 +24,8 @@ public sealed partial class RoomWorkshopWindow
         {
             var locales=LocalizationSettings.AvailableLocales.Locales;
             int y=48;
-            foreach(string tableName in new[]{"UI Text Table","Reward Text Table"})
+            // 키워드 사전(KeywordDictionary)도 LocalizedString이라 DATA 번역이 런타임에 덮는다(ProjectTranslations.PostprocessTable). 표마다 한 줄.
+            foreach(string tableName in new[]{"UI Text Table","Reward Text Table","KeywordTextTable"})
             {
                 int x=12;
                 foreach(var locale in locales)

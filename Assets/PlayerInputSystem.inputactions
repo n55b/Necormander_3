@@ -79,42 +79,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "MapClick",
-                    "type": "Button",
-                    "id": "e996929a-1b7b-4786-80a1-e79e3d400b80",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "ScrollWheel",
-                    "type": "Value",
-                    "id": "452be434-35ae-4090-ac65-269e747e6822",
-                    "expectedControlType": "Vector2",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": true
-                },
-                {
-                    "name": "PanDelta",
-                    "type": "Value",
-                    "id": "7de89181-bfb4-4b56-98ea-f56a0ae6b994",
-                    "expectedControlType": "Vector2",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": true
-                },
-                {
-                    "name": "PanHold",
-                    "type": "Button",
-                    "id": "11a8d24f-3b32-46c5-94af-fda8af417bf0",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Dash",
                     "type": "Button",
                     "id": "51482a36-8c85-4ad2-9661-ca4ddad636cb",
@@ -127,15 +91,6 @@
                     "name": "MinionSkill",
                     "type": "Button",
                     "id": "e7b0b0c3-d2e3-4f5a-6b7c-8d9e0f1a2b3c",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "Pouch",
-                    "type": "Button",
-                    "id": "e7b0b0c4-d2e3-4f5a-6b7c-8d9e0f1a2b3c",
                     "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
@@ -272,50 +227,6 @@
                     "processors": "",
                     "groups": "",
                     "action": "MapToggle",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "360842e7-a610-4fef-9f78-eec054eab93e",
-                    "path": "<Mouse>/leftButton",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "MapClick",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "deb76cf4-3f7e-4133-a194-4ccdbe9b2edd",
-                    "path": "<Mouse>/scroll",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "ScrollWheel",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "07ef4c92-d95c-4401-8094-798111c802d7",
-                    "path": "<Mouse>/delta",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "PanDelta",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "e24ff28b-77c5-45e6-8deb-dd16764213ec",
-                    "path": "<Mouse>/rightButton",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "PanHold",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

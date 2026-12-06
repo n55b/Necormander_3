@@ -99,9 +99,9 @@ public static class FeedbackSetup
         switch(cue)
         {
             case FeedbackCue.DirectionHit: r.count=5; r.radius=.5f; break;
-            case FeedbackCue.ComboFinish: r.shape=FeedbackShape.Cross; r.count=2; r.radius=.9f; break;
+            case FeedbackCue.ComboFinish: r.shape=FeedbackShape.Cross; r.count=2; r.radius=.9f; r.audio=HitSound(.12f,.05f,.06f,3); break;
             case FeedbackCue.CriticalEcho: r.shape=FeedbackShape.Cross; r.count=4; r.delay=.055f; r.color=Color.white; break;
-            case FeedbackCue.MaterialHit: r.shape=FeedbackShape.Dots; r.count=4; r.radius=.4f; break;
+            case FeedbackCue.MaterialHit: r.shape=FeedbackShape.Dots; r.count=4; r.radius=.4f; r.audio=HitSound(.08f,.05f,.06f,2); break;
             case FeedbackCue.WeaponTrail: r.shape=FeedbackShape.Arc; r.count=1; r.radius=.7f; r.duration=.14f; break;
             case FeedbackCue.HeavyDust: r.shape=FeedbackShape.Dots; r.minimumTier=2; r.count=8; r.radius=.9f; break;
             case FeedbackCue.MultiHit: r.count=3; r.radius=.32f; r.interval=.015f; break;
@@ -166,11 +166,17 @@ public static class FeedbackSetup
             case FeedbackCue.SkillReady: r.shape=FeedbackShape.Cross; r.count=2; r.radius=.3f; r.color=new Color(.5f,1,1); break;
             case FeedbackCue.HurtDirection: r.prefab=null; r.color=new Color(.65f,.05f,.12f,.25f); r.duration=.25f; break;
             case FeedbackCue.ImpactSound:
-                r.prefab=null; r.sound=AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Resources/Sound/SFX/Hit/Enemy_Hit_1.wav"); r.volume=.16f; break;
+                r.prefab=null; r.audio=HitSound(.34f,0f,.03f,1,2,3,4); break;
             case FeedbackCue.SoundVariation: r.prefab=null; break;
         }
         return r;
     }
+    // 적중음 묶음(Enemy_Hit_n). 변화 폭 v는 음량 ±v와 음높이 1±v에 같이 쓴다(옛 단일 효과음 공식과 같은 소리).
+    private static SoundClipGroup HitSound(float volume,float v,float interval,params int[] hits)=>new SoundClipGroup
+    {
+        clips=hits.Select(n=>AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Resources/Sound/SFX/Hit/Enemy_Hit_"+n+".wav")).ToArray(),
+        volume=volume, volumeVariation=v, pitchMin=1-v, pitchMax=1+v, minPlaybackInterval=interval, priority=128
+    };
     private static FeedbackBurst BuildBurst()
     {
         var root=new GameObject("Feedback Burst"); var burst=root.AddComponent<FeedbackBurst>();
@@ -243,7 +249,36 @@ public static class FeedbackSetup
         var burst=AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"/Feedback Burst.prefab");
         Require(burst.GetComponentsInChildren<LineRenderer>(true).Length==16,"선 프리팹 16개");
         Require(burst.GetComponentsInChildren<Transform>(true).All(t=>t.localScale==Vector3.one),"원본 그림 1배");
+        ValidateSound(c);
         Debug.Log($"[FeedbackSetup] PASS: {c.effects.Length}개 설정, 성장 4단계, 실제 프리팹 배선, 입력 비차단, 원본 배율 검증");
+    }
+    // 소리 경로 단일화(X22)의 데이터 계약.
+    private static void ValidateSound(FeedbackCatalog c)
+    {
+        const string soundPath="Assets/SOData/Sound/PlayerAttackSoundData.asset";
+        var sounds=AssetDatabase.LoadAssetAtPath<PlayerAttackSoundData>(soundPath);
+        Require(sounds!=null,"플레이어 소리 데이터 "+soundPath);
+        // 적중음·콤보 마무리·재질 피격은 카탈로그 소리 묶음으로만 난다(옛 단일 효과음 경로 퇴역).
+        foreach(var cue in new[]{FeedbackCue.ComboFinish,FeedbackCue.MaterialHit,FeedbackCue.ImpactSound})
+            Require(c.Find(cue).audio!=null && c.Find(cue).audio.HasClip,"연출 소리 묶음에 파일이 있음 "+cue);
+        // 플레이어 피격음이 적 적중 연출에 섞이면 맞힐 때마다 내가 맞은 소리가 난다(C-016).
+        foreach(var r in c.effects)
+            if(r.audio!=null && r.audio.clips!=null && sounds.playerHurtClips!=null)
+                Require(!r.audio.clips.Any(clip=>clip!=null && Array.IndexOf(sounds.playerHurtClips,clip)>=0),"연출 소리에 플레이어 피격음 없음 "+r.cue);
+        // HUD가 없는 씬에서도 휘두르기·피격·구르기 소리가 나도록 프리팹이 데이터를 직접 든다.
+        var combat=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerCombatSoundController>();
+        Require(combat!=null && new SerializedObject(combat).FindProperty("soundData").objectReferenceValue==sounds,"플레이어 프리팹 소리 데이터 연결");
+        // 소리 고르기는 전투·보상 추첨의 Unity Random을 쓰지 않는다(시험 시드 재현).
+        var before=UnityEngine.Random.state;
+        try
+        {
+            UnityEngine.Random.InitState(1);
+            var seeded=UnityEngine.Random.state;
+            for(int i=0;i<10;i++) { sounds.GetAttackClip(); sounds.GetPlayerHurtClip(); sounds.GetDodgeClip(); }
+            var after=UnityEngine.Random.state;
+            Require(seeded.Equals(after),"소리 고르기가 게임 난수를 건드리지 않음");
+        }
+        finally { UnityEngine.Random.state=before; }
     }
     // 효과 수는 FeedbackCue 에서 센다. 번호를 추가할 때마다 숫자를 고치지 않아도 된다.
     private static void RequireCatalog(FeedbackCatalog c)

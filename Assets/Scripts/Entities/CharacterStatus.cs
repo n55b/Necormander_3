@@ -87,8 +87,8 @@ public class CharacterStatus : MonoBehaviour
     [SerializeField] private Base_DebuffUITerminal debuffTerminal;
 
     private CharacterStat _stat;
-    public static List<CharacterStatus> ActiveEnemies = new List<CharacterStatus>();
-    public static List<CharacterStatus> ActiveAllies = new List<CharacterStatus>();
+    public static readonly List<CharacterStatus> ActiveEnemies = new List<CharacterStatus>();
+    public static readonly List<CharacterStatus> ActiveAllies = new List<CharacterStatus>();
 
     public void Init(CharacterStat stat)
     {
@@ -102,12 +102,14 @@ public class CharacterStatus : MonoBehaviour
 
     private void Register()
     {
-        if (_stat == null) return;
+        // 죽은 대상은 CharacterHealth.Die 가 빼낸다. 사체가 다시 켜져도(OnEnable) 돌아오지 않게 한다.
+        if (_stat == null || _stat.IsDead) return;
         var active = IsEnemyTarget ? ActiveEnemies : ActiveAllies;
         if (!active.Contains(this)) active.Add(this);
     }
 
-    private void Unregister()
+    /// <summary>활성 목록에서 뺀다. CharacterHealth.Die 가 죽는 순간 부른다(Destroy 를 기다리지 않음).</summary>
+    internal void Unregister()
     {
         ActiveEnemies.Remove(this);
         ActiveAllies.Remove(this);
@@ -202,7 +204,7 @@ public class CharacterStatus : MonoBehaviour
     {
         var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
         if (health != null && !health.IsDead)
-            health.GetDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
+            health.TakeDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
     }
 
     public void ApplySlow(string id, float reduction, float duration)
@@ -421,7 +423,7 @@ if (isNewlyApplied)
                 float damage = stacks * Mathf.Max(0f, power) * StatusRules.BLEED_BURST_ATK_RATIO;
                 var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
                 if (damage > 0f && health != null && !health.IsDead)
-                    health.GetDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
+                    health.TakeDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
                 break;
             case StatusType.Vulnerable:
                 // 사라지면서 약점 노출(받는 모든 피해 +스택 x 비율). 반응형이 아니라 다시 터지지 않는다.
@@ -466,12 +468,13 @@ if (isNewlyApplied)
     // ── 피격 훅 (CharacterHealth 가 부른다) ───────────────────────────
 
     /// <summary>
-    /// 직접 피해를 받았을 때 상태이상이 반응하는 지점. 빙결 해제가 여기서 나간다.
-    /// ([26/11] 출혈은 '피격당 추가 피해'에서 '틱 피해'로 바뀌어 여기서 빠졌다 — UpdateStatuses 참조.)
+    /// 직접 피해를 받았을 때 상태이상이 반응하는 지점. 지금은 빙결 해제(파쇄) 하나뿐이다.
+    /// 출혈·취약의 터짐은 여기가 아니라 교대 진입 일격의 TriggerReaction 이 정한다(26/12/04 반응 규칙).
     ///
-    /// [철칙] 상태이상 피해(Fixed 계열)는 여기 못 들어온다 — DamageRules.TriggersBleed 가 막는다.
-    /// 안 그러면 출혈의 +2 가 스스로를 트리거해서 무한 재귀가 난다.
+    /// [철칙] 상태이상 피해(Fixed 계열)는 여기 못 들어온다 — DamageRules.BreaksFreeze 가 막는다.
+    /// 안 그러면 파쇄 자해 피해가 다시 파쇄를 부르는 재귀가 난다.
     /// 같은 이유로 중독 틱이 빙결을 깨지도 않는다(얼려놓자마자 도트가 깨버리면 이상하다).
+    /// 이 타격에 죽은 대상은 CharacterHealth 가 부르지 않는다(막타의 공격자를 지키려고).
     /// </summary>
     public void OnDirectDamageTaken()
     {

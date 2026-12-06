@@ -34,21 +34,8 @@ public class MinionStandbyInfusion
 
     public bool AppliesToSwing(int swingIndex) => swings == SwingFilter.AllSwings || swingIndex == 2;
 
-    public static string StatusLabel(StatusType s)
-    {
-        switch (s)
-        {
-            case StatusType.Stun: return "기절";
-            case StatusType.Freeze: return "빙결";
-            case StatusType.Bleed: return "출혈";
-            case StatusType.Poison: return "중독";
-            case StatusType.BloodPop: return "혈액 튀어오름";
-            case StatusType.Hitstun: return "경직";
-            case StatusType.Vulnerable: return "취약";
-            case StatusType.Exposed: return "약점 노출";
-            default: return "없음";
-        }
-    }
+    // 상태이상 이름은 StatusType의 InspectorName 하나가 원본이다(사본 switch를 두지 않는다). 모르는 값은 열거형 이름 그대로 보인다.
+    public static string StatusLabel(StatusType s) => DesignerInspectorLabels.EnumLabel(typeof(StatusType), s.ToString());
 
     /// <summary>효과 하나의 짧은 설명. 예) "평타 50% 빙결"</summary>
     public string DescribeShort()

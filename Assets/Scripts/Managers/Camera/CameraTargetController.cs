@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 카메라가 실제로 추적할 타겟 오브젝트를 제어합니다.
@@ -49,7 +50,8 @@ public class CameraTargetController : Singleton<CameraTargetController>
 
         Vector3 targetLocalPos;
 
-        if (isAiming && PixelViewport.TryPointerToWorld(Input.mousePosition, out var mouseWorldPos))
+        // 포인터는 Input System(Mouse.current)에서 읽는다. 마우스가 없으면 플레이어 중앙으로 돌아간다.
+        if (isAiming && Mouse.current != null && PixelViewport.TryPointerToWorld(Mouse.current.position.ReadValue(), out var mouseWorldPos))
         {
             // 2. 부모(플레이어) 로컬 공간 기준으로 마우스의 위치(상대적 거리) 계산
             Vector3 localMousePos = playerTransform.InverseTransformPoint(mouseWorldPos);

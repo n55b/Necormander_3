@@ -27,6 +27,8 @@ public sealed partial class RoomWorkshopWindow
 
     private IEnumerable<Entry> Equipment()=>EnsureCatalog().Where(e=>e.source is EquipmentSO);
     private static EquipmentSO Equip(Entry e)=>(EquipmentSO)e.source;
+    // 강화 선택지(초안 먼저, X25-3). 다른 장비를 고르면 그 초안은 live가 아니어서 SO는 저장값이다. 트리·얻는 길·'얻을 수 없음'은 초안 값으로 본다.
+    private static EquipmentSO[] Options(Entry e)=>Refs(e,"upgradeOptions",Equip(e).upgradeOptions);
 
     // 목록: 시작 장비부터 강화 선택지(upgradeOptions) 순서대로 깊이 우선(이미 넣은 항목은 건너뜀 — 부모가 둘이거나 순환이어도 안전),
     // 그다음 어느 장비의 선택지에도 들지 않은 장비를 이름 순 뿌리로, 남은 것 이름 순. 검색·필터가 걸리면 깊이 없이 이름 순.
@@ -45,7 +47,6 @@ public sealed partial class RoomWorkshopWindow
         var rows=Equipment().Where(e=>Match(e) && Pass(e)).ToArray();
         static IOrderedEnumerable<Entry> ByName(IEnumerable<Entry> list)=>list.OrderBy(ContentTitle,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal);
         if(q.Length>0 || equipFilter!="전체") return ByName(rows).ToArray();
-        static EquipmentSO[] Options(Entry e)=>Equip(e).upgradeOptions ?? Array.Empty<EquipmentSO>();
         var bySource=rows.ToDictionary(e=>(ScriptableObject)e.source);
         var tree=new List<Entry>();
         void Add(Entry e,int depth)
@@ -193,7 +194,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"강화");
         y=ObtainRow(detail,y,e);
         y=FieldRow(detail,y,d,"upgradeStage",note:"강화 레벨 = 이 값. 패시브의 단계당 값과 다음 강화 비용이 씁니다");
-        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions",refFilter:x=>UpgradeCandidate(eq,x)),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 3장, 상점당 1회)");
+        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions",refFilter:x=>UpgradeCandidate(eq,x)),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 "+RewardSelectionUI.CardCount+"장, 상점당 1회)");
         if(ItemGrowth is GrowthRegistrySO growth && !Removed(e))
         {   // '시작 장비' 줄: 시작 장비면 안내, 아니면 [시작 장비로](성장 레지스트리 문서를 바로 저장). 삭제 표시된 장비는 숨긴다.
             var row=WorkshopUI.Box(detail,"시작 장비",0,y,DetailW-6,24,Color.clear);
@@ -244,23 +245,24 @@ public sealed partial class RoomWorkshopWindow
         equipRows=null; Draw(page);
         Say("시작 장비를 바꿨습니다 · 다음 새 게임부터");
     }
-    // 시작 장비(바인딩된 성장 레지스트리)에서 강화 선택지를 따라 닿는 장비. 살아 있는 SO(화면이 연 초안 포함)이고 삭제 표시된 장비는 건너뛴다.
+    // 시작 장비(바인딩된 성장 레지스트리)에서 강화 선택지(Options, 초안 먼저)를 따라 닿는 장비. 삭제 표시된 장비는 건너뛴다.
     private HashSet<EquipmentSO> ReachableEquipment()
     {
-        var removed=Equipment().Where(Removed).Select(Equip).ToHashSet();
+        var all=Equipment().ToDictionary(Equip);
+        var removed=all.Values.Where(Removed).Select(Equip).ToHashSet();
         var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>();
         void Visit(EquipmentSO x){ if(x!=null && !removed.Contains(x) && found.Add(x)) queue.Enqueue(x); }
         Visit(ItemGrowth?.startingEquipment);
-        while(queue.Count>0) foreach(var c in queue.Dequeue().upgradeOptions ?? Array.Empty<EquipmentSO>()) Visit(c);
+        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var c in all.TryGetValue(x,out var xe) ? Options(xe) : x.upgradeOptions ?? Array.Empty<EquipmentSO>()) Visit(c); }
         return found;
     }
-    // 이 장비를 강화 선택지로 가진 장비(삭제 표시 제외, 살아 있는 SO). 소환수 Parents와 같다.
-    private Entry[] UpgradeParents(Entry e)=>Equipment().Where(p=>p.source!=e.source && !Removed(p) && Equip(p).upgradeOptions?.Contains(Equip(e))==true).ToArray();
+    // 이 장비를 강화 선택지로 가진 장비(삭제 표시 제외, 초안 먼저). 소환수 Parents와 같다.
+    private Entry[] UpgradeParents(Entry e)=>Equipment().Where(p=>p.source!=e.source && !Removed(p) && Options(p).Contains(Equip(e))).ToArray();
     private HashSet<EquipmentSO> UpgradeAncestors(EquipmentSO eq)
     {
-        var all=Equipment().Select(Equip).ToArray();
+        var all=Equipment().Select(p=>(so:Equip(p),options:Options(p))).ToArray();
         var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>(); queue.Enqueue(eq);
-        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var p in all) if(p.upgradeOptions?.Contains(x)==true && found.Add(p)) queue.Enqueue(p); }
+        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var p in all) if(p.options.Contains(x) && found.Add(p.so)) queue.Enqueue(p.so); }
         return found;
     }
     // 강화 선택지 후보: 다른 장비이고 자기 조상(순환)이 아닌 것. 삭제 표시·이미 든 것은 RefListRow가 뺀다. 부모가 둘이어도 게임 동작은 같다(상점은 착용 장비의 선택지만 본다).
@@ -299,11 +301,11 @@ public sealed partial class RoomWorkshopWindow
         var hand=eq.handAnimationOverride;
         var row=hand==null ? null : Array.Find(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>(),a=>a?.asset==hand);
         lines.Add("손 "+(hand==null ? "기본" : row!=null ? AssetTitle(row) : hand.name));
-        // 다음 강화 비용은 EnhanceShopNPC.CurrentCost와 같은 식(착용 강화 레벨 = 단계). 상점 레지스트리가 없으면 뺀다.
+        // 다음 강화 비용은 EnhanceShopNPC.CurrentCost와 같은 ShopRegistrySO.EnhanceCost(착용 강화 레벨 = 단계). 상점 레지스트리가 없으면 뺀다.
         var next=(eq.upgradeOptions ?? Array.Empty<EquipmentSO>()).Where(o=>o!=null).Select(EquipName).ToArray();
         var shop=ItemShop;
         lines.Add(next.Length==0 ? "최종 장비" :
-            "다음 강화: "+string.Join(", ",next)+(shop!=null ? " · "+(shop.enhanceCost+stage*shop.enhanceCostPerLevel)+" G" : "")+" (상점당 1회)");
+            "다음 강화: "+string.Join(", ",next)+(shop!=null ? " · "+shop.EnhanceCost(stage)+" G" : "")+" (상점당 1회)");
         return string.Join("\n",lines);
     }
 
@@ -315,12 +317,14 @@ public sealed partial class RoomWorkshopWindow
         // 강화 트리: 얻을 수 없음이 맨 앞(목록 요약 ⚠의 첫 경고)이고 선택지 경고가 잇는다.
         if(ItemGrowth!=null && !Removed(e) && !ReachableEquipment().Contains(eq))
             list.Add(("강화 전","얻을 수 없음","시작 장비가 아니고 어느 장비의 강화 선택지에도 닿지 않아 게임에서 얻을 수 없습니다. 다른 장비의 '강화 선택지'에 넣거나 [시작 장비로]를 누르세요."));
-        var options=eq.upgradeOptions ?? Array.Empty<EquipmentSO>();
+        var options=Options(e);
         if(options.Contains(eq)) list.Add(("upgradeOptions","강화 선택지에 자기 자신","강화 선택지에 이 장비 자신이 들어 있습니다. 골라도 같은 장비입니다."));
-        if(options.Any(o=>o==null)) list.Add(("upgradeOptions","강화 선택지에 빈 칸","빈 강화 선택지 칸은 강화 카드에 나오지 않습니다."));
+        // 초안 글자는 빈 칸을 적지 않으므로(Refs가 null을 돌려주지 않는다) 빈 칸은 저장된 배열에서도 본다.
+        if(options.Any(o=>o==null) || (eq.upgradeOptions ?? Array.Empty<EquipmentSO>()).Any(o=>o==null)) list.Add(("upgradeOptions","강화 선택지에 빈 칸","빈 강화 선택지 칸은 강화 카드에 나오지 않습니다."));
         var low=options.Where(o=>o!=null && o!=eq && o.upgradeStage<=eq.upgradeStage).Select(o=>"'"+EquipName(o)+"' 단계 "+o.upgradeStage).ToArray();
         if(low.Length>0) list.Add(("upgradeOptions","선택지 단계가 높지 않음",string.Join(", ",low)+"이(가) 이 장비 단계 "+eq.upgradeStage+"보다 높지 않습니다 · 설명창 단계·강화 비용·강화 연출이 거꾸로 갑니다."));
-        if(options.Count(o=>o!=null)>=4) list.Add(("upgradeOptions","선택지 4개 이상","강화 카드는 3장이라 넷째부터 상점에 나오지 않습니다."));
+        int cards=RewardSelectionUI.CardCount;   // 강화 상점도 보상창 프리팹을 쓴다
+        if(options.Count(o=>o!=null)>cards) list.Add(("upgradeOptions","선택지 "+(cards+1)+"개 이상","강화 카드는 "+cards+"장이라 "+(cards+1)+"번째부터 상점에 나오지 않습니다."));
         if(!variant && string.IsNullOrWhiteSpace(eq.equipmentName)) list.Add(("equipmentName","이름이 비어 있음","강화 상점 카드·설명창의 이름이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
         void Glyphs(string field,string text)
         {

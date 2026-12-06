@@ -1,8 +1,10 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEditor;
@@ -217,6 +219,9 @@ public static class WorkshopMinionCheck
         // 10. 진화: 전사 기본 탭의 진화 형태는 참조 목록 줄(스테퍼 아님) → 무사 × → 후보는 무사 하나(용사·장수는 다른 진화 전이 있음)
         // → 다시 넣으면 원본과 같아 키 없음 → 기사의 진화 전 [열기] → 전사
         Click("소환수 탭/기본"); yield return Frames();
+        // 강화 줄 아래 '강화 카드'는 게임의 강화 카드 문구(MinionEnhance.DescribeNext)이고 게임이 곱하는 대쉬 배율 줄이 있다(X25-19)
+        Require(Texts().Any(t=>t.name=="강화 카드" && t.text=="강화 카드: "+MinionEnhance.DescribeNext(fighter,0) && t.text.Contains("대쉬 피해")),
+            "the enhance card line shows the game's card text with the dash line: "+string.Join(" | ",Texts().Where(t=>t.name=="강화 카드").Select(t=>t.text)));
         var draft=Draft(fighter); var field=draft.byPath["evolutions"];
         var list=Named("evolutions");
         Require(list.Cast<Transform>().Any(c=>c.name=="evolutions/×/0") && list.Find("값")==null,"evolutions is a reference list row, not a stepper");
@@ -230,7 +235,14 @@ public static class WorkshopMinionCheck
         capture?.Invoke("10");
         Click("추가/"+warrior.minionName); yield return Frames();
         Require(!draft.Changed(field) && !draft.Dirty,"adding the warrior back matches the original and leaves no key");
+        // 진화 형태 넷(미저장): 진화 보상 카드는 RewardSelectionUI.CardCount장이라 넷째부터 나오지 않는다는 경고. 기사를 골라 전사 초안이 live가 아니어도
+        // 경고는 초안 값(DraftStore.Pending)으로 본다(X25-6·X25-1). 원소 넷은 후보 고르기로 넣을 수 없어(다른 진화 전이 있음) 초안에 바로 쓴다
+        DraftStore.Set(draft,field,string.Join(",",knightId,warriorId,championId,Id(warlord)));
         yield return Select(knightId);
+        string many="진화 형태 "+(RewardSelectionUI.CardCount+1)+"개 이상";
+        Require(!draft.live && WarningTitles(draft.entry).Contains(many),"four unsaved evolutions warn that the fourth never shows: "+string.Join(",",WarningTitles(draft.entry)));
+        DraftStore.Revert(draft);
+        Require(!draft.Dirty && !WarningTitles(draft.entry).Contains(many),"reverting the fighter drops the warning");
         Click("진화 전/"+draft.entry.Document); yield return Frames();
         Require(Live()==fighter,"the evolves-from button opens the fighter");
         Debug.Log("[Workshop minions] PASS evolution reference list, candidates and evolves-from");
@@ -602,6 +614,14 @@ public static class WorkshopMinionCheck
         values=JObject.Parse(File.ReadAllText(Path.Combine(ProjectContentStore.Root,shown.Document,"parameters.json")));
         Require(!values.ContainsKey("isEvolvedForm") && (string)values["evolutions"]=="" && !((MainMinionDataSO)shown.source).isEvolvedForm,
             "the shown minion keeps the fighter's basic form: "+values.ToString(Newtonsoft.Json.Formatting.None));
+        // 새 기본형은 성장 목록 끝이라 마을 소환수 선택(기본형 앞 CardCount개, MinionSelectNPC.VillagePool)에 들지 않는다. 요약 문장과 경고가 그렇게 말한다(X25-6)
+        Require(!MinionSelectNPC.VillagePool(growth).Contains((MainMinionDataSO)shown.source) && Texts().Any(t=>t.text.StartsWith("보상 카드에만 나옵니다",StringComparison.Ordinal)) &&
+            !Texts().Any(t=>t.text=="마을 소환수 선택·보상 카드에 나옵니다") && WarningTitles(shown).Contains("마을 소환수 선택에 안 나옴"),
+            "the new basic minion does not claim the village pick: "+string.Join(",",WarningTitles(shown)));
+        // 카드 수 상수 = 보상창 프리팹의 카드 수(마을·보상·강화 상점이 같은 프리팹, X20-8·X25-6)
+        var rewardUI=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Reward Selection/RewardSelectionUI.prefab").GetComponentInChildren<RewardSelectionUI>(true);
+        int cards=new SerializedObject(rewardUI).FindProperty("cards").arraySize;
+        Require(cards==RewardSelectionUI.CardCount,"the reward selection prefab has CardCount cards ("+cards+" vs "+RewardSelectionUI.CardCount+")");
         Click("소환수 필터/기본형"); yield return Frames();
         Require(ListRows().Any(r=>r.name=="소환수/"+shown.id) && !ListRows().Any(r=>r.name=="소환수/"+made.id) && Listed(shown.id) && Listed(made.id),
             "the basic filter lists the shown minion and the growth list holds both new minions");
@@ -741,6 +761,14 @@ public static class WorkshopMinionCheck
     }
     // 스킬 보기의 목록 행("스킬/<id>").
     private static Button[] SkillRows()=>ListRows().Where(r=>r.name.StartsWith("스킬/",StringComparison.Ordinal)).ToArray();
+    // 그 소환수의 경고 제목 전부(경고 줄은 첫 경고만 보인다). MinionWarnings는 창의 비공개 메서드라 리플렉션으로 부른다(고르지 않은 소환수도 된다).
+    private static string[] WarningTitles(ProjectParameterBindings.Entry e)
+    {
+        var method=typeof(RoomWorkshopWindow).GetMethod("MinionWarnings",BindingFlags.NonPublic|BindingFlags.Instance);
+        Require(method!=null,"RoomWorkshopWindow.MinionWarnings exists");
+        var list=(List<(string field,string title,string text)>)method.Invoke(Object.FindFirstObjectByType<RoomWorkshopWindow>(),new object[]{e});
+        return list.Select(w=>w.title).ToArray();
+    }
     // 경고 줄의 첫 경고 제목(없으면 "").
     private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름 앞부분(소환수 보기 "소환수/", 스킬 보기 "스킬/").

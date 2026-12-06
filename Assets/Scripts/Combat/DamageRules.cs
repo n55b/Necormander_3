@@ -7,7 +7,7 @@ public static class DamageRules
     /// 방어력을 무시하는가 = '고정피해 성격'인가. 세 경우를 OR 로 묶는다:
     ///   · 속성이 Fixed(순수 고정피해)  · 갈래가 Debuff(아군 상태이상)  · 갈래가 EnemyDebuff(적 상태이상)
     /// Fixed 는 속성 축, Debuff/EnemyDebuff 는 갈래 축이라 두 축을 같이 본다.
-    /// 크리·출혈트리거도 이 하나가 같이 가른다(고정피해는 크리 안 뜨고, 출혈도 안 얹는다 — 무한 재귀 방지).
+    /// 크리·빙결 파쇄도 이 하나가 같이 가른다(고정피해는 크리 안 뜨고, 빙결도 안 깬다 — 파쇄 자해 재귀 방지).
     /// (쉴드는 별개 — 고정피해도 쉴드는 못 뚫는다.)
     /// </summary>
     public static bool IgnoresDefense(DamageInfo info)
@@ -18,8 +18,9 @@ public static class DamageRules
     /// <summary>치명타가 터질 수 있는가. 고정피해엔 안 붙는다.</summary>
     public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info) || info.allowCrit;
 
-    /// <summary>출혈의 추가 피해를 트리거하는가. 고정피해가 스스로를 트리거하면 무한 재귀라 막는다.</summary>
-    public static bool TriggersBleed(DamageInfo info) => !IgnoresDefense(info);
+    /// <summary>이 직접 피해가 빙결을 깨는가(CharacterStatus.OnDirectDamageTaken 관문). 반응 터짐(출혈·취약)과는 무관하다 —
+    /// 터짐은 교대 진입 일격의 TriggerReaction 하나가 정한다. 상태이상 피해(파쇄 자해 포함)는 막아 재귀를 끊는다.</summary>
+    public static bool BreaksFreeze(DamageInfo info) => !IgnoresDefense(info);
 
     /// <summary>유닛의 공격 속성을 직접 피해의 DamageType 으로 옮긴다.</summary>
     public static DamageType FromAttackType(AttackType t)

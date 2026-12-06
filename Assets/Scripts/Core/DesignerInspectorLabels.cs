@@ -139,15 +139,12 @@ FeedbackRecipe.minimumTier|최소 성장 단계|0 기본 / 1 강화 / 2 진화 /
 FeedbackRecipe.scaleWithTier|성장에 따른 강약 적용|성장 단계의 입자 수·거리·강도를 곱합니다.
 FeedbackRecipe.interval|같은 효과 최소 간격|짧은 시간에 몰리는 동일 효과의 출력을 제한합니다.
 FeedbackRecipe.motion|움직임 곡선|가로는 수명 비율, 세로는 진행 비율입니다.
-FeedbackRecipe.sound|추가 효과음|프로젝트에 있는 소리만 연결합니다.
-FeedbackRecipe.volume|추가 효과음 크기|기존 효과음 위에 작게 덧붙입니다.
-FeedbackRecipe.pitchVariation|효과음 음높이 변화|80번을 켜면 이 범위에서 조금씩 달라집니다.
 FeedbackTier.intensity|연출 강도|0은 끄기, 1은 기본 강도입니다. 원본 그림은 확대하지 않습니다.
 FeedbackTier.title|이름|기획자가 찾는 표시 이름입니다.
 FeedbackTier.density|입자 수 배율|원본 프리팹 한도 안에서 적용합니다.
 FeedbackTier.reach|퍼지는 거리 배율|그림 배율은 바꾸지 않습니다.
 FeedbackCatalog.enabled|전체 연출 사용|기존·신규 연출을 함께 켜고 끕니다. 게임 판정과 로딩 완료 대기는 유지합니다.
-FeedbackCatalog.intensity|신규 연출 강도|번호별 연출(01~102) 전체 강도 배율. 0이면 시각 연출을 모두 끕니다. 단일 효과음(sound) 볼륨에도 곱하며, 오디오 묶음(audio) 소리에는 적용하지 않습니다. 기존 연출의 수치는 아래 원본 조절에서 변경합니다.
+FeedbackCatalog.intensity|신규 연출 강도|번호별 연출(01~102) 전체 강도 배율. 0이면 시각 연출을 모두 끕니다. 소리(효과의 소리 묶음)에는 적용하지 않습니다. 기존 연출의 수치는 아래 원본 조절에서 변경합니다.
 FeedbackCatalog.simultaneousBursts|동시에 남길 월드 효과 수|전투가 몰려도 이 수를 넘게 생성하지 않습니다.
 FeedbackCatalog.burstsPerFrame|프레임당 월드 효과 제한|한 프레임에 생성할 최대 효과 수입니다.
 FeedbackCatalog.soundsPerFrame|프레임당 추가 효과음 제한|기존 공격 소리 외에 덧붙이는 소리의 수입니다.
@@ -367,14 +364,12 @@ SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨
 SkillSO.skillSound|시전음|스킬을 쓸 때 냅니다.
 SkillSO.skillSoundVolume|시전음 볼륨||%|100
 PlayerAttackSoundData.attackClips|공격 소리|콤보 공격마다 이 중 하나를 냅니다(직전과 같은 파일은 피함).
-PlayerAttackSoundData.hitClips|적 피격 소리|플레이어 공격이 적에게 맞을 때 냅니다.
 PlayerAttackSoundData.playerHurtClips|플레이어 피격 소리|플레이어가 맞을 때 냅니다.
 PlayerAttackSoundData.pitchIncreasePerCombo|콤보당 음높이 상승|콤보 단계마다 공격 소리 음높이에 더합니다.
 PlayerAttackSoundData.maxPitch|최대 음높이|콤보 음높이 상승의 상한입니다.
 PlayerAttackSoundData.dodgeClips|구르기 소리|연출 '20 대시 출발'에 소리가 있으면 그것이 대신 납니다.
 PlayerAttackSoundData.dodgeVolume|구르기 볼륨|
 PlayerAttackSoundData.attackVolume|공격 볼륨|
-PlayerAttackSoundData.hitVolume|적 피격 볼륨|
 PlayerAttackSoundData.playerHurtVolume|플레이어 피격 볼륨|
 MinionActionSkillSO.hitBoxSize|판정 크기|스킬 판정 상자의 폭·높이(유닛)입니다.|유닛
 MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
@@ -384,8 +379,8 @@ PlayerController.movementAccelerationTime|출발 가속 시간 (초)|이동 입�
 PlayerController.movementSmoothTime|정지 감속 시간 (초)|입력을 놓았을 때 멈추는 부드러움. 작으면 단단하게 멈추고, 크면 미끄러지는 느낌입니다.
 PlayerController.movementTurnTime|방향 전환 시간 (초)|반대 방향 입력에 반응하는 시간. 작으면 빠르게 꺾입니다.
 PlayerController.cornerSlideDistance|모서리 비키기 거리 (유닛)|걷다가 벽·사물 모서리에 이 거리 이하로만 걸리면 멈추지 않고 옆으로 비켜 지나갑니다. 0이면 끕니다. 벽·물은 뚫지 않습니다.
-PlayerController.dashSpeed|일반 대시 속도 (유닛/초)|대시 이동 속도. 총 거리는 속도와 지속 시간의 영향을 함께 받습니다.
-PlayerController.dashDuration|일반 대시 지속 시간 (초)|대시 동작의 전체 시간. 속도와 함께 조절합니다.
+MeleeDodgeController.dashSpeed|일반 대시 속도 (유닛/초)|대시 이동 속도. 총 거리는 속도와 지속 시간의 영향을 함께 받습니다.
+MeleeDodgeController.dashDuration|일반 대시 지속 시간 (초)|대시 동작의 전체 시간. 속도와 함께 조절합니다.
 PlayerController.attackDashSpeed|평타 준비 이동 속도 (유닛/초)|공격 모션 전에 입력 방향으로 움직입니다. 속도와 시간을 곱하면 기본 이동 거리가 됩니다.
 PlayerController.attackDashDuration|평타 준비 이동 시간 (초)|이동 입력이 있는 평타에서 공격 모션 전 이동에 쓰는 시간입니다.
 MeleeCombatController.comboResetTime|콤보 유지 시간 (초)|다음 평타를 이어갈 수 있는 시간입니다. 끊기면 첫 타부터 다시 시작합니다.

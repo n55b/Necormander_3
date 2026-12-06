@@ -184,12 +184,19 @@ public class DialogueTableSO : ScriptableObject
                 if (!string.IsNullOrEmpty(code)) return code;
             }
         }
-        catch
+        catch (System.Exception e)
         {
-            // 로컬라이제이션 초기화 전이면 조용히 기본값으로 간다.
+            // 설정 누락·패키지 예외도 기본값으로 가되, 기록 없이 ko로 떨어지면 '영어인데 대사가 한국어'를 추적할 수 없어 SO마다 한 번 남긴다(C-152).
+            if (!_localeErrorLogged)
+            {
+                _localeErrorLogged = true;
+                Debug.LogException(e, this);
+            }
         }
         return fallbackLocale;
     }
+
+    [System.NonSerialized] private bool _localeErrorLogged;
 
     /// <summary>
     /// 논리 칸 이름 하나를 실제 칸 번호로 푼다.

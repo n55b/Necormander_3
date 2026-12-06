@@ -245,9 +245,11 @@ public class BaseHitBox : MonoBehaviour
             bool wasFrozen = IsTargetFrozen(hit, damageable); // 빙결은 피격 즉시 풀리므로 때리기 전에 읽는다
             Vector3 impactPosition = ImpactPosition(hit, hitEffectPrefab);
             Transform impactTarget = hit.transform;
-            if (DealContactDamage(damageable) && (pulseContacts.Count <= 12 || ReservePulseImpact(impactPosition, spacing)))
+            // onHitEnemy(끌어당김·밀치기·현현 추가 상태이상)는 실제로 맞았을 때만 — 무적·회피·사망을 뚫으면 안 된다.
+            bool landed = DealContactDamage(damageable);
+            if (landed && (pulseContacts.Count <= 12 || ReservePulseImpact(impactPosition, spacing)))
                 SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
-            if (damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch);
+            if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch);
         }
         _damageInfo.pulseTargetCount = 0;
         pulseContacts.Clear();
@@ -471,14 +473,12 @@ public class BaseHitBox : MonoBehaviour
                     Transform impactTarget = col.transform;
                     _damageInfo.impactPulse = n;
                     PrepareTriggerFeedback();
-                    if (DealContactDamage(damageable) && ShowTriggerImpact(impactPosition))
+                    bool landed = DealContactDamage(damageable);
+                    if (landed && ShowTriggerImpact(impactPosition))
                         SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
                     _tickCount[damageable] = n + 1;
 
-                    if (damageable is CharacterHealth ch)
-                    {
-                        _onHitEnemy?.Invoke(ch);
-                    }
+                    if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch); // 맞았을 때만(펄스와 같은 규칙)
                 }
             }
             else
@@ -491,13 +491,11 @@ public class BaseHitBox : MonoBehaviour
                     Vector3 impactPosition = ImpactPosition(col, hitEffectPrefab);
                     Transform impactTarget = col.transform;
                     PrepareTriggerFeedback();
-                    if (DealContactDamage(damageable) && ShowTriggerImpact(impactPosition))
+                    bool landed = DealContactDamage(damageable);
+                    if (landed && ShowTriggerImpact(impactPosition))
                         SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
-                    
-                    if (damageable is CharacterHealth ch)
-                    {
-                        _onHitEnemy?.Invoke(ch);
-                    }
+
+                    if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch); // 맞았을 때만(펄스와 같은 규칙)
                 }
             }
         }

@@ -37,11 +37,21 @@ public sealed partial class RoomWorkshopWindow
     // 삭제 표시: 연 초안이 있으면 초안, 없으면 디스크.
     private static bool Removed(Entry e)=>DraftStore.Find(e.Document) is DraftStore.Draft d ? ProjectStructure.IsRemoved(d.files) :
         File.Exists(Path.Combine(ProjectContentStore.Root,e.Document,ProjectStructure.RemovedFile));
+    // 상점 구매가: 바인딩된 상점 레지스트리(DATA 적용분). 제작실에는 GameManager가 없어 ItemSO.Price는 옛 기본표(ItemTierRules.PRICE)로 떨어진다.
+    private static int ItemPrice(ItemTier tier)=>ItemShop is ShopRegistrySO shop ? shop.ItemPrice(tier) : ItemTierRules.Price(tier);
+    // 등장·최대 보유·상점 진열(초안 먼저, X25-4). 표에서 고른 행 밖의 항목을 고치면 그 초안은 live가 아니어서 SO는 저장값이다.
+    private static bool ItemReward(Entry e)=>PendingOn(e,"availableAsReward",((ItemSO)e.source).availableAsReward);
+    private static bool ItemInShop(Entry e)
+    {
+        var shop=ItemShop; if(shop==null) return false;
+        return DraftStore.Find(e.Document) is DraftStore.Draft d ? ProjectStructure.IsMember(d.files,e.source,shop,"itemPool") : shop.itemPool.Contains((ItemSO)e.source);
+    }
     // ItemAuthoring의 경고 + 화면 글꼴(정적 아틀라스)에 없는 글자.
     private static List<ItemAuthoring.Warning> ItemWarnings(Entry e)
     {
         var item=(ItemSO)e.source;
-        var list=ItemAuthoring.Warnings(item,ItemGrowth,ItemShop);
+        int? maxStack=DraftStore.Pending(e.Document,"maxStack") is string stack ? Math.Max(1,(int)Number(stack)) : null;
+        var list=ItemAuthoring.Warnings(item,ItemGrowth,ItemShop,ItemReward(e),maxStack,ItemInShop(e));
         void Glyphs(string field,string text)
         {
             string missing=PixelText.MissingGlyphs(text);
@@ -209,14 +219,15 @@ public sealed partial class RoomWorkshopWindow
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveItem,true);
         save.interactable=d.Blocked==null; HintOn(save,SaveHint);
     }
-    // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작 > 꺼짐(보상·상점 모두 없음) > 새(새 콘텐츠).
+    // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작 > 꺼짐(등장 꺼짐: 보상·상점 모두 안 나옴 = RewardProcessor.CanOfferItem) > 새(새 콘텐츠).
+    // 상점 진열인데 등장이 꺼졌으면 ItemAuthoring 경고가 먼저 ⚠로 보인다. 주머니 한도는 CanOfferItem과 달리 보지 않는다(시험 중 깜빡이지 않게).
     private static string ItemSummary(Entry e)
     {
-        var i=(ItemSO)e.source; var shop=ItemShop;
+        var i=(ItemSO)e.source;
         int warnings=ItemWarnings(e).Count;
         if(warnings>0) return "⚠"+warnings;
         if(ItemGrowth?.startingItem==i) return "시작";
-        if(!i.availableAsReward && (shop==null || !shop.itemPool.Contains(i))) return "꺼짐";
+        if(!ItemReward(e)) return "꺼짐";
         return IsItemVariant(e) ? "새" : "";
     }
     private static (bool,bool) ItemBadge(Entry e)
@@ -279,7 +290,7 @@ public sealed partial class RoomWorkshopWindow
         y=FieldRow(detail,y,d,"tier",choices:new[]{"1","2","3","4"},redraw:true);
         if(ChildNamed(detail,"tier") is RectTransform tierRow)
         {
-            var price=WorkshopUI.Label(tierRow,item.Price+" G",212,0,26,22,8);
+            var price=WorkshopUI.Label(tierRow,ItemPrice(item.tier)+" G",212,0,26,22,8);
             price.color=item.TierColor; price.overflowMode=TextOverflowModes.Overflow;
         }
         y=FieldRow(detail,y,d,"maxStack");
@@ -563,7 +574,7 @@ public sealed partial class RoomWorkshopWindow
             var group=content.GetChild(content.childCount-1);   // 방금 만든 묶음(이름에 '/'가 있어 Find로 찾지 않는다). 고르지 않은 칸은 등급 색 글자
             for(int t=0;t<group.childCount;t++)
                 if(tiers[t]!=tier.ToString()) group.GetChild(t).GetComponentInChildren<TMP_Text>().color=ItemTierRules.TierColor((ItemTier)Enum.Parse(typeof(ItemTier),tiers[t]));
-            WorkshopUI.Label(content,ItemTierRules.Price(tier)+" G",230,y,36,20,8);
+            WorkshopUI.Label(content,ItemPrice(tier)+" G",230,y,36,20,8);
             var max=d.byPath["maxStack"];
             WorkshopUI.Stepper(content,"표/"+e.id+"/maxStack",268,y+1,68,()=>Number(d.Value(max)),v=>Write("maxStack",Format(max,v)),1,max.min,max.max);
             WorkshopUI.Toggle(content,"표/"+e.id+"/availableAsReward",338,y+1,42,()=>On(d.Value(d.byPath["availableAsReward"])),on=>Write("availableAsReward",on.ToString()));
@@ -573,7 +584,8 @@ public sealed partial class RoomWorkshopWindow
                 }));
             WorkshopUI.Label(content,item.EffectSummary(1).Replace("\n"," · "),428,y,164,20,8).overflowMode=TextOverflowModes.Truncate;
             int warnings=ItemWarnings(e).Count;
-            WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",596,y,22,20,8).alignment=TextAlignmentOptions.Center;
+            var count=WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",596,y,22,20,8);
+            count.alignment=TextAlignmentOptions.Center; count.name="표/"+e.id+"/⚠";   // 검사가 행의 경고 수를 읽는다
         }
     }
 

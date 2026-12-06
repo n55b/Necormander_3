@@ -21,12 +21,15 @@ public partial class PlayerController
                 _melee.ReleaseAttackInput();
             }
             PopupSystem.HideInteractionIcon();
+            // 문 트리거·대화·제작실이 막으면 진행 중인 대쉬도 여기서 끝난다. 그대로 두면 순간이동 뒤에도 옛 방 목적지로 끌려가고
+            // 무적과 Player_Dash 레이어가 남는다. 대쉬 잠금이 풀려야 아래 Idle 전환이 바로 이어지므로 잠금 검사보다 앞에 둔다.
+            if (_dodgeController != null) _dodgeController.CancelDash();
             // 차단 중에는 Update의 Idle 전환도 멈춘다. 페이드 시작 전에 걷기를 끝낸다.
-            // 공격/대쉬의 애니메이션 잠금이나 사망 모션은 덮어쓰지 않는다.
-            if (canChangeState && idleState != null && (stat == null || !stat.IsDead))
+            // 공격의 애니메이션 잠금이나 사망 모션은 덮어쓰지 않는다.
+            if (canChangeState && (stat == null || !stat.IsDead))
             {
                 ResetWalkAnimSpeed();
-                TransitionToState(idleState);
+                SetWalkingAnim(false);
             }
         }
         else if (stat != null && !stat.IsDead)
@@ -89,9 +92,7 @@ public partial class PlayerController
         else if (context.canceled) EndInteraction();
     }
 
-    // Retained for serialized PlayerInput events authored with the old pouch action.
-    public void OnPouch(InputAction.CallbackContext context) { }
-
+    // V: 주머니(PouchUI)를 열고 닫는다. 이름은 옛 젬 트리 액션(GemTree)의 것이며 PlayerInput m_MethodName에 직렬화돼 바꾸지 않는다.
     public void OnGemTree(InputAction.CallbackContext context)
     {
         if (!context.performed || !HasLivingInputTarget) return;
@@ -99,6 +100,7 @@ public partial class PlayerController
         PouchUI.Instance?.SetOpen(!PouchUI.IsOpen);
     }
 
+    // C: 장착 정보 창(SkillExplainUI)을 토글한다. 이름은 PlayerInput m_MethodName에 직렬화돼 바꾸지 않는다.
     public void OnHandSlot(InputAction.CallbackContext context)
     {
         if (!HasLivingInputTarget) return;

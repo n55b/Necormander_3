@@ -91,12 +91,18 @@ public static class HealingFeedbackValidation
         Expect(.5f, "연속 회복을 중복 합산하지 않음");
         wait = Wait(1.1f); while (wait.MoveNext()) yield return null;
         Expect(.75f, "연속 회복 완료");
+        // 회복 글자·섬광·소리는 TakeHealEvent·OnHeal을 듣는다: 실제 회복량만, 만피에서는 아무것도 내지 않는다.
+        int healEvents = 0, healPulses = 0; float shownHeal = 0;
+        health.TakeHealEvent += amount => { healEvents++; shownHeal = amount; };
+        health.OnHeal += () => healPulses++;
         health.SetHP(95); health.Heal(20);
+        Require(healEvents == 1 && healPulses == 1 && Mathf.Approximately(shownHeal, 5), $"초과 회복 글자는 실제 회복량 5 ({shownHeal})");
         Expect(.95f, "초과 회복은 실제 5만 보류");
         wait = Wait(1.1f); while (wait.MoveNext()) yield return null;
         Expect(1f, "최대 체력 제한");
-        int cursor = Get<int>(overlay, "cursor"); health.Heal(10);
+        int cursor = Get<int>(overlay, "cursor"); healEvents = healPulses = 0; health.Heal(10);
         Require(cursor == Get<int>(overlay, "cursor"), "만피에서 구슬 생성 없음");
+        Require(healEvents == 0 && healPulses == 0, $"만피 회복은 글자·섬광·소리 이벤트 없음 ({healEvents}/{healPulses})");
 
         health.SetHP(40); health.Heal(10); health.SetHP(35);
         Expect(.35f, "비행 중 피격은 즉시 반영");

@@ -110,6 +110,9 @@ internal static class DraftStore
     }
     // 열지 않고 찾는다(목록의 미저장·삭제 표시).
     internal static Draft Find(string document)=>drafts.TryGetValue(document,out var d) ? d : null;
+    // 초안 먼저 읽기(X25-1): 이 문서에 초안이 있으면 그 칸의 초안 값(Draft.Value: 바꾼 값, 아니면 원본값), 없으면 null(호출자는 살아 있는 SO를 읽는다).
+    // live가 아닌 미저장 초안은 SO에 없으므로 목록 요약·경고·트리는 이 값을 먼저 본다. 묶이지 않은 원본 참조는 "(기존 연결)"이라 참조 해석은 호출자가 막는다.
+    internal static string Pending(string document,string path)=>Find(document) is Draft d && d.byPath.TryGetValue(path,out var f) ? d.Value(f) : null;
     // 영구 삭제한 변형처럼 SO가 사라진 초안을 되돌리지 않고 버린다.
     internal static void Forget(string document){ if(drafts.Remove(document,out var d)){ previewed.Remove(d); pending.Remove(d); } Write(document,null); }
 

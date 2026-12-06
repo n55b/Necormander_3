@@ -30,9 +30,21 @@ public class FloorProceedPortal : MonoBehaviour, IInteractable
         gameObject.layer = interactableLayer != -1 ? interactableLayer : Layers.Default;
     }
 
-    private void Start()
+    /// <summary>
+    /// 엘리트·보스 방이 클리어되면 다음 층 포탈을 연다. 방 안에 미리 놓은 포탈이면 켜고, 프리팹이면 방 중앙에 만들고,
+    /// 비어 있으면 이 컴포넌트만 단 포탈을 방 중앙에 만든다.
+    /// </summary>
+    internal static void OpenFor(GameObject portalObject, RoomInstance room)
     {
-        Debug.Log("<color=purple>[FloorProceedPortal]</color> Initialized. Ready for interaction.");
+        Vector3 center = room.transform.position + (Vector3)room.centerOffset;
+        if (portalObject == null)
+        {
+            var portal = new GameObject("FloorProceedPortal");
+            portal.transform.position = center;
+            portal.AddComponent<FloorProceedPortal>();
+        }
+        else if (portalObject.scene.IsValid()) portalObject.SetActive(true);
+        else Instantiate(portalObject, center, Quaternion.identity);
     }
 
     public bool Interact(GameObject interactor)

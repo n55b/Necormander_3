@@ -24,6 +24,7 @@ public static class PlayerControlPlayModeCheck
         Vector2 lastSwingPosition = Vector2.zero;
         Vector2 lastSwingVisualPosition = Vector2.zero;
         Vector2 lastSwingVelocity = Vector2.zero;
+        string swingBoxTeam = null;
         void OnSwing(int index)
         {
             swings.Add(index);
@@ -31,6 +32,7 @@ public static class PlayerControlPlayModeCheck
             lastSwingPosition = body.position;
             lastSwingVisualPosition = player.transform.position;
             lastSwingVelocity = body.linearVelocity;
+            swingBoxTeam ??= PlayerHitboxTeamProblem(melee);
         }
         melee.OnAttackExecuted += OnSwing;
         void Keys(params Key[] keys) => pad.Keys(keys);
@@ -92,6 +94,7 @@ public static class PlayerControlPlayModeCheck
                 $"directional step is complete at swing start: {step}, velocity={lastSwingVelocity}");
             Require(Vector2.Distance(lastSwingVisualPosition, lastSwingPosition) < .04f && melee.IsAimingAttack,
                 "the interpolated body has reached the step endpoint before the swing");
+            Require(swingBoxTeam == "", "player swing hitbox is an ally box: " + swingBoxTeam);
             Vector2 swingAim = melee.CurrentAttackDir;
             float facing = player.transform.localScale.x;
             float normalSpeed = player.Stat.MOVESPEED;
@@ -161,6 +164,9 @@ public static class PlayerControlPlayModeCheck
 
             var overlap = VerifyHitDashOverlap(player, dodge, Keys);
             while (overlap.MoveNext()) yield return overlap.Current;
+            var lifecycle = VerifyDashLifecycle(player, dodge);
+            while (lifecycle.MoveNext()) yield return lifecycle.Current;
+            VerifyPointerAim(camera, pad, player);
 
             var target = GameObject.Find("Enemy Scarecrow");
             Require(target != null, "village scarecrow exists");
@@ -337,6 +343,114 @@ public static class PlayerControlPlayModeCheck
             duration.SetValue(player, savedDuration);
             if (health.CurHP < hp) health.Heal(hp - health.CurHP);
         }
+    }
+
+    // X16-2c: 플레이어 평타 판정은 아군 상자다. 아군 색으로 칠하고 적 공격 예고(ThreatCue 윈드업)를 돌리지 않는다.
+    // 휘두르는 순간(OnAttackExecuted) 부른다. 판정창이 지나면 상자가 사라지기 때문이다. 문제가 없으면 빈 문자열이다.
+    private static string PlayerHitboxTeamProblem(MeleeCombatController melee)
+    {
+        var box = VerifyKit.Field(typeof(MeleeCombatController), "_activeHitbox").GetValue(melee) as BaseHitBox;
+        if (box == null) return "no live hitbox at the swing";
+        if ((bool)VerifyKit.Field(typeof(BaseHitBox), "threatWindup").GetValue(box)) return "the box runs the enemy threat cue";
+        var config = Resources.Load<HitBoxColorConfigSO>("HitBoxColorConfig");
+        // 설정 에셋이 없을 때의 값은 BaseHitBox.ApplyTeamColor의 폴백 색과 같다.
+        Color outline = config != null ? config.allyOutline : new Color(0.2f, 0.6f, 1f, 1f);
+        Color fill = config != null ? config.allyFill : new Color(0.2f, 0.6f, 1f, 0.35f);
+        foreach (var renderer in box.GetComponentsInChildren<SpriteRenderer>(true))
+            if (renderer.color != outline && renderer.color != fill) return $"{renderer.name} is not ally coloured ({renderer.color})";
+        return "";
+    }
+
+    // X18-0(c): 대쉬의 시작·끝·취소가 한 벌의 정리를 지나는지 실제 프리팹으로 본다.
+    // ① 문 차단 ② 대쉬 컴포넌트 비활성화 ③ 사망 처리가 대쉬를 끊고(무적·Player_Dash 레이어까지 회수),
+    // ④ 피격 밀림 직후의 대쉬가 속도를 갖고 ⑤ 대쉬 모션은 직전 공격 배속과 무관하게 1배속이다.
+    private static IEnumerator VerifyDashLifecycle(PlayerController player, MeleeDodgeController dodge)
+    {
+        var health = player.Stat.Health;
+        var body = player.GetComponent<Rigidbody2D>();
+        var hurtTime = VerifyKit.Field(typeof(PlayerController), "hurtTime");
+        var animator = (Animator)VerifyKit.Field(typeof(PlayerController), "BodyAnimator").GetValue(player);
+        var dashEnd = VerifyKit.Field(typeof(MeleeDodgeController), "_dashEndPosition");
+        bool Stopped() => !player.IsDashing && !health.Invincible && player.gameObject.layer != Layers.PlayerDash;
+        string State() => $"dashing={player.IsDashing}, invincible={health.Invincible}, layer={LayerMask.LayerToName(player.gameObject.layer)}";
+        void Dash(string label)
+        {
+            dodge.RefillCharges();
+            Require(dodge.TryDash(Vector2.right, 1f) && player.IsDashing, label + " starts");
+        }
+
+        var wait = Until(Stopped, "player is idle and vulnerable before the dash lifecycle cases");
+        while (wait.MoveNext()) yield return wait.Current;
+
+        // ① 문 트리거가 입력을 막으면 대쉬가 그 자리에서 끝난다(순간이동 뒤 옛 방 목적지로 끌려가지 않는다).
+        Dash("dash before a door block");
+        var steps = FixedSteps(1);
+        while (steps.MoveNext()) yield return steps.Current;
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Door);
+        try
+        {
+            Require(Stopped(), "a door input block ends the dash: " + State());
+            Vector2 at = body.position;
+            steps = FixedSteps(3);
+            while (steps.MoveNext()) yield return steps.Current;
+            Require(Vector2.Distance(at, body.position) < .001f,
+                $"the blocked dash does not keep sliding: moved {Vector2.Distance(at, body.position):F4}");
+        }
+        finally { player.SetInputBlocked(false, PlayerController.InputBlockOwner.Door); }
+
+        // ② 컴포넌트를 끄면 FixedUpdate가 멈추므로 끄는 순간 정리해야 무적과 레이어가 남지 않는다.
+        Dash("dash before disabling the dodge");
+        dodge.enabled = false;
+        try { Require(Stopped(), "disabling the dodge ends the dash: " + State()); }
+        finally { dodge.enabled = true; }
+
+        // ③ 사망 처리. 살아 있는 플레이어에 부르므로 깜빡임 무적 정리(코루틴이 있을 때만)만 함께 돈다.
+        Dash("dash before death");
+        VerifyKit.Method(typeof(PlayerController), "HandleDeath").Invoke(player, null);
+        Require(Stopped(), "death ends the dash: " + State());
+
+        // ④ 피격 밀림(0.12초) 중에 대쉬하면 대쉬가 속도를 갖고 밀림은 버린다.
+        Require(player.ReactToHit(Vector2.left), "a hit pushes the idle player");
+        Vector2 from = body.position;
+        Dash("dash right after the hit push");
+        float planned = ((Vector2)dashEnd.GetValue(dodge) - from).x;
+        steps = FixedSteps(1);
+        while (steps.MoveNext()) yield return steps.Current;
+        float pushLeft = (float)hurtTime.GetValue(player);
+        Require(pushLeft == 0f && (planned < .01f || body.position.x > from.x),
+            $"the dash owns velocity over the hit push: hurtTime={pushLeft}, moved={body.position.x - from.x:F4}, planned={planned:F3}");
+        wait = Until(() => !player.IsDashing, "the dash after the hit push ends");
+        while (wait.MoveNext()) yield return wait.Current;
+
+        // ⑤ 걷기·공격 배속이 대쉬 모션에 남지 않는다.
+        player.SetAttackAnimSpeed(2.5f);
+        Dash("dash after a fast animation speed");
+        Require(Mathf.Abs(animator.speed - 1f) < .01f, $"the dash pose plays at 1x: speed={animator.speed}");
+        wait = Until(() => !player.IsDashing, "the 1x dash ends");
+        while (wait.MoveNext()) yield return wait.Current;
+    }
+
+    // 이 검사는 에디터 갱신이 돌리는 반복자라 WaitForFixedUpdate가 물리 한 걸음을 보장하지 않는다.
+    // 물리 시간(Time.fixedTime)이 n걸음 나아갈 때까지 기다린다.
+    private static IEnumerator FixedSteps(int n)
+    {
+        float until = Time.fixedTime + (n - .5f) * Time.fixedDeltaTime;
+        for (int guard = 0; Time.fixedTime < until && guard < 600; guard++) yield return null;
+        Require(Time.fixedTime >= until, $"physics advanced {n} fixed step(s)");
+    }
+
+    // X04-3·4: 조준은 Input System 포인터(Mouse.current)를 읽어 가상 마우스도 닿는다.
+    // 포인터가 조준 원점과 겹치면 0을 돌려 호출자(MinionActionSkillSO)의 대상 방향 폴백이 돈다.
+    private static void VerifyPointerAim(Camera camera, VirtualInput pad, PlayerController player)
+    {
+        Vector2 origin = player.transform.position;
+        pad.ClickWorld(camera, false, origin + Vector2.right * 2f);
+        Vector2 aim = SkillCombatUtil.GetAimDir(origin);
+        Require(aim.x > .9f, $"skill aim reads the Input System pointer: aim={aim}, pointer={pad.pointer}");
+        pad.ClickWorld(camera, false, origin);
+        Require(PixelViewport.TryPointerToWorld(pad.pointer, out var under), "the pointer over the player maps to the world");
+        aim = SkillCombatUtil.GetAimDir(under);
+        Require(aim == Vector2.zero, $"a pointer on the aim origin returns zero for the target fallback: aim={aim}");
     }
 
     private static IEnumerator Until(Func<bool> condition, string label)

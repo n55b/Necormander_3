@@ -151,27 +151,30 @@ public static class WorkshopSoundCheck
         Require(ui.windows.Count==windows && !uiDraft.Dirty && window.CheckGroup.StartsWith(uiDoc+"|#",StringComparison.Ordinal),"[이 창 빼기] removes it again");
         Debug.Log("[Workshop sound] PASS UI cards, add and remove a window");
 
-        // 8. 게임 행동: 첫 행 '전체'(soundsPerFrame), 소리 있는 효과가 그다음 · 옛 단일 효과음 효과의 '지금: 단일' → 묶음에 파일 → '지금: 묶음'·단일 이유 '묶음이 대신 납니다' → Ctrl+Z
+        // 8. 게임 행동: 첫 행 '전체'(soundsPerFrame), 소리 묶음에 파일이 있는 효과가 그다음 · 조용한 효과의 묶음에 파일 → 소리 있는 행 순위 → Ctrl+Z
+        //    (행은 보기·검색·저장 때만 다시 만들어 값을 고쳐도 움직이지 않는다. 순위는 그 보기의 rank로 본다.)
         Click("소리 보기/게임 행동"); yield return Frames();
         var rows=window.CheckGroups;
         Require(rows.Length>1 && rows[0].title=="전체" && rows[0].paths.SequenceEqual(new[]{"soundsPerFrame"}),"the action view starts with the whole-catalog row");
-        var single=feedback.effects.First(r=>r!=null && r.sound!=null && !r.audio.HasClip && !string.IsNullOrEmpty(r.id));
-        string effect="effects/@"+Uri.EscapeDataString(single.id);
-        bool Silent(string group)=>feedback.effects.FirstOrDefault(x=>x!=null && "effects/@"+Uri.EscapeDataString(x.id ?? "")==group) is FeedbackRecipe recipe &&
-            recipe.sound==null && !recipe.audio.HasClip;
-        int sounding=Array.FindIndex(rows,g=>g.key==effect), silent=Array.FindIndex(rows,g=>Silent(g.key));
-        Require(sounding>0 && (silent<0 || sounding<silent),"effects with sound come before silent ones ("+sounding+" < "+silent+")");
+        string EffectKey(FeedbackRecipe r)=>"effects/@"+Uri.EscapeDataString(r.id ?? "");
+        FeedbackRecipe RecipeOf(string group)=>feedback.effects.FirstOrDefault(x=>x!=null && EffectKey(x)==group);
+        int lastSounding=Array.FindLastIndex(rows,g=>RecipeOf(g.key) is FeedbackRecipe r && r.audio.HasClip);
+        int firstSilent=Array.FindIndex(rows,g=>RecipeOf(g.key) is FeedbackRecipe r && !r.audio.HasClip);
+        Require(lastSounding>0 && (firstSilent<0 || lastSounding<firstSilent),"effects with sound come before silent ones ("+lastSounding+" < "+firstSilent+")");
+        Require(rows.All(g=>g.paths.All(path=>path=="soundsPerFrame" || path.Split('/')[2]=="audio")),"the action view shows only sound-group fields (no retired single-sound rows)");
+        var quiet=feedback.effects.First(r=>r!=null && !r.audio.HasClip && !string.IsNullOrEmpty(r.id) && rows.Any(g=>g.key==EffectKey(r)));
+        string effect=EffectKey(quiet);
+        var actionView=RoomWorkshopWindow.SoundViews.First(v=>v.name=="게임 행동");
+        var feedbackDraft=Draft(feedback);
+        Require(actionView.rank(feedbackDraft,effect)==2,"a silent effect ranks with the silent rows");
         yield return Select(feedbackDoc+"|"+effect);
-        Require(Label(effect+"/지금").text.EndsWith("지금: 단일",StringComparison.Ordinal),"the single-sound effect plays its single sound now");
         Click(effect+"/audio/clips/추가"); yield return Frames();
         Press(PickerRows().First()); yield return Frames();
-        Require(Label(effect+"/지금").text.EndsWith("지금: 묶음",StringComparison.Ordinal) && Label(effect+"/단일/이유").text=="묶음이 대신 납니다",
-            "a clip in the group replaces the single sound: "+Label(effect+"/단일/이유").text);
+        Require(quiet.audio.HasClip && actionView.rank(feedbackDraft,effect)==1,"a clip in the group makes the effect a sounding row");
         capture?.Invoke("8");
-        var feedbackDraft=Draft(feedback);
         for(int n=0;n<2 && feedbackDraft.Dirty;n++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(!feedbackDraft.Dirty && !single.audio.HasClip,"Ctrl+Z empties the group again");
-        Debug.Log("[Workshop sound] PASS action view order and single-sound note");
+        Require(!feedbackDraft.Dirty && !quiet.audio.HasClip && actionView.rank(feedbackDraft,effect)==2,"Ctrl+Z empties the group again");
+        Debug.Log("[Workshop sound] PASS action view order and sound-group ranking");
 
         // 9. 새 프로필: Fighter [새 프로필] → 'QA 소리' → 변형 폴더(template = Fighter) → 쓰는 소환수 전사 → 기본 탭 소리 프로필 = QA 소리 → 저장 → QA 소리의 쓰는 소환수에 전사
         //    · ProfileFor(전사, Fighter) = QA 소리 · 빈 오브젝트의 사운드 세트로 평타 적중 소리 → 재생 기록 첫 줄 · 시험 F6(전사 칸 1) → F7 소리 탭에 기록 → 편집으로

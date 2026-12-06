@@ -220,6 +220,8 @@ if ((Want @('Baseline', 'Combat'))) {
     Invoke-EditorCheck 'BoneMasterCombatCheck.VerifyMotionTiming'
     Invoke-EditorCheck 'BoneMasterCombatCheck.VerifyMinionTargetRegistration'
     Invoke-EditorCheck 'CriticalItemsCheck.Run'
+    # 제작실 '게임이 읽지 않는 능력치 조합' 표(ItemAuthoring)가 CharacterStat 게터와 맞는지(X25-21)
+    Invoke-EditorCheck 'StatReadRuleCheck.Run'
     # 배치 모드에서 가상 입력이 도착하지 않으면 직접 호출로 바뀌어 exit 1이 난다. 그 경우 이 줄을 다시 빼고 이유를 작업_검증.md에 남긴다
     # (직접 호출은 입력 경로 검증으로 세지 않는다).
     Invoke-EditorCheck 'SummonCombatPlaytest.RunIsolated' -PlayMode

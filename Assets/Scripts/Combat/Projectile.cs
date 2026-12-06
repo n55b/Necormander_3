@@ -35,6 +35,13 @@ public class Projectile : MonoBehaviour
         isRanged: true, hitFrom: HitFromPoint);
 
     protected System.Collections.Generic.HashSet<Collider2D> _ignoredColliders = new System.Collections.Generic.HashSet<Collider2D>();
+    // 한 번 맞히면 끝. Destroy 는 프레임 끝이라 같은 스텝에 겹친 두 대상이 둘 다 맞던 것을 막는다.
+    private bool _consumed;
+    private Collider2D _collider;
+    // 겹침·쓸기 결과는 즉시 소비하므로 모든 투사체가 함께 쓴다(Update·Init 은 메인 스레드에서 차례로 돈다).
+    private static readonly Collider2D[] OverlapHits = new Collider2D[20];
+    private static readonly System.Collections.Generic.List<RaycastHit2D> SweepHits = new System.Collections.Generic.List<RaycastHit2D>(8);
+    private static readonly System.Comparison<RaycastHit2D> ByDistance = (a, b) => a.distance.CompareTo(b.distance);
 
     /// <summary>
     /// 피격 방향 호환 정보. 충돌점 대신 비행 방향을 되짚어 발사자와 비행 방향이 다른 유도탄도 표현한다.
@@ -91,37 +98,23 @@ public class Projectile : MonoBehaviour
         if (playLaunchSound) PolishFeedback.PlaySound(launchSound, transform.position);
 
         // 초기 겹쳐 있는 콜라이더 오버랩 체크
-        Collider2D myCol = GetComponent<Collider2D>();
-        graze.Arm(myCol, _targetLayer, damage, projectile: true);
-        if (myCol != null)
+        _collider = GetComponent<Collider2D>();
+        graze.Arm(_collider, _targetLayer, damage, projectile: true);
+        if (_collider != null)
         {
             ContactFilter2D filter = new ContactFilter2D();
             filter.useTriggers = true;
 
-            Collider2D[] results = new Collider2D[20];
-            int count = myCol.Overlap(filter, results);
-            for (int i = 0; i < count; i++)
+            int count = _collider.Overlap(filter, OverlapHits);
+            for (int i = 0; i < count && !_consumed; i++)
             {
-                Collider2D otherCol = results[i];
-                if (otherCol == null || otherCol.gameObject == shooter) continue;
-
-                // 겹쳐 있는 것 중 플레이어(타겟 레이어)가 있다면 즉시 대미지를 입히고 파괴 처리
-                if ((_targetLayer.value & (1 << otherCol.gameObject.layer)) != 0)
-                {
-                    CharacterStat targetStat = GetTargetStat(otherCol);
-                    if (targetStat != null)
-                    {
-                        OnHitTarget(targetStat);
-                        return;
-                    }
-                }
-
-                // 겹쳐 있는 것이 벽/장애물이면 안전구역 진입 전까지 임시 무시
-                if (((Layers.WallMask) & (1 << otherCol.gameObject.layer)) != 0)
-                {
+                Collider2D otherCol = OverlapHits[i];
+                // 겹쳐 있는 것이 벽/장애물이면 안전구역 진입 전까지 임시 무시(벽에 붙어 쏜 탄이 바로 사라지지 않게)
+                if (otherCol != null && ((Layers.WallMask) & (1 << otherCol.gameObject.layer)) != 0)
                     _ignoredColliders.Add(otherCol);
-                }
+                else TryHit(otherCol); // 대상·항아리는 비행 중 판정과 같은 규칙으로 즉시 맞힌다
             }
+            System.Array.Clear(OverlapHits, 0, count);
         }
     }
 
@@ -139,48 +132,68 @@ public class Projectile : MonoBehaviour
 
     protected virtual void Move()
     {
-        // 회전 여부(rotateToDirection)와 무관하게 항상 조준한 월드 방향(_direction)으로 비행하도록 월드 좌표 이동 적용
-        transform.Translate(_direction * speed * Time.deltaTime, Space.World);
+        // 회전 여부(rotateToDirection)와 무관하게 항상 조준한 월드 방향(_direction)으로 비행하도록 월드 좌표 이동 적용.
+        // Translate 만 하면 한 프레임 이동량(30fps 화살 ≈ 0.25u, 프레임이 튀면 그 몇 배)이 얇은 몸(1×0.2)·벽을 건너뛴다.
+        // 키네마틱 트리거에는 연속 충돌이 없으니, 이번 이동 구간을 충돌체 모양으로 쓸어 가장 가까운 대상부터 맞힌다.
+        float step = speed * Time.deltaTime;
+        if (_consumed || step <= 0f) return;
+        Vector3 start = transform.position;
+        if (_collider != null && _collider.enabled)
+        {
+            var filter = new ContactFilter2D { useTriggers = true };
+            filter.SetLayerMask(Layers.WallMask | _targetLayer.value | Layers.ObjectMask);
+            // 물리 자세는 다음 스텝에야 transform 을 따라오므로, 지금 transform 자세에서 쏜다.
+            _collider.Cast(start, transform.eulerAngles.z, _direction, filter, SweepHits, step);
+            SweepHits.Sort(ByDistance);
+            foreach (var hit in SweepHits)
+            {
+                transform.position = start + (Vector3)(_direction * hit.distance);
+                if (TryHit(hit.collider)) { SweepHits.Clear(); return; }
+            }
+            SweepHits.Clear();
+        }
+        transform.position = start + (Vector3)(_direction * step);
     }
 
     protected virtual void OnTriggerEnter2D(Collider2D other)
     {
-        if (_ignoredColliders.Contains(other)) return;
-        if (other.gameObject.layer == Layers.Player || other.gameObject.layer == Layers.PlayerDash) graze.Contact(other);
+        TryHit(other);
+    }
+
+    /// <summary>
+    /// 투사체의 유일한 적중 판정(겹친 채 생성·비행 중 쓸기·트리거). 벽이면 사라지고, 대상 레이어거나 폭탄 항아리면
+    /// 피해를 주고 사라진다. 맞혀서 사라졌으면 true. 쏜 본체와 생성 때 겹친 벽(_ignoredColliders)은 건너뛴다.
+    /// </summary>
+    private bool TryHit(Collider2D other)
+    {
+        if (_consumed || other == null || other.gameObject == _shooter || _ignoredColliders.Contains(other)) return false;
+        int layer = other.gameObject.layer;
+        if (layer == Layers.Player || layer == Layers.PlayerDash) graze.Contact(other);
         // 1. 벽이나 장애물에 부딪히면 파괴
-        if (((Layers.WallMask) & (1 << other.gameObject.layer)) != 0)
+        if (((Layers.WallMask) & (1 << layer)) != 0)
         {
+            _consumed = true;
             OnHitObstacle(other);
-            return;
+            return true;
         }
 
         // 2. 타겟 레이어와 충돌 체크. 폭탄 항아리는 어느 편의 투사체든 맞는다.
-        if ((_targetLayer.value & (1 << other.gameObject.layer)) != 0 || TrapBombBarrel.IsPot(other))
-        {
-            var damageable = other.GetComponent<IDamageable>();
-            if (damageable == null) damageable = other.GetComponentInParent<IDamageable>();
-            if (damageable == null) damageable = other.GetComponentInChildren<IDamageable>();
+        if ((_targetLayer.value & (1 << layer)) == 0 && !TrapBombBarrel.IsPot(other)) return false;
+        var damageable = other.GetComponent<IDamageable>();
+        if (damageable == null) damageable = other.GetComponentInParent<IDamageable>();
+        if (damageable == null) damageable = other.GetComponentInChildren<IDamageable>();
+        if (damageable == null || damageable.IsDead) return false;
 
-            if (damageable != null && !damageable.IsDead)
-            {
-                // isRanged: 투사체는 attacker 로 '쏜 본체'를 넘기기 때문에, 이 표식이 없으면 맞은 쪽에서
-                // 화살인지 주먹인지 구분할 방법이 없다.
-                // hitFrom: 맞은 쪽이 '어디서 날아왔는지'를 알아야 방향 판정을 할 수 있다.
-                // attacker 는 쏜 본체라, 유도탄이면 실제 비행 방향과 전혀 다른 곳을 가리킨다.
-                DamageInfo info = GuardInfo;
-                damageable.TakeDamage(info);
-                PolishFeedback.PlaySound(FeedbackCue.WallHit, transform.position);
-                Destroy(gameObject);
-                return;
-            }
-
-            CharacterStat targetStat = GetTargetStat(other);
-            
-            if (targetStat != null)
-            {
-                OnHitTarget(targetStat);
-            }
-        }
+        // isRanged: 투사체는 attacker 로 '쏜 본체'를 넘기기 때문에, 이 표식이 없으면 맞은 쪽에서
+        // 화살인지 주먹인지 구분할 방법이 없다.
+        // hitFrom: 맞은 쪽이 '어디서 날아왔는지'를 알아야 방향 판정을 할 수 있다.
+        // attacker 는 쏜 본체라, 유도탄이면 실제 비행 방향과 전혀 다른 곳을 가리킨다.
+        _consumed = true;
+        if (_collider != null) _collider.enabled = false;
+        damageable.TakeDamage(GuardInfo);
+        PolishFeedback.PlaySound(FeedbackCue.WallHit, transform.position);
+        Destroy(gameObject);
+        return true;
     }
 
     protected virtual void OnTriggerExit2D(Collider2D other)
@@ -191,36 +204,9 @@ public class Projectile : MonoBehaviour
         }
     }
 
-    protected virtual CharacterStat GetTargetStat(Collider2D other)
-    {
-        CharacterStat targetStat = other.GetComponent<CharacterStat>();
-        if (targetStat == null)
-        {
-            int flyingLayer = Layers.FlyingObject;
-            foreach (var s in other.GetComponentsInChildren<CharacterStat>())
-            {
-                if (s.gameObject.layer != flyingLayer)
-                {
-                    targetStat = s;
-                    break;
-                }
-            }
-        }
-        return targetStat;
-    }
-
-    protected virtual void OnHitTarget(CharacterStat targetStat)
-    {
-        if (targetStat.gameObject.layer == Layers.Player && PolishFeedback.Player?.Stat == targetStat)
-            graze.Contact(PolishFeedback.Player.BodyCollider);
-        DamageInfo info = GuardInfo;
-        targetStat.Health.GetDamage(info);
-        PolishFeedback.PlaySound(FeedbackCue.WallHit, transform.position);
-        Destroy(gameObject);
-    }
-
     private void Expire()
     {
+        _consumed = true;
         PolishFeedback.Play(FeedbackCue.ProjectileExpire, transform.position, _direction);
         Destroy(gameObject);
     }

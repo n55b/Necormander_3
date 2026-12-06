@@ -3,7 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// 보스방 전용 상단 체력바. BossRoomEvent 가 소환/클리어 시점에 Show/Hide 를 호출한다.
+/// 엘리트·보스방 상단 체력바. 방 이벤트가 소환 시점에 ShowFor, 클리어 시점에 Hide 를 호출한다.
 /// </summary>
 public class BossHPBarUI : MonoBehaviour
 {
@@ -33,6 +33,18 @@ public class BossHPBarUI : MonoBehaviour
     {
         Unbind();
         if (Instance == this) Instance = null;
+    }
+
+    /// <summary>엘리트·보스를 상단 체력바에 건다. 이름은 데이터의 표시 이름, 없으면 오브젝트 이름.
+    /// CharacterHealth 는 자식 CharacterStatStuff 에 붙어 있고 스폰 직후엔 아직 Setup 전일 수 있다.</summary>
+    public static void ShowFor(GameObject target, EnemyMinionDataSO data)
+    {
+        if (Instance == null || target == null) return;
+        var stat = target.TryGetComponent(out CharacterStat own) ? own : target.GetComponentInChildren<CharacterStat>(true);
+        if (stat == null) return;
+        if (stat.Health == null) stat.Setup();
+        if (stat.Health == null) return;
+        Instance.Show(stat.Health, data != null && !string.IsNullOrEmpty(data.minionName) ? data.minionName : target.name);
     }
 
     public void Show(CharacterHealth health, string bossName)

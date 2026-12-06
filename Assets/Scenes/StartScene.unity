@@ -2574,8 +2574,6 @@ MonoBehaviour:
   bgmCrossfadeDuration: 1
   sourceA: {fileID: 1076072767}
   sourceB: {fileID: 238695232}
-  newSource: {fileID: 1076072767}
-  oldSource: {fileID: 238695232}
   sfxPoolSize: 16
   sameClipVoiceLimit: 3
   sfxMixerGroup: {fileID: 24300002, guid: 0d813ccb3cb165a4094886f331623a67, type: 2}

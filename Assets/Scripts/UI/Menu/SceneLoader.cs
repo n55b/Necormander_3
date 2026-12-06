@@ -292,7 +292,7 @@ namespace UnityNote
                     frame = Time.frameCount;
                     string error = manager.InitializationError;
                     if (string.IsNullOrEmpty(error) && stalled >= stallSeconds)
-                        error = $"씬 준비가 {stallSeconds:0}초 동안 진행되지 않았습니다(진행률 {p:P0}). 앞선 예외 로그를 확인하세요.";
+                        error = $"씬 준비가 {stallSeconds:0}초 동안 진행되지 않았습니다(진행률 {p * 100f:0}%). 앞선 예외 로그를 확인하세요.";
                     if (!string.IsNullOrEmpty(error))
                     {
                         // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.

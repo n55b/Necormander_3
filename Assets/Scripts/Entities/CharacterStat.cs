@@ -225,7 +225,8 @@ public class CharacterStat : MonoBehaviour
     /// </summary>
     private void RefreshFinalStats()
     {
-        if (!_isInitialized) return;
+        // 적 최대 체력은 인벤토리(보물·증강)를 읽지 않는다. 교대마다 모든 적이 SetHP → HP바 갱신을 돌 이유가 없다.
+        if (!_isInitialized || IsEnemy) return;
 
         // 소환수 교체 후 살아 있는 캐릭터의 현재 체력을 새 최대치에 맞춰 제한한다.
         // 초기화 전의 CurHP 0을 SetHP에 넘기면 사망으로 처리된다.
@@ -286,7 +287,7 @@ public class CharacterStat : MonoBehaviour
         if (Health != null) Health.Init(this, Status);
 
         // 셋업이 완전히 끝난 후 액션 실행
-        setDoneActions.Invoke();
+        setDoneActions?.Invoke(); // AddComponent로 붙인 스탯(검사 고정물 등)은 직렬화된 이벤트가 null이다
 
         // 만약 Spawner가 같은 오브젝트에 있다면 직접 초기화 함수를 호출해버리는 게 제일 안전합니다.
         var spawner = GetComponent<FloatingTextSpawner>();

@@ -99,8 +99,30 @@ public class RoomInstance : MonoBehaviour
     [Tooltip("방 프리팹 하위의 MiniMapIcons 최상위 부모 오브젝트입니다. 미지정 시 transform.Find(\"MiniMapIcons\")로 자동 검색합니다.")]
     [SerializeField] private Transform miniMapIconsParent;
 
+    /// <summary>방의 월드 크기(벽 띠 포함 타일맵 bounds × 배율). Initialize 전에는 0이다.</summary>
+    public Vector2 WorldSize { get; private set; }
+    /// <summary>방 중앙의 월드 좌표. 방 루트 위치가 아니라 타일맵 bounds 중앙이다.</summary>
+    public Vector2 WorldCenter => (Vector2)transform.position + centerOffset;
+    public Bounds WorldBounds => new(WorldCenter, WorldSize);
+
+    /// <summary>이 방의 웨이브·스폰 위치·엘리트 폴백이 쓰는 난수. 맵 생성이 층 시드와 격자 칸으로 정하므로
+    /// 같은 시드면 같은 웨이브가 나온다. 생성기를 거치지 않은 방(미리보기·직접 배치)은 처음 읽을 때 전역 난수로 만든다.</summary>
+    internal System.Random SpawnRandom
+    {
+        get => _spawnRandom ??= new System.Random(Random.Range(int.MinValue, int.MaxValue));
+        set => _spawnRandom = value;
+    }
+    private System.Random _spawnRandom;
+
+    /// <summary>분열체처럼 방 이벤트 밖에서 생긴 적을 이 방의 클리어 판정에 묶는다.</summary>
+    public void RegisterEnemy(GameObject enemy)
+    {
+        if (_roomEvent == null) _roomEvent = GetComponent<IRoomEvent>();
+        if (_roomEvent != null) _roomEvent.RegisterActiveEnemy(enemy);
+    }
+
     // 방에 처음 들어갈 때마다 호출되는 전역 이벤트 (매니저들에서 방 리셋용으로 사용)
-    public static System.Action<RoomInstance> OnPlayerEnteredRoom;
+    public static event System.Action<RoomInstance> OnPlayerEnteredRoom;
 
     private IRoomEvent _roomEvent;
     private BoxCollider2D _triggerCollider;
@@ -191,10 +213,10 @@ public class RoomInstance : MonoBehaviour
             Matrix4x4 tmToRoom = transform.worldToLocalMatrix * mainTM.transform.localToWorldMatrix;
             centerOffset = tmToRoom.MultiplyPoint3x4(mainTM.localBounds.center);
 
-            // roomSize 는 기존 타일맵의 로컬 크기를 유지한다.
-            // ponytail: 대신 roomSize 를 월드 크기처럼 쓰는 쪽(방 콜라이더, 몹 스폰 사각형,
-            // BossAIPatternSO 의 방 Bounds)은 지금 2배로 크다. 거슬리면 그때 월드 크기 프로퍼티를 따로 판다.
+            // 좌표 계약: roomSize 는 타일맵 로컬 칸 수(직렬화 값)다. 미니맵·본마스터·방 트리거 콜라이더가 이 단위로 읽는다.
+            // 월드 단위가 필요한 곳은 WorldSize / WorldCenter / WorldBounds 를 쓴다(Grid 배율 0.5 라 roomSize 의 절반).
             roomSize = new Vector2Int(Mathf.CeilToInt(mainTM.localBounds.size.x), Mathf.CeilToInt(mainTM.localBounds.size.y));
+            WorldSize = Vector2.Scale(mainTM.localBounds.size, mainTM.transform.lossyScale);
         }
 
         _triggerCollider = gameObject.AddComponent<BoxCollider2D>();
@@ -206,7 +228,7 @@ public class RoomInstance : MonoBehaviour
 
         // 방 한가운데 감지용 콜라이더(CombatCenterTrigger) 프리팹 바인딩 및 누락 시 Fallback 안전 자동 셋업
         // Augment(증강 선택) 방도 전투 방이다 — 한가운데 도달하면 카드가 뜨고 그 뒤에 전투가 시작된다.
-        if (roomType == RoomType.Normal || roomType == RoomType.Elite || roomType == RoomType.Boss || roomType == RoomType.Augment)
+        if (RoomConnectivity.IsCombat(roomType))
         {
             Transform centerTriggerTrans = transform.Find("CombatCenterTrigger");
             GameObject centerTriggerObj = null;
@@ -336,8 +358,8 @@ public class RoomInstance : MonoBehaviour
                 && _roomEvent is EliteRoomEvent eliteEvent
                 && eliteEvent.SkipEncounterForCurrentFloor;
 
-            // 전투를 시작하지 않는 예외적인 방(스폰, 상점, 강화 상점, 보상방 등)에만 입장 즉시 BGM 및 이벤트 격발
-            if (roomType == RoomType.Spawn || roomType == RoomType.Shop || roomType == RoomType.EnhanceShop || roomType == RoomType.Reward || skipElite)
+            // 전투를 시작하지 않는 방(스폰, 상점, 강화 상점, 보상방)에만 입장 즉시 BGM 및 이벤트 격발
+            if (!RoomConnectivity.IsCombat(roomType) || skipElite)
             {
                 if (roomBGM != null && SoundManager.Instance != null)
                 {
@@ -353,7 +375,7 @@ public class RoomInstance : MonoBehaviour
     /// </summary>
     public void StartCombatEvent()
     {
-        if (isCleared || roomType == RoomType.Spawn || roomType == RoomType.Shop || roomType == RoomType.EnhanceShop || roomType == RoomType.Reward) return;
+        if (isCleared || !RoomConnectivity.IsCombat(roomType)) return;
 
         // 문 닫음
         SetDoorsOpen(false);

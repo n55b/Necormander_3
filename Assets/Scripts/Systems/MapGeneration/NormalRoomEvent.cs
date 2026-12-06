@@ -101,7 +101,6 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
     private int spawnedThisFrame;
     private readonly List<EnemyCount> _toSpawn = new List<EnemyCount>();
     private readonly List<EnemyCount> _waveEnemies = new List<EnemyCount>();
-    private readonly List<GameObject> _superArmorPool = new List<GameObject>();
 
 
     private bool _augmentChosen = false; // 증강 방에서 카드를 이미 골랐는지(방 하나당 한 번)
@@ -292,8 +291,13 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
-        // [증강 방] 페널티는 이 방 전투까지만이다. 보상은 상자를 열 때 지급되므로 여기서 안 건드린다.
-        if (room.roomType == RoomType.Augment) ActiveAugment.ClearPenalty();
+        // [증강 방] 페널티는 이 방 전투까지만이다. 고른 카드의 보상은 이 방 상자에 실어 상자를 열 때 지급한다.
+        AugmentReward augment = null;
+        if (room.roomType == RoomType.Augment)
+        {
+            ActiveAugment.ClearPenalty();
+            augment = ActiveAugment.TakePendingReward();
+        }
 
         // 이 방은 더 이상 전투하지 않는다. 후보 캐시(방당 수천 개 Vector3 = 수십 KB)를 놓아준다.
         // 다시 필요해지면 BuildFloorSpawnCells 가 알아서 재구축한다.
@@ -302,45 +306,13 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         _floorCellsRoom = null;
         spawnCellRevision++;
 
-        // 인스펙터에 할당된 상자를 방 정중앙에 생성
-        SpawnRoomRewardBox(room);
+        RoomRewardBox.SpawnFor(room, rewardBoxPrefab, rewardSpawnPoint, Vector3.zero, augment);
 
         // 플레이어 상태 업데이트
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnCombatClear?.Invoke();
         Debug.Log($"<color=green>[NormalRoom]</color> Cleared!");
-    }
-
-    private void SpawnRoomRewardBox(RoomInstance room)
-    {
-        if (rewardBoxPrefab == null)
-        {
-            // 상자가 없으면 예외 복구 조치로 즉시 UI 개방
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
-            return;
-        }
-
-        // 자리를 안 잡아뒀으면 방 정중앙
-        Vector3 spawnPos = rewardSpawnPoint != null
-            ? rewardSpawnPoint.position
-            : room.transform.position + (Vector3)room.centerOffset;
-        GameObject boxObj = Instantiate(rewardBoxPrefab, spawnPos, Quaternion.identity);
-        boxObj.name = $"RoomRewardBox_{room.roomType}_{room.name}";
-
-        RoomRewardBox rewardBox = boxObj.GetComponent<RoomRewardBox>();
-        if (rewardBox != null)
-        {
-            rewardBox.Initialize(room.roomType);
-            Debug.Log($"<color=magenta>[NormalRoomEvent]</color> Spawned RoomRewardBox at {spawnPos}");
-        }
-        else
-        {
-            Debug.LogWarning("[NormalRoomEvent] Spawned object lacks RoomRewardBox script. Triggering reward instantly.");
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
-        }
     }
 
     private void SpawnWaves(RoomInstance room)
@@ -356,34 +328,31 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
 
         _spawnedEnemyPositions.Clear();
 
-        var clusters = GameManager.Instance.dataManager.ENEMY_CLUSTERS;
+        // 층 전용 군집 풀이 저작돼 있으면 거기서만 뽑는다. 비어 있으면 등록부 전체(MapGenerationDataSO.ClustersForFloor).
+        // 빈 목록 검사는 이 결과 뒤에 한다. 등록부가 비어도 층 풀이 있으면 웨이브를 낸다.
+        var tuning = Tuning;
+        var dataManager = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+        int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+        var clusters = dataManager != null ? mapGenerationData.ClustersForFloor(floor, dataManager.ENEMY_CLUSTERS) : null;
         if (!HasAuthoredWaves && (clusters == null || clusters.Count == 0))
         {
-            Debug.LogWarning("[NormalRoom] No enemy clusters found in DataManager.");
+            Debug.LogWarning("[NormalRoom] 이 층에서 뽑을 적 군집이 없습니다(층 군집 풀·군집 등록부·DataManager 확인).");
             _isSpawnPending = false;
             return;
-        }
-
-        // 층 전용 군집 풀이 저작돼 있으면 거기서만 뽑는다. 비어 있으면 레지스트리 전체.
-        // (풀에 null 이 섞여 있어도 걸러낸다 — 인스펙터에서 빈 슬롯을 남기기 쉬워서.)
-        var tuning = Tuning;
-        if (tuning != null && tuning.clusterPool != null && tuning.clusterPool.Count > 0)
-        {
-            var pool = tuning.clusterPool.FindAll(c => c != null);
-            if (pool.Count > 0) clusters = pool;
         }
 
         _toSpawn.Clear();
         int lastWave = !HasAuthoredWaves && combineAllWaves ? Mathf.Max(_currentWave, WavesThisFloor) : _currentWave;
         int waveCount = lastWave - _currentWave + 1;
         for (int wave = _currentWave; wave <= lastWave; wave++)
-            AppendWaveEnemies(HasAuthoredWaves ? authoredWaves[wave-1] : clusters[Random.Range(0, clusters.Count)], wave, tuning != null ? tuning.enemyCountScale : 1f);
+            AppendWaveEnemies(HasAuthoredWaves ? authoredWaves[wave-1] : clusters[room.SpawnRandom.Next(clusters.Count)], wave,
+                tuning != null ? tuning.enemyCountScale : 1f, room.SpawnRandom);
         _currentWave = lastWave;
         _isSpawnPending = true;
         StartCoroutine(SpawnClusterRoutine(room, waveCount));
     }
 
-    private void AppendWaveEnemies(EnemyClusterSO cluster, int wave, float countScale)
+    private void AppendWaveEnemies(EnemyClusterSO cluster, int wave, float countScale, System.Random random)
     {
         if (cluster == null || cluster.enemies == null) return;
         _waveEnemies.Clear();
@@ -397,15 +366,15 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         if (!Mathf.Approximately(countScale, 1f) && _waveEnemies.Count > 0)
         {
             int target = Mathf.Max(1, Mathf.RoundToInt(_waveEnemies.Count * countScale));
-            while (_waveEnemies.Count > target) _waveEnemies.RemoveAt(Random.Range(0, _waveEnemies.Count));
+            while (_waveEnemies.Count > target) _waveEnemies.RemoveAt(random.Next(_waveEnemies.Count));
             int seed = _waveEnemies.Count;
-            while (_waveEnemies.Count < target && seed > 0) _waveEnemies.Add(_waveEnemies[Random.Range(0, seed)]);
+            while (_waveEnemies.Count < target && seed > 0) _waveEnemies.Add(_waveEnemies[random.Next(seed)]);
         }
 
         int extra = ActiveAugment.ExtraEnemiesForWave(wave);
         int baseCount = _waveEnemies.Count;
         for (int i = 0; i < extra && baseCount > 0; i++)
-            _waveEnemies.Add(_waveEnemies[Random.Range(0, baseCount)]);
+            _waveEnemies.Add(_waveEnemies[random.Next(baseCount)]);
         _toSpawn.AddRange(_waveEnemies);
     }
 
@@ -446,7 +415,7 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         }
 
         while (arrivalsPending > 0) yield return null;
-        ApplySuperArmorToRandomEnemies(Mathf.Max(0, superArmorEnemyCount) * waveCount);
+        ApplySuperArmor(_activeEnemies, Mathf.Max(0, superArmorEnemyCount) * waveCount, Mathf.Max(1f, spawnSuperArmorAmount), room.SpawnRandom);
 
         // 4. 스폰 완료되었으므로 감지 락 해제
         _isSpawnPending = false;
@@ -465,7 +434,7 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
     /// </summary>
     private void BuildFloorSpawnCells(RoomInstance room)
     {
-        if (_floorCellsRoom == room && _floorSpawnCells.Count > 0) return;
+        if (_floorCellsRoom == room) return; // 후보가 0개인 결과도 기억한다(적마다 다시 훑지 않게)
         var build = CollectFloorSpawnCells(room, false);
         while (build.MoveNext()) { }
     }
@@ -473,16 +442,19 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
     private IEnumerator CollectFloorSpawnCells(RoomInstance room, bool staged)
     {
         if (room == null) yield break;
-        if (_floorCellsRoom == room && _floorSpawnCells.Count > 0) yield break;
+        if (_floorCellsRoom == room) yield break;
 
         int revision = ++spawnCellRevision;
 
+        // 아래 세 경우는 훑을 칸이 없다. 빈 결과를 기억해 두고 사각형 폴백으로 흘려보낸다.
         var tm = room.groundTilemap;
-        if (tm == null) yield break; // 타일맵을 못 찾은 방은 사각형 폴백으로 흘려보낸다
-
-        BoundsInt bounds = tm.cellBounds;
-        if (bounds.size.x <= 0 || bounds.size.y <= 0) yield break;
-        if (bounds.size.z != 1) yield break; // 3D 타일맵은 아래 인덱싱 전제가 깨진다 — 폴백으로 넘긴다
+        BoundsInt bounds = tm != null ? tm.cellBounds : default;
+        if (tm == null || bounds.size.x <= 0 || bounds.size.y <= 0 || bounds.size.z != 1) // 3D 타일맵은 아래 인덱싱 전제가 깨진다
+        {
+            _floorCellsRoom = room;
+            _floorSpawnCells.Clear();
+            yield break;
+        }
 
         int cellCount = bounds.size.x * bounds.size.y;
         var candidates = new List<Vector3>();
@@ -579,6 +551,7 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         const float MaxNavDriftSqr = 1.2f * 1.2f;
 
         // 캐시가 비었을 때만 쓰는 예전 방식(사각형 무작위). 좌표 규약은 그대로 유지한다.
+        var random = room.SpawnRandom;
         bool useCells = _floorSpawnCells.Count > 0;
         float rangeX = 0f, rangeY = 0f;
         Vector3 roomCenter = Vector3.zero;
@@ -600,17 +573,18 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
             if (useCells)
             {
                 // 후보는 이미 바닥/여유/문앞 검사를 통과한 자리다 — 여기선 NavMesh 만 본다.
-                candidatePos = _floorSpawnCells[Random.Range(0, _floorSpawnCells.Count)];
+                candidatePos = _floorSpawnCells[random.Next(_floorSpawnCells.Count)];
             }
             else
             {
-                candidatePos = roomCenter + new Vector3(Random.Range(-rangeX, rangeX), Random.Range(-rangeY, rangeY), 0f);
+                candidatePos = roomCenter + new Vector3((float)(random.NextDouble() * 2 - 1) * rangeX,
+                    (float)(random.NextDouble() * 2 - 1) * rangeY, 0f);
                 if (!room.IsFloorAt(candidatePos)) continue;
                 if (IsDoorKeepOut(room, candidatePos)) continue;
             }
 
             // 후보 좌표가 실제로 구워진 NavMesh(이동 가능 구역) 위인지 검증한다.
-            if (!NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 1.5f, NavMesh.AllAreas)) continue;
+            if (!NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 1.5f, Layers.GroundAreas)) continue;
             // 벽 너머나 너무 먼 곳으로 NavMesh 가 당겨져 왜곡 스폰되는 것을 차단
             if ((candidatePos - hit.position).sqrMagnitude > MaxNavDriftSqr) continue;
             candidatePos = hit.position;
@@ -698,7 +672,8 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
                 spawnedThisFrame = 0;
             }
             spawnedThisFrame++;
-            var enemy = GameManager.Instance.dataManager.CreateUnit(enemyCount.enemyData, spawnPos);
+            var dataManager = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+            var enemy = dataManager != null ? dataManager.CreateUnit(enemyCount.enemyData, spawnPos) : null;
             if (enemy != null)
             {
                 _activeEnemies.Add(enemy);
@@ -709,30 +684,27 @@ public class NormalRoomEvent : MonoBehaviour, IRoomEvent
         finally { arrivalsPending--; }
     }
 
-    private void ApplySuperArmorToRandomEnemies(int count)
+    private static readonly List<GameObject> SuperArmorPool = new List<GameObject>(); // 웨이브마다 new 하지 않고 돌려쓴다(메인 스레드 전용)
+
+    /// <summary>살아 있는 적 중 count 마리를 방 난수로 골라 슈퍼아머를 준다. 일반·엘리트 방 공용.</summary>
+    internal static void ApplySuperArmor(List<GameObject> enemies, int count, float amount, System.Random random)
     {
-        if (_activeEnemies.Count == 0) return;
+        SuperArmorPool.Clear();
+        foreach (var enemy in enemies)
+            if (enemy != null) SuperArmorPool.Add(enemy);
 
-        _superArmorPool.Clear(); // 웨이브마다 new 하지 않고 돌려쓴다
-        for (int i = 0; i < _activeEnemies.Count; i++)
-        {
-            if (_activeEnemies[i] != null) _superArmorPool.Add(_activeEnemies[i]);
-        }
-
-        int actualCount = Mathf.Min(count, _superArmorPool.Count);
+        int actualCount = Mathf.Min(count, SuperArmorPool.Count);
         for (int i = 0; i < actualCount; i++)
         {
-            int randIndex = Random.Range(0, _superArmorPool.Count);
-            GameObject enemyObj = _superArmorPool[randIndex];
-            _superArmorPool.RemoveAt(randIndex);
+            int randIndex = random.Next(SuperArmorPool.Count);
+            GameObject enemyObj = SuperArmorPool[randIndex];
+            SuperArmorPool.RemoveAt(randIndex);
 
             var status = enemyObj.GetComponentInChildren<CharacterStatus>();
             if (status == null) status = enemyObj.GetComponentInParent<CharacterStatus>();
-            if (status != null)
-            {
-                status.ApplySuperArmor(Mathf.Max(1f, spawnSuperArmorAmount));
-            }
+            if (status != null) status.ApplySuperArmor(amount);
         }
+        SuperArmorPool.Clear();
     }
 
     public void RegisterActiveEnemy(GameObject enemy)

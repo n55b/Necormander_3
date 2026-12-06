@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // 던질 때 빼고 마우스 커서는 동일
 public enum CursorType { [UnityEngine.InspectorName("기본값")] Default, [UnityEngine.InspectorName("대상 조준")] Targeting }
@@ -33,7 +34,7 @@ public class MouseManager : MonoBehaviour
         CursorType newType = CursorType.Default;
         GameObject newHoverObject = null;
 
-        if (PixelViewport.TryPointerToWorld(Input.mousePosition, out var mousePos))
+        if (Mouse.current != null && PixelViewport.TryPointerToWorld(Mouse.current.position.ReadValue(), out var mousePos))
         {
             var hit = Physics2D.Raycast(mousePos, Vector2.zero, 0f, allyLayer);
             if (hit.collider != null)

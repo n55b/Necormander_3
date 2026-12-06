@@ -13,14 +13,13 @@ public static class PolishFeedback
     private static readonly System.Random visualRandom = new System.Random();
     internal static float VisualRange(float min, float max) => min+(max-min)*(float)visualRandom.NextDouble();
     private static readonly float[] next = new float[(int)FeedbackCue.LastEnemyImpact + 1];
-    private static readonly float[] nextSound = new float[(int)FeedbackCue.LastEnemyImpact + 1];
     public static event System.Action<FeedbackCue, AudioClip> SoundPlayed;
     public static FeedbackCatalog Catalog
     {
         get { if(!loaded) { catalog=Resources.Load<FeedbackCatalog>("FeedbackCatalog"); loaded=true; } return catalog; }
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset() { catalog=null; loaded=false; frame=accentFrame=-1; System.Array.Clear(next,0,next.Length); System.Array.Clear(nextSound,0,nextSound.Length); Shader.SetGlobalFloat("_FeedbackDitherDisabled", 0f); }
+    private static void Reset() { catalog=null; loaded=false; frame=accentFrame=-1; System.Array.Clear(next,0,next.Length); Shader.SetGlobalFloat("_FeedbackDitherDisabled", 0f); }
     public static bool ExistingEnabled(ExistingFeedbackCue cue) => Catalog == null || Catalog.ExistingEnabled(cue);
     public static void RefreshShaderSettings() => Shader.SetGlobalFloat("_FeedbackDitherDisabled", ExistingEnabled(ExistingFeedbackCue.Dither) ? 0f : 1f);
     public static bool Enabled(FeedbackCue cue)
@@ -61,27 +60,21 @@ public static class PolishFeedback
         return burst;
     }
 
-    /// <summary>시각 효과 풀 포화/강도와 별개로 실제 행동 시점에 소리를 낸다.</summary>
+    /// <summary>
+    /// 시각 효과 풀 포화/강도와 별개로 실제 행동 시점에 소리를 낸다. 소리는 효과의 소리 묶음(audio) 하나뿐이고
+    /// 카탈로그 intensity는 그림에만 적용된다. 재생 기록에는 (카탈로그, 효과 이름)으로 실린다.
+    /// </summary>
     public static bool PlaySound(FeedbackCue cue, Vector3 position)
     {
         var c = Catalog;
         var r = c != null ? c.Find(cue) : null;
         if (c == null || !c.enabled || r == null || !r.enabled || SoundManager.Instance == null) return false;
+        if (r.audio == null || !r.audio.HasClip) return false;
         if (frame != Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; guardBursts=0; }
-        if (r.audio != null && r.audio.HasClip)
-        {
-            if (sounds >= c.soundsPerFrame && r.audio.priority > 64) return false;
-            if (!r.audio.Play(position)) return false;
-            sounds++;
-            SoundPlayed?.Invoke(cue, r.audio.LastPlayedClip);
-            return true;
-        }
-        if (r.sound == null || sounds >= c.soundsPerFrame || Time.unscaledTime < nextSound[(int)cue]) return false;
-        nextSound[(int)cue] = Time.unscaledTime + r.interval;
+        if (sounds >= c.soundsPerFrame && r.audio.priority > 64) return false;
+        if (!r.audio.Play(position, c, r.title)) return false;
         sounds++;
-        float variation = Enabled(FeedbackCue.SoundVariation) ? r.pitchVariation : 0;
-        SoundManager.Instance.PlaySFX(r.sound, r.volume*c.intensity*(1+VisualRange(-variation,variation)), 1+VisualRange(-variation,variation));
-        SoundPlayed?.Invoke(cue, r.sound);
+        SoundPlayed?.Invoke(cue, r.audio.LastPlayedClip);
         return true;
     }
 
@@ -213,7 +206,8 @@ public static class PolishFeedback
     public static void ResolvedHit(CharacterHealth health, CharacterStat attacker, DamageInfo info, bool critical)
     {
         if(health==null || !DamageRules.IsPlayerSourced(info.category)) return;
-        if (info.minionSource != null) info.minionSource.PlayHitSound(info.category);
+        // 적중마다 소리는 한 겹: 소환수가 자기 적중음을 가졌으면(간격에 막혔어도) 그것, 아니면 79 타격음(대쉬 공격 등).
+        bool own = info.minionSource != null && info.minionSource.PlayHitSound(info.category);
         var body = health.HitBody;
         Vector3 pos = body != null ? body.bounds.center : health.transform.position;
         Vector2 origin = info.hitFrom ?? (info.attacker != null ? (Vector2)info.attacker.transform.position : (Vector2)pos - Vector2.right);
@@ -225,15 +219,14 @@ public static class PolishFeedback
         if(info.feedbackComboFinish) { Play(FeedbackCue.ComboFinish,pos,dir,tier)?.FollowOrigin(health.transform); Play(FeedbackCue.HeavyDust,pos,dir,tier); }
         var entity=health.GetComponentInParent<BaseEntity>();
         Color material=entity!=null&&entity.MinionData!=null?entity.MinionData.impactColor:Color.white;
-        Play(FeedbackCue.MaterialHit,pos,dir,tier,tint:material)?.FollowOrigin(health.transform);
+        Play(FeedbackCue.MaterialHit,pos,dir,tier,tint:material,playSound:!own)?.FollowOrigin(health.transform);
         if(minion) { var main=InventoryManager.Instance!=null?InventoryManager.Instance.MainSummon:null; Play(FeedbackCue.MinionFamily,pos,dir,tier,tint:main!=null?main.feedbackColor:(Color?)null)?.FollowOrigin(health.transform); }
         if(info.feedbackHitIndex>0)
         {
             Play(FeedbackCue.MultiHit,pos,-dir,tier)?.FollowOrigin(health.transform);
             Play(FeedbackCue.MarionetteHit,pos,-dir,tier)?.FollowOrigin(health.transform);
         }
-        // 소환수는 자기 사운드 세트로 적중음을 낸다. 공통 타격음까지 세 겹으로 쌓지 않는다.
-        Play(FeedbackCue.ImpactSound,pos,dir,tier,playSound:info.minionSource==null);
+        Play(FeedbackCue.ImpactSound,pos,dir,tier,playSound:!own);
         if(critical||info.feedbackComboFinish)
         {
             Play(FeedbackCue.Distortion,pos,dir,tier);

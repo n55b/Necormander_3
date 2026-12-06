@@ -47,13 +47,16 @@ public class MinionSkillCaster : MonoBehaviour
     internal static EntitySoundProfile ProfileFor(MinionDataSO data, EntitySoundProfile prefab)
         => data is MainMinionDataSO main && main.soundProfile != null ? main.soundProfile : prefab;
 
-    public void PlayHitSound(DamageCategory category)
+    /// <summary>
+    /// 소환수 자기 적중음(사운드 세트 → 효과음의 문). 그 적중 종류의 소리를 가졌으면 true(간격에 막혔어도) —
+    /// PolishFeedback.ResolvedHit이 이 값으로 공통 타격음(79·4)을 겹칠지 정한다. 대쉬 공격은 자기 소리가 없어 false.
+    /// </summary>
+    public bool PlayHitSound(DamageCategory category)
     {
-        if (_visualSounds == null) return;
-        if (category == DamageCategory.BasicAttack)
-            _visualSounds.Play(SoundTrigger.OnBasicDamageDealt);
-        else if (category == DamageCategory.Skill)
-            _visualSounds.Play(SoundTrigger.OnSkillDamageDealt);
+        if (_visualSounds == null) return false;
+        if (category == DamageCategory.BasicAttack) return _visualSounds.Play(SoundTrigger.OnBasicDamageDealt);
+        if (category == DamageCategory.Skill) return _visualSounds.Play(SoundTrigger.OnSkillDamageDealt);
+        return false;
     }
 
     private bool _quiet;

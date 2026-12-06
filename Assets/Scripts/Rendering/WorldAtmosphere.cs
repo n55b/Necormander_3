@@ -24,7 +24,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
     internal WorldFloorMask Floor => floor;
     private bool hasLook;
     private float windPhase;
-    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Active?.airSuppression ?? (CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.airSuppression : 0f)));
+    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Current?.airSuppression ?? (CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.airSuppression : 0f)));
     private string sceneName;
     public string ProfileSource { get; private set; }
     public static WorldAtmosphere Current { get; private set; }
@@ -120,7 +120,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
         if (UnityNote.SceneLoader.FloorIsCovered) return;
         var settings = CameraSettingsSO.Instance;
         if (material == null || settings == null) return;
-        var preview = LightingPreview.Active;
+        var preview = LightingPreview.Current;
         float fog = preview?.mist ?? settings.mistStrength;
         float bloom = preview?.bloom ?? settings.bloomStrength;
         if (profiles == null) return;

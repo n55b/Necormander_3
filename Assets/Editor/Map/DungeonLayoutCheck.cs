@@ -80,7 +80,7 @@ public static class DungeonLayoutCheck
         while (UnityNote.SceneLoader.IsLoading) yield return null;
 
         RoomInstance oldRoom = null;
-        string firstNormal = null;
+        string firstNormal = null, firstWave = null;
         var cases = new[]
         {
             (mode: DungeonLayoutMode.Tutorial, floor: 0, seed: 907),
@@ -150,6 +150,19 @@ public static class DungeonLayoutCheck
                         while (rebuild.MoveNext()) yield return rebuild.Current;
                         oldRoom = map.AllRooms[0];
                     }
+                    // 같은 시드면 첫 일반 방의 웨이브 구성과 스폰 자리도 같다(방 난수 RoomInstance.SpawnRandom).
+                    // LoadFloor가 매번 전역 난수를 흔들므로 전역 Random을 쓰면 여기서 갈린다.
+                    var wave = new List<string>();
+                    var spawnWave = WaveSignature(map, wave);
+                    while (spawnWave.MoveNext()) yield return spawnWave.Current;
+                    string waveSignature = string.Join("|", wave);
+                    if (firstWave == null)
+                    {
+                        firstWave = waveSignature;
+                        var split = VerifySplitStaysInRoom(map);
+                        while (split.MoveNext()) yield return split.Current;
+                    }
+                    else Require(firstWave == waveSignature, $"same seed reproduces the first wave: {firstWave} vs {waveSignature}");
                     break;
                 case DungeonLayoutMode.EliteArena:
                     Require(map.AllRooms.Count == 2 && map.AllRooms.Count(room => room.roomType == RoomType.Elite) == 1 &&
@@ -232,6 +245,7 @@ public static class DungeonLayoutCheck
             while (load.MoveNext()) yield return load.Current;
             var map = MapGenerator.Instance;
             foreach (var room in map.AllRooms) rooms.Add(room.name);
+            VerifyWaterCells(map, $"{mode} seed={seed}");
             var failures = DashWallSweep.Run(map, 60, out int floorDashes);
             failures.AddRange(DashWallSweep.DoorReach(map));
             var snags = DashWallSweep.Slide(map, 40, .2f, out int floorWalks);
@@ -321,6 +335,8 @@ public static class DungeonLayoutCheck
             }
         }
         Require(stampedLayers > 0, "generated floor contains at least one stamped ground layer");
+        VerifyRoomCoordinates(map);
+        VerifyWaterCells(map, layout.Mode.ToString());
         Require(map.AllRooms.Sum(room => map.GetConnectedRooms(room).Count) == 2 * layout.Doors.Count,
             "minimap graph matches the planned number of doors");
         foreach (var pair in layout.Doors)
@@ -336,6 +352,152 @@ public static class DungeonLayoutCheck
                 GetDestination(destination) == source && a.GetComponents<BoxCollider2D>().Any(box => box.isTrigger),
                 "paired teleporters are installed");
         }
+    }
+
+    // 방 좌표 계약: WorldSize는 roomSize(타일맵 로컬 칸)의 월드 크기(Grid 배율 0.5, 칸 하나 이내), WorldBounds는 WorldCenter를 품고,
+    // RoomAt은 현재 방이 다른 방이어도 그 방의 중앙을 그 방으로 답한다.
+    private static void VerifyRoomCoordinates(MapGenerator map)
+    {
+        var current = map.CurrentRoom;
+        try
+        {
+            foreach (var room in map.AllRooms)
+            {
+                Vector2 expected = (Vector2)room.roomSize * .5f, size = room.WorldSize;
+                Require(Mathf.Abs(size.x - expected.x) <= .51f && Mathf.Abs(size.y - expected.y) <= .51f,
+                    $"{room.name}: WorldSize {size} is roomSize {room.roomSize} in world units");
+                Require(room.WorldBounds.Contains(room.WorldCenter), $"{room.name}: WorldBounds contains WorldCenter");
+                var other = map.AllRooms.FirstOrDefault(r => r != room);
+                if (other != null) map.SetCurrentRoom(other);
+                Require(map.RoomAt(room.WorldCenter) == room,
+                    $"{room.name}: RoomAt(center) finds its own room while current is {(other != null ? other.name : "none")}");
+            }
+        }
+        finally { map.SetCurrentRoom(current); }
+    }
+
+    // 물·구덩이만 있는 칸(땅 타일 없이 Unsteppable 타일만 있는 칸) 안에서는 땅 영역 표본이 나오지 않는다.
+    // 반경 .2는 칸 반폭(.25)보다 작아 이웃 칸의 땅은 잡히지 않는다. 물 칸이 없는 시드는 NOTE만 남긴다.
+    private static void VerifyWaterCells(MapGenerator map, string label)
+    {
+        int water = 0;
+        foreach (var room in map.AllRooms)
+        {
+            var unsteppable = room.unsteppableTilemap;
+            if (unsteppable == null) continue;
+            foreach (var cell in unsteppable.cellBounds.allPositionsWithin)
+            {
+                if (!unsteppable.HasTile(cell)) continue;
+                Vector3 center = unsteppable.GetCellCenterWorld(cell);
+                var ground = room.groundTilemap;
+                if (ground != null && ground.HasTile(ground.WorldToCell(center))) continue;
+                water++;
+                if (NavMesh.SamplePosition(center, out var hit, .2f, Layers.GroundAreas))
+                    Require(unsteppable.WorldToCell(hit.position) != cell,
+                        $"{label} {room.name}: ground-area sample lands inside water cell {cell} at {hit.position}");
+            }
+        }
+        if (water == 0) Debug.Log($"[DungeonLayoutCheck] NOTE {label}: no water-only cells on this floor");
+        else Debug.Log($"[DungeonLayoutCheck] {label}: {water} water-only cells keep ground samples out");
+    }
+
+    // 첫 일반 방(증강 방 제외)의 전투를 시작하고 소환이 끝나면 (적 데이터, 스폰 자리 0.1 반올림)을 정렬해 담는다.
+    // 적은 등장 직후 움직이므로 위치는 스폰 순간의 자리(_spawnedEnemyPositions, _activeEnemies와 같은 순서로 쌓인다)를 쓴다.
+    private static IEnumerator WaveSignature(MapGenerator map, List<string> signature)
+    {
+        var room = map.AllRooms.First(r => r.roomType == RoomType.Normal);
+        var normal = room.GetComponent<NormalRoomEvent>();
+        var pending = typeof(NormalRoomEvent).GetField("_isSpawnPending", Private);
+        room.StartCombatEvent();
+        float deadline = Time.realtimeSinceStartup + 15;
+        do yield return null;
+        while (((bool)pending.GetValue(normal) || ActiveEnemies(normal).Count == 0) && Time.realtimeSinceStartup < deadline);
+        var enemies = ActiveEnemies(normal);
+        var spawned = (List<Vector3>)typeof(NormalRoomEvent).GetField("_spawnedEnemyPositions", Private).GetValue(normal);
+        Require(!(bool)pending.GetValue(normal) && enemies.Count > 0 && enemies.Count == spawned.Count,
+            $"{room.name}: the first wave finished spawning ({enemies.Count} enemies, {spawned.Count} spawn points)");
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            var data = enemies[i] != null && enemies[i].TryGetComponent(out BaseEntity entity) ? entity.MinionData : null;
+            signature.Add($"{(data != null ? data.name : "?")}@{Mathf.Round(spawned[i].x * 10) / 10:0.0},{Mathf.Round(spawned[i].y * 10) / 10:0.0}");
+        }
+        signature.Sort(StringComparer.Ordinal);
+        Debug.Log($"[DungeonLayoutCheck] {room.name} wave: {string.Join("|", signature)}");
+    }
+
+    private static List<GameObject> ActiveEnemies(Component roomEvent)
+        => (List<GameObject>)roomEvent.GetType().GetField("_activeEnemies", Private)?.GetValue(roomEvent) ?? new List<GameObject>();
+
+    // 분열 적(사자탈)이 이웃 방 쪽 가장자리에서 죽어도 분열체는 죽은 자리의 방(MapGenerator.RoomAt)에 묶이고,
+    // 일반 스폰과 같은 길(DataManager.CreateUnit: 초기화·증강 페널티)로 나온다.
+    private static IEnumerator VerifySplitStaysInRoom(MapGenerator map)
+    {
+        var data = GameManager.Instance.dataManager;
+        var lion = data.ENEMY_MINION_DATA.Concat(data.ELITE_MINION_DATA ?? new List<EnemyMinionDataSO>()).FirstOrDefault(d =>
+            d != null && d.aiPattern is DualSplitAIPatternSO p && p.splitPrefabA != null && p.splitPrefabB != null &&
+            d.minionPrefab != p.splitPrefabA && d.minionPrefab != p.splitPrefabB);
+        Require(lion != null, "the minion registry has a dual split enemy");
+        var pattern = (DualSplitAIPatternSO)lion.aiPattern;
+        var splitData = new[] { pattern.splitPrefabA, pattern.splitPrefabB }
+            .Select(prefab => prefab.TryGetComponent(out BaseEntity e) ? e.MinionData : null).ToArray();
+        Require(splitData.All(d => d != null), "both split prefabs carry their enemy data");
+
+        var combat = map.AllRooms.First(r => r.roomType == RoomType.Normal);
+        var normals = map.AllRooms.Where(r => r.roomType == RoomType.Normal && map.GetConnectedRooms(r).Count > 0).ToArray();
+        var room = normals.FirstOrDefault(r => r != combat) ?? normals.First();
+        var neighbor = map.GetConnectedRooms(room).First();
+        // 이웃 방 중앙에 가장 가까운, 실제로 설 수 있는 바닥 칸.
+        Vector3 at = Vector3.zero;
+        float best = float.MaxValue;
+        foreach (var cell in room.groundTilemap.cellBounds.allPositionsWithin)
+        {
+            if (!room.groundTilemap.HasTile(cell)) continue;
+            Vector3 world = room.groundTilemap.GetCellCenterWorld(cell);
+            float distance = ((Vector2)world - neighbor.WorldCenter).sqrMagnitude;
+            if (distance >= best || !room.IsFloorAt(world) || !NavMesh.SamplePosition(world, out var hit, .3f, Layers.GroundAreas)) continue;
+            best = distance;
+            at = hit.position;
+        }
+        Require(best < float.MaxValue, $"{room.name} has a floor cell toward {neighbor.name}");
+
+        var reference = data.CreateUnit(splitData[0], at + Vector3.down * 3f);
+        float baseMaxHp = reference.GetComponentInChildren<CharacterHealth>().MaxHP;
+        Object.Destroy(reference);
+        ActiveAugment.Apply(new AugmentOffer { penalty = new AugmentPenalty { tier = AugmentTier.P1, kind = AugmentPenaltyKind.EnemyMaxHp, value = 50f } });
+        try
+        {
+            map.SetCurrentRoom(room);
+            var unit = data.CreateUnit(lion, at);
+            room.RegisterEnemy(unit);
+            var health = unit.GetComponentInChildren<CharacterHealth>();
+            // 등장 연출이나 무적 창에 막힐 수 있으니 죽을 때까지 몇 번 친다.
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (!health.IsDead && Time.realtimeSinceStartup < deadline)
+            {
+                health.TakeDamage(new DamageInfo(health.MaxHP * 8, DamageType.Fixed, GameManager.Instance.PLAYERCONTROLLER.gameObject, bypassGuard: true));
+                for (int i = 0; i < 10 && !health.IsDead; i++) yield return null;
+            }
+            Require(health.IsDead, $"the dual split enemy {lion.name} dies");
+            for (int i = 0; i < 3; i++) yield return null;
+
+            var mine = ActiveEnemies(room.GetComponent<NormalRoomEvent>()).Where(e => e != null && e != unit).ToArray();
+            var theirs = neighbor.TryGetComponent<IRoomEvent>(out var other) ? ActiveEnemies((Component)other) : new List<GameObject>();
+            var splits = mine.Select(e => e.GetComponent<BaseEntity>()).Where(e => e != null && splitData.Contains(e.MinionData)).ToArray();
+            Require(splits.Length == 2 && !theirs.Any(e => e != null && splits.Any(s => s.gameObject == e)),
+                $"both splits join {room.name}, none join {neighbor.name} ({splits.Length} in room)");
+            // 분열 프리팹이 다른 적의 데이터를 공유해도(Monster Mask → Small Lion) 몸은 각자의 분열 프리팹이어야 한다.
+            string Body(BaseEntity e) => e.name.Replace("(Clone)", "").Trim();
+            Require(splits.Any(s => Body(s) == pattern.splitPrefabA.name) && splits.Any(s => Body(s) == pattern.splitPrefabB.name),
+                $"splits use both bodies {pattern.splitPrefabA.name}+{pattern.splitPrefabB.name} (got {string.Join(", ", splits.Select(s => s.name))})");
+            foreach (var split in splits)
+            {
+                var splitHealth = split.GetComponentInChildren<CharacterHealth>();
+                Require(splitHealth != null && splitHealth.MaxHP > baseMaxHp * 1.4f,
+                    $"split {split.name} carries the augment penalty ({(splitHealth != null ? splitHealth.MaxHP : 0)} vs {baseMaxHp})");
+            }
+            Debug.Log($"[DungeonLayoutCheck] Split enemies stay in {room.name} next to {neighbor.name}.");
+        }
+        finally { ActiveAugment.ClearPenalty(); }
     }
 
     private static DoorController GetDestination(DoorController door)

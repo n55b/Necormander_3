@@ -22,7 +22,7 @@ using Object = UnityEngine.Object;
 // 1 헤더 넘침 메뉴(H2)·Esc·화면 열기, 2 보기 여섯(연출 효과 제목 "01 …", 연출 카탈로그 live 쓰기 시간 기록), 3 자리 검사(묶음 경로 합 = 문서 칸 전부, 연출은 소리 칸 뺌),
 // 4 읽기 전용(렌즈·PPU·효과 번호), 5 색 칸(팔레트·알파·원본), 6 실수·정수 벡터 칸, 7 저장(키 하나·반영 시점·원본으로 저장), 8 바인딩 그룹,
 // 9 UI 스타일(역할 20·쓰는 곳 표와 실제 프리팹·씬·견본 다시 칠하기), 10 글자 모션 견본 재생, 13 글자 모션 ID(빈 값·중복·번역 문구 <fx=…> 연결).
-// 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장)·F7 Ctrl+S, 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
+// 시험 F6의 튜닝 F7: 14 최근(시험 세계에 바로), 15 플레이어, 16 장면 조명 보존·저장(미저장 막힘·원본으로 저장·저장 칸 표·마을 기본값 복원·연결된 마을 읽기)·F7 Ctrl+S, 17 F8 → 조명 탭, 18 미리보기, 19 패널은 하나만·클릭 막힘, 20 돌아오면 초안.
 // 21 허브 플레이테스트 카드(옛 11, 튜토리얼 완료 기록 지우기·남기기). 12(인스펙터 소유)는 Editor 어셈블리라 ProjectDataBakeCheck.Presentation(-Suite ProjectContent)이 본다.
 // 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장해 키를 남기지 않는다. PlayerPrefs TutorialCompleted는 시작 값으로 되돌린다. 끝나면 미저장이 없다. 캡처 presentation-<n>.
 public static class WorkshopPresentationCheck
@@ -313,6 +313,18 @@ public static class WorkshopPresentationCheck
             Mathf.Abs(start[2].w-camera.sunHighlight*camera.sunIntensity)<1e-3f,
             "without a preview the renderers use the scene defaults: "+Shown(start));
         var original=LightingPreview.From(camera);
+        // 16a. 저장 칸 표(X25-15): 칸 수 = LightingPreview의 공개 필드 수(새 필드를 빠뜨리면 실패), From → ToSettings가 카메라 값으로 돌아온다(1e-3, 방향은 각도 차).
+        var fields=original.ToSettings();
+        int fieldCount=typeof(LightingPreview).GetFields(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance).Length;
+        Require(fields.Length==fieldCount && fields.Select(s=>s.path).Distinct().Count()==fieldCount,"ToSettings writes one key per lighting field ("+fields.Length+" / "+fieldCount+")");
+        foreach(var (path,value) in fields)
+        {
+            object source=typeof(CameraSettingsSO).GetField(path)?.GetValue(camera);
+            bool same=value is Color c && source is Color s ? Mathf.Max(Mathf.Abs(c.r-s.r),Mathf.Abs(c.g-s.g),Mathf.Abs(c.b-s.b),Mathf.Abs(c.a-s.a))<1e-3f :
+                source!=null && (path=="groundShadowAngle" ? Mathf.Abs(Mathf.DeltaAngle(Convert.ToSingle(value),Convert.ToSingle(source)))<1e-3f :
+                Mathf.Abs(Convert.ToSingle(value)-Convert.ToSingle(source))<1e-3f);
+            Require(same,"From(camera).ToSettings() round-trips "+path+" ("+value+" / "+source+")");
+        }
         var look=LightingPreview.From(camera); look.azimuth+=40; look.sun=new Color(1,.8f,.6f); look.intensity=1.3f;
         LightingPreview.Active=look; yield return Frames();
         var previewed=Globals();
@@ -335,6 +347,27 @@ public static class WorkshopPresentationCheck
         LightingPreview.Active=original;
         Click("튜닝/던전 조명 저장"); yield return Frames(3);
         Require(WorkshopStatusCheck.Changed(beforeLight,file).Length==0 && LightingPreview.Active==null && Same(Globals(),start),"saving the original look removes the keys and restores the start: "+Shown(Globals()));
+        // 16b. 마을 기본값(X25-14, D1): Base가 있으면 F7 [장면 기본값으로]는 조정(Active)만 지우고 Base로 돌아간다. 렌더러도 Base를 그린다(미리보기 look과 같은 전역 값).
+        LightingPreview.Base=look; LightingPreview.Active=original;
+        Click("튜닝/조명 복원"); yield return new WaitForSecondsRealtime(.3f); yield return Frames();
+        string lightState=Label("튜닝/조명 상태").text;
+        Require(LightingPreview.Current==look && LightingPreview.Active==null && !lightState.Contains("조정 중") && lightState.Contains("마을 기본값") && Same(Globals(),previewed),
+            "the reset returns to the village default ("+lightState+" · "+Shown(Globals())+" / "+Shown(previewed)+")");
+        LightingPreview.Base=null; yield return Frames();
+        Require(Same(Globals(),start),"clearing the village default restores the scene defaults: "+Shown(Globals()));
+        // 16c. 연결된 마을 시험은 로컬 village.json을 읽지 않는다(X25-16): 크기 제한을 넘는 쓰레기 파일이 있어도 DATA 문서로 연다. 시험 개인 폴더(UseTestHome)라 사용자 파일이 아니다.
+        string villageFile=Path.Combine(WorkshopWorkspace.Home,"village.json");
+        Require(ProjectContentStore.Authoring,"the village load check runs connected");
+        string keptVillage=File.Exists(villageFile) ? File.ReadAllText(villageFile) : null;
+        Directory.CreateDirectory(WorkshopWorkspace.Home);
+        File.WriteAllText(villageFile,new string('x',300*1024));
+        try
+        {
+            string loadError=null;
+            try{ WorkshopVillage.Load(); } catch(Exception e){ loadError=e.Message; }
+            Require(loadError==null,"a connected village trial ignores a corrupt local village.json ("+loadError+")");
+        }
+        finally{ if(keptVillage!=null) File.WriteAllText(villageFile,keptVillage); else File.Delete(villageFile); }
         // F7 Ctrl+S: 미저장 최근 초안이 없으니 15의 플레이어 값만 BALANCE/PLAYER에 저장한다(파일은 자동 점검의 Stage가 단계 뒤에 되돌린다)
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.S);
         string dashFile=Path.Combine(playerFolder,"dash.json");

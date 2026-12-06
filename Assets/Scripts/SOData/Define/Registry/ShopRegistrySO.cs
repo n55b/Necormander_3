@@ -40,6 +40,9 @@ public class ShopRegistrySO : ScriptableObject
              "증강 카드 문구('N 골드 획득', '일반 방과 동일: N골드 + 아이템 1개')도 이 값으로 계산된다.")]
     public int normalClearGold = 200;
 
+    /// <summary>강화 레벨 level에서 다음 강화로 올리는 가격(골드). 강화 상점(EnhanceShopNPC)과 제작실 장비 요약이 이 식 하나를 쓴다.</summary>
+    public int EnhanceCost(int level) => enhanceCost + level * enhanceCostPerLevel;
+
     /// <summary>아이템 등급의 상점 구매가(골드).</summary>
     public int ItemPrice(ItemTier tier) => ByTier(itemTierPrice, tier);
 

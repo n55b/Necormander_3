@@ -221,7 +221,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             tint.a = _sr.color.a;
             _sr.color = tint;
         }
-        if (info != null && info.price != null) info.price.text = progress <= 0f ? "" : $"분해 중… {progress:P0}";
+        if (info != null && info.price != null) info.price.text = progress <= 0f ? "" : $"분해 중… {progress * 100f:0}%";
     }
 
     public void OnHoldComplete(GameObject interactor)

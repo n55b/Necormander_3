@@ -64,10 +64,7 @@ public class FeedbackRecipe
     public bool scaleWithTier;
     [Min(0)] public float interval = .06f;
     public AnimationCurve motion = AnimationCurve.EaseInOut(0,0,1,1);
-    public AudioClip sound;
-    [Range(0,1)] public float volume = .3f;
-    [Range(0,.3f)] public float pitchVariation = .05f;
-    [KoLabel("효과음 (변형 · 간격 · 우선순위)"), Tooltip("새 소리 묶음이 있으면 위의 단일 효과음보다 우선합니다. 시각 효과의 생성 제한과 별도로 재생합니다.")]
+    [KoLabel("효과음 (변형 · 간격 · 우선순위)"), Tooltip("비워 두면 소리가 없습니다. 시각 효과의 생성 제한·강도와 별도로 재생합니다.")]
     public SoundClipGroup audio = new SoundClipGroup();
 }
 

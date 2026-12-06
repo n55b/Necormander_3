@@ -80,6 +80,8 @@ public abstract class BaseEntity : MonoBehaviour
     protected NearestTargetFinder _nearestFinder;
     protected Rigidbody2D _rb;
     protected NavMeshAgent _agent;
+    /// <summary>이 개체가 설 수 있는 NavMesh 영역. 이 개체의 착지·경로 질의는 이 마스크로 한다(Awake 전이나 에이전트가 없으면 땅 영역).</summary>
+    public int WalkableAreas => _agent != null ? _agent.areaMask : Layers.GroundAreas;
 
     /// <summary>
     /// <b>명령을 걸어도 되는</b> NavMeshAgent. 아니면 null.
@@ -209,13 +211,8 @@ public abstract class BaseEntity : MonoBehaviour
             _agent.updateRotation = false;
             _agent.updateUpAxis = false;
 
-            // UnsteppableArea (Index 3) 배제 설정 (Enemy_Flying 레이어가 아닐 경우)
-            int unsteppableArea = UnityEngine.AI.NavMesh.GetAreaFromName("UnsteppableArea");
-            int flyingLayer = Layers.EnemyFlying;
-            if (unsteppableArea != -1 && gameObject.layer != flyingLayer)
-            {
-                _agent.areaMask &= ~(1 << unsteppableArea);
-            }
+            // 땅으로 걷는 적은 물·구덩이 영역을 밟지 않는다. 날아다니는 적(Enemy_Flying)만 프리팹 마스크를 그대로 쓴다.
+            if (gameObject.layer != Layers.EnemyFlying) _agent.areaMask &= Layers.GroundAreas;
         }
 
         SetupLayers();

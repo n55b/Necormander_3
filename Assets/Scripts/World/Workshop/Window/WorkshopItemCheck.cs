@@ -238,6 +238,15 @@ public static class WorkshopItemCheck
         Press(Child<Button>("표/"+first+"/maxStack","+")); yield return Frames();
         Require(TableRows()[0].transform.Find("●").gameObject.activeSelf && Draft(firstItem).Dirty,"a table edit marks that row unsaved");
         capture?.Invoke("13");
+        // 표에서 시작 아이템의 등장을 켜면(미저장, 고른 행이 아니라 live 아님) 그 행의 ⚠가 하나 는다('시작 아이템인데 등장 켜짐'): 경고는 초안 값을 읽는다(X25-4)
+        string charmId=Id(charm);
+        yield return WorkshopStatusCheck.Page("아이템 이전 쪽","아이템 다음 쪽",()=>TableRows().Any(r=>r.name=="표/"+charmId));
+        int CharmWarnings()=>int.TryParse(WorkshopStatusCheck.Label("표/"+charmId+"/⚠").text,out int n) ? n : 0;
+        int charmBefore=CharmWarnings();
+        Click("표/"+charmId+"/availableAsReward"); yield return Frames();
+        Require(!Draft(charm).live && On(Draft(charm),"availableAsReward") && CharmWarnings()==charmBefore+1,
+            "turning the starting item on in the table adds one warning ("+charmBefore+" → "+CharmWarnings()+")");
+        DraftStore.Revert(Draft(charm));
         Click("상세 보기"); yield return Frames();
         DraftStore.Revert(Draft(firstItem));
         Require(!DraftStore.Unsaved.Any(),"table check leaves nothing unsaved");
@@ -370,6 +379,7 @@ public static class WorkshopItemCheck
         return item;
     }
     private static Transform Detail()=>GameObject.Find("Item detail").transform.Find("Content");
+    private static bool On(DraftStore.Draft d,string path)=>bool.TryParse(d.Value(d.byPath[path]),out bool on) && on;
     private static string Id(ItemSO item)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item));
     private static DraftStore.Draft Draft(ItemSO item)=>WorkshopStatusCheck.Draft(item);
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)

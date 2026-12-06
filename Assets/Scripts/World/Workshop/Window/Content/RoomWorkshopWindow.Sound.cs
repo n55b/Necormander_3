@@ -133,7 +133,7 @@ public sealed partial class RoomWorkshopWindow
         if(ProjectStructure.IsRemoved(d.files)) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"프로필 복원"),"복원  ·  삭제 표시를 걷습니다");
         else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteProfile(d),false,"프로필 삭제"),"삭제  ·  새 프로필만 · 저장하면 소환수 선택지와 목록에서 빠집니다");
     }
-    // 상세 맨 위: 오브젝트 보기는 삭제 안내·(새 프로필) 이름 칸·'쓰는 소환수', 플레이어 보기의 구르기 묶음은 연출 소리가 대신하는지.
+    // 상세 맨 위: 오브젝트 보기는 삭제 안내·(새 프로필) 이름 칸·'쓰는 소환수', 플레이어 보기의 공격 묶음은 적중음이 있는 곳, 구르기 묶음은 연출 소리가 대신하는지.
     private int SoundNote(RectTransform detail,int y,Group g)
     {
         var d=sound.draft;
@@ -143,6 +143,8 @@ public sealed partial class RoomWorkshopWindow
             if(IsItemVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
             return ProfileUsersRow(detail,y,profile);
         }
+        if(d.entry.source is PlayerAttackSoundData && g.paths.Contains("attackClips"))
+            return Note(detail,y,"적을 맞힌 소리는 게임 행동 › 79 타격음 층 분리에 있습니다(적중마다 한 겹, 소환수는 자기 적중음)");
         if(d.entry.source is PlayerAttackSoundData && g.paths.Contains("dodgeClips"))
         {
             var dash=PolishFeedback.Catalog!=null ? PolishFeedback.Catalog.Find(FeedbackCue.DashStart) : null;
@@ -263,7 +265,7 @@ public sealed partial class RoomWorkshopWindow
         string V(string path)=>d.byPath.TryGetValue(path,out var f) ? d.Value(f) : null;
         if(d.entry.source is UISoundSettings && !On(V("soundEnabled"))) return "UI 소리 전체가 꺼져 있습니다";
         if(d.entry.source is FeedbackCatalog && (!On(V("enabled")) || !On(V(EffectKey(prefix)+"/enabled")))) return "연출이 꺼져 있어 소리도 나지 않습니다";
-        if(PlayerPrefs.GetFloat("SFX_Volume",SoundManager.DefaultVolume)<=0) return "옵션 효과음 볼륨이 0입니다";
+        if(PlayerPrefs.GetFloat(SoundManager.SfxVolumeKey,SoundManager.DefaultVolume)<=0) return "옵션 효과음 볼륨이 0입니다";
         return null;
     }
     private static string EffectKey(string path){ var p=path.Split('/'); return p.Length>1 ? p[0]+"/"+p[1] : path; }
@@ -439,35 +441,15 @@ public sealed partial class RoomWorkshopWindow
     }
 
     // ── 게임 행동 보기 ──
-    // 효과 하나: 소리 카드(audio) · '단일 효과음' 줄 셋(옛 sound·volume·pitchVariation)과 그 이유 줄 "<효과>/단일/이유" · 지금 무엇이 나는지 "<효과>/지금" · [연출 열기].
+    // 효과 하나: 소리 카드(audio) · [연출 열기]. 효과의 소리는 이 묶음 하나뿐이다(옛 단일 효과음 칸은 퇴역).
     private int EffectSound(RectTransform detail,int y,DraftStore.Draft d,string key)
     {
         y=SoundCard(detail,y,d,key+"/audio");
-        Section(detail,ref y,"단일 효과음");
-        var why=WorkshopUI.Label(detail,"",2,y,DetailW-6,12,8); why.name=key+"/단일/이유"; why.overflowMode=TextOverflowModes.Truncate;
-        void Why(){ string reason=SingleBlocked(d,key); why.text=reason ?? ""; why.color=Warn; }
-        Why(); refreshers.Add(Why);
-        y+=14;
-        y=FieldRow(detail,y,d,key+"/sound",label:"효과음");
-        y=FieldRow(detail,y,d,key+"/volume",label:"볼륨");
-        y=FieldRow(detail,y,d,key+"/pitchVariation",label:"음높이 변화");
-        bool group=(d.Value(d.byPath[key+"/audio/clips"]) ?? "").Split(',').Any(k=>k.Length>0);
-        y=Note(detail,y,"묶음에 파일이 하나라도 있으면 단일 효과음 대신 묶음만 납니다 · 지금: "+(group ? "묶음" : "단일"),key+"/지금");
         WorkshopUI.Button(detail,"연출 열기",2,y,90,18,()=>Safe(()=>OpenPresentation(d.entry.Document+"|"+key,null,Array.FindIndex(PresentationViews,v=>v.name=="연출"))),false,"소리/연출");
         return y+24;
     }
-    // 단일 효과음의 첫 막는 까닭(묶음이 대신 나는 경우 포함). 없으면 null.
-    private static string SingleBlocked(DraftStore.Draft d,string key)
-    {
-        if((d.Value(d.byPath[key+"/sound"]) ?? "").Length==0) return "파일이 없어 소리가 나지 않습니다";
-        if((d.Value(d.byPath[key+"/audio/clips"]) ?? "").Split(',').Any(k=>k.Length>0)) return "묶음이 대신 납니다";
-        if(Number(d.Value(d.byPath[key+"/volume"]))<=0) return "볼륨이 0입니다";
-        return SharedBlock(d,key);
-    }
-    // 목록 순서: 묶음 또는 단일 효과음에 파일이 있는 효과.
-    private static bool EffectHasSound(DraftStore.Draft d,string key)=>
-        d.byPath.TryGetValue(key+"/audio/clips",out var clips) && (d.Value(clips) ?? "").Split(',').Any(k=>k.Length>0) ||
-        d.byPath.TryGetValue(key+"/sound",out var single) && (d.Value(single) ?? "").Length>0;
+    // 목록 순서: 소리 묶음에 파일이 있는 효과.
+    private static bool EffectHasSound(DraftStore.Draft d,string key)=>HasFiles(d,key+"/audio");
 
     // ── 미리보기 열: 재생 기록 · 미리듣기 볼륨 ──
     // "재생 기록"(4,2) · [지우기](110,2, id "기록 지우기") · 본문 "재생 기록 본문"(4,20,150×98, Micro 8, 앞 9줄, 화면 키가 SoundLog.Version을 보고 고친다) · "미리듣기" + 슬라이더(46,121,108).

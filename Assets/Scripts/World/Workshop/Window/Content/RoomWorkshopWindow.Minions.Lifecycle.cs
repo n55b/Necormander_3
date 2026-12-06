@@ -38,7 +38,7 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Toggle(box,"마을·보상에 나옴",82,y,90,()=>newMinionShown,on=>{ newMinionShown=on; Draw(page); });
             y+=26;
         }
-        y=Note(box,y+2,basic && newMinionShown ? "켜짐: 보상 카드에 나옵니다. 마을 소환수 선택은 기본형 앞 3개만 보입니다." :
+        y=Note(box,y+2,basic && newMinionShown ? "켜짐: 보상 카드에 나옵니다. 마을 소환수 선택은 기본형 앞 "+RewardSelectionUI.CardCount+"개만 보입니다." :
             "진화로만 얻는 형태로 만듭니다. 다른 소환수의 진화 형태에 넣거나 '진화로만 얻음'을 끄면 나옵니다.");
         Note(box,y+2,"몸·연출·스킬은 바탕을 씁니다(새 몸은 Unity). 진화 형태는 비우고 시작합니다. 세이브 키는 content_<id>라 이름을 바꿔도 세이브가 깨지지 않습니다.");
         WorkshopUI.Button(box,"만들기",8,DetailH-30,80,22,()=>Safe(CreateMinion),true,"소환수 만들기");

@@ -43,7 +43,7 @@
 | `Editor/Localization` | 대화 UI 셋업 메뉴 1(프리팹 만들기)·3(씬에 배치)(`DialogueSetupTools.CreateAndPlace.cs.txt`). 2026-12-02 B-3, 사용자 결정 | `Assets/Prefabs/UI/Dialogue/DialogueUI.prefab` 직접 편집, 메뉴 2·4 |
 | `Rendering` | 이전 확대 셰이더와 렌더링 개편 전 구현(카메라 충격, 전투 연출, 층 포털 메시, 지면 그림자, 플레이어 가림, 글자 모션, 나무 바람, 글꼴, 벡터 이펙트, 월드 깊이·효과). 같은 파일이던 `ARTIST/LEGACY/EFFECT/Shadow.aseprite` 사본은 2026-12-02 삭제(보관본과 blob 같음) | `PixelArtIntegerUpscale.shader`와 `Assets/Scripts/Rendering`·`Effect` |
 | `Shaders` | 층 강착 원반 셰이더 | 현재 층 전환 연출 |
-| `Runtime/Player` | Unity 참조가 없는 이동 코드 백업 | `PlayerController`, `PixelActorMotion` |
+| `Runtime/Player` | Unity 참조가 없는 이동 코드 백업. `PlayerController`의 옛 1스택 대쉬(`PlayerController.OldDash.cs.txt`: dashSpeed·dashDuration·dashCooldown, `DashCooldown`·`DashCooldownProgress`, Movement의 StartDash·EndDash·TryStartDodge 폴백, `DashCooldownUI`의 기본 1스택 모드, 프리팹 값 15/0.2/1)와 Idle/Walk 상태 패턴(`PlayerAnimationState`·`IdleState`·`WalkState`, 스크립트와 메타). MeleeDodgeController가 있는 Player Melee에서는 닿지 않던 경로. 2026-12-06 퇴역(감사 X18-5·X18-8) | `PlayerController`, `PixelActorMotion`. 대쉬는 `MeleeDodgeController`(정리 `StopDash`·`CancelDash`), 이동 그래프 `PlayerController.dashMovementCurve`. 걷기/대기 모션은 `PlayerController.SetWalkingAnim` |
 | `Runtime/Actors` | 참조가 없고 스크립트가 제거된 이전 상태 에셋 | `Assets/Scripts/Entities`와 적 AI 패턴 |
 | `Runtime/Map` | 배치 중 방을 생성하던 이전 격자형 던전 구현 | `DungeonLayoutPlanner`, `DungeonLayout`, `MapGenerator` |
 | `Runtime/Map/*.PhysicsSpread.cs.txt` | 맵 물리 확산 배치와 그린 복도 연결 경로(`useIsaacStylePlacement=false`). `MapGenerator`의 비격자 본문·복도 연결·통로 길이 기록, `RoomInstance`의 Rigidbody2D·`CleanupPhysics`, `MapGenerationDataSO`의 전환 스위치와 펼치기·복도 조절값. 2026-11-26 퇴역 | 격자 배치(`DungeonLayoutPlanner` → `MapGenerator.IsaacStyleGenerationSequence`) |

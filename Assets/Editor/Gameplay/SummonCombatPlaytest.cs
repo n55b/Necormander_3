@@ -33,8 +33,10 @@ public static class SummonCombatPlaytest
     public static void Run()
     {
         SessionState.SetBool(Key, true);
-        if (EditorApplication.isPlaying) Begin();
-        else EditorApplication.isPlaying = true;
+        if (EditorApplication.isPlaying) { Begin(); return; }
+        EditorApplication.isPlaying = true;
+        // 컴파일 오류로 진입이 거절되면 대기 표시가 남아 다음 평범한 Play에서 시험이 시작된다(D2-073).
+        WorkshopBuild.ForgetIfPlayRefused(() => SessionState.EraseBool(Key));
     }
 
     public static void RunIsolated()

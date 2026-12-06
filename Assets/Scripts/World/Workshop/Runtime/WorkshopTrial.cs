@@ -19,7 +19,7 @@ public static class WorkshopTrial
     internal static bool Active { get; private set; }
     internal static string SaveFolder { get; private set; }
     private static UnityEngine.Random.State previousRandom;
-    private static LightingPreview previousLook;
+    private static LightingPreview previousLook, previousBase;   // 마을 시험의 편집기가 Base를 바꾸므로 Active와 함께 되돌린다
     internal static WorkshopVillage Village { get; private set; }
     internal static WorkshopFloor FloorTest { get; private set; }
     internal static bool RoomTest => Active && FloorTest == null;
@@ -133,7 +133,7 @@ public static class WorkshopTrial
         previousTutorial=TutorialFlow.IsRunning;
         TutorialFlow.IsRunning=floor?.scenario==WorkshopFloor.Scenario.Tutorial;
         Cursor=cursor;
-        previousLook=LightingPreview.Active; previousRandom=UnityEngine.Random.state;
+        previousLook=LightingPreview.Active; previousBase=LightingPreview.Base; previousRandom=UnityEngine.Random.state;
         // 시험 세이브 폴더 하나를 시작마다 비운다: 다시 하기(End+Begin)도 빈 세이브로 시작하고, 이전 실행·충돌이 남긴 폴더도 여기서 치운다.
         // 검증 격리 복사본은 제품 이름이 달라(Invoke-UnityVerification.ps1) temporaryCachePath를 공유하지 않는다. SaveSystem.Save가 폴더를 다시 만든다.
         SaveFolder=Path.Combine(Application.temporaryCachePath,"WorkshopTrial");
@@ -155,7 +155,7 @@ public static class WorkshopTrial
         if (mode!=LoadSceneMode.Single) return;
         if (scene.name!=SceneName && scene.name!="StartScene")
         {
-            if (Village!=null && scene.name!="VillageScene") LightingPreview.Active=previousLook;
+            if (Village!=null && scene.name!="VillageScene") { LightingPreview.Active=previousLook; LightingPreview.Base=previousBase; }
 #if UNITY_EDITOR || LEVEL_WORKSHOP
             var hud=new GameObject("Workshop test controls");
             hud.AddComponent<WorkshopReturn>();
@@ -166,7 +166,7 @@ public static class WorkshopTrial
     private static void End()
     {
         SceneManager.sceneLoaded-=Loaded;
-        UnityEngine.Random.state=previousRandom; LightingPreview.Active=previousLook;
+        UnityEngine.Random.state=previousRandom; LightingPreview.Active=previousLook; LightingPreview.Base=previousBase;
         TutorialFlow.IsRunning=previousTutorial;
         Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null;
 #if UNITY_EDITOR || LEVEL_WORKSHOP

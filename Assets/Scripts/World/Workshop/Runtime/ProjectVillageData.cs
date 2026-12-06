@@ -66,12 +66,13 @@ internal static class ProjectVillageData
             npc.WorkshopActor.gameObject.SetActive(!actor.hidden);
         }
         Physics2D.SyncTransforms();
-        if(doc.useLighting) {previous=LightingPreview.Active; LightingPreview.Active=applied=doc.lighting;}
+        // 저작된 마을 조명은 기본 모습(Base)이다. F8·F7 복원은 Active만 지우므로 마을 조명으로 돌아간다.
+        if(doc.useLighting) {previous=LightingPreview.Base; LightingPreview.Base=applied=doc.lighting;}
     }
     private static void Unloaded(Scene scene)
     {
         if(scene.name!="VillageScene" || applied==null) return;
-        if(LightingPreview.Active==applied) LightingPreview.Active=previous;
+        if(LightingPreview.Base==applied) LightingPreview.Base=previous;
         applied=null; previous=null;
     }
 }

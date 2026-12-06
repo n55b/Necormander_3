@@ -237,15 +237,19 @@ public static class WorkshopEquipmentCheck
         foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
         Require(Row(gauntlet).brief=="시작" && Row(gauntlet).stripe==WorkshopUI.Mint,"the gauntlet stays the start ("+Row(gauntlet).brief+")");
         capture?.Invoke("11");
+        // 다른 장비를 고르면 건틀렛 초안은 live가 아니어서 SO는 저장값으로 돌아간다. 목록은 초안의 선택지(DraftStore.Pending)로 판정해야 한다(X25-3)
+        yield return Select(Id(viper));
+        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" stays unobtainable by the unsaved gauntlet draft ("+Row(lost).brief+")");
+        yield return Select(gauntletId);
         Click("변경 취소"); yield return Frames();
         foreach(var back in below) Require(Row(back).brief==belowBrief[back] && Row(back).stripe==WorkshopUI.Mint,back.name+" is obtainable again ("+Row(back).brief+")");
         Debug.Log("[Workshop equipment] PASS obtain row, starting equipment row and the unobtainable branch");
 
         // 12. 건틀렛 요약 공격 +5 · 다음 강화 바이퍼 250 G → 단계당 값 1, 단계 + 세 번 → 단계 3 · 공격 +8 · 325 G · 선택지 단계 경고 → Ctrl+Z → 원래.
         // 바이퍼는 SC·AS 275 G, 세렌디피티는 최종 장비. 단계 미리보기는 upgradeStage 슬라이더 줄이 한다(요약 열 슬라이더 없음)
-        // 다음 강화 비용 = 상점 레지스트리의 기본 비용 + 단계 × 단계당 비용(EnhanceShopNPC.CurrentCost와 같은 식)
+        // 다음 강화 비용 = 상점 레지스트리의 EnhanceCost(단계). EnhanceShopNPC.CurrentCost와 같은 식 하나다(X25-20)
         var shop=ProjectParameterBindings.Registries().OfType<ShopRegistrySO>().First();
-        string Cost(int stage)=>(shop.enhanceCost+stage*shop.enhanceCostPerLevel)+" G";
+        string Cost(int stage)=>shop.EnhanceCost(stage)+" G";
         // 실행 취소가 패시브 목록을 다시 읽으면 7의 stat은 옛 객체일 수 있어 살아 있는 패시브를 그때그때 읽는다
         string Phrase(int stage)=>gauntlet.passives.First(x=>x.id==statId).Describe(stage);
         string brief=Text("요약 본문"), stage0=Phrase(0);

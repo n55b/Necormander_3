@@ -14,13 +14,13 @@ public class MinionEnhanceStep
     [Tooltip("보상방 강화 카드에 표시할 설명. 비우면 배율로 자동 생성한다.")]
     [TextArea] public string description;
 
-    [Tooltip("일반 공격(평타 첫 타의 소환수 일격) 피해 총 배율. 1 = 강화 없음.")]
+    [Tooltip("자동 공격(소환수 일격) 피해 총 배율. 1 = 강화 없음.")]
     public float basicAttackMultiplier = 1f;
 
     [Tooltip("대쉬 피해 총 배율. 1 = 강화 없음.")]
     public float dashDamageMultiplier = 1f;
 
-    [Tooltip("스페이스바 액티브 스킬 피해 총 배율. 1 = 강화 없음.")]
+    [Tooltip("우클릭 스킬 피해 총 배율. 1 = 강화 없음.")]
     public float skillDamageMultiplier = 1f;
 
     public MinionEnhanceStep() { }
@@ -49,10 +49,6 @@ public static class MinionEnhance
     /// 3 → 1 로 축소. 에셋의 enhanceSteps 가 더 길어도 이 값에서 잘린다.
     public const int MAX_LEVEL = 1;
 
-    /// <summary>현재 메인 소환수 강화 단계(0 = 강화 안 함).</summary>
-    public static int CurrentLevel
-        => InventoryManager.Instance != null ? InventoryManager.Instance.MainSummonEnhanceLevel : 0;
-
     /// <summary>이 소환수가 지금 장착된 그 소환수일 때만 단계를 적용한다(다른 데이터로 계산하는 경로 방어).</summary>
     private static MinionEnhanceStep CurrentStep(MainMinionDataSO main)
     {
@@ -66,7 +62,8 @@ public static class MinionEnhance
     public static float BasicAttackMult(MainMinionDataSO main) => CurrentStep(main)?.basicAttackMultiplier ?? 1f;
     public static float SkillDamageMult(MainMinionDataSO main) => CurrentStep(main)?.skillDamageMultiplier ?? 1f;
 
-    /// <summary>강화 카드 설명. 단계 설명이 있으면 그걸, 없으면 '현재 → 다음' 배율을 만든다.</summary>
+    /// <summary>강화 카드 설명. 단계 설명이 있으면 그걸, 없으면 '현재 → 다음' 배율 세 줄(자동 공격·대쉬·스킬, 게임이 곱하는 배율 전부)을 만든다.
+    /// 제작실 소환수 기본 탭의 '강화 카드' 줄도 이 문구를 그대로 보인다.</summary>
     public static string DescribeNext(MainMinionDataSO main, int currentLevel)
     {
         if (main == null) return "";
@@ -75,8 +72,9 @@ public static class MinionEnhance
         if (!string.IsNullOrEmpty(next.description)) return next.description;
 
         var cur = main.GetEnhanceStep(currentLevel);
-        float cb = cur?.basicAttackMultiplier ?? 1f, cs = cur?.skillDamageMultiplier ?? 1f;
+        float cb = cur?.basicAttackMultiplier ?? 1f, cd = cur?.dashDamageMultiplier ?? 1f, cs = cur?.skillDamageMultiplier ?? 1f;
         return $"일반 공격 피해 x{cb:0.##} → x{next.basicAttackMultiplier:0.##}\n" +
+               $"대쉬 피해 x{cd:0.##} → x{next.dashDamageMultiplier:0.##}\n" +
                $"스킬 피해 x{cs:0.##} → x{next.skillDamageMultiplier:0.##}";
     }
 }

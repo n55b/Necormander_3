@@ -209,14 +209,6 @@ public partial class MeleeCombatController
 
         Vector3 spawn = attackSpawnPoint != null ? attackSpawnPoint.position : transform.position;
         var hitboxObject = Instantiate(telegraphPrefab, spawn, Quaternion.identity, transform);
-        if (hideBasicAttackTelegraph)
-        {
-            foreach (var renderer in hitboxObject.GetComponentsInChildren<SpriteRenderer>(true))
-                renderer.enabled = false;
-            // An active mask would cut holes in other enemies' visible telegraphs.
-            foreach (var mask in hitboxObject.GetComponentsInChildren<SpriteMask>(true))
-                mask.enabled = false;
-        }
 
         _activeHitbox = hitboxObject.GetComponent<BaseHitBox>();
         if (_activeHitbox == null)
@@ -242,7 +234,16 @@ public partial class MeleeCombatController
         var infusionOnHit = ApplyStandbyInfusion(ref damage, swingIndex);
         _activeHitbox.HitsPerContact = weapon != null ? weapon.basicHitsPerContact : 1;
         _activeHitbox.ContactHitInterval = weapon != null ? weapon.basicRepeatHitInterval : 0f;
-        _activeHitbox.Init(damage, Layers.EnemyMask, attackHitActiveDuration, telegraphDuration, onHitEnemy: infusionOnHit);
+        // 플레이어 평타는 아군 상자다. 아군 색을 쓰고, 적 공격 예고(ThreatCue 윈드업)를 숨긴 렌더러에 매 프레임 쓰지 않는다.
+        _activeHitbox.Init(damage, Layers.EnemyMask, attackHitActiveDuration, telegraphDuration, isAlly: true, onHitEnemy: infusionOnHit);
+        // Init(isAlly)가 상자를 소환수 범위 디버그 스위치(AllyRangeDisplay)에 등록하므로, 등록을 풀고
+        // 플레이어 평타 범위는 '평타 범위 표시 숨김' 옵션만 따르게 한다.
+        AllyRangeDisplay.Unregister(_activeHitbox);
+        foreach (var renderer in hitboxObject.GetComponentsInChildren<SpriteRenderer>(true))
+            renderer.enabled = !hideBasicAttackTelegraph;
+        // 켜진 마스크는 다른 적의 예고 외곽선에 구멍을 낸다.
+        foreach (var mask in hitboxObject.GetComponentsInChildren<SpriteMask>(true))
+            mask.enabled = !hideBasicAttackTelegraph;
     }
 
     private void PlayAttackAnimation(int swingIndex)
@@ -286,6 +287,9 @@ public partial class MeleeCombatController
     /// </summary>
     public void CancelPlayerAttack()
     {
+        // 평타 뒤 최소 공격 간격(쿨다운 창)에는 IsAttacking이 참이어도 휘두르는 모션이 없다. 그 창의 취소(대쉬 중 우클릭·Space)가
+        // 대쉬의 애니메이션 잠금을 풀고 Idle로 덮지 않게, 모션 리셋은 실제로 휘두르던 중일 때만 한다.
+        bool hadSwing = _preparingAttack || _attackAnimationPlaying || _ownsAnimationLock || _activeHitbox != null;
         CancelAttackPreparation();
         // 이후 도착하는 평타 종료 처리로 새 대쉬/가드의 잠금을 풀지 않는다.
         _attackAnimationPlaying = false;
@@ -296,13 +300,15 @@ public partial class MeleeCombatController
             _activeHitbox = null;
         }
         _comboStep = 0;
-        // An attack held through a dodge or guard can resume when the gate reopens.
-        _player.SetAttackAnimSpeed(1f);
-
-        // 공격이 중간에 취소되더도 Idle/Walk 전환이 영원히 잠겨있지 않도록 해제합니다.
-        _player.CanChangeAnimState();
-        _player.ResetAnimStateCache();
-        _player.PlayAllAnim("Idle");
+        if (hadSwing)
+        {
+            // 대쉬·가드를 지나 누르고 있던 평타는 게이트가 다시 열리면 이어서 나간다.
+            _player.SetAttackAnimSpeed(1f);
+            // 공격이 중간에 취소되어도 Idle/Walk 전환이 영원히 잠겨있지 않도록 해제합니다.
+            _player.CanChangeAnimState();
+            _player.ResetAnimStateCache();
+            _player.PlayAllAnim("Idle");
+        }
         _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack); // 이동 속도 복구
     }
 }

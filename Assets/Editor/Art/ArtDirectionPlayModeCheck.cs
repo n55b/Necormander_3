@@ -708,6 +708,19 @@ public static class ArtDirectionPlayModeCheck
         }
         var melee=player.GetComponent<MeleeCombatController>();
         void Swing(int step) => swings++;
+        // 적중 한 번에 적중음 한 겹(X22-1): 적중 프레임의 효과음을 문(SoundClipGroup.Played)에서 센다. 휘두르는 소리는 뺀다.
+        var playerSounds=AssetDatabase.LoadAssetAtPath<PlayerAttackSoundData>("Assets/SOData/Sound/PlayerAttackSoundData.asset");
+        var plays=new System.Collections.Generic.List<(int frame,AudioClip clip,Object owner)>();
+        var hitFrames=new System.Collections.Generic.Dictionary<int,(int player,int other,int finish)>();
+        bool countHits=false;
+        void Played(AudioClip clip,Object owner,string what) { if(countHits) plays.Add((Time.frameCount,clip,owner)); }
+        void HitFrame(CharacterHealth victim,CharacterStat source,DamageInfo info,bool critical)
+        {
+            if (!countHits || victim!=health || !DamageRules.IsPlayerSourced(info.category)) return;
+            hitFrames.TryGetValue(Time.frameCount,out var n);
+            if (info.playerBasicAttack!=null) { n.player++; if(info.feedbackComboFinish) n.finish++; } else n.other++;
+            hitFrames[Time.frameCount]=n;
+        }
         try
         {
             Time.captureFramerate=30;
@@ -772,6 +785,9 @@ public static class ArtDirectionPlayModeCheck
             player.transform.position=target.transform.position+Vector3.left*1.1f;
             for (int i=0;i<24;i++) yield return null;
             DamageEventBus.OnAttackHitResolved+=Hit;
+            DamageEventBus.OnAttackHitResolved+=HitFrame;
+            SoundClipGroup.Played+=Played;
+            countHits=true;
             melee.OnAttackExecuted+=Swing;
             string folder=Path.Combine(ProjectVerification.Output,"ArtDirection");
             Directory.CreateDirectory(folder);
@@ -788,6 +804,23 @@ public static class ArtDirectionPlayModeCheck
                 yield return null;
             }
             Check(swings>=3 && hits>=2 && finishers>0 && missesWithDamage==0,$"actual combat input: {swings} swings, {hits} hits, {finishers} finishers, {missesWithDamage} false confirmations");
+            countHits=false;
+            {
+                // 무기 단계 0: 79 타격음 하나. 1 이상: 4 재질별 피격 + 콤보 마무리의 2가 더해진다. 소환수 적중이 섞인 프레임은 세지 않는다.
+                int tier=PolishFeedback.WeaponTier, judged=0;
+                foreach (var pair in hitFrames)
+                {
+                    if (pair.Value.other>0) continue;
+                    var layers=plays.Where(p=>p.frame==pair.Key && Array.IndexOf(playerSounds.attackClips,p.clip)<0).ToList();
+                    int expected=pair.Value.player*(tier>=1 ? 2 : 1)+(tier>=1 ? pair.Value.finish : 0);
+                    string heard=string.Join(", ",layers.Select(p=>(p.clip!=null ? p.clip.name : "?")+"@"+(p.owner!=null ? p.owner.name : "주인 없음")));
+                    Check(layers.Count==expected,$"one hit-sound layer per player hit at weapon tier {tier} (frame {pair.Key}: {pair.Value.player} hits, {layers.Count} plays: {heard})");
+                    Check(layers.All(p=>p.owner!=null),"every hit sound goes through the door with an owner ("+heard+")");
+                    Check(layers.All(p=>Array.IndexOf(playerSounds.playerHurtClips,p.clip)<0),"no player-hurt clip on a player hit ("+heard+")");
+                    judged++;
+                }
+                Check(judged>0,$"hit-sound layers judged on {judged} player-only hit frames");
+            }
             foreach (var variant in new[]{"Ambient","HeavyFog"})
             {
                 lamp.SetActive(false);
@@ -860,6 +893,8 @@ public static class ArtDirectionPlayModeCheck
         finally
         {
             DamageEventBus.OnAttackHitResolved-=Hit;
+            DamageEventBus.OnAttackHitResolved-=HitFrame;
+            SoundClipGroup.Played-=Played;
             melee.OnAttackExecuted-=Swing;
             library.density=quality; library.simulation=simulation;
             UISkinSettings.Active.motionEnabled=motionBefore;

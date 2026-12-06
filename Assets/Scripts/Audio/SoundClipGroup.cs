@@ -65,11 +65,11 @@ public class SoundClipGroup
         return Mathf.Approximately(a, b) ? a : Range(a, b);
     }
 
-    /// <summary>지금 바로 재생. 클립이 없으면 false.</summary>
-    public bool Play(Vector3? position = null)
-        => PlayChosenClip(PickClip(), position);
+    /// <summary>지금 바로 재생. 클립이 없으면 false. owner·what은 재생 기록(Played)에 실린다.</summary>
+    public bool Play(Vector3? position = null, UnityEngine.Object owner = null, string what = null)
+        => PlayChosenClip(PickClip(), position, owner, what);
 
-    public bool PlayChosenClip(AudioClip clip, Vector3? position = null)
+    public bool PlayChosenClip(AudioClip clip, Vector3? position = null, UnityEngine.Object owner = null, string what = null)
     {
         if (_session != session) { _session = session; _nextPlay = 0f; }
         if (!enabled || volume <= 0f || Time.unscaledTime < _nextPlay) return false;
@@ -81,22 +81,33 @@ public class SoundClipGroup
             if (gain < .002f) return false;
         }
         if (clip == null) return false;
-        if (!PlayClip(clip, gain * (1f + Range(-volumeVariation, volumeVariation)), PickPitch(), priority)) return false;
+        if (!PlayClip(clip, gain * (1f + Range(-volumeVariation, volumeVariation)), PickPitch(), priority, owner, what)) return false;
         _nextPlay = Time.unscaledTime + Mathf.Max(0f, minPlaybackInterval);
         LastPlayedClip = clip;
         return true;
     }
 
+    /// <summary>
+    /// 모든 효과음이 지나는 하나의 문. 재생에 성공하면(풀이든 임시 재생이든) 끝에 알린다.
+    /// owner는 소리의 주인(사운드 세트·연출 카탈로그·데이터 SO), what은 이름. 제작실 재생 기록(SoundLog)과 검사가 이것만 듣는다.
+    /// 매 재생 할당이 없도록 owner·what에는 이미 있는 참조(SO·문자열 칸·상수)만 넘긴다(문자열 이어 붙이기 금지).
+    /// </summary>
+    public static event Action<AudioClip, UnityEngine.Object, string> Played;
+
     /// <summary>SoundManager 효과음 풀로 재생(옵션 효과음 볼륨 반영). 없으면 카메라 위치에서 임시 재생.</summary>
-    public static bool PlayClip(AudioClip clip, float volume, float pitch, int priority = 128)
+    public static bool PlayClip(AudioClip clip, float volume, float pitch, int priority = 128, UnityEngine.Object owner = null, string what = null)
     {
         if (clip == null) return false;
-        if (SoundManager.Instance != null) return SoundManager.Instance.PlaySFXWithPitch(clip, volume, pitch, priority);
+        if (SoundManager.Instance != null)
+        {
+            if (!SoundManager.Instance.PlaySFXWithPitch(clip, volume, pitch, priority)) return false;
+        }
         else
         {
             var cam = Camera.main;
             AudioSource.PlayClipAtPoint(clip, cam != null ? cam.transform.position : Vector3.zero, volume);
-            return true;
         }
+        Played?.Invoke(clip, owner, what);
+        return true;
     }
 }

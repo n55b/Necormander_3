@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -18,6 +19,7 @@ public static class PixelTypographyCheck
     public static void Run()
     {
         Require(!EditorApplication.isPlayingOrWillChangePlaymode, "Run in Edit Mode.");
+        CheckInvariantNumbers();
         foreach (var (name, pixels) in new[] { ("Micro", 8), ("Small", 10), ("Body", 12), ("Emphasis", 12), ("Large", 15) })
         {
             var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>($"Assets/Resources/PixelFonts/{name}.asset");
@@ -95,6 +97,50 @@ public static class PixelTypographyCheck
             && AssetDatabase.GetAssetPath(font).StartsWith("Assets/Resources/PixelFonts/", StringComparison.Ordinal)
             && font.atlasRenderMode == GlyphRenderMode.RASTER_HINTED
             && font.atlasTextures.All(texture => texture != null && texture.filterMode == FilterMode.Point && texture.mipmapCount == 1);
+
+    // X26-1·X26-2: 소수점이 ','인 문화권(de-DE 등) PC에서도 툴팁 수치가 '1.5'로 나와야 한다(B-011).
+    // RuntimeCulture.Apply가 비면 de-DE가 남아 여기서 실패한다. 문화권은 에디터 도메인 전체에 걸리므로 finally에서 되돌린다.
+    private static void CheckInvariantNumbers()
+    {
+        var current = CultureInfo.CurrentCulture;
+        var threadDefault = CultureInfo.DefaultThreadCurrentCulture;
+        try
+        {
+            var german = CultureInfo.GetCultureInfo("de-DE");
+            CultureInfo.CurrentCulture = german;
+            CultureInfo.DefaultThreadCurrentCulture = german;
+            RuntimeCulture.Apply();
+            Require(Equals(CultureInfo.CurrentCulture, CultureInfo.InvariantCulture) &&
+                Equals(CultureInfo.DefaultThreadCurrentCulture, CultureInfo.InvariantCulture), "RuntimeCulture.Apply sets the invariant culture");
+
+            // 실제 아이템 효과 문구에서 숫자 사이 ','는 문화권 소수점이 새어 나온 것이다.
+            var decimalComma = new Regex(@"\d,\d");
+            int effects = 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:ItemSO"))
+            {
+                var item = AssetDatabase.LoadAssetAtPath<ItemSO>(AssetDatabase.GUIDToAssetPath(guid));
+                if (item == null || item.effects == null) continue;
+                foreach (var effect in item.effects.Where(e => e != null))
+                {
+                    effects++;
+                    string text = effect.AutoDescribe(1);
+                    Require(!decimalComma.IsMatch(text), $"{item.name}: item number uses a culture decimal comma: {text}");
+                }
+            }
+            Require(effects > 0, "item effects to describe");
+            // 지금 아이템 수치는 대부분 비율(0.04 → 4%)이라 정수로 나온다. 소수 하나는 직접 만들어 단언이 비지 않게 한다.
+            string shield = new ItemRoomEntryShieldEffect { amount = 1.5f }.AutoDescribe(1);
+            Require(shield.EndsWith("+1.5", StringComparison.Ordinal), "invariant decimal in item text: " + shield);
+            // X26-2: Invariant의 P0는 '50 %'(공백)라 백분율은 '0' 형식 뒤에 '%'를 붙인다. GroundItem·SceneLoader가 같은 식을 쓴다.
+            float progress = 0.5f;
+            Require($"{progress * 100f:0}%" == "50%", "percent text without a culture space");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = current;
+            CultureInfo.DefaultThreadCurrentCulture = threadDefault;
+        }
+    }
 
     private static void Require(bool condition, string label)
     {

@@ -38,8 +38,8 @@ public class OptionManager : MonoBehaviour
         }
 
         // 초기 볼륨 설정 (SoundManager가 있으면 거기서, 없으면 PlayerPrefs에서 직접)
-        float currentBgmVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalBgmVolume : PlayerPrefs.GetFloat("BGM_Volume", SoundManager.DefaultVolume);
-        float currentSfxVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalSfxVolume : PlayerPrefs.GetFloat("SFX_Volume", SoundManager.DefaultVolume);
+        float currentBgmVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalBgmVolume : PlayerPrefs.GetFloat(SoundManager.BgmVolumeKey, SoundManager.DefaultVolume);
+        float currentSfxVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalSfxVolume : PlayerPrefs.GetFloat(SoundManager.SfxVolumeKey, SoundManager.DefaultVolume);
 
         if (bgmSlider != null)
         {
@@ -123,8 +123,7 @@ public class OptionManager : MonoBehaviour
         }
         else
         {
-            PlayerPrefs.SetFloat("BGM_Volume", value);
-            PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(SoundManager.BgmVolumeKey, value);
         }
     }
 
@@ -136,12 +135,15 @@ public class OptionManager : MonoBehaviour
         }
         else
         {
-            PlayerPrefs.SetFloat("SFX_Volume", value);
-            PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(SoundManager.SfxVolumeKey, value);
         }
     }
 
     private bool closing;
+
+    // 슬라이더는 눈금마다 값만 바꾸고 디스크에는 창이 사라질 때 한 번 쓴다. 옵션 씬은 닫기에서 언로드,
+    // 메인 메뉴로 가기에서 파괴되므로 모든 출구가 여기를 지난다(종료 때는 Unity도 저장한다).
+    private void OnDestroy() => PlayerPrefs.Save();
 
     public void CloseOption()
     {

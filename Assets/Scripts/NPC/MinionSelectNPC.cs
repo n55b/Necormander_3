@@ -5,7 +5,8 @@ using UnityEngine;
 /// 마을의 '소환수 선택' NPC. 말을 걸면(F) 메인 소환수 후보 카드가 뜨고, 하나를 고르면
 /// 메인 슬롯에 장착된 채로 던전에 들고 간다(던전 포탈이 SaveCurrentState 로 넘겨준다).
 ///
-/// · 후보: <see cref="choices"/> 를 채우면 그 목록, 비워두면 GrowthRegistry 의 메인 소환수 전부(현재 3종).
+/// · 후보: <see cref="choices"/> 를 채우면 그 목록, 비워두면 <see cref="VillagePool"/>(GrowthRegistry 의 메인 기본형 앞 CardCount개).
+///   제작실 소환수 화면의 '마을 소환수 선택' 판정은 VillagePool만 본다(VillageScene의 choices는 지금 비어 있다).
 /// · UI : 보상창(RewardSelectionUI) 프리팹을 그대로 재사용한다 — 마을 씬에는 보상창이 없으므로
 ///        처음 말을 걸 때 화면 Canvas(UIPopUpManager) 밑에 한 번 만들어 두고 계속 쓴다.
 ///        RewardManager 를 거치지 않는 콜백 모드(ShowWithCallbacks)로 띄운다.
@@ -20,7 +21,7 @@ public class MinionSelectNPC : NPCBase
     [Tooltip("보상 선택창 프리팹(Assets/Prefabs/UI/Reward Selection/RewardSelectionUI.prefab).")]
     [SerializeField] private RewardSelectionUI selectionUIPrefab;
 
-    [Tooltip("고를 수 있는 소환수. 비워두면 GrowthRegistry 의 메인 소환수 전부(최대 3장).")]
+    [Tooltip("고를 수 있는 소환수. 비워두면 GrowthRegistry 의 메인 기본형 앞 3개(보상창 카드 수).")]
     [SerializeField] private List<MainMinionDataSO> choices = new List<MainMinionDataSO>();
 
     private RewardSelectionUI _ui;
@@ -57,17 +58,28 @@ public class MinionSelectNPC : NPCBase
         if (pool.Count == 0)
         {
             var gm = GameManager.Instance;
-            var registry = (gm != null && gm.dataManager != null) ? gm.dataManager.GET_GROWTH_REGISTRY() : null;
-            if (registry != null && registry.minionDatas != null)
-                foreach (var m in registry.minionDatas)
-                    if (m is MainMinionDataSO main && !main.isEvolvedForm && !pool.Contains(main)) pool.Add(main); // 진화형은 시작 소환수가 아니다
+            pool = VillagePool((gm != null && gm.dataManager != null) ? gm.dataManager.GET_GROWTH_REGISTRY() : null);
         }
 
         var equipped = InventoryManager.Instance != null ? InventoryManager.Instance.MainSummon : null;
         var result = new List<RewardCandidate>();
-        for (int i = 0; i < pool.Count && i < 3; i++) // 보상창 카드가 3장 고정이다
+        for (int i = 0; i < pool.Count && i < RewardSelectionUI.CardCount; i++) // 보상창 프리팹의 카드 수만큼만 보인다
             result.Add(BuildCandidate(pool[i], pool[i] == equipped));
         return result;
+    }
+
+    /// <summary>choices가 비었을 때의 마을 후보: 성장 레지스트리의 메인 기본형(진화형은 시작 소환수가 아니다)을 등록 순서로 앞 CardCount개.
+    /// 제작실 소환수 요약·경고('마을 소환수 선택에 안 나옴')도 이 목록으로 판정한다.</summary>
+    public static List<MainMinionDataSO> VillagePool(GrowthRegistrySO registry)
+    {
+        var pool = new List<MainMinionDataSO>();
+        if (registry == null || registry.minionDatas == null) return pool;
+        foreach (var m in registry.minionDatas)
+        {
+            if (pool.Count == RewardSelectionUI.CardCount) break;
+            if (m is MainMinionDataSO main && !main.isEvolvedForm && !pool.Contains(main)) pool.Add(main);
+        }
+        return pool;
     }
 
     private static RewardCandidate BuildCandidate(MainMinionDataSO m, bool isEquipped)
@@ -76,12 +88,14 @@ public class MinionSelectNPC : NPCBase
         string title = (baseData != null && !string.IsNullOrEmpty(baseData.itemName)) ? baseData.itemName
                      : !string.IsNullOrEmpty(m.minionName) ? m.minionName : m.name;
 
+        // 본문은 보상 카드와 같은 ResolveDescription(rewardItemData.description 우선, 비면 스킬 설명). 스킬 이름 태그는 마을 카드에만 붙인다.
         var sb = new System.Text.StringBuilder();
         if (m.minionSkill != null)
         {
             string skillName = string.IsNullOrEmpty(m.minionSkill.skillName) ? m.minionSkill.name : m.minionSkill.skillName;
-            sb.Append("<fx=Enchantment><color=#AFDFC9>").Append(skillName).Append("</color></fx>\n").Append(m.minionSkill.description);
+            sb.Append("<fx=Enchantment><color=#AFDFC9>").Append(skillName).Append("</color></fx>\n");
         }
+        sb.Append(m.ResolveDescription());
         // 일반 공격과 대시 정보는 카드에서 제외 (마우스 오버 상세창, C키 능력창에서 확인)
 
         return new RewardCandidate

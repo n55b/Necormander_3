@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 플레이어/미니언 스킬들이 공유하는 전투 판정·이동 유틸리티.
@@ -46,12 +47,14 @@ public static class SkillCombatUtil
         return entity != null ? entity.transform : source.transform;
     }
 
-    /// <summary>fromWorld 기준 마우스 조준 방향(월드, 정규화). 0이면 오른쪽.</summary>
+    /// <summary>
+    /// fromWorld 기준 마우스 조준 방향(월드, 정규화). 포인터를 읽지 못하거나(마우스 없음·화면 밖) 포인터가 fromWorld와 겹치면
+    /// Vector2.zero를 돌려준다. 호출자가 그때 쓸 방향(예: 대상 쪽)을 정한다.
+    /// </summary>
     public static Vector2 GetAimDir(Vector2 fromWorld)
     {
-        if (!PixelViewport.TryPointerToWorld(Input.mousePosition, out var mouse)) return Vector2.right;
-        Vector2 dir = (mouse - fromWorld).normalized;
-        return dir == Vector2.zero ? Vector2.right : dir;
+        if (Mouse.current == null || !PixelViewport.TryPointerToWorld(Mouse.current.position.ReadValue(), out var mouse)) return Vector2.zero;
+        return (mouse - fromWorld).normalized;
     }
 
     /// <summary>Wall 콜라이더와 타일 모두로 제동한다. 물은 이동 중 통과 가능하므로 검사하지 않는다.</summary>

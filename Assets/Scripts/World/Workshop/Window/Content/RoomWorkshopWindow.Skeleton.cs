@@ -428,6 +428,15 @@ public sealed partial class RoomWorkshopWindow
     private static string Shown(ProjectParameters.Field f,float v)=>(v*f.scale).ToString("0.##",CultureInfo.InvariantCulture);
     // DATA에 소문자 true로 적힌 값도 켜짐이다(모든 수치 화면 DisplayValue와 같은 판정).
     private static bool On(string text)=>bool.TryParse(text,out bool on) && on;
+    // 초안 먼저 읽기(X25-1, DraftStore.Pending): 진화 형태·강화 선택지 같은 참조 목록과 bool 칸. 초안이 없거나 원본 참조가 묶이지 않았으면("(기존 연결)") 살아 있는 SO 값이다.
+    // 목록 요약·경고·트리는 고르지 않은(live 아닌) 항목의 미저장 초안도 반영해야 저장 전에 결과가 보인다.
+    private static T[] Refs<T>(ProjectParameterBindings.Entry e,string path,T[] saved) where T:ScriptableObject
+    {
+        if(DraftStore.Pending(e.Document,path) is not string ids) return saved ?? Array.Empty<T>();
+        try{ return ProjectParameters.ReferenceIds(ids).Select(id=>(T)ProjectParameterBindings.Resolve(id,typeof(T))).ToArray(); }
+        catch(System.IO.InvalidDataException){ return saved ?? Array.Empty<T>(); }
+    }
+    private static bool PendingOn(ProjectParameterBindings.Entry e,string path,bool saved)=>DraftStore.Pending(e.Document,path) is string v ? On(v) : saved;
     internal static double Number(string text)=>double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double v) ? v : 0;
     internal static string Format(ProjectParameters.Field f,double v)=>f.type==typeof(int) ? ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) :
         ((float)v).ToString(CultureInfo.InvariantCulture);

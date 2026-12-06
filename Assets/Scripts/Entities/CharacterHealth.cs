@@ -148,8 +148,29 @@ public class CharacterHealth : MonoBehaviour, IDamageable
 
     public void GetDamage(DamageInfo info) => ApplyDamage(info);
 
-    // 판정·이벤트 순서는 그대로 두고, 무적/회피로 끝난 접촉의 일반 타격 이펙트만 생략한다.
+    // 판정·이벤트 순서는 그대로 두고, 무적/회피로 끝난 접촉의 일반 타격 이펙트만 생략한다(false = 맞지 않음).
     internal bool ApplyDamage(DamageInfo info)
+    {
+        bool reached = false, deathCancelled = false;
+        try
+        {
+            if (!ApplyHit(ref info, ref reached)) return false;
+        }
+        finally
+        {
+            // 구독자(피해 이벤트·UI·아이템 효과)가 예외를 내도 체력 0 대상은 반드시 죽는다. 안 그러면
+            // isDead=false 인 0 HP 적이 남아 방이 영영 클리어되지 않는다. 예외 자체는 그대로 위로 올라가 로그에 남는다.
+            // reached: 무적·회피·이미 죽음으로 돌아간 피해는 예전처럼 사망 판정을 다시 돌리지 않는다.
+            if (reached && curHP <= 0f && !isDead) deathCancelled = !ResolveDeath(info);
+        }
+        if (deathCancelled) return true; // 페이즈 전환 등으로 죽음을 회피함(예전처럼 HP바 갱신 없이 돌아간다)
+        UpdateHPBar?.Invoke(); // HPBar 업데이트
+        return true;
+    }
+
+    /// <summary>사망 판정 전까지의 피격 처리. 무적·회피·이미 죽음이면 false. 관문을 지나면 reached 를 켠다
+    /// (뒤에서 구독자가 예외를 내도 ApplyDamage 의 finally 가 사망을 마무리하도록).</summary>
+    private bool ApplyHit(ref DamageInfo info, ref bool reached)
     {
         // 갈래가 안 붙은 피해는 공격자를 보고 자동 분류(적 티어 / 플레이어=스킬).
         if (info.category == DamageCategory.None)
@@ -181,6 +202,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
         }
 
+        reached = true;
+
         // 슈퍼아머 여부는 '깎기 전'에 읽는다. 이 순서가 중요하다 —
         // 예전엔 깎은 뒤에 읽어서, 슈퍼아머를 부순 바로 그 일격이 넉백/경직까지 같이 넣었다.
         // (게이지가 0이 되는 순간 _hasSuperArmor 가 false 로 바뀌므로)
@@ -210,21 +233,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
                 }
 
                 if (info.knockbackForce > 0f && info.attacker != null)
-                {
-                    Vector2 dir = (transform.position - info.attacker.transform.position).normalized;
-                    float force = info.knockbackForce;
-                    if (info.playerBasicAttack != null && info.attacker.TryGetComponent<MeleeCombatController>(out var melee))
-                    {
-                        var settings = CameraSettingsSO.Instance;
-                        var shape = rootEntity.GetComponent<Collider2D>();
-                        Vector2 origin = info.attacker.transform.position;
-                        float gap = Vector2.Distance(origin, shape != null ? shape.ClosestPoint(origin) : (Vector2)transform.position);
-                        float radius = settings != null ? settings.singleEnemyContactRadius : .42f;
-                        if (radius > 0f) force *= 1f + (settings != null ? settings.contactKnockbackBonus : .15f) * Mathf.Clamp01(1f - gap / radius);
-                        if (dir.sqrMagnitude < .0001f) dir = melee.CurrentAttackDir;
-                    }
-                    rootEntity.ApplyKnockback(dir * force);
-                }
+                    rootEntity.ApplyKnockback(KnockbackFrom(info, rootEntity));
             }
         }
 
@@ -244,27 +253,28 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
         }
 
-        float remainingDamage = CalculateIncomingDamage(ref info, out bool isCritical, out var attackStat);
-        if (remainingDamage > 0f)
+        float incomingDamage = CalculateIncomingDamage(ref info, out bool isCritical, out var attackStat);
+        if (incomingDamage > 0f)
             DamageEventBus.TriggerAttackHitResolved(this, attackStat, info, isCritical);
 
-        // [쉴드] 적용.
-        // Fixed(고정 피해)도 쉴드는 막는다. 쉴드는 임시 체력에 가까운 물건이라 '방어력 무시'와
-        // 같은 취급을 하면 안 된다. Fixed 가 무시하는 건 아래의 방어력뿐이다.
+        // [방어] 먼저 적용하고 남은 피해를 쉴드가 흡수한다(26/12 X16-1e). 쉴드는 '임시 체력'이라 방어구 안쪽에 있다 —
+        // 예전엔 쉴드가 방어 전 원피해를 먹어서 DEF 가 쉴드를 전혀 지켜 주지 못했다.
+        // Fixed(고정 피해)·상태이상 피해는 방어만 무시하고(IgnoresDefense) 쉴드는 그대로 막힌다.
+        float finalDamage = DamageRules.ApplyDefense(incomingDamage, info, _stat != null ? _stat.DEF : 0f);
+
+        // [쉴드] 적용. 팝업은 방어 뒤 실제 흡수량이다.
         if (_status != null && _status.TotalShield > 0)
         {
-            float absorbed = _status.ConsumeShield(remainingDamage);
-            remainingDamage -= absorbed;
+            float absorbed = _status.ConsumeShield(finalDamage);
+            finalDamage -= absorbed;
             if (absorbed > 0) OnDamageTaken?.Invoke(0f);
             // 쉴드 데미지 별개로 표시
             TakeDamageEvent?.Invoke((int)absorbed, info.type, "Shield", false);
         }
 
         // [최종 데미지 및 체력 차감]
-        if (remainingDamage > 0)
+        if (finalDamage > 0)
         {
-            float finalDamage = DamageRules.ApplyDefense(remainingDamage, info, _stat != null ? _stat.DEF : 0f);
-
             if (finalDamage > 0f && !hasSuperArmor && DamageRules.IsEnemyTier(info.category) &&
                 info.category != DamageCategory.EnemyDebuff && GetComponentInParent<PlayerController>() is { } player)
             {
@@ -281,10 +291,10 @@ public class CharacterHealth : MonoBehaviour, IDamageable
 
             TakeDamageEvent?.Invoke((int)finalDamage, info.type, popupStr, isCritical);
 
-            // 상태이상 반응: 빙결 해제(+고정 피해), 출혈 추가 피해.
-            // 상태이상 피해는 여기 못 들어온다 — 그래야 출혈의 +2 가 스스로를 트리거하는
-            // 무한 재귀가 안 난다. 판정은 DamageRules.TriggersBleed 하나가 쥔다.
-            if (_status != null && !isDead && DamageRules.TriggersBleed(info))
+            // 상태이상 반응: 직접 피해가 빙결을 깬다(+빙결 파쇄 고정 피해). 판정은 DamageRules.BreaksFreeze 하나가 쥔다.
+            // 상태이상 피해는 여기 못 들어온다 — 파쇄 자해 피해가 다시 파쇄를 부르는 재귀를 막는다.
+            // curHP>0: 이 타격에 죽은 대상은 깨지 않는다. 깨면 파쇄 자해(공격자 없음)가 먼저 죽여 막타의 공격자·방향을 잃는다.
+            if (_status != null && curHP > 0f && DamageRules.BreaksFreeze(info))
             {
                 _status.OnDirectDamageTaken();
             }
@@ -336,22 +346,47 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         {
             EquipmentInventoryManager.Instance.TryProcEquipmentStatus(_status);
         }
+        return true;
+    }
 
-        // [사망] 체크
-        if (curHP <= 0.0f && !isDead) // isDead 체크로 중복 호출 방지
+    /// <summary>[사망] 체크 뒤의 처리. OnBeforeDeath 가 취소하면 false.
+    /// 순서: OnEntityDied(역병 전이·장비가 아직 등록된 대상을 본다) → Die → OnDeath.</summary>
+    private bool ResolveDeath(DamageInfo info)
+    {
+        // 멀티캐스트 Func<bool>은 마지막 구독자 값만 돌려준다. 모든 구독자에게 묻고 하나라도 취소하면 살린다.
+        if (OnBeforeDeath != null)
         {
-            if (OnBeforeDeath != null && OnBeforeDeath.Invoke(this))
-            {
-                return true; // 페이즈 전환 등으로 죽음을 회피함
-            }
+            bool cancelled = false;
+            foreach (Func<CharacterHealth, bool> handler in OnBeforeDeath.GetInvocationList())
+                cancelled |= handler(this);
+            if (cancelled) return false;
+        }
+        try
+        {
             // 사망 직전 이벤트
             GetComponentInParent<MonsterDeathHandler>()?.BeginDeathPositionTrace();
             DamageEventBus.TriggerEntityDied(this, info);
-            Die(info);
         }
-
-        UpdateHPBar?.Invoke(); // HPBar 업데이트
+        finally { Die(info); }
         return true;
+    }
+
+    /// <summary>넉백 벡터. 플레이어 평타는 밀착할수록 세게 민다(카메라 설정의 접촉 반경·보너스).</summary>
+    private Vector2 KnockbackFrom(DamageInfo info, BaseEntity rootEntity)
+    {
+        Vector2 dir = (transform.position - info.attacker.transform.position).normalized;
+        float force = info.knockbackForce;
+        if (info.playerBasicAttack != null && info.attacker.TryGetComponent<MeleeCombatController>(out var melee))
+        {
+            var settings = CameraSettingsSO.Instance;
+            var shape = rootEntity.GetComponent<Collider2D>();
+            Vector2 origin = info.attacker.transform.position;
+            float gap = Vector2.Distance(origin, shape != null ? shape.ClosestPoint(origin) : (Vector2)transform.position);
+            float radius = settings != null ? settings.singleEnemyContactRadius : .42f;
+            if (radius > 0f) force *= 1f + (settings != null ? settings.contactKnockbackBonus : .15f) * Mathf.Clamp01(1f - gap / radius);
+            if (dir.sqrMagnitude < .0001f) dir = melee.CurrentAttackDir;
+        }
+        return dir * force;
     }
 
     private float CalculateIncomingDamage(ref DamageInfo info, out bool isCritical, out CharacterStat attacker)
@@ -375,15 +410,15 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         float oldHP = curHP;
 
         curHP = Mathf.Min(curHP + healAmount, _stat.MAXHP);
-        if(curHP>oldHP)
+        // 글자·섬광·소리는 실제로 오른 만큼만, 오르지 않았으면(만피) 아무것도 내지 않는다.
+        if (curHP > oldHP)
         {
+            float restored = curHP - oldHP;
             PolishFeedback.Play(FeedbackCue.Heal,transform.position,Vector2.up)?.FollowOrigin(transform);
-            OnHealthRestored?.Invoke(curHP-oldHP);
+            OnHealthRestored?.Invoke(restored);
+            TakeHealEvent?.Invoke(restored); // 힐 텍스트 띄우기
+            OnHeal?.Invoke();
         }
-
-        Debug.Log($"{gameObject.name} healed for {healAmount}. HP: {oldHP} -> {curHP}");
-        TakeHealEvent?.Invoke(healAmount); // 힐 텍스트 띄우기
-        OnHeal?.Invoke();
         UpdateHPBar?.Invoke(); // HPBar 업데이트
     }
 
@@ -392,9 +427,17 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         if (isDead) return; // 중복 실행 방지
         isDead = true;
 
-        // [비폭] 사망 시 최우선 발동
-        OnDeath?.Invoke();
-        // Split enemies register their children during OnDeath.
+        // [비폭] 사망 시 최우선 발동. 분열체는 여기서 자식을 등록한다.
+        // finally: 구독자가 예외를 내도 아래 정리(방 처치 집계·사체 처리·게임오버)는 반드시 돈다.
+        try { OnDeath?.Invoke(); }
+        finally { FinishDeath(hit); }
+    }
+
+    private void FinishDeath(DamageInfo hit)
+    {
+        // 죽은 순간 활성 목록에서 뺀다. Destroy(사체 연출 ~1초)를 기다리면 '전투 중' 장비·교대 게이지 빛·
+        // 소환수 회피가 시체를 산 적으로 본다. OnEntityDied(역병 전이)는 이보다 먼저라 아직 등록된 대상을 본다.
+        if (_status != null) _status.Unregister();
         BaseEntity rootEntity = GetComponentInParent<BaseEntity>();
         if (Encounter != null)
         {

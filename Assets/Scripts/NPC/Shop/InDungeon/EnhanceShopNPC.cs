@@ -115,8 +115,7 @@ public class EnhanceShopNPC : NPCBase
     }
 
     /// <summary>
-    /// 강화 비용 = enhanceCost + 현재 강화레벨 × enhanceCostPerLevel.
-    /// 둘 다 ShopRegistrySO 에 있으므로 밸런싱은 에셋에서 끝난다.
+    /// 강화 비용 = ShopRegistrySO.EnhanceCost(현재 강화레벨). 제작실 장비 요약도 같은 식을 읽는다.
     /// </summary>
     public int CurrentCost()
     {
@@ -126,7 +125,7 @@ public class EnhanceShopNPC : NPCBase
 
         var eq = EquippedOrNull();
         int level = eq != null ? eq.enhanceLevel : 0;
-        return reg.enhanceCost + level * reg.enhanceCostPerLevel;
+        return reg.EnhanceCost(level);
     }
 
     private static EquipmentInstance EquippedOrNull()

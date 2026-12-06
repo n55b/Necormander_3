@@ -153,8 +153,28 @@ public static class RoomTilemapCheck
                 Check(!OccupiedCells(targets[i]).Any(), room.name + ": erase removes stamped tiles " + i);
     }
 
+    // 생성이 실제로 쓰는 규칙(RoomConnectivity.PairDoors → HasAccess)을 배치 계획 방으로 직접 본다.
     private static void VerifyDoorGraph(Scene preview)
     {
+        static DungeonLayout.Room Planned(RoomType type, int x, params Vector2Int[] doors) =>
+            new(new Vector2Int(x, 0), type, null, doors);
+        bool Reaches(DungeonLayout.Room[] rooms, bool stopAtEncounters) =>
+            RoomConnectivity.HasAccess(rooms, RoomConnectivity.PairDoors(rooms), stopAtEncounters);
+
+        var spawn = Planned(RoomType.Spawn, 0, Vector2Int.right);
+        var middle = Planned(RoomType.Normal, 1, Vector2Int.left, Vector2Int.right);
+        Check(!Reaches(new[] { spawn, middle, Planned(RoomType.Shop, 2, Vector2Int.up) }, true),
+            "A neighboring shop requires a facing door");
+        var shop = Planned(RoomType.Shop, 2, Vector2Int.left);
+        Check(Reaches(new[] { spawn, middle, shop }, true), "The shop is reachable through a normal room");
+        var elite = Planned(RoomType.Elite, 1, Vector2Int.left, Vector2Int.right);
+        Check(!Reaches(new[] { spawn, elite, shop }, true),
+            "Normal and boss floors cannot route through an elite room");
+        Check(Reaches(new[] { spawn, Planned(RoomType.Boss, 1, Vector2Int.left) }, true),
+            "An elite or boss room itself is reachable");
+        Check(Reaches(new[] { spawn, elite, shop }, false),
+            "Tutorial and elite-arena layouts do not stop at encounters");
+
         RoomInstance CreateRoom(RoomType type, int x, params Vector2Int[] directions)
         {
             var root = new GameObject(type.ToString());
@@ -173,25 +193,12 @@ public static class RoomTilemapCheck
             return room;
         }
 
-        var spawn = CreateRoom(RoomType.Spawn, 0, Vector2Int.right);
-        var middle = CreateRoom(RoomType.Normal, 1, Vector2Int.left, Vector2Int.right);
-        var exit = CreateRoom(RoomType.Shop, 2, Vector2Int.up);
-        var rooms = new[] { spawn, middle, exit };
-        Check(!RoomConnectivity.HasRequiredAccess(rooms, RoomConnectivity.PreviewDoorGraph(rooms), false),
-            "A neighboring shop requires a facing door anchor");
-        exit.anchors[0].direction = Vector2Int.left;
-        var graph = RoomConnectivity.PreviewDoorGraph(rooms);
-        Check(RoomConnectivity.HasRequiredAccess(rooms, graph, false), "The shop is reachable through a normal room");
-        exit.roomType = RoomType.Boss;
-        Check(RoomConnectivity.HasRequiredAccess(rooms, graph, true), "A boss floor has one reachable boss");
-        exit.roomType = RoomType.Shop;
-        middle.roomType = RoomType.Elite;
-        Check(!RoomConnectivity.HasRequiredAccess(rooms, graph, false), "A required route cannot cross an elite room");
-        middle.anchors[1].isUsed = true;
-        Check(!RoomConnectivity.TryGetFacingAnchors(middle, exit, true, out _, out _),
+        var liveMiddle = CreateRoom(RoomType.Normal, 1, Vector2Int.left, Vector2Int.right);
+        var liveExit = CreateRoom(RoomType.Shop, 2, Vector2Int.left);
+        Check(RoomConnectivity.TryGetFacingAnchors(liveMiddle, liveExit, true, out _, out _), "Live rooms find facing anchors");
+        liveMiddle.anchors[1].isUsed = true;
+        Check(!RoomConnectivity.TryGetFacingAnchors(liveMiddle, liveExit, true, out _, out _),
             "Live doors cannot reuse a consumed anchor");
-        Check(RoomConnectivity.PreviewDoorGraph(rooms)[middle].Contains(exit),
-            "The preview is independent of temporary anchor usage");
     }
 
     private static IEnumerable<Vector3Int> OccupiedCells(Tilemap map)

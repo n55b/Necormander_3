@@ -570,9 +570,10 @@ public class DialogueUI : Singleton<DialogueUI>
             if (typeSfx != null && visible - lastSfxAt >= step)
             {
                 lastSfxAt = visible;
+                // 주인 없이 문을 지난다: 글자마다 나는 소리라 제작실 재생 기록(40줄)을 채우지 않는다.
                 if (visible > 0 && !char.IsWhiteSpace(bodyText.textInfo.characterInfo[visible - 1].character)
                     && SoundManager.Instance != null)
-                    SoundManager.Instance.PlaySFXWithPitch(typeSfx, typeSfxVolume,
+                    SoundClipGroup.PlayClip(typeSfx, typeSfxVolume,
                         PolishFeedback.VisualRange(1f-typeSfxPitchVariation, 1f+typeSfxPitchVariation), 210);
             }
 

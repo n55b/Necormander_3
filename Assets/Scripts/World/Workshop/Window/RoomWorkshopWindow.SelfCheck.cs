@@ -189,6 +189,9 @@ public sealed partial class RoomWorkshopWindow
     internal string CheckSoundClip => soundClip;
     internal bool CheckHelpOpen => helpOpen;
     internal string CheckPage => page.ToString();
+    // 번역 화면: 표 고르기로 돌아간다(← 뒤로와 같은 정리) / 지금 연 표 "<컬렉션 이름>/<키 수>", 표 고르기 중이면 null.
+    internal void CheckTranslationPicker() { translation = null; creatingTranslation = false; translationTable = null; Draw(page); }
+    internal string CheckTranslationTable => translationTable != null ? translationTable.TableCollectionName + "/" + translationTable.Count : null;
     // 헤더 위치 표시의 논리 경로. 그려진 라벨은 탭 여섯이면 숨고(DrawLocation) 켜진 탭 이름표가 같은 글을 보인다. 아이템·몬스터·소환수·장비 검사가 읽는다.
     internal string CheckLocation => string.Join(" › ", Location());
     // 장비 화면에서 고른 장비의 경고 제목(경고 줄은 첫 경고만 보인다). 장비 검사 7이 읽는다.
@@ -347,6 +350,8 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("방 · 상태 줄 안내", HintChecks(), 120, recover: false);
         yield return Stage("방 · 단축키 표", HelpChecks(), 120, recover: false);
         yield return Stage("방 · 화면 열기", ScreenChecks(), 300, recover: false);
+        // 원본 카탈로그 굽기(편집기 어셈블리의 WorkshopCatalogWatcher·WorkshopBuild). 굽기가 카탈로그의 템플릿을 새로 만들므로 방 묶음 뒤에 둔다.
+        yield return Stage("방 · 카탈로그 굽기", CatalogChecks(), 300, recover: false);
         if (Application.isBatchMode) yield return ContentChecks();
         Finish();
     }
@@ -1670,7 +1675,32 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (step.page == "Content") Run("헤더 · 화면 고르기", HeaderTabs);
             // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
             if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
+            if (step.page == "Translations") yield return KeywordTableCheck();
         }
+    }
+
+    // 키워드 사전(KeywordDictionary의 LocalizedString)도 DATA 번역이 런타임에 덮으므로 번역 화면이 그 표를 열 수 있어야 한다(X25-11).
+    // 표 고르기 세 번째 줄의 [KeywordTextTable · ko]로 열고 키가 있는지 본다(세 줄 배치의 글자·넘침은 위 '화면 · 번역'이 본다).
+    // 행 글자는 보지 않는다: 긴 설명은 행 버튼에서 말줄임이 정상이다. 끝나면 표 고르기로 되돌린다.
+    private IEnumerator KeywordTableCheck()
+    {
+        const string Open = "KeywordTextTable · ko";
+        Window?.CheckTranslationPicker();
+        yield return null;
+        // 누르면 화면을 다시 그려 이 버튼은 파괴된다(Unity null). 있었는지는 누르기 전에 기억한다.
+        var button = Window != null ? Window.CheckButton(Open) : null;
+        bool found = button != null;
+        if (found) button.onClick.Invoke();
+        yield return null;
+        Run("번역 · 키워드 표", () =>
+        {
+            if (!found) return "표 고르기에 [" + Open + "]가 없습니다.";
+            string table = Window.CheckTranslationTable;
+            if (table == null || !table.StartsWith("KeywordTextTable/", StringComparison.Ordinal)) return "키워드 표가 열리지 않았습니다 · " + (table ?? "표 고르기");
+            return table.EndsWith("/0", StringComparison.Ordinal) ? "키워드 표에 키가 없습니다." : null;
+        });
+        Window?.CheckTranslationPicker();
+        yield return null;
     }
 
     // 게임 콘텐츠 헤더(허브 화면): 탭 줄 없이 [화면 고르기](캡션 '전체 ▼')가 [?](id 단축키) x−4 안에서 끝나고 위치 표시(이름 "위치")가 보이며,
@@ -1719,6 +1749,86 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (Window.CheckInput(box)?.text != "") return "[×]를 눌렀는데 검색어가 남았습니다.";
             return Window.CheckButton("검색어 지우기") == null && Window.CheckText("검색 건수") == null ? null : "검색어를 지웠는데 ×·건수가 남았습니다.";
         });
+    }
+
+    // ---------- catalog bake ----------
+
+    // 런타임 어셈블리는 편집기 어셈블리를 참조할 수 없어 감시기(WorkshopCatalogWatcher)는 이름으로 부른다.
+    private static System.Reflection.MemberInfo WatcherMember(string name) =>
+        Type.GetType("WorkshopCatalogWatcher, Assembly-CSharp-Editor", true)
+            .GetMember(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .FirstOrDefault() ?? throw new MissingMemberException("WorkshopCatalogWatcher", name);
+    private static object Watcher(string name, params object[] args) => WatcherMember(name) switch
+    {
+        System.Reflection.MethodInfo m => m.Invoke(null, args),
+        System.Reflection.FieldInfo f => f.GetValue(null),
+        System.Reflection.PropertyInfo p => p.GetValue(null),
+        _ => throw new MissingMemberException("WorkshopCatalogWatcher", name),
+    };
+    // 감시기의 가져오기 후처리를 그 경로로 부른다(실제 재가져오기는 플레이 중 쓰는 에셋을 다시 읽을 수 있어 하지 않는다).
+    private static void Imported(params string[] paths) =>
+        Watcher("OnPostprocessAllAssets", paths, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+
+    // 1) 방 저장 한 번 = 굽기 한 번(X06-6): 저장의 프리팹 가져오기가 지연 굽기를 걸고 저장이 바로 굽는다. 지연 굽기는 건너뛰어야 한다.
+    // 2) 바뀐 것이 없으면 플레이 전 점검(IsStale)이 그림·손·음원 전체 스캔(BakeAssets)을 하지 않고, 손 AOC가 바뀌면 스캔한다(X06-7).
+    // 3) 소품 프리팹을 지우면 지연 굽기가 카탈로그에서 빼서 빈 배치물이 남지 않는다(X06-5). 프리팹을 만들고 지우므로 격리 복사본(배치)에서만.
+    private IEnumerator CatalogChecks()
+    {
+        var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<WorkshopCatalog>(WorkshopCatalog.AssetPath);
+        var room = catalog != null && catalog.rooms != null ? catalog.rooms.FirstOrDefault(r => r != null && r.room != null) : null;
+        int bakes = 0;
+        void Count(string message, string stack, LogType type)
+        {
+            if (message.StartsWith("[Workshop] ", StringComparison.Ordinal) && message.Contains(" templates, ")) bakes++;
+        }
+        Application.logMessageReceived += Count;
+        try
+        {
+            if (room != null)
+            {
+                Imported(UnityEditor.AssetDatabase.GetAssetPath(room.room));   // SaveAsPrefabAsset의 가져오기와 같은 경로
+                WorkshopPrefabs.RebuildCatalog?.Invoke();                         // WorkshopPrefabs.Save 끝의 바로 굽기
+            }
+            for (int i = 0; i < 3; i++) yield return null;
+            yield return Pause(1f);
+        }
+        finally { Application.logMessageReceived -= Count; }
+        Run("카탈로그 · 방 저장 한 번에 굽기 한 번", () => room == null ? "카탈로그에 방이 없습니다." : bakes == 1 ? null : "굽기가 " + bakes + "번 돌았습니다.");
+
+        Run("카탈로그 · 바뀐 것이 없으면 플레이 전 점검이 전체 스캔을 건너뜀", () =>
+        {
+            int before = (int)Watcher("assetScans");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool stale = (bool)Watcher("IsStale");
+            Debug.Log("[자동 점검] IsStale " + clock.ElapsedMilliseconds + "ms · 스캔 " + ((int)Watcher("assetScans") - before) + "번");
+            if (stale) return "방금 구웠는데 IsStale이 true입니다.";
+            return (int)Watcher("assetScans") == before ? null : "바뀐 것이 없는데 BakeAssets를 다시 돌렸습니다.";
+        });
+        Run("카탈로그 · 손 AOC가 바뀌면 플레이 전 점검이 다시 스캔", () =>
+        {
+            string aoc = UnityEditor.AssetDatabase.FindAssets("t:AnimatorOverrideController", new[] { "Assets" })
+                .Select(UnityEditor.AssetDatabase.GUIDToAssetPath).FirstOrDefault();
+            if (aoc == null) return "AnimatorOverrideController가 없습니다.";
+            Imported(aoc);
+            int before = (int)Watcher("assetScans");
+            Watcher("IsStale");
+            return (int)Watcher("assetScans") == before + 1 ? null : aoc + "를 가져왔는데 BakeAssets를 돌리지 않았습니다.";
+        });
+
+        if (!Application.isBatchMode) yield break;
+        const string Piece = "Assets/Prefabs/Map/Objects/Workshop Self Check Piece.prefab";
+        var temp = new GameObject("Workshop Self Check Piece");
+        bool made = UnityEditor.PrefabUtility.SaveAsPrefabAsset(temp, Piece) != null;
+        DestroyImmediate(temp);
+        yield return null;
+        if (made) WorkshopPrefabs.RebuildCatalog?.Invoke();
+        bool listed = made && catalog.pieces.Any(p => p != null && p.prefab != null && p.prefab.name == "Workshop Self Check Piece");
+        if (made) UnityEditor.AssetDatabase.DeleteAsset(Piece);
+        for (int i = 0; i < 3; i++) yield return null;
+        yield return Pause(1f);
+        Run("카탈로그 · 지운 소품 프리팹이 카탈로그에서 빠짐", () =>
+            !made ? "임시 소품 프리팹을 만들지 못했습니다." : !listed ? "굽기가 임시 소품을 카탈로그에 넣지 않았습니다." :
+            catalog.pieces.Any(p => p == null || p.prefab == null) ? "지운 프리팹이 빈 배치물로 남았습니다." : null);
     }
 
     // ---------- content screens (batch only) ----------

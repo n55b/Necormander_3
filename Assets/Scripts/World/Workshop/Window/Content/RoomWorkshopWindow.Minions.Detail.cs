@@ -9,7 +9,7 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 현현 효과 탭(카드·일괄)은 .Standby.cs다.
 // 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹은 Unity 인스펙터에 남는다(소리는 프로필 참조 soundProfile만 이 문서).
-// 진화 판정은 살아 있는 SO다(고른 소환수는 초안이 live라 미저장 진화 편집도 반영된다).
+// 진화 판정(진화 형태·진화로만 얻음)은 초안 먼저다(Evolutions·Evolved, X25-1): 고르지 않은 소환수의 미저장 초안도 진화 전·경고에 반영된다.
 public sealed partial class RoomWorkshopWindow
 {
     private static readonly string[] Elements={"물리","마법"}, Swings={"모든 타","3타만"};   // DamageType·SwingFilter 앞 칸 이름 순서
@@ -39,14 +39,18 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"진화");
         y=FieldRow(detail,y,d,"evolutions",refFilter:x=>EvolutionCandidate(m,x));
         var parents=Parents(e);
-        string result=!m.isEvolvedForm ? "마을 소환수 선택·보상 카드에 나옵니다" :
+        // 마을 소환수 선택은 MinionSelectNPC.VillagePool(성장 목록의 기본형 앞 CardCount개)만 본다. VillageScene의 choices 덮어쓰기는 제작실이 읽지 않는다(지금 비어 있다).
+        string result=!m.isEvolvedForm ? (MinionSelectNPC.VillagePool(ItemGrowth).Contains(m) ? "마을 소환수 선택·보상 카드에 나옵니다" :
+                "보상 카드에만 나옵니다 · 마을은 기본형 앞 "+RewardSelectionUI.CardCount+"개만") :
             parents.Length>0 ? "진화로만 얻습니다(진화 전: "+string.Join(", ",parents.Select(MonsterName))+")" : "진화 전이 없어 얻을 수 없습니다";
         y=MinionRow(detail,y,d,"isEvolvedForm",note:result,redraw:true);
         y=MinionRow(detail,y,d,"evolveRequiredLevelOverride",note:"-1이면 공통값(InventoryManager)");
         y=ParentsRow(detail,y,parents);
         Section(detail,ref y,"강화");
-        foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path);
-        y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2);
+        // 카드 줄(Note "강화 카드")은 게임의 강화 카드 문구 그대로(MinionEnhance.DescribeNext)라 칸을 고치면 다시 그린다.
+        foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path,redraw:true);
+        y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2,redraw:true);
+        y=Note(detail,y,"강화 카드: "+MinionEnhance.DescribeNext(m,0),"강화 카드");
         Section(detail,ref y,"소리");
         y=MinionRow(detail,y,d,"soundProfile",note:"(없음) = 그림 프리팹의 프로필 · 소리는 사운드 › 오브젝트");
         Section(detail,ref y,"보상 카드");
@@ -171,8 +175,12 @@ public sealed partial class RoomWorkshopWindow
             false,"플레이어 규칙 열기"),"플레이어 규칙  ·  자동 공격 주기·발견 범위·공통 배율, 스왑·대쉬 공격 규칙");
         return y+22;
     }
-    // 이 소환수를 진화 형태로 가진 소환수(삭제 표시 제외, 살아 있는 SO).
-    private Entry[] Parents(Entry e)=>Minions().Where(p=>p.source!=e.source && !Removed(p) && Main(p).evolutions?.Contains(Main(e))==true).ToArray();
+    // 진화 형태·진화로만 얻음(초안 먼저). 다른 소환수를 고르면 그 초안은 live가 아니어서 SO는 저장값이다.
+    private static MainMinionDataSO[] Evolutions(Entry e)=>Refs(e,"evolutions",Main(e).evolutions);
+    private static bool Evolved(Entry e)=>PendingOn(e,"isEvolvedForm",Main(e).isEvolvedForm);
+    private bool EvolvedForm(MainMinionDataSO c)=>Minions().FirstOrDefault(x=>x.source==c) is Entry x ? Evolved(x) : c.isEvolvedForm;
+    // 이 소환수를 진화 형태로 가진 소환수(삭제 표시 제외, 초안 먼저).
+    private Entry[] Parents(Entry e)=>Minions().Where(p=>p.source!=e.source && !Removed(p) && Evolutions(p).Contains(Main(e))).ToArray();
     private HashSet<MainMinionDataSO> Ancestors(MainMinionDataSO m)
     {
         var all=Minions().Select(Main).ToArray();
@@ -207,15 +215,20 @@ public sealed partial class RoomWorkshopWindow
         if(DashBadge(e)=="히트박스 없음")
             list.Add(("dashModifier/hitCount","대쉬 히트박스 없음","대쉬 공격에 피해 설정은 있지만 전용 히트박스(dashModifier.hitBoxPrefab)와 플레이어 프리팹의 기본 히트박스가 "+
                 "모두 비어 판정이 나지 않습니다. Unity 인스펙터에서 연결합니다."));
-        var forms=(m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).ToArray();
+        var forms=Evolutions(e).Where(c=>c!=null).ToArray();
         if(forms.Contains(m)) list.Add(("evolutions","진화 형태에 자기 자신","진화 형태에 이 소환수 자신이 들어 있습니다."));
-        var basic=forms.Where(c=>c!=m && !c.isEvolvedForm).Select(c=>c.minionName).ToArray();
+        int cards=RewardSelectionUI.CardCount;   // 진화 보상도 보상창 프리팹 한 장에 형태 하나다
+        if(forms.Count(c=>c!=m)>cards) list.Add(("evolutions","진화 형태 "+(cards+1)+"개 이상","진화 보상 카드는 "+cards+"장이라 "+(cards+1)+"번째 형태부터 나오지 않습니다."));
+        var basic=forms.Where(c=>c!=m && !EvolvedForm(c)).Select(c=>c.minionName).ToArray();
         if(basic.Length>0) list.Add(("evolutions","진화 형태가 기본형",string.Join(", ",basic)+"은(는) 기본형이라 마을·보상 카드에도 나옵니다. 그 소환수의 '진화로만 얻음'을 켜세요."));
-        var twice=forms.Where(c=>c!=m && Minions().Any(p=>p.source!=m && p.source!=c && !Removed(p) && Main(p).evolutions?.Contains(c)==true)).Select(c=>c.minionName).ToArray();
+        var twice=forms.Where(c=>c!=m && Minions().Any(p=>p.source!=m && p.source!=c && !Removed(p) && Evolutions(p).Contains(c))).Select(c=>c.minionName).ToArray();
         if(twice.Length>0) list.Add(("evolutions","다른 소환수와 같은 진화 형태",string.Join(", ",twice)+"의 진화 전이 둘입니다. 계열 판정이 첫 진화 전만 보아 같은 계열이 두 칸에 들어갈 수 있습니다."));
         var parents=Parents(e);
-        if(!m.isEvolvedForm && parents.Length>0)
+        bool evolved=Evolved(e);
+        if(!evolved && parents.Length>0)
             list.Add(("isEvolvedForm","기본형인데 진화로도 나옴","진화 전("+string.Join(", ",parents.Select(MonsterName))+")이 있는데 기본형이라 마을·보상 카드에도 나옵니다. '진화로만 얻음'을 켜세요."));
+        if(!evolved && !Removed(e) && ItemGrowth is GrowthRegistrySO growth && growth.minionDatas.Contains(m) && !MinionSelectNPC.VillagePool(growth).Contains(m))
+            list.Add(("isEvolvedForm","마을 소환수 선택에 안 나옴","마을 소환수 선택은 성장 목록의 기본형 앞 "+cards+"개만 보입니다. 이 소환수는 보상 카드에만 나옵니다."));
         var standby=m.standbyInfusions ?? new List<MinionStandbyInfusion>();
         for(int i=0;i<standby.Count;i++)
             if(standby[i]!=null && !standby[i].IsActive)
@@ -229,7 +242,7 @@ public sealed partial class RoomWorkshopWindow
         field.StartsWith("finisher/",StringComparison.Ordinal) || field.StartsWith("basicAnim/",StringComparison.Ordinal) ? "자동 공격" :
         field.StartsWith("dashModifier/",StringComparison.Ordinal) || field.StartsWith("dashAnim/",StringComparison.Ordinal) ? "대쉬" :
         field.StartsWith("standbyInfusions/",StringComparison.Ordinal) ? "현현 효과" : "기본");
-    private bool MinionUnreachable(Entry e)=>Main(e).isEvolvedForm && Parents(e).Length==0;
+    private bool MinionUnreachable(Entry e)=>Evolved(e) && Parents(e).Length==0;
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 꺼짐(진화형인데 진화 전이 없어 얻을 수 없음) > 새(새 콘텐츠).
     private string MinionSummary(Entry e)
     {

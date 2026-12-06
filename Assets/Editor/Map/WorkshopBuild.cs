@@ -17,7 +17,8 @@ public static class WorkshopBuild
     private const string PreviousStartScene = "Workshop.PreviousPlayModeStartScene";
     private const string PlayMenu = "Tools/제작실/플레이 모드에서 열기";
     private const string CatalogPath=WorkshopCatalog.AssetPath;
-    internal const string Rooms="Assets/Prefabs/Map/Room Map Prefabs";
+    // 배치물(적·소품·함정) 프리팹 폴더. 굽기와 카탈로그 감시기(WorkshopCatalogWatcher)가 같이 본다: 감시하지 않는 폴더의 프리팹을 지우면 빈 배치물이 남는다.
+    internal static readonly string[] PieceFolders = { "Assets/Prefabs/Enemy", "Assets/Prefabs/Map/Objects", "Assets/Prefabs/Traps" };
     // Unity tile palettes the level workshop's tile tab copies, layout included. Every tile in them can be painted,
     // whether or not a room uses it yet. Add a palette here to bring its tiles into the workshop.
     internal static readonly string[] Palettes = { "Assets/Resources/Sprites/Tile/Field_Tilemap/Field_Tilemap.prefab" };
@@ -27,13 +28,32 @@ public static class WorkshopBuild
     {
         EditorApplication.playModeStateChanged += state =>
         {
-            if (state != PlayModeStateChange.EnteredPlayMode && state != PlayModeStateChange.EnteredEditMode) return;
-            string previous = SessionState.GetString(PreviousStartScene, "unset");
-            if (previous == "unset") return;
-            EditorSceneManager.playModeStartScene = string.IsNullOrEmpty(previous) ? null :
-                AssetDatabase.LoadAssetAtPath<SceneAsset>(AssetDatabase.GUIDToAssetPath(previous));
-            SessionState.EraseString(PreviousStartScene);
+            if (state == PlayModeStateChange.EnteredPlayMode || state == PlayModeStateChange.EnteredEditMode) RestoreStartScene();
         };
+    }
+
+    private static void RestoreStartScene()
+    {
+        string previous = SessionState.GetString(PreviousStartScene, "unset");
+        if (previous == "unset") return;
+        EditorSceneManager.playModeStartScene = string.IsNullOrEmpty(previous) ? null :
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(AssetDatabase.GUIDToAssetPath(previous));
+        SessionState.EraseString(PreviousStartScene);
+    }
+
+    // 컴파일 오류 등으로 플레이 진입이 거절되면 대기 표시(자동 점검·소환수 시험)와 바꾼 시작 씬이 남아,
+    // 다음 평범한 Play가 제작실에서 시작해 점검을 돌린다(D2-072·073). 약 10틱 뒤에도 진입 중이 아니면 forget으로 지운다.
+    // 진입하면 도메인 재로드가 이 콜백을 지우고, 재로드가 없거나 느린 진입이면 isPlayingOrWillChangePlaymode가 참이라 아무것도 하지 않는다.
+    internal static void ForgetIfPlayRefused(Action forget)
+    {
+        int ticks = 0;
+        void Tick()
+        {
+            if (++ticks < 10) return;
+            EditorApplication.update -= Tick;
+            if (!EditorApplication.isPlayingOrWillChangePlaymode) forget();
+        }
+        EditorApplication.update += Tick;
     }
 
     [MenuItem(PlayMenu, true)]
@@ -59,6 +79,7 @@ public static class WorkshopBuild
             AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(previous)));
         EditorSceneManager.playModeStartScene = workshop;
         EditorApplication.EnterPlaymode();
+        ForgetIfPlayRefused(() => { SessionState.EraseBool(WorkshopSelfCheck.PendingKey); RestoreStartScene(); });
     }
     [MenuItem("Tools/제작실/원본 카탈로그 다시 굽기")]
     public static void Bake()
@@ -79,7 +100,11 @@ public static class WorkshopBuild
             }).ToArray();
         var pool=AssetDatabase.LoadAssetAtPath<RoomPrefabDataSO>("Assets/SOData/Map/RoomPrefabData.asset");
         library.roomPool=pool;
-        var manager=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab").GetComponentInChildren<DataManager>(true);
+        const string ManagerPath="Assets/Prefabs/GameManager.prefab";
+        var managerPrefab=AssetDatabase.LoadAssetAtPath<GameObject>(ManagerPath);
+        if (managerPrefab==null) throw new FileNotFoundException("원본 카탈로그 굽기: GameManager 프리팹이 없습니다 · "+ManagerPath,ManagerPath);
+        var manager=managerPrefab.GetComponentInChildren<DataManager>(true);
+        if (manager==null) throw new InvalidDataException("원본 카탈로그 굽기: GameManager 프리팹에 DataManager가 없습니다 · "+ManagerPath);
         library.clusters=manager.ENEMY_CLUSTERS.Where(c=>c!=null && c.enemies!=null &&
             c.enemies.Exists(e=>e.enemyData!=null && e.count>0)).Distinct()
             .OrderBy(c=>c.name,StringComparer.Ordinal).Select(c=>new WorkshopCatalog.Cluster {
@@ -87,7 +112,7 @@ public static class WorkshopBuild
             }).ToArray();
         var templates=new List<WorkshopCatalog.Template>();
         var tileSet=new HashSet<TileBase>();
-        foreach (var id in AssetDatabase.FindAssets("t:Prefab",new[]{Rooms}).OrderBy(AssetDatabase.GUIDToAssetPath,StringComparer.Ordinal))
+        foreach (var id in AssetDatabase.FindAssets("t:Prefab",new[]{WorkshopPrefabs.Root}).OrderBy(AssetDatabase.GUIDToAssetPath,StringComparer.Ordinal))
         {
             string path=AssetDatabase.GUIDToAssetPath(id);
             var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -122,7 +147,7 @@ public static class WorkshopBuild
         }).OrderBy(t=>t.id,StringComparer.Ordinal).ToArray();
         var tileIds=library.tiles.ToDictionary(t=>t.tile,t=>t.id);
         library.paletteCells=paletteTiles.Select(c=>new WorkshopCatalog.PaletteCell { palette=c.palette,tile=tileIds[c.tile],x=c.x,y=c.y }).ToArray();
-        library.pieces=AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/Prefabs/Enemy","Assets/Prefabs/Map/Objects","Assets/Prefabs/Traps"})
+        library.pieces=AssetDatabase.FindAssets("t:Prefab",PieceFolders)
             .OrderBy(AssetDatabase.GUIDToAssetPath,StringComparer.Ordinal).Select(id=>{
                 string path=AssetDatabase.GUIDToAssetPath(id);
                 var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -150,6 +175,7 @@ public static class WorkshopBuild
             EditorSceneManager.SaveScene(scene,WorkshopTrial.ScenePath); EditorSceneManager.CloseScene(scene,true);
             if(previous.IsValid()) SceneManager.SetActiveScene(previous);
         }
+        WorkshopCatalogWatcher.AssetsDirty=false;   // 그림·손·음원 후보를 방금 구웠다. 다음 플레이 전 점검은 그 뒤에 바뀐 것이 있을 때만 다시 스캔한다
         Debug.Log($"[Workshop] {templates.Count} templates, {library.tiles.Length} tiles ({library.paletteCells.Length} in palettes), {library.pieces.Length} pieces");
     }
 

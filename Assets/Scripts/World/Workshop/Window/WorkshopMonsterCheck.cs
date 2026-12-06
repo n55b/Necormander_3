@@ -532,6 +532,17 @@ public static class WorkshopMonsterCheck
         var mapStart=MapFiles(); var mapValues=WorkshopStatusCheck.Json(mapValuesFile);
         var thirdBoss=map.GetBossForFloor(3);   // 기획 값이 3층 보스를 바꿨을 수 있다. 5층 배정·해제가 3층을 건드리지 않는지만 본다
         Require(map.GetBossForFloor(5)==null,"floor 5 has no boss");
+        // 최종 보스 표시는 런타임과 같은 LastBossFloor 규칙이다. 지금 데이터는 3층(본 마스터)이 마지막 보스 층이다.
+        string BossRow(int floor)
+        {
+            var row=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(r=>r.name=="층 보스/"+floor);
+            var label=row!=null ? row.GetComponentInChildren<TMP_Text>() : null;
+            return label!=null ? label.text : "";
+        }
+        const string FinalMark="최종(게임 클리어)";
+        int lastFloor=map.LastBossFloor;   // 지금 데이터: 3층 본 마스터
+        Require(map.GetBossForFloor(lastFloor)!=boneMaster || BossRow(lastFloor).Contains(FinalMark),
+            "the last boss floor row is marked final: "+lastFloor+"='"+BossRow(lastFloor)+"'");
         Press(Child<Button>("층 배정","값")); yield return Frames();
         var floorInput=Child<TMP_InputField>("층 배정","값 입력");
         floorInput.text="5"; floorInput.onEndEdit.Invoke(floorInput.text); yield return Frames();
@@ -545,6 +556,8 @@ public static class WorkshopMonsterCheck
         Require(map.GetBossForFloor(5)==boneMaster && map.GetBossForFloor(3)==thirdBoss && WorkshopStatusCheck.Find("층 보스 해제/5")?.gameObject.activeInHierarchy==true &&
             Texts().Any(t=>t.text.Split('\n').Any(l=>l.Contains("5층 보스") && (thirdBoss!=boneMaster || l.Contains("3층 보스")))) && !DraftStore.Unsaved.Any(),
             "the live map has the floor 5 boss and the floor summary lists both floors");
+        Require(BossRow(5).Contains(FinalMark) && !BossRow(3).Contains(FinalMark),
+            "only the new highest boss floor is final: 5='"+BossRow(5)+"' 3='"+BossRow(3)+"'");
         WorkshopStatusCheck.VerifyText("monster boss floors");
         capture?.Invoke("26");
         Click("층 보스 해제/5"); yield return Frames();

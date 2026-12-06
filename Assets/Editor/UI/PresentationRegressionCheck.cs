@@ -166,6 +166,8 @@ public static class PresentationRegressionCheck
                 $"Logical and display coordinates round trip at {size.x}×{size.y}");
         }
         while (UnityNote.SceneLoader.IsLoading) yield return null;
+        var crossfade = VerifyBgmCrossfadeWhilePaused();
+        while (crossfade.MoveNext()) yield return crossfade.Current;
 
         foreach (string scene in new[] { "StartScene", "OptionScene", "VillageScene", "BattleScene" })
         {
@@ -1612,7 +1614,8 @@ public static class PresentationRegressionCheck
     {
         var preview = LightingPreview.Active;
         var property = typeof(LightingPreview).GetProperty(nameof(LightingPreview.Active));
-        var comparison = preview != null ? JsonUtility.FromJson<LightingPreview>(JsonUtility.ToJson(preview)) :
+        // 렌더러가 그리는 모습(Current = 조정 ?? 마을 기본)에서 시작해야 마을 조명이 있을 때도 같은 장면을 비교한다.
+        var comparison = LightingPreview.Current != null ? LightingPreview.Current.Copy() :
             LightingPreview.From(CameraSettingsSO.Instance);
         float speed = Time.timeScale;
         try
@@ -1699,6 +1702,34 @@ public static class PresentationRegressionCheck
         Debug.Log($"[PresentationRegressionCheck] {what}: wheel notch {immediate:0.#}px at once, {moved:0.#}px after easing (range {range:0.#}px)");
         Require(immediate < 1f && moved >= Mathf.Min(8f, range) - .5f && moved <= 24f,
             $"{what}: one wheel notch eases about one line ({immediate:0.#} -> {moved:0.#}px)");
+    }
+
+    // 방 배경음 교체 중 ESC 정지나 보스 처치 슬로모션이 걸려도 두 곡이 섞인 채 멈추지 않아야 한다(X22-9).
+    private static IEnumerator VerifyBgmCrossfadeWhilePaused()
+    {
+        var sound = SoundManager.Instance;
+        Require(sound != null && sound.sourceA != null && sound.sourceB != null, "StartScene SoundManager with two BGM sources");
+        var a = AudioClip.Create("Crossfade check A", 44100, 1, 44100, false);
+        var b = AudioClip.Create("Crossfade check B", 44100, 1, 44100, false);
+        float scale = Time.timeScale;
+        try
+        {
+            sound.ChangeBGM(a, 0f);
+            sound.ChangeBGM(b, .2f);
+            Time.timeScale = 0f;
+            float until = Time.realtimeSinceStartup + .4f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            var oldSource = sound.sourceA.clip == a ? sound.sourceA : sound.sourceB;
+            var newSource = oldSource == sound.sourceA ? sound.sourceB : sound.sourceA;
+            Require(!oldSource.isPlaying && newSource.clip == b && Mathf.Approximately(newSource.volume, sound.globalBgmVolume),
+                $"BGM crossfade finishes on unscaled time while paused (old playing={oldSource.isPlaying}, new volume={newSource.volume:0.###}/{sound.globalBgmVolume:0.###})");
+        }
+        finally
+        {
+            Time.timeScale = scale;
+            sound.StopBGM(0f);
+            Object.Destroy(a); Object.Destroy(b);
+        }
     }
 
     private static void Require(bool condition, string label)

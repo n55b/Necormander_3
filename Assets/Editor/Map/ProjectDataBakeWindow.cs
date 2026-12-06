@@ -19,7 +19,7 @@ public sealed class ProjectDataBakeWindow : EditorWindow
     private Vector2 scroll;
 
     [MenuItem("Tools/DATA 굽기")]
-    private static void Open() => GetWindow<ProjectDataBakeWindow>("DATA 굽기").Reload();
+    private static void Open() => GetWindow<ProjectDataBakeWindow>("DATA 굽기");   // 새 창은 OnEnable이 읽는다. 열린 창은 [다시 읽기]
 
     private void OnEnable() => Reload();
 

@@ -11,7 +11,10 @@ public class RewardSelectionUI : MonoBehaviour
 {
     [Header("UI 컨테이너")]
     [SerializeField] private GameObject panel;
-    [SerializeField] private RewardCard[] cards; // 3개 고정
+    // 프리팹(Reward Selection/RewardSelectionUI.prefab)의 카드 수. 보상·마을 소환수 선택·강화 상점이 같은 프리팹이라 후보는 앞 CardCount개만 보인다.
+    // 프리팹 카드 수와 같은지는 WorkshopMinionCheck가 본다. 마을 후보·제작실 경고(진화 형태·강화 선택지 개수)가 이 값을 읽는다.
+    public const int CardCount = 3;
+    [SerializeField] private RewardCard[] cards; // CardCount개
     [SerializeField] private Button skipButton;
     [SerializeField] private TextMeshProUGUI heading;
     private readonly LocalizedString titleString = new();

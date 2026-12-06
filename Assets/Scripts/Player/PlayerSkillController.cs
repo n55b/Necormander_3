@@ -65,14 +65,23 @@ public class PlayerSkillController : MonoBehaviour
     {
         get
         {
-            if (_playerController == null) _playerController = GetComponent<PlayerController>();
-            var stat = _playerController != null ? _playerController.Stat : null;
+            var player = Player;
+            var stat = player != null ? player.Stat : null;
             if (stat == null) return chaseSpeed * followSpeedRatio;
             // 플레이어가 CC 로 멈춰도 소환수가 굳지 않게 최소 속도를 둔다.
-            return Mathf.Max(1f, stat.MOVESPEED * _playerController.SpeedMultiplier * followSpeedRatio);
+            return Mathf.Max(1f, stat.MOVESPEED * player.SpeedMultiplier * followSpeedRatio);
         }
     }
     private PlayerController _playerController;
+    // 같은 오브젝트의 PlayerController. 처음 쓸 때 찾아 둔다.
+    private PlayerController Player
+    {
+        get
+        {
+            if (_playerController == null) _playerController = GetComponent<PlayerController>();
+            return _playerController;
+        }
+    }
     public float MinEnemyGap => minEnemyGap;
     public float FollowStopDistance => Mathf.Min(followStopDistance, followDistance);
     public float FollowDistance => followDistance;
@@ -180,8 +189,7 @@ public class PlayerSkillController : MonoBehaviour
         if (Time.time < _swapReadyTime) return false;
 
         // 플레이어 모션만 끊는다. 이미 나간 소환수 시전자/판정은 건드리지 않는다.
-        var melee = GetComponent<MeleeCombatController>();
-        if (melee != null && melee.IsAttacking) melee.CancelPlayerAttack();
+        if (Player != null) Player.InterruptAttack();
 
         _swapReadyTime = Time.time + SwapCooldownDuration;
         int fromSlot = inventory.ActiveSummonSlot;
@@ -282,8 +290,7 @@ public class PlayerSkillController : MonoBehaviour
 
     private void CancelForMinionSkill(int slot)
     {
-        var melee = GetComponent<MeleeCombatController>();
-        if (melee != null && melee.IsAttacking) melee.CancelPlayerAttack();
+        if (Player != null) Player.InterruptAttack();
         GetFieldAgent(slot)?.CancelBasicAttack();
     }
 
@@ -352,8 +359,7 @@ public class PlayerSkillController : MonoBehaviour
         if (!fromSwap)
         {
             // 플레이어 스탯은 루트가 아니라 자식(CharacterStatStuff)에 있다 — 루트 GetComponent 는 늘 null 이라 쿨감이 안 먹었다.
-            if (_playerController == null) _playerController = GetComponent<PlayerController>();
-            var casterStat = _playerController != null ? _playerController.Stat : null;
+            var casterStat = Player != null ? Player.Stat : null;
             float minionCd = casterStat != null
                 ? casterStat.ApplySkillCooldown(minionData.minionSkill.cooldownTime)
                 : minionData.minionSkill.cooldownTime;

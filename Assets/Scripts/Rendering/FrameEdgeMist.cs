@@ -37,7 +37,7 @@ public sealed class FrameEdgeMist : Graphic
     {
         var settings = CameraSettingsSO.Instance;
         if (settings == null || veil == null) return;
-        var preview = LightingPreview.Active;
+        var preview = LightingPreview.Current;
         float opacity = preview?.borderOpacity ?? settings.edgeMistOpacity;
         int nextWidth = opacity > 0 ? Mathf.RoundToInt(preview?.borderWidth ?? settings.edgeMistWidth) : 0;
         if (nextWidth != width) { width = nextWidth; SetVerticesDirty(); }

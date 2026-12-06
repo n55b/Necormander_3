@@ -163,6 +163,20 @@ public class MapGenerationDataSO : ScriptableObject
         return (t != null && t.wavesCount > 0) ? t.wavesCount : wavesCount;
     }
 
+    /// <summary>이 층의 조절표에 null 이 아닌 군집이 하나라도 있는가.</summary>
+    public bool HasClusterPool(int floor)
+    {
+        var pool = GetTuningForFloor(floor)?.clusterPool;
+        return pool != null && pool.Exists(c => c != null);
+    }
+
+    /// <summary>
+    /// 이 층의 일반 방 웨이브가 뽑을 군집 목록. 층 풀이 저작돼 있으면 null 을 걸러낸 층 풀, 없으면 등록부 그대로.
+    /// 웨이브 추첨(NormalRoomEvent)·로딩 예열(DataManager)·제작실 표시가 이 한 규칙을 쓴다.
+    /// </summary>
+    public IReadOnlyList<EnemyClusterSO> ClustersForFloor(int floor, IReadOnlyList<EnemyClusterSO> registry)
+        => HasClusterPool(floor) ? GetTuningForFloor(floor).clusterPool.FindAll(c => c != null) : registry;
+
     [Header("보스 설정")]
     [Tooltip("층수별 고정 보스. '몇 층에 누가 나오는가'의 유일한 스위치다 — 여기 없는 층은 " +
              "보스 방이 생성되지 않는다. 등록된 층도 일반 층 구성으로 생성하며, 엘리트 방 한 자리를 " +
@@ -190,5 +204,33 @@ public class MapGenerationDataSO : ScriptableObject
         return null;
     }
 
-    private void OnValidate() => ProjectParameters.IssueKeys(this, floorBosses);
+    /// <summary>보스가 배정된 가장 높은 층. 이 층 보스를 잡으면 게임 클리어다(그 아래 층 보스는 상자·다음 층 포탈). 배정이 없으면 0.</summary>
+    public int LastBossFloor
+    {
+        get
+        {
+            int last = 0;
+            if (floorBosses != null)
+                foreach (var entry in floorBosses)
+                    if (entry != null && entry.boss != null) last = Mathf.Max(last, entry.floor);
+            return last;
+        }
+    }
+
+    private void OnValidate()
+    {
+        ProjectParameters.IssueKeys(this, floorBosses);
+        // GetTuningForFloor·GetBossForFloor 는 첫 항목만 쓴다. 같은 층이 둘이면 뒤 항목 편집이 말없이 무시된다.
+        WarnDuplicateFloors(floorTuning, e => e.floor, "floorTuning");
+        WarnDuplicateFloors(floorBosses, e => e.floor, "floorBosses");
+    }
+
+    private void WarnDuplicateFloors<T>(List<T> entries, System.Func<T, int> floorOf, string field) where T : class
+    {
+        if (entries == null) return;
+        var seen = new HashSet<int>();
+        foreach (var entry in entries)
+            if (entry != null && !seen.Add(floorOf(entry)))
+                Debug.LogWarning($"[MapGenerationData] {field} 에 {floorOf(entry)}층 항목이 둘 이상입니다. 첫 항목만 쓰입니다.", this);
+    }
 }

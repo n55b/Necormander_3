@@ -301,6 +301,15 @@ public class MapGenerator : MonoBehaviour
         UpdateTileAnimationScope(room);
     }
 
+    /// <summary>이 월드 좌표가 들어 있는 방. 현재 방을 먼저 보고(bounds 검사를 거쳐 믿는다), 아니면 생성된 방을 차례로 본다. 없으면 null.</summary>
+    public RoomInstance RoomAt(Vector2 world)
+    {
+        if (_currentRoom != null && _currentRoom.WorldBounds.Contains(world)) return _currentRoom;
+        foreach (var room in _allRooms)
+            if (room != null && room.WorldBounds.Contains(world)) return room;
+        return null;
+    }
+
     public List<RoomInstance> GetConnectedRooms(RoomInstance room)
     {
         if (room != null && _masterAdjacency != null && _masterAdjacency.ContainsKey(room))
@@ -649,7 +658,7 @@ public System.Action OnMapGenerated;
                 // 카메라가 아직 못 따라온 상태로 몹이 쏟아진다.
                 Vector3 center = arena.transform.position + (Vector3)arena.centerOffset;
                 Vector3 pos = center + Vector3.down * Mathf.Clamp(arena.roomSize.y * 0.3f, 2f, 6f);
-                if (NavMesh.SamplePosition(pos, out NavMeshHit arenaHit, 5f, NavMesh.AllAreas)) pos = arenaHit.position;
+                if (NavMesh.SamplePosition(pos, out NavMeshHit arenaHit, 5f, Layers.GroundAreas)) pos = arenaHit.position;
 
                 GameManager.Instance.PLAYERCONTROLLER.transform.position = pos;
                 SetCurrentRoom(arena);
@@ -1345,6 +1354,11 @@ public System.Action OnMapGenerated;
             WorkshopGeometry.ApplyToGame(edited,room,WorkshopTrial.Library);
         room.Initialize(planned.Type);
         room.gridPosition = planned.Cell;
+        // 같은 층 시드면 방마다 같은 웨이브·스폰 자리가 나오도록 방 난수를 층 시드와 격자 칸에서 만든다.
+        // System.HashCode·string.GetHashCode 는 프로세스마다 달라 쓰지 않는다.
+        int seed = LastLayoutSeed ?? 0;
+        int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+        room.SpawnRandom = new System.Random(unchecked(seed * 486187739 + floor * 92821 + planned.Cell.x * 73856093 ^ planned.Cell.y * 19349663));
         _allRooms.Add(room);
         _masterAdjacency.Add(room, new List<RoomInstance>());
     }

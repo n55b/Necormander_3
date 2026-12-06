@@ -47,9 +47,6 @@ public partial class GameManager : MonoBehaviour
 
     [Header("UI 연결")]
     [SerializeField] public PlayerStateUI playerStateUI;
-    [Header("전투 효과음")]
-    [SerializeField] private PlayerAttackSoundData playerAttackSoundData;
-
 
     [Header("맵 생성")]
     [SerializeField] public MapGenerator mapGenerator;
@@ -300,22 +297,12 @@ public partial class GameManager : MonoBehaviour
         _loadingProgress = 0.85f;
 
         RestoreRunHealth();
+        // UI 소리는 HUD와 무관하게 연다(HUD 없는 씬에서도 창 소리가 나야 한다). 전투 소리 데이터는 플레이어 프리팹이 직접 든다.
+        UISoundController.SetReady();
         if (playerStateUI != null)
         {
             playerStateUI.Initialize(_runPlayerHealth);
             playerStateUI.RefreshSkillIcons();
-
-            // 전투 사운드 콘트롤러 연결
-            var combatSound = playerController.GetComponent<PlayerCombatSoundController>();
-            if (combatSound != null && playerAttackSoundData != null)
-                combatSound.SetSoundData(playerAttackSoundData);
-
-            // 로딩 완료 → UI 사운드 연다
-            UISoundController.SetReady();
-
-
-
-
             Debug.Log("<color=cyan>[GameManager]</color> Player HUD Initialized.");
         }
 
@@ -338,12 +325,10 @@ public partial class GameManager : MonoBehaviour
                 yield return StartCoroutine(dataManager.PrewarmEncounter(mapGenerator, currentStageMapData, currentFloor));
         }
         _loadingProgress = 0.95f;
-        // 첫 피격 프레임에 오디오 데이터를 불러오지 않도록 로딩 화면에서 준비한다.
-        if (playerAttackSoundData != null)
-        {
-            yield return PrepareClips(playerAttackSoundData.playerHurtClips);
-            yield return PrepareClips(playerAttackSoundData.hitClips);
-        }
+        // 첫 피격 프레임에 오디오 데이터를 불러오지 않도록 로딩 화면에서 준비한다. 적중음은 연출 카탈로그(Prewarm)가 준비한다.
+        var combatSound = playerController.GetComponent<PlayerCombatSoundController>();
+        if (combatSound != null && combatSound.Data != null)
+            yield return PrepareClips(combatSound.Data.playerHurtClips);
         // 첫 적중 때 무거운 연출 프리팹이 한꺼번에 생성되지 않도록 로딩 중 분산한다.
         yield return StartCoroutine(PolishFeedback.Prewarm());
         // 스폰 직후가 아니라 HUD 초기화와 카메라 LateUpdate까지 마친 뒤에만 완료한다.

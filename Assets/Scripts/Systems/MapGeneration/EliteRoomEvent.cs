@@ -16,7 +16,7 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
     [Header("엘리트 설정")]
     [SerializeField] private int eliteCount = 1;
     [Tooltip("이 방에 나올 엘리트를 못박는다. 전용 방 프리팹에 미리 꽂아두는 용도.\n" +
-             "비워두면 MapGenerator 가 이 층에 정한 엘리트를 쓰고, 그것도 없으면 풀에서 무작위로 뽑는다.")]
+             "비워두면 MapGenerator 가 이 층에 정한 엘리트를 쓰고, 그것도 없으면 같은 후보 규칙(MapGenerator.EligibleFloorElites)에서 무작위로 뽑는다.")]
     [SerializeField] private EnemyMinionDataSO forcedElite;
     [SerializeField] private GameObject portalObject;
 
@@ -31,7 +31,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
     public UnityEvent OnEliteCombatClear;
 
     private List<GameObject> _activeEnemies = new List<GameObject>();
-    private List<EnemyMinionDataSO> _eliteEnemyPool = new List<EnemyMinionDataSO>(); 
     private bool _isBattleActive = false;
     private bool _isSpawnPending = false; // 2.5초 지연 소환 대기 플래그
     private bool _spawnFailed = false;    // 엘리트 소환 실패 — 재진입해도 다시 시도하지 않는다
@@ -62,30 +61,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
         {
             portalObject.SetActive(false);
         }
-
-        if (GameManager.Instance != null && GameManager.Instance.dataManager != null)
-        {
-            // 1. 일반 적군 목록에서 엘리트 데이터 수집
-            var rawList = GameManager.Instance.dataManager.ENEMY_MINION_DATA;
-            if (rawList != null)
-            {
-                foreach (var data in rawList)
-                {
-                    if (data != null && data.IsSpawnableElite) _eliteEnemyPool.Add(data);
-                }
-            }
-            
-            // 2. 새롭게 분리된 엘리트 전용 목록에서도 유니크하게 엘리트 수집
-            var eliteList = GameManager.Instance.dataManager.ELITE_MINION_DATA;
-            if (eliteList != null)
-            {
-                foreach (var data in eliteList)
-                {
-                    if (data != null && data.IsSpawnableElite && !_eliteEnemyPool.Contains(data)) _eliteEnemyPool.Add(data);
-                }
-            }
-            Debug.Log($"<color=red>[EliteRoom]</color> Pool Initialized. Elites: {_eliteEnemyPool.Count} in {gameObject.name}");
-        }
     }
 
     private readonly RoomFinalBlow finalBlow = new();
@@ -96,20 +71,12 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
         if (!_isBattleActive || _isSpawnPending) return;
 
         finalBlow.Resolve(true);
-        int beforeCount = _activeEnemies.Count;
         _activeEnemies.RemoveAll(item => item == null);
-        int afterCount = _activeEnemies.Count;
-
-        if (beforeCount != afterCount)
-        {
-            Debug.Log($"<color=red>[EliteRoomEvent]</color> Enemy removed. Count: {beforeCount} -> {afterCount}. Remaining: {string.Join(", ", _activeEnemies.ConvertAll(e => e != null ? e.name : "null"))}");
-        }
 
         if (_activeEnemies.Count == 0)
         {
             _isBattleActive = false;
             _cachedRoom.MarkCleared();
-            Debug.Log("<color=green>[EliteRoomEvent]</color> All enemies cleared. Marking room cleared.");
         }
     }
 
@@ -124,7 +91,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
         {
             // 보상 상자·포탈은 그대로 나온다. 전투가 없었으므로 클리어 알림(회복·연출)만 뺀다.
             room.MarkCleared(notify: false);
-            Debug.Log($"<color=green>[EliteRoom]</color> Floor {GameManager.Instance.currentFloor}: 전투 없이 즉시 클리어.");
             return;
         }
 
@@ -143,7 +109,6 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
 
         OnEliteCombatStart?.Invoke();
-        Debug.Log($"<color=red>[EliteRoom]</color> Warning! Elite Encounter in {room.gameObject.name}");
     }
 
     private IEnumerator DelayedSpawnElite(RoomInstance room)
@@ -173,44 +138,19 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
-
-        // 인스펙터에 할당된 상자를 방 정중앙에 생성
-        SpawnRoomRewardBox(room);
-
-        // 엘리트 방 클리어 시 포탈 활성화 또는 생성
-        if (portalObject != null)
-        {
-            if (portalObject.scene.IsValid())
-            {
-                portalObject.SetActive(true);
-                Debug.Log("<color=purple>[EliteRoom]</color> Activated Portal object in the scene.");
-            }
-            else
-            {
-                Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-                Instantiate(portalObject, portalPos, Quaternion.identity);
-                Debug.Log("<color=purple>[EliteRoom]</color> Spawned Portal from Prefab at room center.");
-            }
-        }
-        else
-        {
-            Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-            GameObject portalObj = new GameObject("FloorProceedPortal");
-            portalObj.transform.position = portalPos;
-            portalObj.AddComponent<FloorProceedPortal>();
-            Debug.Log("<color=purple>[EliteRoom]</color> Created FloorProceedPortal dynamically at room center since portalObject is null.");
-        }
+        // 보상 상자는 자리를 안 잡아뒀으면 방 정중앙, 다음 층 포탈도 방 중앙에 연다.
+        RoomRewardBox.SpawnFor(room, rewardBoxPrefab, rewardSpawnPoint, Vector3.zero);
+        FloorProceedPortal.OpenFor(portalObject, room);
 
         // 플레이어 상태 업데이트 코드 추가
         if(GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnEliteCombatClear?.Invoke();
-        Debug.Log($"<color=red>[EliteRoom]</color> Elite Defeated!");
 
-        BossHPBarUI.Instance?.Hide();
+        if (BossHPBarUI.Instance != null) BossHPBarUI.Instance.Hide();
     }
 
-private void SpawnEliteOnly(RoomInstance room)
+    private void SpawnEliteOnly(RoomInstance room)
     {
         Vector3 roomCenter = room.transform.position + (Vector3)room.centerOffset;
 
@@ -220,104 +160,61 @@ private void SpawnEliteOnly(RoomInstance room)
         // 엘리트가 여러 마리인 방(무리형)은 기존처럼 무작위 배치를 유지한다.
         if (eliteCount == 1)
         {
-            SpawnEliteUnit(roomCenter);
+            SpawnEliteUnit(room, roomCenter);
         }
         else
         {
             float margin = 1.5f;
             float rangeX = (room.roomSize.x / 2f) - margin;
             float rangeY = (room.roomSize.y / 2f) - margin;
+            var random = room.SpawnRandom;
 
             for (int i = 0; i < eliteCount; i++)
             {
                 Vector3 randPos = new Vector3(
-                    Random.Range(-rangeX, rangeX),
-                    Random.Range(-rangeY, rangeY),
+                    (float)(random.NextDouble() * 2 - 1) * rangeX,
+                    (float)(random.NextDouble() * 2 - 1) * rangeY,
                     0
                 );
-                SpawnEliteUnit(roomCenter + randPos);
+                SpawnEliteUnit(room, roomCenter + randPos);
             }
         }
 
         // 생성된 엘리트 중 무작위 2명에게 슈퍼아머 부여
-        ApplySuperArmorToRandomEnemies(2);
+        NormalRoomEvent.ApplySuperArmor(_activeEnemies, 2, 100f, room.SpawnRandom);
 
-        BindBossHPBar(_hpBarTargetData);   // GetComponent 제거
-    }
-
-    private void BindBossHPBar(EnemyMinionDataSO data)
-    {
-        if (BossHPBarUI.Instance == null) return;
-        if (_activeEnemies == null || _activeEnemies.Count == 0) return;   // ← 이게 없으면 [0] 에서 또 터짐
-
-        GameObject target = _activeEnemies[0];
-        if (target == null) return;
-
-        var stat = target.TryGetComponent(out CharacterStat own) ? own
-                : target.GetComponentInChildren<CharacterStat>(true);
-        if (stat == null) return;
-
-        if (stat.Health == null) stat.Setup();
-        if (stat.Health == null) return;
-
-        string bossName = (data != null && !string.IsNullOrEmpty(data.minionName))
-            ? data.minionName : target.name;
-
-        BossHPBarUI.Instance.Show(stat.Health, bossName);
-    }
-
-    private void ApplySuperArmorToRandomEnemies(int count)
-    {
-        if (_activeEnemies.Count == 0) return;
-        List<GameObject> enemiesToBuff = new List<GameObject>();
-        foreach (var obj in _activeEnemies)
-        {
-            if (obj != null) enemiesToBuff.Add(obj);
-        }
-
-        int actualCount = Mathf.Min(count, enemiesToBuff.Count);
-        for (int i = 0; i < actualCount; i++)
-        {
-            int randIndex = Random.Range(0, enemiesToBuff.Count);
-            GameObject enemyObj = enemiesToBuff[randIndex];
-            enemiesToBuff.RemoveAt(randIndex);
-
-            var status = enemyObj.GetComponentInChildren<CharacterStatus>();
-            if (status == null) status = enemyObj.GetComponentInParent<CharacterStatus>();
-            if (status != null)
-            {
-                status.ApplySuperArmor(100f);
-            }
-        }
+        if (_activeEnemies.Count > 0) BossHPBarUI.ShowFor(_activeEnemies[0], _hpBarTargetData);
     }
 
     /// <summary>
     /// 이 방에 나올 엘리트를 정한다. 우선순위:
     ///   1) forcedElite — 이 방 프리팹이 특정 엘리트 전용일 때
     ///   2) MapGenerator.FloorElite — 맵 생성 때 이 층에 확정된 엘리트 (방 프리팹도 그 기준으로 골라졌다)
-    ///   3) 풀에서 무작위 — 위 둘이 다 없을 때의 옛 동작
+    ///   3) 맵 생성과 같은 후보 규칙(MapGenerator.EligibleFloorElites)에서 방 난수로 무작위 — 위 둘이 다 없을 때
     /// </summary>
-    private EnemyMinionDataSO ResolveEliteData()
+    private EnemyMinionDataSO ResolveEliteData(RoomInstance room)
     {
         if (forcedElite != null) return forcedElite;
 
         var floorElite = MapGenerator.Instance != null ? MapGenerator.Instance.FloorElite : null;
         if (floorElite != null) return floorElite;
 
-        if (_eliteEnemyPool.Count == 0) return null;
-        return _eliteEnemyPool[Random.Range(0, _eliteEnemyPool.Count)];
+        var dataManager = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+        if (dataManager == null) return null;
+        var pool = MapGenerator.EligibleFloorElites(dataManager);
+        return pool.Count == 0 ? null : pool[room.SpawnRandom.Next(pool.Count)];
     }
 
-    private void SpawnEliteUnit(Vector3 position)
+    private void SpawnEliteUnit(RoomInstance room, Vector3 position)
     {
-        var data = ResolveEliteData();
+        var data = ResolveEliteData(room);
         if (data == null)
         {
             Debug.LogWarning("[EliteRoom] 스폰할 엘리트를 못 정했다. (forcedElite / MapGenerator.FloorElite / 엘리트 풀이 전부 비어 있음)");
             return;
         }
 
-        if (NavMesh.SamplePosition(position, out NavMeshHit hit, 5.0f, NavMesh.AllAreas))
+        if (NavMesh.SamplePosition(position, out NavMeshHit hit, 5.0f, Layers.GroundAreas))
         {
             GameObject eliteObj = GameManager.Instance.dataManager.CreateUnit(data, hit.position);
             if (eliteObj != null)
@@ -340,38 +237,6 @@ private void SpawnEliteOnly(RoomInstance room)
         {
             _activeEnemies.Add(enemy);
             finalBlow.Track(enemy);
-            Debug.Log($"<color=red>[EliteRoomEvent]</color> Added split enemy: {enemy.name}. Current Active Count: {_activeEnemies.Count}");
-        }
-    }
-
-    private void SpawnRoomRewardBox(RoomInstance room)
-    {
-        if (rewardBoxPrefab == null)
-        {
-            // 상자가 없으면 예외 복구 조치로 즉시 UI 개방
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
-            return;
-        }
-
-        // 자리를 안 잡아뒀으면 방 정중앙
-        Vector3 spawnPos = rewardSpawnPoint != null
-            ? rewardSpawnPoint.position
-            : room.transform.position + (Vector3)room.centerOffset;
-        GameObject boxObj = Instantiate(rewardBoxPrefab, spawnPos, Quaternion.identity);
-        boxObj.name = $"RoomRewardBox_{room.roomType}_{room.name}";
-
-        RoomRewardBox rewardBox = boxObj.GetComponent<RoomRewardBox>();
-        if (rewardBox != null)
-        {
-            rewardBox.Initialize(room.roomType);
-            Debug.Log($"<color=magenta>[EliteRoomEvent]</color> Spawned RoomRewardBox at {spawnPos}");
-        }
-        else
-        {
-            Debug.LogWarning("[EliteRoomEvent] Spawned object lacks RoomRewardBox script. Triggering reward instantly.");
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
         }
     }
 }

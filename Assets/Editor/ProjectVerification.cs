@@ -24,6 +24,11 @@ public static class ProjectVerification
         @"\{fileID: (-?\d+), guid: ([a-f0-9]{32}), type: \d+\}", RegexOptions.Compiled);
     private static readonly Regex EventMethod = new(
         @"^\s*(?:m_MethodName|functionName): ([^\r\n]+)", RegexOptions.Multiline | RegexOptions.Compiled);
+    // UnityEvent 영구 호출(Button.onClick, PlayerInput.m_ActionEvents 등): 대상 타입 줄 바로 다음 줄이 메서드 이름이다.
+    // ponytail: 프리팹 인스턴스 덮어쓰기로만 있는 호출(propertyPath가 …m_MethodName)은 옆에 타입 줄이 없어 보지 않는다.
+    // [MovedFrom]으로 옮긴 타입은 이름으로 풀리지 않는다(지금 이벤트 대상에는 없다). 생기면 스크립트 GUID로 푼다.
+    private static readonly Regex EventCall = new(
+        @"^\s*m_TargetAssemblyTypeName: ([^\r\n]+)\r?\n\s*m_MethodName: ([^\r\n]+)", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex ManagedType = new(
         @"^\s*type: \{class: .+, ns: .*, asm: .+\}", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex Lookup = new(
@@ -71,6 +76,8 @@ public static class ProjectVerification
         var lookups = new SortedSet<string>(StringComparer.Ordinal);
         var fakeNull = new List<string>();
         var duplicateKeys = new List<string>();
+        var brokenEvents = new List<string>();
+        var eventCallCache = new Dictionary<string, bool>(StringComparer.Ordinal);
         var subAssetUsers = new List<(string path, string guid, long fileId)>();
         var paths = AssetDatabase.GetAllAssetPaths()
             .Where(IsGameAsset)
@@ -131,6 +138,14 @@ public static class ProjectVerification
             }
             foreach (Match match in EventMethod.Matches(yaml))
                 methods.Add(path + " | " + match.Groups[1].Value.Trim());
+            foreach (Match match in EventCall.Matches(yaml))
+            {
+                string typeName = match.Groups[1].Value.Trim(), method = match.Groups[2].Value.Trim();
+                string call = typeName + " | " + method;
+                if (!eventCallCache.TryGetValue(call, out bool found))
+                    eventCallCache.Add(call, found = HasEventMethod(typeName, method));
+                if (!found) brokenEvents.Add(path + " | " + typeName.Split(',')[0].Trim() + "." + method);
+            }
             foreach (Match match in ManagedType.Matches(yaml))
                 managed.Add(path + " | " + match.Value.Trim());
         }
@@ -186,6 +201,9 @@ public static class ProjectVerification
             problems.Add("An executable asset is inside an Assets/…/Legacy folder.");
         if (fakeNull.Count > 0)
             problems.Add($"GetComponent<T>() followed by ?? or ?. ({fakeNull.Count} sites). Use TryGetComponent or an explicit == null check:\n" + string.Join("\n", fakeNull));
+        // 메서드 이름을 바꾸거나 지우면 그 키·버튼이 조용히 죽는다(Unity는 풀리지 않는 호출을 실행 때 건너뛴다).
+        if (brokenEvents.Count > 0)
+            problems.Add($"UnityEvent calls to methods that no longer exist ({brokenEvents.Count}):\n" + string.Join("\n", brokenEvents));
         if (duplicateKeys.Count > 0)
             problems.Add($"Duplicate serialized keys ({duplicateKeys.Count}):\n" + string.Join("\n", duplicateKeys));
         // 정당한 예외만 'path | guid | fileID' 앞부분으로 더한다(2026-12-06 첫 실행: unresolved GUID 0, 끊긴 하위 에셋 25 중 아래 묶음만 남김).
@@ -202,6 +220,17 @@ public static class ProjectVerification
             problems.Add($"Broken references ({missing.Count} unresolved GUIDs, {unexpectedBroken.Length} missing sub-assets):\n" +
                 string.Join("\n", missing.Concat(unexpectedBroken)));
         if (problems.Count > 0) throw new InvalidDataException(string.Join("\n\n", problems));
+    }
+
+    // UnityEvent가 대상 타입을 푸는 방식(Type.GetType)과 같게 풀고, 상속받은 메서드까지 본다. 속성 세터는 set_X로 직렬화된다.
+    // 타입이 풀리지 않아도(클래스 이름 변경) 실패로 센다.
+    private static bool HasEventMethod(string typeName, string method)
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        for (var type = Type.GetType(typeName, false); type != null; type = type.BaseType)
+            if (type.GetMethods(flags).Any(m => m.Name == method)) return true;
+        return false;
     }
 
     public static void CheckWorldAssets()
