@@ -34,7 +34,8 @@ if ($ExpectedGpu -and $data.device -ne $ExpectedGpu) {
 $windows = @(Get-Content -LiteralPath $windowReport)
 foreach ($size in @('640x360','1280x720','1366x768','1920x1080')) {
     $width, $height = $size.Split('x')
-    $expected = "$size actual=$size frame=640x360 rect=(x:0, y:0, width:$width, height:$height) cornerColors=4/4 inputRaycasts=4/4 clicks=4/4 logicalTargets=1"
+    # 월드·HUD 렌더 타깃은 실제 창 해상도를 따른다(AGENTS.md, 640×360은 UI 논리 좌표). 그래서 frame 은 창 크기다.
+    $expected = "$size actual=$size frame=$size rect=(x:0, y:0, width:$width, height:$height) cornerColors=4/4 inputRaycasts=4/4 clicks=4/4 logicalTargets=1"
     if (@($windows -eq $expected).Count -ne 1) { throw "Missing successful $size viewport and input check. See $windowReport" }
 }
 if (@($data.sceneResources | Where-Object {$_ -match 'seed=907 frameTargets=1 floorMasks=1 particleFields=1'}).Count -ne 3 -or !($data.sceneResources -like 'boss clear=True*')) {
