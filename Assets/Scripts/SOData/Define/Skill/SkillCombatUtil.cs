@@ -8,30 +8,19 @@ using UnityEngine.InputSystem;
 /// </summary>
 public static class SkillCombatUtil
 {
-    /// <summary>공격자 GameObject 가 적(Enemy)인지 판정한다. (CharacterStat.IsEnemy 우선, 없으면 Enemy 레이어)</summary>
-    public static bool IsEnemyAttacker(GameObject attacker)
+    /// <summary>
+    /// 충돌체·공격자에서 캐릭터 컴포넌트(체력·스탯·상태·BaseEntity)를 찾는 하나의 규칙: 자기 → 부모 → 자식.
+    /// 적 프리팹은 충돌체·BaseEntity 를 루트에, 스탯 3종을 자식 CharacterStatStuff 에 둔다(루트 충돌체는 자식에서, 자식 충돌체는 부모에서 찾는다).
+    /// ??·?. 대신 명시적 null 검사다: 에디터의 GetComponent 계열은 없을 때 가짜 null 을 줄 수 있다.
+    /// 이미 쥔 CharacterStat·CharacterHealth 에서는 이걸 쓰지 말고 Setup 이 묶어 둔 참조(Stat·Health·Status)를 쓴다.
+    /// </summary>
+    internal static T Find<T>(Component c, bool includeInactive = false) where T : Component
     {
-        if (attacker == null) return false;
-        // 첫 고리는 TryGetComponent다(에디터의 GetComponent는 없을 때 가짜 null이라 ??가 넘어가지 않는다).
-        var stat = attacker.TryGetComponent(out CharacterStat own) ? own : attacker.GetComponentInParent<CharacterStat>();
-        if (stat != null) return stat.IsEnemy;
-        return attacker.layer == Layers.Enemy;
-    }
-
-    /// <summary>CharacterHealth 로부터 CharacterStat 을 3단 폴백으로 해석한다.</summary>
-    public static CharacterStat ResolveStat(CharacterHealth health)
-    {
-        if (health == null) return null;
-        return health.TryGetComponent(out CharacterStat own) ? own
-            : health.GetComponentInParent<CharacterStat>()
-            ?? health.GetComponentInChildren<CharacterStat>();
-    }
-
-    /// <summary>Collider2D 로부터 CharacterHealth 를 해석한다. (자식 우선, 없으면 부모)</summary>
-    public static CharacterHealth ResolveHealth(Collider2D col)
-    {
-        if (col == null) return null;
-        return col.GetComponentInChildren<CharacterHealth>() ?? col.GetComponentInParent<CharacterHealth>();
+        if (c == null) return null;
+        if (c.TryGetComponent(out T own)) return own;
+        var up = c.GetComponentInParent<T>(includeInactive);
+        if (up != null) return up;
+        return c.GetComponentInChildren<T>(includeInactive);
     }
 
     /// <summary>
@@ -41,9 +30,7 @@ public static class SkillCombatUtil
     public static Transform ResolveEntityTransform(Component source)
     {
         if (source == null) return null;
-        var entity = source.TryGetComponent(out BaseEntity own) ? own
-            : source.GetComponentInParent<BaseEntity>()
-            ?? source.GetComponentInChildren<BaseEntity>();
+        var entity = Find<BaseEntity>(source);
         return entity != null ? entity.transform : source.transform;
     }
 
@@ -183,21 +170,6 @@ public static class SkillCombatUtil
         return float.IsNaN(value) || float.IsInfinity(value) ? t : Mathf.Clamp01(value);
     }
 
-    /// <summary>mover 를 from→to 로 duration 동안 Lerp 이동시킨다.</summary>
-    public static IEnumerator MoveOverTime(Transform mover, Vector2 from, Vector2 to, float duration)
-    {
-        if (duration <= 0f) { if (mover != null) mover.position = to; yield break; }
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.deltaTime;
-            if (mover == null) yield break;
-            mover.position = Vector2.Lerp(from, to, t / duration);
-            yield return null;
-        }
-        if (mover != null) mover.position = to;
-    }
-
     /// <summary>플레이어 진영이 적을 밀치거나 끌어당길 때 발생. 발동형 버프(투지) 등이 구독한다.</summary>
     public static event System.Action OnEnemyDisplaced;
     /// <summary>밀침/끌기가 실제로 일어났음을 알린다. 자체 이동 로직(Gather/GroundSmash)은 직접 호출한다.</summary>
@@ -216,10 +188,10 @@ public static class SkillCombatUtil
         if (enemy == null) yield break;
 
         // 넉백 경직 및 돌진/공격 인터럽트: 수동 Lerp 이동을 타므로 물리 힘은 0으로 전달(충돌 예방)
-        var entity = enemy.TryGetComponent(out BaseEntity own) ? own : enemy.GetComponentInChildren<BaseEntity>();
+        var entity = Find<BaseEntity>(enemy);
         if (entity != null) entity.ApplyKnockback(Vector2.zero);
 
-        var status = enemy.GetComponentInChildren<CharacterStatus>() ?? enemy.GetComponentInParent<CharacterStatus>();
+        var status = Find<CharacterStatus>(enemy);
         if (status != null)
         {
             if (status.HasSuperArmor) { status.DamageSuperArmor(superArmorDamage); yield break; }

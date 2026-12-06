@@ -1240,7 +1240,8 @@ public static class PresentationRegressionCheck
         object criticalBonus = new object();
         bool resolvedCritical = false;
         var health = target.GetComponentInChildren<CharacterHealth>();
-        void OnDamage(int amount, DamageType type, string label, bool crit) => resolvedCritical |= crit;
+        var kinds = new System.Collections.Generic.List<DamagePopupKind>();
+        void OnDamage(int amount, DamageType type, DamagePopupKind kind, bool crit) { resolvedCritical |= crit; kinds.Add(kind); }
         health.TakeDamageEvent += OnDamage;
         player.Stat.Mods.AddFlat(criticalBonus, StatType.CritChance, 101);
         try
@@ -1255,6 +1256,21 @@ public static class PresentationRegressionCheck
         Require(resolvedCritical, "scarecrow resolved a critical strike");
         var critical = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None)
             .Single(text => !previous.Contains(text)).GetComponent<TextMeshProUGUI>();
+        // X26-3: 팝업 종류는 판정(회피·보호막·연타)이 정한다. 예전엔 출처 이름(popupText)이 'Shield' 면 보호막 색·스타일로 그려졌다.
+        previous.Add(critical.GetComponent<TextFloating>());
+        kinds.Clear();
+        health.TakeDamageEvent += OnDamage;
+        try { health.TakeDamage(new DamageInfo(27, DamageType.Physical, player.gameObject, 1f, "Shield")); }
+        finally { health.TakeDamageEvent -= OnDamage; }
+        var named = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).Where(text => !previous.Contains(text))
+            .Select(text => text.GetComponent<TextMeshProUGUI>()).ToArray();
+        Require(kinds.SequenceEqual(new[] { DamagePopupKind.Hit }) && named.Length == 1,
+            $"a hit whose source name is 'Shield' still shows a Hit number ({string.Join(",", kinds)}, {named.Length} labels)");
+        // 종류 → 색 연결(ShowDamageText)도 본다: 이름만 'Shield' 인 타격이 보호막 색으로 칠해지면 옛 버그가 그리기 쪽에 남은 것이다.
+        var palette = new UnityEditor.SerializedObject(spawner).FindProperty("colorConfig").objectReferenceValue as StatusEffectPalette;
+        Color shieldColor = palette != null ? palette.shieldColor : Color.grey;
+        Require(named[0].color != shieldColor, $"a hit whose source name is 'Shield' is not drawn in the shield colour ({named[0].color})");
+        previous.Add(named[0].GetComponent<TextFloating>());
         var criticalPoint = PixelViewport.CanvasToGamePoint(critical.canvas, critical.transform.position);
         expected = camera.WorldToScreenPoint(spawner.DamagePoint);
         Require(Mathf.Abs(criticalPoint.x - expected.x) < 17f && Mathf.Abs(criticalPoint.y - expected.y) < 1.1f,

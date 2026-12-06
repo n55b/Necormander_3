@@ -90,8 +90,7 @@ public class MinionActionSkillSO : MinionSkillSO
             foreach (var vt in validTargets)
             {
                 if (vt == null) continue;
-                var health = vt.GetComponentInChildren<CharacterHealth>();
-                if (health == null) health = vt.GetComponentInParent<CharacterHealth>();
+                var health = SkillCombatUtil.Find<CharacterHealth>(vt);
                 if (health != null && health.IsDead) continue;
 
                 float dist = Vector2.Distance(playerPos, vt.position);
@@ -218,10 +217,7 @@ public class MinionActionSkillSO : MinionSkillSO
             bool hasInvokedKeyword = false;
             System.Action<CharacterHealth> onHit = (health) =>
             {
-                var stat = health.TryGetComponent(out CharacterStat own) ? own
-                    : health.GetComponentInParent<CharacterStat>()
-                    ?? health.GetComponentInChildren<CharacterStat>();
-                if (stat == null) return;
+                if (health.Stat == null) return;
                 if (!hasInvokedKeyword)
                 {
                     hasInvokedKeyword = true;
@@ -246,15 +242,11 @@ public class MinionActionSkillSO : MinionSkillSO
                 {
                     if (caster == null || closestTarget == null) return;
 
-                    var health = closestTarget.GetComponentInChildren<CharacterHealth>()
-                        ?? closestTarget.GetComponentInParent<CharacterHealth>();
+                    var health = SkillCombatUtil.Find<CharacterHealth>(closestTarget);
                     if (health == null || health.IsDead) return;
                     info.impactPulse++;
                     health.TakeDamage(info);
-                    var stat = health.TryGetComponent(out CharacterStat own) ? own
-                        : health.GetComponentInParent<CharacterStat>()
-                        ?? health.GetComponentInChildren<CharacterStat>();
-                    if (stat != null) ApplyActionEffect(health, dirFromPlayer);
+                    if (health.Stat != null) ApplyActionEffect(health, dirFromPlayer);
                 });
         }
 

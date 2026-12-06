@@ -10,6 +10,11 @@ public class CharacterHealth : MonoBehaviour, IDamageable
 {
     private CharacterStat _stat;
     private CharacterStatus _status;
+    // Init 에서 한 번 찾는다(매 피격 계층 탐색을 피함). CharacterStat.Setup 은 프리팹 생성 뒤 Awake·InitializeStats 에서 부르므로 부모가 이미 정해져 있다.
+    private BaseEntity _entity;
+    private PlayerController _player;
+    private MonsterDeathHandler _deathHandler;
+    private bool IsPlayer => _stat != null && _stat.IsPlayer;
     private SpriteRenderer hitBody;
 
     internal SpriteRenderer HitBody
@@ -32,7 +37,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     [SerializeField] private bool invincible = false;
 
     public event Action<float> OnDamageTaken;
-    public event Action<DamageInfo> OnDamageReceived; // 전체 데미지 정보 전달용
+    /// <summary>피격 '시도'. 사망·무적·회피 관문보다 먼저 울린다(보스 카운터 게이지). 실제로 깎인 피해는 DamageEventBus.OnDamageReceived 다.</summary>
+    public event Action<DamageInfo> OnIncomingDamage;
     public event Action OnHeal;
     /// <summary>최대 체력 제한까지 적용한 실제 회복량. 체력 변경 후 HUD 갱신 전에 알린다.</summary>
     public event Action<float> OnHealthRestored;
@@ -65,20 +71,20 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     public void AddInvulnerable(object owner) => (_invulnerableOwners ??= new System.Collections.Generic.HashSet<object>()).Add(owner);
     public void RemoveInvulnerable(object owner) => _invulnerableOwners?.Remove(owner);
 
-    public event Action<int, DamageType, string, bool> TakeDamageEvent;
+    /// <summary>피해 숫자 팝업(양, 속성, 종류, 치명타). 회피는 0·Miss, 보호막 흡수는 흡수량·Shield 로 따로 울린다.</summary>
+    public event Action<int, DamageType, DamagePopupKind, bool> TakeDamageEvent;
     public event Action<float> TakeHealEvent;
 
     public void Init(CharacterStat stat, CharacterStatus status)
     {
         _stat = stat;
         _status = status;
+        _entity = GetComponentInParent<BaseEntity>();
+        _player = GetComponentInParent<PlayerController>();
+        var body = _entity != null ? _entity.gameObject : gameObject;
+        _deathHandler = body.TryGetComponent(out MonsterDeathHandler handler) ? handler : null;
         curHP = _stat.MAXHP;
         isDead = false;
-    }
-
-    public void TakeDamage(DamageInfo info)
-    {
-        GetDamage(info);
     }
 
     /// <summary>
@@ -111,21 +117,15 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     /// 공격자 오브젝트에서 CharacterStatus 를 찾는다. 적 프리팹은 스탯 3종을 루트가 아니라 자식
     /// 'CharacterStatStuff' 에 달고 있는데 공격자로 넘어오는 건 루트라서, GetComponentInParent
     /// 하나만으로는 <b>항상 null</b> 이었다 — 등급 판정이 죽어 있던 진짜 이유가 이것이다.
-    /// 부모·자식 양방향으로 찾는다(프로젝트의 IDamageable 탐색과 같은 순서).
+    /// 자기 → 부모 → 자식 순서의 공용 조회(SkillCombatUtil.Find)로 찾는다. 비활성 자식까지 본다.
     /// </summary>
-    // 첫 고리는 TryGetComponent다. 에디터의 GetComponent<T>()는 없을 때 가짜 null을 돌려줘
-    // ??가 부모·자식 탐색으로 넘어가지 않는다(에디터만 등급·회피·공격 스탯이 빠졌다).
     private static CharacterStatus ResolveStatus(GameObject attacker)
-        => attacker.TryGetComponent(out CharacterStatus own) ? own
-        : attacker.GetComponentInParent<CharacterStatus>()
-        ?? attacker.GetComponentInChildren<CharacterStatus>(true);
+        => SkillCombatUtil.Find<CharacterStatus>(attacker.transform, includeInactive: true);
 
     /// <summary>공격자 오브젝트의 CharacterStat. 위 ResolveStatus 와 같은 이유로 자식까지 본다
     /// (루트만 보면 플레이어·적 모두 null 이라 명중/회피 판정과 공격 스탯이 통째로 빠졌다).</summary>
     private static CharacterStat ResolveStat(GameObject attacker)
-        => attacker.TryGetComponent(out CharacterStat own) ? own
-        : attacker.GetComponentInParent<CharacterStat>()
-        ?? attacker.GetComponentInChildren<CharacterStat>(true);
+        => SkillCombatUtil.Find<CharacterStat>(attacker.transform, includeInactive: true);
 
     /// <summary>
     /// 이 피해의 '공격 스탯' 주인을 찾는다 — 크리 확률/피해량, 물리·마법 증폭이 여기서 나온다.
@@ -133,23 +133,19 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     /// 필드에 스탯 없는 임시 오브젝트라 못 찾는다. 그럴 땐 플레이어 진영 피해에 한해
     /// 플레이어 스탯을 빌린다 — ATK 를 플레이어에서 빌리는 소환수 설계와 같은 이유다.
     /// </summary>
-    private CharacterStat ResolveAttackerStat(DamageInfo info)
+    // resolved: 회피 판정 앞에서 info.attacker 로 찾은 스탯. 피해 계산 전 훅(OnBeforeDamageCalculated)은 공격자를 바꾸지 않는다.
+    private CharacterStat ResolveAttackerStat(DamageInfo info, CharacterStat resolved)
     {
-        if (info.attacker != null)
-        {
-            var s = ResolveStat(info.attacker);
-            if (s != null) return s;
-        }
+        if (resolved != null) return resolved;
         if (DamageRules.IsPlayerSourced(info.category)
             && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
             return GameManager.Instance.PLAYERCONTROLLER.Stat;
         return null;
     }
 
-    public void GetDamage(DamageInfo info) => ApplyDamage(info);
-
-    // 판정·이벤트 순서는 그대로 두고, 무적/회피로 끝난 접촉의 일반 타격 이펙트만 생략한다(false = 맞지 않음).
-    internal bool ApplyDamage(DamageInfo info)
+    /// <summary>피해의 유일한 입구(IDamageable). 사망·무적·회피로 끝나면 false — 히트박스는 이때 적중 콜백과 타격 이펙트를 생략한다.
+    /// 사망 취소(페이즈 전환)는 관문을 지난 타격이라 true 다.</summary>
+    public bool TakeDamage(DamageInfo info)
     {
         bool reached = false, deathCancelled = false;
         try
@@ -169,23 +165,24 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     }
 
     /// <summary>사망 판정 전까지의 피격 처리. 무적·회피·이미 죽음이면 false. 관문을 지나면 reached 를 켠다
-    /// (뒤에서 구독자가 예외를 내도 ApplyDamage 의 finally 가 사망을 마무리하도록).</summary>
+    /// (뒤에서 구독자가 예외를 내도 TakeDamage 의 finally 가 사망을 마무리하도록).</summary>
     private bool ApplyHit(ref DamageInfo info, ref bool reached)
     {
         // 갈래가 안 붙은 피해는 공격자를 보고 자동 분류(적 티어 / 플레이어=스킬).
         if (info.category == DamageCategory.None)
             info.category = ResolveCategoryFromAttacker(info.attacker);
 
-        OnDamageReceived?.Invoke(info); // AI 측에서 피격 상세 정보를 파악하기 위함
+        OnIncomingDamage?.Invoke(info);
 
         if (isDead || Invincible) return false;
 
         // 회피 / 명중 판정 (평타인 경우에만 적용)
         // 기본값(적중률 1, 회피 0)이면 명중률 1.0 이라 Random.value(<1.0)가 절대 못 넘는다 = 무조건 명중.
         // 예전엔 '빗나갈 확률 <= Random.value' 라 회피 0% 여도 0.0 이 뜨면 빗나갔다. 뒤집으면서 같이 해결됨.
+        // 공격자 스탯은 한 타격에 한 번 찾아 회피와 피해 계산이 같이 쓴다.
+        var attackerStat = info.attacker != null ? ResolveStat(info.attacker) : null;
         if ((info.category == DamageCategory.BasicAttack || DamageRules.IsEnemyTier(info.category)) && info.attacker != null)
         {
-            var attackerStat = ResolveStat(info.attacker);
             if (attackerStat != null && _stat != null)
             {
                 float hitChance = attackerStat.ACCURACY - _stat.EVASION;
@@ -195,7 +192,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
                     DamageEventBus.TriggerEvasionOccurred(this, attackerStat);
 
                     // 회피 성공
-                    TakeDamageEvent?.Invoke(0, info.type, "MISS", false);
+                    TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Miss, false);
                     return false;
                 }
                 // else (명중 성공) 시 아래의 데미지 파이프라인으로 계속 진행됨
@@ -219,7 +216,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         // 경직(Hitstun) 및 넉백(Knockback) 처리
         if ((info.causesHitstun || info.knockbackForce > 0f) && !hasSuperArmor)
         {
-            var rootEntity = GetComponentInParent<BaseEntity>();
+            var rootEntity = _entity;
             if (rootEntity != null)
             {
                 if (info.causesHitstun)
@@ -242,7 +239,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         if (info.slowDuration > 0f && _status != null)
             _status.ApplySlow("EnemyHitSlow", info.slowReduction, info.slowDuration);
 
-        float incomingDamage = CalculateIncomingDamage(ref info, out bool isCritical, out var attackStat);
+        float incomingDamage = CalculateIncomingDamage(ref info, attackerStat, out bool isCritical, out var attackStat);
         if (incomingDamage > 0f)
             DamageEventBus.TriggerAttackHitResolved(this, attackStat, info, isCritical);
 
@@ -258,15 +255,16 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             finalDamage -= absorbed;
             if (absorbed > 0) OnDamageTaken?.Invoke(0f);
             // 쉴드 데미지 별개로 표시
-            TakeDamageEvent?.Invoke((int)absorbed, info.type, "Shield", false);
+            TakeDamageEvent?.Invoke((int)absorbed, info.type, DamagePopupKind.Shield, false);
         }
 
         // [최종 데미지 및 체력 차감]
         if (finalDamage > 0)
         {
             if (finalDamage > 0f && !hasSuperArmor && DamageRules.IsEnemyTier(info.category) &&
-                info.category != DamageCategory.EnemyDebuff && GetComponentInParent<PlayerController>() is { } player)
+                info.category != DamageCategory.EnemyDebuff && _player != null)
             {
+                var player = _player;
                 Vector2? from = info.hitFrom ?? (info.attacker != null ? (Vector2?)info.attacker.transform.position : null);
                 if (from.HasValue && player.ReactToHit((Vector2)player.transform.position - from.Value))
                     _status?.ApplyStatus(StatusType.Hitstun, .245f);
@@ -274,11 +272,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             curHP -= finalDamage;
             OnDamageTaken?.Invoke(finalDamage);
 
-            string popupStr = info.feedbackComboFinish ? "Combo" : "Normal";
-            if (!string.IsNullOrEmpty(info.popupText))
-                popupStr = info.popupText;
-
-            TakeDamageEvent?.Invoke((int)finalDamage, info.type, popupStr, isCritical);
+            // popupText 는 출처 이름(DPS 측정·로그)이라 팝업 종류를 바꾸지 않는다(X26-3).
+            TakeDamageEvent?.Invoke((int)finalDamage, info.type, info.feedbackComboFinish ? DamagePopupKind.Combo : DamagePopupKind.Hit, isCritical);
 
             // 상태이상 반응: 직접 피해가 빙결을 깬다(+빙결 파쇄 고정 피해). 판정은 DamageRules.BreaksFreeze 하나가 쥔다.
             // 상태이상 피해는 여기 못 들어온다 — 파쇄 자해 피해가 다시 파쇄를 부르는 재귀를 막는다.
@@ -292,9 +287,9 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             DamageEventBus.TriggerDamageReceived(this, info);
 
             // 연출 신호. '지금 맞았다'를 아는 건 여기뿐이라 여기서 쏜다. 듣는 쪽(카메라/체력바)이 알아서 반응한다.
-            // 태그는 반드시 '루트'에서 본다 — CharacterHealth는 자식 CharacterStatStuff(Untagged)에 붙어 있어서
-            // 이 오브젝트의 태그를 보면 영원히 false가 된다.
-            if (transform.root.CompareTag("Player"))
+            // 플레이어 판정은 CharacterStat.IsPlayer 하나다(PlayerController 부모 = 플레이어). 이 오브젝트의 태그·레이어는 보지 않는다 —
+            // CharacterHealth 는 자식 CharacterStatStuff 에 붙어 있다.
+            if (IsPlayer)
                 Signal.Fire(ShakeSignal.플레이어피격);
             else if (info.attacker != null && info.attacker.CompareTag("Player"))
                 Signal.Fire(ShakeSignal.적피격);
@@ -353,7 +348,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         try
         {
             // 사망 직전 이벤트
-            GetComponentInParent<MonsterDeathHandler>()?.BeginDeathPositionTrace();
+            if (_deathHandler != null) _deathHandler.BeginDeathPositionTrace();
             DamageEventBus.TriggerEntityDied(this, info);
         }
         finally { Die(info); }
@@ -379,10 +374,10 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         return dir * force;
     }
 
-    private float CalculateIncomingDamage(ref DamageInfo info, out bool isCritical, out CharacterStat attacker)
+    private float CalculateIncomingDamage(ref DamageInfo info, CharacterStat attackerStat, out bool isCritical, out CharacterStat attacker)
     {
         DamageEventBus.TriggerBeforeDamageCalculated(this, ref info);
-        attacker = ResolveAttackerStat(info);
+        attacker = ResolveAttackerStat(info, attackerStat);
         return DamageRules.CalculateBeforeDefense(info, attacker,
             _status != null && _status.HasStatus(StatusType.Vulnerable), out isCritical,
             _status != null ? _status.ExposedDamageBonus : 0f);
@@ -428,7 +423,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         // 죽은 순간 활성 목록에서 뺀다. Destroy(사체 연출 ~1초)를 기다리면 '전투 중' 장비·교대 게이지 빛·
         // 소환수 회피가 시체를 산 적으로 본다. OnEntityDied(역병 전이)는 이보다 먼저라 아직 등록된 대상을 본다.
         if (_status != null) _status.Unregister();
-        BaseEntity rootEntity = GetComponentInParent<BaseEntity>();
+        BaseEntity rootEntity = _entity;
         if (Encounter != null)
         {
             Vector2 point = HitBody != null ? (Vector2)HitBody.bounds.center : (Vector2)transform.position;
@@ -436,15 +431,14 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             Encounter.Killed(point, point - from, rootEntity != null && rootEntity.MinionData != null && rootEntity.MinionData.tier == EnemyTier.Boss);
             Encounter = null;
         }
-        bool isPlayer = gameObject.layer == Layers.Player; // (추가) 여기 뭔가 긴데 Player 인식 못 하길래 현재 오브젝트 Layer로 바꿈
+        bool isPlayer = IsPlayer;
 
         if (!isPlayer)
         {
             GameObject targetObj = rootEntity != null ? rootEntity.gameObject : gameObject;
-            var deathHandler = targetObj.GetComponent<MonsterDeathHandler>();
-            if (deathHandler != null)
+            if (_deathHandler != null)
             {
-                deathHandler.Die(); // 죽음 애니메이션 재생 후 알아서 제거됨
+                _deathHandler.Die(); // 죽음 애니메이션 재생 후 알아서 제거됨
             }
             else
             {
@@ -456,11 +450,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         {
             GameManager.Instance.Gameover(); // 플레이어 사망 처리 (리스폰 등)
         }
-    }
-
-    public void TriggerDamagePopup(int amount, DamageType dmgType, string type, bool isCritical)
-    {
-        TakeDamageEvent?.Invoke(amount, dmgType, type, isCritical);
     }
 
     public void ResetHP()

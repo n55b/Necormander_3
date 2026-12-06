@@ -145,7 +145,7 @@ public partial class MeleeCombatController
         for (int i = 0; i < count; i++)
         {
             var collider = aimCandidates[i];
-            var health = collider.GetComponentInParent<CharacterHealth>() ?? collider.GetComponentInChildren<CharacterHealth>();
+            var health = SkillCombatUtil.Find<CharacterHealth>(collider);
             if (health == null || health.IsDead || health.Invincible) continue;
             Vector2 near = collider.ClosestPoint(pointer);
             Vector2 towards = near - origin;
@@ -178,7 +178,7 @@ public partial class MeleeCombatController
         for (int index = 0; index < count; index++)
         {
             var shape = aimCandidates[index];
-            var target = shape.GetComponentInParent<CharacterHealth>() ?? shape.GetComponentInChildren<CharacterHealth>();
+            var target = SkillCombatUtil.Find<CharacterHealth>(shape);
             if (target == null || target.IsDead || target.Invincible) continue;
             var point = shape.ClosestPoint(origin);
             if (Physics2D.Linecast(origin, point, Layers.WallMask)) continue;

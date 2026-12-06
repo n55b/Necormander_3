@@ -180,9 +180,7 @@ public class TrapSpike : MonoBehaviour
     {
         // 진입·머무름·솟는 순간 세 경로가 모두 지나므로 대상 레이어도 여기서 거른다(머무름은 레이어를 안 봤다, X19-11).
         if (((1 << col.gameObject.layer) & targetLayer) == 0) return;
-        var health = col.GetComponent<CharacterHealth>();
-        if (health == null) health = col.GetComponentInParent<CharacterHealth>();
-        if (health == null) health = col.GetComponentInChildren<CharacterHealth>();
+        var health = SkillCombatUtil.Find<CharacterHealth>(col);
 
         if (health != null && !health.IsDead)
         {

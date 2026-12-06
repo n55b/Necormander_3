@@ -145,7 +145,13 @@ public static class EliteTelegraphCleanupCheck
             brain.specialPatternInterval = 60f;
             entity.Target = target.transform;
             target.transform.position = Vector3.right * (stats.ATKRANGE + 1f);
+            // T19 A-126: 엘리트 방은 스폰·Init 뒤에 무작위 적에게 슈퍼아머 100 을 건다(EliteRoomEvent → NormalRoomEvent.ApplySuperArmor).
+            // 엘리트의 첫 Execute 가 그 위에 superArmorGauge(999999)를 다시 써야 엘리트 슈퍼아머가 부서지지 않는다(Init 으로 옮기면 순서가 뒤집힌다).
+            if (stats.Status == null) stats.Setup(); // AddComponent 로 붙인 스탯은 BaseEntity.Awake 의 Setup 을 거치지 않았다
+            stats.Status.ApplySuperArmor(100f);
             brain.Execute(entity);
+            Check(stats.Status.SuperArmorGauge == brain.superArmorGauge,
+                $"the elite's first Execute raises the room's super armor 100 to its own gauge (got {stats.Status.SuperArmorGauge})");
             Check(entity.CurrentState == AIState.Follow, "elite chases outside basic attack range");
 
             target.transform.position = Vector3.right * .5f;
@@ -235,6 +241,9 @@ public static class EliteTelegraphCleanupCheck
 
             VerifyAttackSound(origin + Vector3.down * 2f, spawned);
             VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
+            VerifyEliteChaseThrottle(origin, spawned);
+            VerifyChargeEnds(origin);
+            VerifyShockwaveDashDodge(origin);
 
             // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
             SetField(archer.Stats.Health, "isDead", true);
@@ -306,6 +315,227 @@ public static class EliteTelegraphCleanupCheck
         Check(hitbox.TryGetComponent(out CircleCollider2D circle) && circle.isTrigger && Mathf.Approximately(circle.radius, .5f),
             "the fallback leap hitbox has a radius-0.5 trigger collider so it can deal damage");
         brain.OnAttackCancelled(elite);
+    }
+
+    /// <summary>
+    /// T19 A-125: 엘리트 추격도 일반 적과 같은 경로 갱신 간격(BaseAIPatternSO.chasePathRefreshInterval)을 쓴다. 옛 코드는 매 프레임
+    /// SetDestination 을 불렀다. 검사는 프레임을 진행하지 않아 Time.time 이 같으므로, 대상이 2 움직여도 두 번째 요청은 건너뛰어
+    /// 기록된 목적지(_chaseDestination)가 첫 요청 그대로여야 한다.
+    /// </summary>
+    private static void VerifyEliteChaseThrottle(Vector3 origin, List<Object> spawned)
+    {
+        var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+        spawned.Add(brain);
+        var elite = SpawnEnemy("Elite chase throttle test", origin + new Vector3(3f, -1f, 0f), brain, spawned);
+        brain.Init(elite); // 추격 버스트 시각을 앞으로 잡는다(0 이면 첫 추격에서 버스트 코루틴이 돈다)
+        var target = new GameObject("Elite chase target");
+        spawned.Add(target);
+        target.transform.position = origin + new Vector3(-3f, -1f, 0f);
+        elite.Target = target.transform;
+        var destination = typeof(BaseAIPatternSO).GetField("_chaseDestination", Private);
+        Vector3 first = target.transform.position;
+        Call(brain, "Chase", elite, Time.time);
+        Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f, "elite chase requests a path to its target");
+        target.transform.position += Vector3.up * 2f;
+        Call(brain, "Chase", elite, Time.time);
+        Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f,
+            "elite chase re-paths at most once per refresh interval");
+    }
+
+    private enum ChargeLane { Wall, Player, DashingPlayer, Empty }
+
+    /// <summary>
+    /// T19: 돌진이 끝나는 모습의 특성 기록. 엘리트 ②일반 돌진·패턴 1 강한 돌진을 벽 앞·플레이어 앞·대시 중인 플레이어·빈 길에서,
+    /// 일반 차저를 빈 길에서 프레임 진행 없이 민다. 물리가 돌지 않으니 처음 MoveSteps 걸음은 검사가 몸을 손으로 옮기고 그 뒤엔 세워 둔다
+    /// (빈 길 = 막힘, 정지 감지가 끝낸다). 두 엘리트 돌진의 반동은 다르다(일반 0, 강한 0.15). 공유 돌진 루프로 옮긴 뒤에도 끝 모습이
+    /// 0.05 안에서 같아야 한다. 강한 돌진은 플레이어를 맞힐 때만 기절이 없다(빗나감 = 회피 보상).
+    /// </summary>
+    private static void VerifyChargeEnds(Vector3 origin)
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: time is paused, charge end checks skipped");
+            return;
+        }
+        const int MoveSteps = 3;
+        int stallLimit = MoveSteps + Mathf.CeilToInt(ChargeStallDetector.StallGrace / dt) + 2;
+        var dir = Vector2.left;
+        foreach (bool strong in new[] { false, true })
+            foreach (ChargeLane lane in Enum.GetValues(typeof(ChargeLane)))
+            {
+                string label = (strong ? "aimed charge" : "normal charge") + " / " + lane;
+                var local = new List<Object>();
+                try
+                {
+                    var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                    local.Add(brain);
+                    brain.chargeWindup = 0f;
+                    brain.normalChargeMaxDuration = 200f * dt; // 시간 초과가 막힘보다 한참 뒤라 끝난 이유가 갈린다
+                    SetField(brain, "wallChargeMaxDuration", 200f * dt);
+                    Vector3 start = origin + new Vector3(3f, 3f, 0f);
+                    var elite = SpawnEnemy("Elite charge " + label, start, brain, local);
+                    SetField(elite.Stats, "baseMoveSpeed", .5f); // 한 걸음을 작게: 합성 NavMesh(±5) 안에 머문다
+                    elite.gameObject.AddComponent<CircleCollider2D>().radius = .5f; // 벽은 몸 콜라이더 캐스트로 본다
+                    var aim = new GameObject("Elite charge aim");
+                    local.Add(aim);
+                    aim.transform.position = start + (Vector3)dir * 4f;
+                    elite.Target = aim.transform; // 강한 돌진은 조준 방향(GetAimDir)으로 나간다
+
+                    int damage = 0;
+                    if (lane == ChargeLane.Wall)
+                    {
+                        var wall = new GameObject("Elite charge wall") { layer = Layers.Wall };
+                        local.Add(wall);
+                        wall.transform.position = start + (Vector3)dir * .7f; // 몸(반경 0.5) 앞 0.1
+                        wall.AddComponent<BoxCollider2D>().size = new Vector2(.2f, 3f);
+                    }
+                    else if (lane != ChargeLane.Empty)
+                    {
+                        var player = SpawnEnemy("Elite charge player", start + (Vector3)dir, null, local);
+                        player.gameObject.layer = lane == ChargeLane.Player ? Layers.Player : Layers.PlayerDash;
+                        player.gameObject.AddComponent<CircleCollider2D>().radius = .3f;
+                        player.Stats.Health.OnIncomingDamage += _ => damage++; // BossCombat 관문(대시·무적)을 지나 TakeDamage 에 닿은 횟수
+                    }
+                    Physics2D.SyncTransforms();
+
+                    var routine = strong
+                        ? (IEnumerator)Call(brain, "Pattern1_AimedCharge", elite)
+                        : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, dir, 0f);
+                    var frames = new Stack<IEnumerator>();
+                    frames.Push(routine);
+                    float step = elite.Stats.MOVESPEED * (strong ? brain.chargeSpeedMultiplier : brain.normalChargeSpeedMultiplier) * dt;
+                    int frame = 0;
+                    bool running;
+                    while ((running = Step(frames)) && frame < stallLimit + 10)
+                    {
+                        frame++;
+                        if (frame > MoveSteps) continue;
+                        elite.transform.position += (Vector3)(dir * step);
+                        Physics2D.SyncTransforms();
+                    }
+
+                    bool blocked = lane == ChargeLane.Wall || lane == ChargeLane.Player;
+                    Check(!running && (blocked ? frame == 0 : frame >= MoveSteps && frame <= stallLimit),
+                        $"{label} ends {(blocked ? "on the first frame" : "by the stall detector")} (frame {frame}, running {running})");
+                    float pushback = strong && blocked ? .15f : 0f;
+                    Vector2 expected = (Vector2)start + dir * (blocked ? -pushback : MoveSteps * step);
+                    Check(Vector2.Distance(elite.transform.position, expected) < .05f,
+                        $"{label} stops at {expected - (Vector2)start} from its start (got {(Vector2)elite.transform.position - (Vector2)start})");
+                    Check(damage == (lane == ChargeLane.Player ? 1 : 0), $"{label} damages the player {damage} times");
+                    bool stunned = elite.Stats.Status.HasStatus(StatusType.Stun);
+                    Check(stunned == (strong && lane != ChargeLane.Player), $"{label} stun {stunned}");
+                }
+                finally
+                {
+                    foreach (var obj in local)
+                        if (obj != null) Object.DestroyImmediate(obj);
+                }
+            }
+
+        // 일반 차저도 같은 정지 감지를 쓴다: 막히면 곧바로 끝나고 자초한 기절(1.5초)이 붙는다.
+        var spawned = new List<Object>();
+        try
+        {
+            var charger = ScriptableObject.CreateInstance<ChargerAIPatternSO>();
+            spawned.Add(charger);
+            SetField(charger, "windupTime", 0f); // 조준 없이 첫 프레임에 오른쪽으로 돌진한다
+            SetField(charger, "showHeadIndicator", false);
+            SetField(charger, "maxChargeDuration", 200f * dt);
+            var dasher = SpawnEnemy("Charger stall test", origin + new Vector3(-3f, 3f, 0f), charger, spawned);
+            SetField(dasher.Stats, "baseMoveSpeed", .5f);
+            var frames = new Stack<IEnumerator>();
+            frames.Push((IEnumerator)Call(charger, "AttackRoutine", dasher));
+            float step = dasher.Stats.MOVESPEED * (float)charger.GetType().GetField("chargeSpeedMultiplier", Private).GetValue(charger) * dt;
+            int frame = 0;
+            bool running;
+            while ((running = Step(frames)) && frame < stallLimit + 10)
+            {
+                frame++;
+                if (frame <= MoveSteps) dasher.transform.position += Vector3.right * step;
+            }
+            Check(!running && frame >= MoveSteps && frame <= stallLimit && dasher.Stats.Status.HasStatus(StatusType.Stun),
+                $"a stalled charger charge ends and stuns itself (frame {frame}, running {running})");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>
+    /// 사용자 결정(2026-12-07): 엘리트 바닥 충격파는 대시로 피한다. 고리가 지나가는 순간 대시 무적(Player_Dash + AddInvulnerable)이면
+    /// 그 파동에서는 피해가 0이고, 대시가 끝난 뒤 아직 밴드 안이어도 다시 맞지 않는다(ExpandingRing 이 onHit 전에 대상을 판정셋에 넣는다).
+    /// 대시하지 않은 플레이어는 정확히 한 번 맞는다. 링 마스크를 opponentLayer(대시 제외)로 바꾸면 첫 경우가 대시 뒤에 맞아 실패한다.
+    /// </summary>
+    private static void VerifyShockwaveDashDodge(Vector3 origin)
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: time is paused, shockwave dash check skipped");
+            return;
+        }
+        // 걸음 k 의 고리 반경 = MaxRadius·k/Steps(걸음마다 0.5). 두께 0.9라 거리 5의 플레이어는 k = 9·10·11(4.5·5.0·5.5)에 밴드 안이다.
+        const int Steps = 20, FirstInBand = 9;
+        const float MaxRadius = 10f, Distance = 5f, Thickness = .9f;
+        foreach (bool dashing in new[] { true, false })
+        {
+            var spawned = new List<Object>();
+            try
+            {
+                var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                spawned.Add(brain);
+                brain.slamWaveExpandTime = Steps * dt;
+                brain.slamRingThickness = Thickness;
+                Vector3 center = origin + new Vector3(-4f, 1f, 0f);
+                var elite = SpawnEnemy("Shockwave caster", center, brain, spawned);
+                var player = SpawnEnemy("Shockwave player", center + Vector3.right * Distance, null, spawned);
+                player.gameObject.AddComponent<CircleCollider2D>().radius = .3f;
+                var health = player.Stats.Health;
+                int hits = 0, bandAfterDash = 0;
+                health.OnIncomingDamage += _ => hits++; // BossCombat 관문(대시·무적)을 지나 TakeDamage 에 닿은 횟수
+                var dash = new object();
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "RunShockwaveRing", elite, (Vector2)center, MaxRadius));
+                for (int k = 1; k <= Steps + 2; k++)
+                {
+                    // 처음 밴드에 드는 걸음에만 대시 중이고, 다음 걸음부터는 대시가 끝난 채 밴드 안에 남는다.
+                    bool inDash = dashing && k == FirstInBand;
+                    player.gameObject.layer = inDash ? Layers.PlayerDash : Layers.Player;
+                    if (inDash) health.AddInvulnerable(dash);
+                    else health.RemoveInvulnerable(dash);
+                    if (k > FirstInBand && Mathf.Abs(MaxRadius * k / Steps - Distance) <= Thickness) bandAfterDash++;
+                    if (!Step(frames)) break;
+                }
+                Check(bandAfterDash >= 2, "the player stays inside the band after the dash step");
+                Check(hits == (dashing ? 0 : 1), dashing
+                    ? $"a player dash-invulnerable when the shockwave band passes takes no damage from that wave, even after the dash ends inside the band (hits {hits})"
+                    : $"a player who is not dashing is hit exactly once by a shockwave (hits {hits})");
+            }
+            finally
+            {
+                foreach (var obj in spawned)
+                    if (obj != null) Object.DestroyImmediate(obj);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 코루틴을 프레임 진행 없이 한 프레임(가장 안쪽 yield 하나)만큼 민다. Unity 처럼 중첩 IEnumerator 는 같은 프레임에 안으로 들어가고,
+    /// WaitForSeconds 같은 대기는 한 프레임으로 친다. 끝까지 갔으면 false.
+    /// </summary>
+    private static bool Step(Stack<IEnumerator> frames)
+    {
+        while (frames.Count > 0)
+        {
+            var top = frames.Peek();
+            if (!top.MoveNext()) { frames.Pop(); continue; }
+            if (top.Current is IEnumerator inner) { frames.Push(inner); continue; }
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ using UnityEngine;
 /// 기획 문서 표현: "카운터가 가능할 때, 적의 체력바에 카운터 게이지 부여(슈퍼아머 개념과 비슷).
 /// 해당 게이지를 모두 소모했을 경우 적에게 즉시 행동을 취소하고, 그로기 상태 부여."
 ///
-/// CharacterHealth(같은 오브젝트)의 인스턴스 이벤트 OnDamageReceived 를 구독해서
+/// CharacterHealth(같은 오브젝트)의 인스턴스 이벤트 OnIncomingDamage 를 구독해서
 /// "플레이어에게서 온 피해"만 게이지에 반영한다. 방어력 계산 전 원시 피해량을 그대로 깎으므로
 /// 무기 세팅에 따라 파훼 속도가 달라진다(빌드가 좋을수록 카운터도 잘 먹는다는 기획 의도와 일치).
 ///
@@ -36,13 +36,13 @@ public class BossCounterGauge : MonoBehaviour
 
     private void OnEnable()
     {
-        if (_health != null) _health.OnDamageReceived += HandleDamageReceived;
+        if (_health != null) _health.OnIncomingDamage += HandleDamageReceived;
         DamageEventBus.OnDamageReceived += HandleConfirmedDamage;
     }
 
     private void OnDisable()
     {
-        if (_health != null) _health.OnDamageReceived -= HandleDamageReceived;
+        if (_health != null) _health.OnIncomingDamage -= HandleDamageReceived;
         DamageEventBus.OnDamageReceived -= HandleConfirmedDamage;
         CloseWindow();
     }
@@ -89,7 +89,7 @@ public class BossCounterGauge : MonoBehaviour
 
     private void HandleDamageReceived(DamageInfo info)
     {
-        // OnDamageReceived 는 CharacterHealth 의 사망·무적 관문보다 먼저 울린다. 은신·페이즈 전환 무적이나
+        // OnIncomingDamage 는 CharacterHealth 의 사망·무적 관문보다 먼저 울린다. 은신·페이즈 전환 무적이나
         // 죽은 보스를 친 타격이 노랑 창을 깎아 파훼(와 그 보상)를 주면 안 된다.
         if (_health.IsDead || _health.Invincible) return;
         if (!IsOpen) return;

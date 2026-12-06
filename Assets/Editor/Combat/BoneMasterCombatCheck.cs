@@ -264,7 +264,7 @@ public static class BoneMasterCombatCheck
             Check(!telegraph.MoveNext() && result.Countered, "노랑 한 타격 파훼 유지");
             telegraph = null;
 
-            // 무적(은신·페이즈 전환)이나 사망 중의 타격은 노랑 창을 깎지 않는다. OnDamageReceived 는 무적 판정보다 먼저 울린다.
+            // 무적(은신·페이즈 전환)이나 사망 중의 타격은 노랑 창을 깎지 않는다. CharacterHealth.OnIncomingDamage 는 무적 판정보다 먼저 울린다.
             bool broke = false;
             void OnBroke() => broke = true;
             gauge.OnGaugeBroken += OnBroke;

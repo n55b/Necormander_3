@@ -77,7 +77,7 @@ public class DPSMeter : MonoBehaviour
     {
         if (target == null) return;
         
-        var stat = target.GetComponent<CharacterStat>();
+        var stat = target.Stat;
         // 적이 입은 데미지만 카운트 (플레이어/미니언이 때린 것)
         if (stat == null || !stat.IsEnemy) return; 
 

@@ -5,7 +5,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 피해 파이프라인(CharacterHealth.ApplyDamage·BaseHitBox 콜백·Projectile·BossCombat 중복 판정·넉백 방향·적중 감속)을 실제 컴포넌트로 몬다.
+/// 피해 파이프라인(CharacterHealth.TakeDamage·BaseHitBox 콜백·Projectile·BossCombat 중복 판정·넉백 방향·적중 감속)을 실제 컴포넌트로 몬다.
 /// PlaytestRegressionCheck.Check()가 Play Mode에서 부른다. Die()가 Destroy를 쓰므로 에디트 모드에서는 돌릴 수 없다.
 /// 고정물은 EnemyAIDecisionCheck.CheckComponentLookups와 같은 꼴(Enemy 레이어 루트 + 자식 'CharacterStatStuff'의 CharacterStat)이다.
 /// 정적 DamageEventBus 구독은 모두 finally에서 푼다 — 남기면 뒤 검사의 피해 처리에 끼어든다.
@@ -27,6 +27,8 @@ public static class DamagePipelineCheck
             while (death.MoveNext()) yield return death.Current;
             BeforeDeathAsksEverySubscriber(attacker);
             ShieldTakesPostDefenseDamage(attacker);
+            TakeDamageReportsLandingAndPopupKind(attacker);
+            LookupsResolveTheSameBody();
             DeadEnemyLeavesActiveList(attacker);
             HitBoxCallbackOnlyOnLandedHit(attacker);
             var shots = ProjectileSweepsAndHitsOnce(attacker);
@@ -161,7 +163,7 @@ public static class DamagePipelineCheck
             status.AddShield(100, 10);
             float hp = health.CurHP;
             int shown = -1;
-            Action<int, DamageType, string, bool> popup = (amount, _, kind, __) => { if (kind == "Shield") shown = amount; };
+            Action<int, DamageType, DamagePopupKind, bool> popup = (amount, _, kind, __) => { if (kind == DamagePopupKind.Shield) shown = amount; };
             health.TakeDamageEvent += popup;
             health.TakeDamage(new DamageInfo(50, DamageType.Physical, attacker));
             health.TakeDamageEvent -= popup;
@@ -170,6 +172,59 @@ public static class DamagePipelineCheck
             Require(shown == 25, $"보호막 팝업은 방어 뒤 흡수량을 보인다 ({shown})");
         }
         finally { Discard(health); }
+    }
+
+    // ── X16-7a·X26-3: 피해 입구는 TakeDamage 하나, 맞았는지를 돌려준다. 팝업 종류는 popupText 가 아니라 판정이 정한다 ──
+    // 옛 FloatingTextSpawner 는 popupText 문자열로 스타일을 골라, 출처 이름이 'Shield'·'MISS' 인 피해가 보호막·회피 색으로 그려졌다.
+
+    private static void TakeDamageReportsLandingAndPopupKind(GameObject attacker)
+    {
+        var health = Enemy("입구 대상", new Vector2(-300, 60));
+        var striker = Enemy("회피 검사 공격자", new Vector2(-300, 62)); // 루트에 넘기면 자식 스탯을 찾아 명중 판정을 한다
+        object evade = new object();
+        var kinds = new System.Collections.Generic.List<DamagePopupKind>();
+        Action<int, DamageType, DamagePopupKind, bool> popup = (_, __, kind, ___) => kinds.Add(kind);
+        health.TakeDamageEvent += popup;
+        try
+        {
+            health.Invincible = true;
+            Require(!health.TakeDamage(new DamageInfo(1, DamageType.Physical, attacker)), "무적 대상의 TakeDamage 는 false");
+            health.Invincible = false;
+            Require(health.TakeDamage(new DamageInfo(1, DamageType.Physical, attacker, 1f, "Shield")) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Hit,
+                $"출처 이름이 'Shield' 여도 보호막 없는 명중은 Hit 팝업 ({string.Join(",", kinds)})");
+            kinds.Clear();
+            health.Stat.Mods.AddFlat(evade, StatType.Evasion, 1f);
+            var basic = new DamageInfo(1, DamageType.Physical, striker.transform.root.gameObject, category: DamageCategory.BasicAttack);
+            Require(!health.TakeDamage(basic) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Miss,
+                $"회피한 평타는 false + Miss 팝업 ({string.Join(",", kinds)})");
+        }
+        finally { health.TakeDamageEvent -= popup; Discard(health); Discard(striker); }
+    }
+
+    // ── X19-10: 충돌체·공격자에서 체력·스탯·상태를 찾는 규칙은 SkillCombatUtil.Find 하나다 ──
+    // 예전엔 같은 조회가 세 가지 순서로 스무 곳에 있었다(2026-11-17 CharacterStat 루트 조회 버그가 그중 하나).
+    // 적 프리팹은 충돌체·BaseEntity 를 루트에, 스탯 3종을 자식 CharacterStatStuff 에 둔다. 플레이어 고정물은 한 오브젝트에 다 있다.
+
+    private static void LookupsResolveTheSameBody()
+    {
+        var rooted = Enemy("루트 충돌체 대상", new Vector2(-300, 70), collider: true);
+        var entity = Entity("자식 충돌체 대상", new Vector2(-300, 80));
+        var player = PlayerBody("플레이어 몸 대상", new Vector2(-300, 90), Vector2.one);
+        try
+        {
+            var childCollider = entity.Stats.gameObject.AddComponent<BoxCollider2D>();
+            var rootCollider = rooted.transform.root.GetComponent<Collider2D>();
+            Require(rootCollider != null && SkillCombatUtil.Find<CharacterHealth>(rootCollider) == rooted
+                && SkillCombatUtil.Find<CharacterStatus>(rootCollider, true) == rooted.Stat.Status,
+                "루트 충돌체에서 자식 CharacterStatStuff 의 체력·상태를 찾는다");
+            Require(SkillCombatUtil.Find<CharacterHealth>(childCollider) == entity.Stats.Health
+                && SkillCombatUtil.Find<BaseEntity>(childCollider) == entity,
+                "자식 충돌체에서 자기 체력과 루트 BaseEntity 를 찾는다");
+            Require(SkillCombatUtil.Find<CharacterHealth>(player.GetComponent<Collider2D>()) == player, "플레이어 몸 충돌체에서 자기 체력을 찾는다");
+            foreach (var health in new[] { rooted, entity.Stats.Health, player })
+                Require(health.Stat.Status.Health == health, $"{health.transform.root.name}: CharacterStatus.Health 는 같은 체력이다");
+        }
+        finally { Discard(rooted); Discard(entity); Discard(player); }
     }
 
     // ── X16-1g: 죽은 적은 그 순간 ActiveEnemies에서 빠진다 ────────────────

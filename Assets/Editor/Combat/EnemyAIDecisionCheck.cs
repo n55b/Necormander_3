@@ -29,6 +29,7 @@ public static class EnemyAIDecisionCheck
         CheckComponentLookups();
         CheckLayerMasks();
         CheckSlamReach();
+        CheckStallDetector();
 
         var scene = EditorSceneManager.NewPreviewScene();
         var standard = LoadPattern<ChargerAIPatternSO>("Enemy Charger Pattern.asset");
@@ -48,6 +49,13 @@ public static class EnemyAIDecisionCheck
             standard.Init(entity);
             CheckTransition(standard, entity, AIState.Idle, "normal enemy without a target");
             entity.Target = target.transform;
+            // T25: 차저는 유효한 타깃을 유지하고 없을 때만 플레이어를 쓴다. 옛 코드는 매 프레임 태그 검색으로 덮어써
+            // 플레이어가 없는 이 고정물에서 타깃을 잃었다(또는 열린 씬의 다른 플레이어로 바꿨다).
+            standard.GetType().GetMethod("UpdateTargeting", InstanceField).Invoke(standard, new object[] { entity });
+            Check(entity.Target == target.transform, "charger keeps a valid target instead of searching by tag");
+            if (GameManager.Instance == null)
+                Check(typeof(AIPatternSO).GetMethod("PlayerTarget", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null) == null,
+                    "the brains' player target is null without a GameManager");
             target.transform.position = Vector3.right * (stats.ATKRANGE + 1f);
             CheckTransition(standard, entity, AIState.Follow, "normal enemy pursues outside attack range");
             target.transform.position = Vector3.right * .5f;
@@ -155,6 +163,28 @@ public static class EnemyAIDecisionCheck
         float halfDiagonal = ((Vector2)room.extents).magnitude;
         Check(EliteChargerAIPatternSO.SlamReach(room, room.center, .9f) >= halfDiagonal,
             $"slam from the room center reaches every corner (need {halfDiagonal:0.0})");
+    }
+
+    // T19: 일반·엘리트 차저가 함께 쓰는 정지 감지(ChargeStallDetector). 출발 전에는 판정하지 않고, 한 번 움직인 뒤
+    // 기대 이동량의 MinAdvanceRatio(25%)도 못 가는 시간이 StallGrace 를 넘으면 막힌 것이다. 실제 돌진 루프는 EliteTelegraphCleanupCheck 가 본다.
+    private static void CheckStallDetector()
+    {
+        const float speed = 10f, dt = .02f;
+        var stall = new ChargeStallDetector(Vector2.zero);
+        Check(!stall.IsStalled(Vector2.zero, speed, 1f), "a charge that has not moved yet is never stalled");
+        var pos = Vector2.right * (speed * dt);
+        Check(!stall.IsStalled(pos, speed, dt), "a full step counts as progress");
+        int frames = 1;
+        while (!stall.IsStalled(pos, speed, dt) && frames < 100) frames++;
+        Check(frames * dt >= ChargeStallDetector.StallGrace - .0001f && frames * dt <= ChargeStallDetector.StallGrace + dt + .0001f,
+            $"a held charge stalls after the grace time ({frames} frames)");
+
+        stall = new ChargeStallDetector(Vector2.zero);
+        pos = Vector2.right * (speed * dt);
+        stall.IsStalled(pos, speed, dt);
+        frames = 1;
+        while (!stall.IsStalled(pos += Vector2.right * (speed * dt * .2f), speed, dt) && frames < 100) frames++;
+        Check(frames < 100, "a charge creeping below the minimum advance stalls too");
     }
 
     private static T LoadPattern<T>(string path) where T : AIPatternSO

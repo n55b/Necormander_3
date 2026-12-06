@@ -3,6 +3,7 @@
 /// </summary>
 public interface IDamageable
 {
-    void TakeDamage(DamageInfo info);
+    /// <summary>피해의 유일한 입구. 사망·무적·회피 관문을 지나 실제로 맞았으면 true(히트박스 적중 콜백·타격 이펙트가 이 값을 본다).</summary>
+    bool TakeDamage(DamageInfo info);
     bool IsDead { get; }
 }

@@ -267,7 +267,7 @@ public class PlayerSkillController : MonoBehaviour
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
-            var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
+            var health = enemy.Health;
             // 무적(등장 연출 등)인 적은 일격이 빗나가므로 고르지 않는다.
             if (health != null && (health.IsDead || health.Invincible)) continue;
             float d = ((Vector2)enemy.transform.position - me).sqrMagnitude;
@@ -354,7 +354,7 @@ public class PlayerSkillController : MonoBehaviour
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
-            var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
+            var health = enemy.Health;
             if (health != null && health.IsDead) continue;
             targets.Add(enemy.transform);
         }

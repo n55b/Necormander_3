@@ -67,54 +67,6 @@ public class ChargerAIPatternSO : BaseAIPatternSO
     [SerializeField, Range(0.05f, 0.5f)] private float stuckPushCheckRadius = 0.12f; // 이 반경 안에 NavMesh가 없으면 "끼인 것"으로 보고 반동으로 밀어서 뺀다. 평범한 벽 정지는 그냥 멈춘다.
 
     /// <summary>
-    /// [버그 수정] 돌진이 "실제로 전진하고 있는가"를 직접 본다. 돌진의 진짜 종료 조건은
-    /// '벽 레이어(Wall/Object)에 CircleCast가 닿았다'가 아니라 '더 못 나아간다'이다.
-    /// 맵 가장자리의 경계 콜라이더처럼 CircleCast가 못 보는 대상(다른 레이어, 룸 경계 등)에
-    /// 물리적으로 막히면, 기존 로직은 아무것도 잡아내지 못한 채 몬스터가 제자리에서 벽에
-    /// 짓눌린 상태로 maxChargeDuration이 다 지나갈 때까지 붙잡혀 있었다(엘리트 차저의
-    /// ChargeStallDetector와 동일한 원리로 이식).
-    /// 첫 이동이 관측되기 전에는 판정하지 않는다 — rb.linearVelocity는 Update에서 넣고 실제
-    /// 이동은 FixedUpdate에서 일어나서, 시작 직후 몇 프레임은 정상적으로도 위치가 그대로다.
-    /// </summary>
-    private struct ChargeStallDetector
-    {
-        private Vector2 _lastPos;
-        private bool _hasMoved;
-        private float _stalledTime;
-
-        private const float StallGrace = 0.06f;
-        private const float MinAdvanceRatio = 0.25f;
-
-        public ChargeStallDetector(Vector2 startPos)
-        {
-            _lastPos = startPos;
-            _hasMoved = false;
-            _stalledTime = 0f;
-        }
-
-        public bool IsStalled(Vector2 currentPos, float chargeSpeed, float deltaTime)
-        {
-            // [최적화] Vector2.Distance는 매 프레임 Sqrt를 부른다. 돌진 중인 몬스터마다 매 프레임
-            // 도는 검사라, 제곱 거리로 비교해서 Sqrt 호출 자체를 없앤다.
-            float advancedSqr = (currentPos - _lastPos).sqrMagnitude;
-            _lastPos = currentPos;
-
-            float expectedMin = chargeSpeed * deltaTime * MinAdvanceRatio;
-            if (advancedSqr >= expectedMin * expectedMin)
-            {
-                _hasMoved = true;
-                _stalledTime = 0f;
-                return false;
-            }
-
-            if (!_hasMoved) return false;
-
-            _stalledTime += deltaTime;
-            return _stalledTime >= StallGrace;
-        }
-    }
-
-    /// <summary>
     /// [피드백 반영] 돌진이 벽/장애물에 막혀 멈출 때 호출한다. 예전엔 매번 반동(역방향 속도 +
     /// 좌표 오프셋)을 줘서 밀림 효과가 과했다. 이제는 NavMesh에서 움직일 수 없는 곳(끼임)일
     /// 때만 밀어서 빼주고, 정상적으로 걸을 수 있는 자리에서 멈춘 거라면 그냥 제자리에 세운다.
@@ -138,16 +90,11 @@ public class ChargerAIPatternSO : BaseAIPatternSO
 
     protected override void UpdateTargeting(BaseEntity entity)
     {
-        // [최우선] 플레이어 탐색 (사거리 무한 설정을 전제로 항상 타겟팅)
-        GameObject player = GameObject.FindWithTag("Player");
-        if (player != null)
-        {
-            entity.Target = player.transform;
-        }
-        else
-        {
-            base.UpdateTargeting(entity);
-        }
+        // T25 타깃 규칙: 유효한 타깃은 유지한다(무효 타깃은 AIPatternSO.Execute 가 이 호출 전에 비운다). 없으면 플레이어
+        // (사거리 무한 전제, 매 프레임 태그 검색 대신 GameManager 가 쥔 플레이어), 플레이어도 없으면 가장 가까운 상대.
+        if (entity.Target != null) return;
+        entity.Target = PlayerTarget();
+        if (entity.Target == null) base.UpdateTargeting(entity);
     }
 
     protected override System.Collections.IEnumerator AttackRoutine(BaseEntity entity)
@@ -307,7 +254,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
         LayerMask hitMask = wallMask | playerMask;
 
         bool hasHitObstacle = false;
-        // [버그 수정] 맵 경계 등 CircleCast가 못 잡는 콜라이더에 막혀도 실제 이동량으로 직접 판정한다.
+        // [버그 수정] 맵 경계 등 CircleCast가 못 잡는 콜라이더에 막혀도 실제 이동량으로 직접 판정한다(엘리트 차저와 같은 ChargeStallDetector).
         var stallDetector = new ChargeStallDetector(entity.transform.position);
 
         while (chargeElapsed < maxChargeDuration)

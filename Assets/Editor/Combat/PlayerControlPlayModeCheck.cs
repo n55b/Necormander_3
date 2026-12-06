@@ -179,7 +179,7 @@ public static class PlayerControlPlayModeCheck
             var screen = camera.WorldToScreenPoint(target.transform.position);
             pad.pointer = PixelViewport.GameToScreenPoint(screen, PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
             int hits = 0;
-            void OnDamage(int amount, DamageType type, string label, bool critical)
+            void OnDamage(int amount, DamageType type, DamagePopupKind kind, bool critical)
             {
                 if (amount > 0) hits++;
             }

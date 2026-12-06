@@ -36,11 +36,11 @@ public static class ItemReactionDriver
         => go != null && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null && go == GameManager.Instance.PLAYERCONTROLLER.gameObject;
     private static float PlayerPower() { var s = PlayerStat(); return s != null ? s.ATK * (1f + s.PHYS_AMP) : 0f; }
     private static CharacterStatus StatusOf(CharacterHealth h)
-        => h == null ? null : h.TryGetComponent(out CharacterStatus own) ? own : h.GetComponentInParent<CharacterStatus>();
+        => SkillCombatUtil.Find<CharacterStatus>(h);
     private static bool Alive(CharacterStatus s)
     {
         if (s == null || !s.isActiveAndEnabled) return false;
-        var h = s.TryGetComponent(out CharacterHealth own) ? own : s.GetComponentInChildren<CharacterHealth>();
+        var h = s.Health;
         return h == null || !h.IsDead;
     }
 

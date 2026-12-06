@@ -87,6 +87,8 @@ public class CharacterStatus : MonoBehaviour
     [SerializeField] private Base_DebuffUITerminal debuffTerminal;
 
     private CharacterStat _stat;
+    /// <summary>같은 몸의 체력. CharacterStat.Setup 이 묶은 참조라 ActiveEnemies 를 도는 쪽이 계층을 다시 뒤지지 않는다(Init 전이면 null).</summary>
+    public CharacterHealth Health => _stat != null ? _stat.Health : null;
     public static readonly List<CharacterStatus> ActiveEnemies = new List<CharacterStatus>();
     public static readonly List<CharacterStatus> ActiveAllies = new List<CharacterStatus>();
 
@@ -202,7 +204,7 @@ public class CharacterStatus : MonoBehaviour
     /// <summary>자기 자신에게 상태이상 피해를 넣는다. 공격자는 없다(도트라 귀속이 애매함).</summary>
     private void DealSelfDamage(float amount, DamageType type, string popup)
     {
-        var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
+        var health = Health;
         if (health != null && !health.IsDead)
             health.TakeDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
     }
@@ -424,7 +426,7 @@ if (isNewlyApplied)
             case StatusType.Bleed:
                 // 스택 x 공격력 x 계수. DamageType.Burst + 갈래 Debuff = 방어 무시·치명타 없음·취약 보너스 없음, 약점 노출은 받는다.
                 float damage = stacks * Mathf.Max(0f, power) * StatusRules.BLEED_BURST_ATK_RATIO;
-                var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
+                var health = Health;
                 if (damage > 0f && health != null && !health.IsDead)
                     health.TakeDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
                 break;

@@ -63,8 +63,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
     public static bool TryHit(Collider2D collider, DamageInfo info)
     {
         if (collider == null || !PotColliders.TryGetValue(collider, out var pot) || pot.IsDead) return false;
-        pot.TakeDamage(info);
-        return true;
+        return pot.TakeDamage(info);
     }
 
     private void Awake()
@@ -102,9 +101,10 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
         }
     }
 
-    public void TakeDamage(DamageInfo info)
+    /// <summary>이미 터진 항아리는 false(맞지 않음). 무적·회피는 없다.</summary>
+    public bool TakeDamage(DamageInfo info)
     {
-        if (_isDead) return;
+        if (_isDead) return false;
 
         hp -= info.amount;
         if (hp <= 0)
@@ -115,6 +115,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
                 StartCoroutine(ExplodeSequence());
             }
         }
+        return true;
     }
 
     private IEnumerator ExplodeSequence()

@@ -5,7 +5,7 @@ using UnityEngine;
 
 /// <summary>
 /// 보스 패턴의 즉발 범위·고리 판정 경로. 보스 패턴의 피해는 두 길로 들어간다:
-/// 이 클래스(DealCircle·ExpandingRing 등, 무적·사망·대쉬무적(Player_Dash) 확인 후 TakeDamage)와
+/// 이 클래스(DealCircle·ExpandingRing 등, 무적·사망·대쉬무적(Player_Dash) 확인 후 TakeDamage, 맞았는지를 돌려준다)와
 /// 히트박스 프리팹(BaseHitBox). 두 길은 같은 i-frame 규칙을 쓰므로 규칙을 바꾸면 둘 다 고친다.
 /// </summary>
 public static class BossCombat
@@ -32,8 +32,7 @@ public static class BossCombat
         // [사망한 공격자의 판정 무효화] 보스가 사망한 뒤에도 남아있는 지연 프레임이나 미회수 판정으로 인한 피해 차단
         if (info.attacker != null)
         {
-            CharacterHealth atkHealth = info.attacker.GetComponentInChildren<CharacterHealth>();
-            if (atkHealth == null) atkHealth = info.attacker.GetComponentInParent<CharacterHealth>();
+            var atkHealth = SkillCombatUtil.Find<CharacterHealth>(info.attacker.transform);
             if (atkHealth != null && atkHealth.IsDead) return false;
         }
 
@@ -41,10 +40,11 @@ public static class BossCombat
         if (already != null && already.Contains(key)) return false;
         if (TrapBombBarrel.TryHit(col, info)) { already?.Add(key); return true; }
 
+        // 무적·사망은 집합에 넣기 전에 거른다(다음 프레임에 다시 맞을 수 있게). 회피(빗나감)는 이번 판정을 쓴 것이라 집합에 넣고 false 를 돌려준다.
         if (health == null || health.IsDead || health.Invincible) return false;
-        health.TakeDamage(info);
+        bool landed = health.TakeDamage(info);
         already?.Add(key);
-        return true;
+        return landed;
     }
 
     /// <summary>
@@ -55,8 +55,7 @@ public static class BossCombat
     {
         health = null;
         if (TrapBombBarrel.IsPot(col)) return col.gameObject;
-        health = col.GetComponentInChildren<CharacterHealth>();
-        if (health == null) health = col.GetComponentInParent<CharacterHealth>();
+        health = SkillCombatUtil.Find<CharacterHealth>(col);
         return health != null ? health.gameObject : SkillCombatUtil.ResolveEntityTransform(col).gameObject;
     }
 

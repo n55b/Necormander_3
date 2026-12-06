@@ -541,7 +541,7 @@ public class SummonFieldAgent : MonoBehaviour
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
-            var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
+            var health = enemy.Health;
             if (health == null || health.IsDead || health.Invincible) continue;
             Vector2 pos = enemy.transform.position;
             float sqr = (pos - me).sqrMagnitude;

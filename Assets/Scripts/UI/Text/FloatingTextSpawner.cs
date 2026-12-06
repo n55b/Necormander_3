@@ -71,11 +71,11 @@ public class FloatingTextSpawner : MonoBehaviour
         if (nextStatus != null) nextStatus.OnDebuffPopped += ShowStatusText;
     }
 
-    private void ShowDamageText(int damage, DamageType dmgType, string typeStr, bool isCritical)
+    private void ShowDamageText(int damage, DamageType dmgType, DamagePopupKind kind, bool isCritical)
     {
         if (FloatingTextManager.Instance != null && !FloatingTextManager.Instance.ShowDamageNumbers) return; // 데미지 텍스트 켜기/끄기 스위치
 
-        string text = typeStr == "MISS" ? "MISS" : damage.ToString();
+        string text = kind == DamagePopupKind.Miss ? "MISS" : damage.ToString();
         Color color;
 
         if (this.transform.gameObject.layer == Layers.Army)
@@ -83,19 +83,20 @@ public class FloatingTextSpawner : MonoBehaviour
         else
             color = colorConfig != null ? colorConfig.GetDamageColor(dmgType) : GetDefaultDamageColor(dmgType);
 
-        // 특수한 팝업 스트링이 있을 경우 강제 덮어쓰기
-        if (typeStr == "Shield") color = colorConfig != null ? colorConfig.shieldColor : Color.grey;           // 쉴드
-        else if (typeStr == "MISS") color = colorConfig != null ? colorConfig.missColor : Color.gray;             // 회피
+        // 보호막·회피는 속성 색 대신 자기 색이다.
+        if (kind == DamagePopupKind.Shield) color = colorConfig != null ? colorConfig.shieldColor : Color.grey;
+        else if (kind == DamagePopupKind.Miss) color = colorConfig != null ? colorConfig.missColor : Color.gray;
 
         var manager = FloatingTextManager.Instance;
         if (manager == null) return;
-        string style = typeStr switch
+        // 스타일 id 는 CombatText.asset(CombatTextLibrary)의 항목 이름이다. 막타·치명타는 Hit·Combo 위에 얹는 표시라 종류보다 뒤에 본다.
+        string style = kind switch
         {
-            "MISS" => "Miss",
-            "Shield" => "Shield",
+            DamagePopupKind.Miss => "Miss",
+            DamagePopupKind.Shield => "Shield",
             _ when subscribedHealth != null && subscribedHealth.CurHP <= 0 && damage > 0 => "Finisher",
             _ when isCritical => "Critical",
-            "Combo" => "Combo",
+            DamagePopupKind.Combo => "Combo",
             _ => "Hit"
         };
         manager.ShowDamage(text, color, DamagePoint, isCritical, style);

@@ -447,8 +447,8 @@ public class CharacterVisualFeedback : MonoBehaviour
 #endif
             }
 
-            // 레이어 체크 대신 root 태그를 사용하여 플레이어 판정 (안정성 강화)
-            bool isPlayer = gameObject.CompareTag("Player") || transform.root.CompareTag("Player");
+            // 플레이어 판정은 CharacterStat.IsPlayer 하나다(CharacterHealth 사망·흔들림 신호와 같은 기준).
+            bool isPlayer = _health != null && _health.Stat != null && _health.Stat.IsPlayer;
 
             if(isPlayer)
             {

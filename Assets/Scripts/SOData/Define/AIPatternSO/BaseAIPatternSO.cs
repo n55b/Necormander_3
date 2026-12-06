@@ -92,19 +92,33 @@ public class BaseAIPatternSO : AIPatternSO
             _chasePathTarget = null;
             agent.SetDestination(CalculateFleeDestination(entity, fleeStepDistance));
         }
-        else if (action == EnemyFollowAction.Chase && (_chasePathTarget != target || Time.time >= _nextChasePathRefresh))
+        else if (action == EnemyFollowAction.Chase)
         {
-            bool newTarget = _chasePathTarget != target;
-            var destination = target.position;
-            _nextChasePathRefresh = Time.time + Mathf.Max(.02f, chasePathRefreshInterval);
-            if (!newTarget && (_chaseDestination - destination).sqrMagnitude < .0039f &&
-                (agent.pathPending || (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete)))
-                return;
-            if (agent.SetDestination(destination))
-            {
-                _chasePathTarget = target;
-                _chaseDestination = destination;
-            }
+            ThrottledSetDestination(entity, target);
+        }
+    }
+
+    /// <summary>
+    /// 추격 경로 요청을 chasePathRefreshInterval 에 한 번으로 줄인다. 매 프레임 SetDestination 은 몹이 많을 때 경로 계산이 쌓인다.
+    /// 대상이 바뀌면 곧바로 다시 잡고, 목적지가 거의 그대로이며 경로가 살아 있으면 요청을 건너뛴다.
+    /// 요청한 대상·목적지는 _chasePathTarget·_chaseDestination 에 남는다(후퇴 판정과 검사가 읽는다).
+    /// 엘리트 추격·추격 버스트도 이것을 쓴다. entity.NavAgent 는 에이전트가 NavMesh 위에 있을 때만 값이 있어 NavMesh 밖 경고가 나지 않는다.
+    /// </summary>
+    protected void ThrottledSetDestination(BaseEntity entity, Transform target)
+    {
+        var agent = entity.NavAgent;
+        if (agent == null || target == null) return;
+        bool newTarget = _chasePathTarget != target;
+        if (!newTarget && Time.time < _nextChasePathRefresh) return;
+        var destination = target.position;
+        _nextChasePathRefresh = Time.time + Mathf.Max(.02f, chasePathRefreshInterval);
+        if (!newTarget && (_chaseDestination - destination).sqrMagnitude < .0039f &&
+            (agent.pathPending || (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete)))
+            return;
+        if (agent.SetDestination(destination))
+        {
+            _chasePathTarget = target;
+            _chaseDestination = destination;
         }
     }
 

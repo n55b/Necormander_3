@@ -77,10 +77,6 @@ public class SoundManager : MonoBehaviour
         }
     }
 
-    // ponytail: 옛 호출(BaseEntity 공격음·함정)이 남은 동안만 두는 전달자. 호출이 0이 되면(W4) 지운다.
-    public void PlaySFX(AudioClip clip, float volume = 1f, float pitch = 1f)
-        => SoundClipGroup.PlayClip(clip, volume, pitch);
-
     /// <summary>풀에 실제로 싣는다. SoundClipGroup.PlayClip만 부른다(다른 곳은 그 문을 거친다).</summary>
     public bool PlaySFXWithPitch(AudioClip clip, float volume, float pitch, int priority = 128)
     {

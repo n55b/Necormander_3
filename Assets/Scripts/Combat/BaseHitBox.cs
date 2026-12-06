@@ -106,12 +106,8 @@ public class BaseHitBox : MonoBehaviour
     // 마리오네트: 모션/펄스는 유지하고 확정된 적중의 추가 피해만 시간차를 둔다.
     public int HitsPerContact { get; set; } = 1;
     public float ContactHitInterval { get; set; }
-    private static bool ApplyContact(IDamageable target, DamageInfo info)
-    {
-        if (target is CharacterHealth health) return health.ApplyDamage(info);
-        target.TakeDamage(info);
-        return true;
-    }
+    // false = 무적·회피·사망으로 맞지 않음: 적중 콜백·타격 이펙트를 생략한다.
+    private static bool ApplyContact(IDamageable target, DamageInfo info) => target.TakeDamage(info);
 
     private bool DealContactDamage(IDamageable target)
     {
@@ -614,9 +610,7 @@ public class BaseHitBox : MonoBehaviour
         if (receiver is CharacterHealth health && health.Stat != null && health.Stat.Status != null)
             return health.Stat.Status.HasStatus(StatusType.Freeze);
         if (target == null) return false;
-        var status = target.TryGetComponent(out CharacterStatus own) ? own
-            : target.GetComponentInParent<CharacterStatus>()
-            ?? target.GetComponentInChildren<CharacterStatus>();
+        var status = SkillCombatUtil.Find<CharacterStatus>(target);
         return status != null && status.HasStatus(StatusType.Freeze);
     }
 }
