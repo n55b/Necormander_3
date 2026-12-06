@@ -309,10 +309,12 @@ public static class WorkshopEquipmentCheck
             (string)values["handAnimationOverride"]=="" && (string)values["icon"]=="" && !values.ContainsKey("equipmentName"),
             "the blank values start from the defaults without null: "+values.ToString(Newtonsoft.Json.Formatting.None));
         var rowFiles=Directory.GetFiles(Path.Combine(blankFolder,"LISTS","passives")).Select(f=>JObject.Parse(File.ReadAllText(f))).ToArray();
-        // 바탕의 패시브(에셋 2개 + DATA/BALANCE가 더한 행)는 모두 삭제 표시, 살아 있는 행은 새 스탯형 하나뿐이다.
+        // 바탕의 패시브(에셋 + DATA/BALANCE가 더한 행, 4d9e6d69에서 마리오네트는 2 → 3)는 모두 삭제 표시, 살아 있는 행은 새 스탯형 하나뿐이다.
+        // Create(blank)는 지금 원소와 원래 원소 모두에 삭제 표시를 쓰므로 삭제 행 수는 마리오네트의 패시브 수 이상이다.
         bool Removed(JObject j)=>j["removed"]?.Type==JTokenType.Boolean && (bool)j["removed"];
-        Require(rowFiles.Count(Removed)>=2 && rowFiles.Count(j=>!Removed(j))==1 && (string)rowFiles.Single(j=>!Removed(j))["type"]==nameof(EquipmentStatPassive),
-            "LISTS marks every marionette passive removed and adds one stat passive ("+rowFiles.Length+" rows)");
+        int marionettePassives=marionette.passives.Count;
+        Require(rowFiles.Count(Removed)>=marionettePassives && rowFiles.Count(j=>!Removed(j))==1 && (string)rowFiles.Single(j=>!Removed(j))["type"]==nameof(EquipmentStatPassive),
+            "LISTS marks every marionette passive ("+marionettePassives+") removed and adds one stat passive ("+rowFiles.Length+" rows)");
         Require(!DraftStore.Unsaved.Any() && Live()==copy && copy.passives.Count==1 && copy.passives[0] is EquipmentStatPassive && copy.equipmentName=="QA 빈 장비" && Listed(blank.id),
             "the blank is saved, live with one stat passive, named by its title and in the bound growth list");
         var last=ListRows().Last();
@@ -329,7 +331,8 @@ public static class WorkshopEquipmentCheck
         WorkshopUI.CloseOverlay(); yield return Frames();
         Debug.Log("[Workshop equipment] PASS new blank equipment: definition, values, first passive, unobtainable warning and icon sheet");
 
-        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': parameters에 이름 키 없음·LISTS 없음, 사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
+        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': 이름 키 없음, 값·LISTS는 바이퍼의 DATA 문서와 같다(원본 에셋에 없는 DATA 패시브도 따라온다),
+        //     사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
         yield return Select(Id(viper));
         Click("새 장비"); yield return Frames();
         Click("시작/복사"); yield return Frames();
@@ -340,11 +343,16 @@ public static class WorkshopEquipmentCheck
         var twin=(EquipmentSO)copied.source;
         string copiedFolder=Path.Combine(ProjectContentStore.Root,copied.Document), copiedFile=Path.Combine(copiedFolder,"parameters.json");
         var copiedValues=File.Exists(copiedFile) ? JObject.Parse(File.ReadAllText(copiedFile)) : new JObject();
-        // 바이퍼의 DATA/BALANCE가 더한 행은 사본에 그 행(LISTS)과 값(passives/@행/...)으로 실린다. 이름 키·다른 행·다른 키는 없다.
-        string copiedLists=Path.Combine(copiedFolder,"LISTS");
-        var copiedRows=Directory.Exists(copiedLists) ? Directory.GetFiles(copiedLists,"*.json",SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension).ToArray() : new string[0];
-        Require(!copiedValues.ContainsKey("equipmentName") && copiedValues.Properties().All(p=>p.Name.StartsWith("passives/@",StringComparison.Ordinal) && copiedRows.Any(r=>p.Name.StartsWith("passives/@"+r+"/",StringComparison.Ordinal))),
-            "the copy writes no name key and only its inherited balance rows: "+string.Join(",",copiedRows)+" "+copiedValues.ToString(Newtonsoft.Json.Formatting.None));
+        // 바이퍼의 DATA/BALANCE가 더한 행은 사본에 그 행(LISTS)과 값(passives/@행/...)으로 실린다. 이름 키는 없다.
+        // 바이퍼가 DATA로 고친 값·붙인 원소(예: 4d9e6d69의 교대 템포 패시브)는 복사본도 같은 파일로 들고 간다(ProjectContentVariants.Create). 이름만 title이 대신한다.
+        string viperFolder=Path.Combine(ProjectContentStore.Root,"BALANCE","EQUIPMENT",Id(viper)), viperFile=Path.Combine(viperFolder,"parameters.json");
+        var viperValues=File.Exists(viperFile) ? JObject.Parse(File.ReadAllText(viperFile)) : new JObject();
+        viperValues.Remove("equipmentName");
+        Func<string,string[]> listFiles=folder=>Directory.Exists(Path.Combine(folder,"LISTS"))
+            ? Directory.GetFiles(Path.Combine(folder,"LISTS"),"*.json",SearchOption.AllDirectories).Select(f=>f.Substring(folder.Length)+"="+JObject.Parse(File.ReadAllText(f)).ToString(Newtonsoft.Json.Formatting.None)).OrderBy(s=>s,StringComparer.Ordinal).ToArray()
+            : new string[0];
+        Require(!copiedValues.ContainsKey("equipmentName") && JToken.DeepEquals(copiedValues,viperValues) && listFiles(copiedFolder).SequenceEqual(listFiles(viperFolder)),
+            "the copy writes no name key and carries the viper's DATA values and LISTS: "+copiedValues.ToString(Newtonsoft.Json.Formatting.None)+" vs "+viperValues.ToString(Newtonsoft.Json.Formatting.None)+" · LISTS "+string.Join(",",listFiles(copiedFolder))+" vs "+string.Join(",",listFiles(viperFolder)));
         Require(twin.equipmentName=="QA 복사 장비" && twin.upgradeOptions.SequenceEqual(viper.upgradeOptions) && twin.handAnimationOverride==viper.handAnimationOverride &&
             twin.passives.Select(p=>p.id).SequenceEqual(viper.passives.Select(p=>p.id)),"the copy inherits the viper's upgrade options, hand and passives");
         capture?.Invoke("15");

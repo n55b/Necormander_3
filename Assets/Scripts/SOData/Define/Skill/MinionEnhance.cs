@@ -62,9 +62,10 @@ public static class MinionEnhance
         return main.GetEnhanceStep(inv.GetEnhanceLevelOf(main));
     }
 
-    public static float DashDamageMult(MainMinionDataSO main) => CurrentStep(main)?.dashDamageMultiplier ?? 1f;
-    public static float BasicAttackMult(MainMinionDataSO main) => CurrentStep(main)?.basicAttackMultiplier ?? 1f;
-    public static float SkillDamageMult(MainMinionDataSO main) => CurrentStep(main)?.skillDamageMultiplier ?? 1f;
+    // 강화 단계 배율 × 야전식당 선호 음식 배율(RunFoodModifiers, 런 동안만). 강화하지 않은 소환수(단계 0)에도 음식 배율은 붙는다.
+    public static float DashDamageMult(MainMinionDataSO main) => (CurrentStep(main)?.dashDamageMultiplier ?? 1f) * RunFoodModifiers.DamageMultiplier(main);
+    public static float BasicAttackMult(MainMinionDataSO main) => (CurrentStep(main)?.basicAttackMultiplier ?? 1f) * RunFoodModifiers.DamageMultiplier(main);
+    public static float SkillDamageMult(MainMinionDataSO main) => (CurrentStep(main)?.skillDamageMultiplier ?? 1f) * RunFoodModifiers.DamageMultiplier(main);
 
     /// <summary>강화 카드 설명. 단계 설명이 있으면 그걸, 없으면 '현재 → 다음' 배율을 만든다.</summary>
     public static string DescribeNext(MainMinionDataSO main, int currentLevel)

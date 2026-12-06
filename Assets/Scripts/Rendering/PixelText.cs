@@ -25,6 +25,7 @@ public sealed class PixelText : MonoBehaviour
     private float preferredPixels;
     private bool pending = true;
     private System.Func<TMP_FontAsset,TMP_FontAsset> resolveFace;
+    private Vector2 snappedPhase = new(float.NaN, float.NaN);   // 마지막으로 줄을 격자에 맞출 때 글 상자 원점의 소수 자리
 
     internal void UseFaceResolver(System.Func<TMP_FontAsset,TMP_FontAsset> resolver)
     {
@@ -42,12 +43,48 @@ public sealed class PixelText : MonoBehaviour
         fit |= text.enableAutoSizing;
         pending = true;
         Active.Add(this);
+        text.OnPreRenderText -= SnapLines;
+        text.OnPreRenderText += SnapLines;
     }
 
     private void OnDisable()
     {
         Active.Remove(this);
+        if (text != null) text.OnPreRenderText -= SnapLines;
     }
+
+    // 화면 UI 글자: 가운데·오른쪽 정렬은 줄 폭의 홀짝에 따라 줄 전체가 반 픽셀에 놓여 획 굵기가 들쭉날쭉해진다.
+    // 메시가 만들어질 때 줄마다 첫 글자를 게임 픽셀 격자에 붙인다. (글자끼리의 간격은 비트맵 원래 크기라 이미 정수다)
+    private void SnapLines(TMP_TextInfo info)
+    {
+        if (info == null || text is not TextMeshProUGUI || text.canvas == null || text.canvas.rootCanvas.renderMode == RenderMode.WorldSpace) return;
+        if (!TryGrid(text, out var grid)) return;
+        snappedPhase = Phase(grid.Pixel(Vector3.zero));
+        for (int line = 0; line < info.lineCount; line++)
+        {
+            var row = info.lineInfo[line];
+            int last = Mathf.Min(row.lastCharacterIndex, info.characterCount - 1);
+            int first = -1;
+            for (int i = row.firstCharacterIndex; i <= last; i++)
+                if (info.characterInfo[i].isVisible) { first = i; break; }
+            if (first < 0) continue;
+
+            var head = info.characterInfo[first];
+            Vector2 at = grid.Pixel(info.meshInfo[head.materialReferenceIndex].vertices[head.vertexIndex]);
+            Vector2 delta = new(Mathf.Round(at.x) - at.x, Mathf.Round(at.y) - at.y);
+            if (Mathf.Abs(delta.x) < .01f && Mathf.Abs(delta.y) < .01f) continue;
+            Vector3 offset = grid.LocalOffset(delta);
+            for (int i = first; i <= last; i++)
+            {
+                var c = info.characterInfo[i];
+                if (!c.isVisible) continue;
+                var verts = info.meshInfo[c.materialReferenceIndex].vertices;
+                for (int v = 0; v < 4; v++) verts[c.vertexIndex + v] += offset;
+            }
+        }
+    }
+
+    private static Vector2 Phase(Vector2 pixel) => new(pixel.x - Mathf.Floor(pixel.x), pixel.y - Mathf.Floor(pixel.y));
 
     private void OnRectTransformDimensionsChange() => pending = true;
     private void OnCanvasHierarchyChanged() => pending = true;
@@ -93,6 +130,16 @@ public sealed class PixelText : MonoBehaviour
                 effect.AcceptMarkup(raw);
             }
             checkedMarkup = text.text;
+        }
+        if (!float.IsNaN(snappedPhase.x) && TryGrid(text, out var placed))
+        {
+            var phase = Phase(placed.Pixel(Vector3.zero));
+            if (Mathf.Abs(phase.x - snappedPhase.x) > .01f || Mathf.Abs(phase.y - snappedPhase.y) > .01f)
+            {
+                snappedPhase = phase;
+                text.havePropertiesChanged = true;
+                text.SetVerticesDirty();
+            }
         }
         var scale = transform.lossyScale;
         var canvas = text.canvas;
@@ -244,6 +291,7 @@ public sealed class PixelText : MonoBehaviour
         }
 
         internal float VerticalScale => vertical.magnitude;
+        internal Vector2 Pixel(Vector3 local) => origin + horizontal * local.x + vertical * local.y;
         internal bool IsValid => Mathf.Abs(determinant) > .000001f;
 
         internal Vector3 LocalOffset(Vector2 pixel)

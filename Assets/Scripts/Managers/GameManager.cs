@@ -121,6 +121,7 @@ public partial class GameManager : MonoBehaviour
 
         // 게임 오버 시 세이브 데이터를 삭제하여 이전 층에서 이어서 하기 방지
         SaveSystem.DeleteSave();
+        RestaurantRun.SettleRun(died: true);   // 야전식당 페소(런 사이에 남는 재화) 정산
 
         GameOverManager.Instance.TriggerGameOver();
     }
@@ -282,6 +283,7 @@ public partial class GameManager : MonoBehaviour
             InitializationError = "플레이어 생성에 실패해 씬 입장을 중단합니다.";
             yield break;
         }
+        RestaurantRun.Refresh();   // 새 플레이어에 음식 버프를 다시 건다(층 이동·이어하기)
         _loadingProgress = 0.85f;
 
         RestoreRunHealth();

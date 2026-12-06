@@ -118,7 +118,7 @@ public sealed partial class RoomWorkshopWindow
         item=page switch
         {
             Page.Status=>statusRow, Page.Items=>itemDraft?.entry.Document, Page.Monsters=>MonsterDocument, Page.Minions=>MinionDocument, Page.Equipment=>equipDraft?.entry.Document,
-            Page.Presentation=>presentation.group?.Id,
+            Page.Presentation=>presentation.group?.Id, Page.Restaurant=>restaurant.group?.Id,
             Page.Sound=>sound.view==ClipView ? soundClip : sound.group?.Id,
             Page.Parameters=>dataEntry?.id,
             Page.Dialogue=>conversation?.id, Page.Art=>art?.source,
@@ -127,9 +127,10 @@ public sealed partial class RoomWorkshopWindow
             _=>null,
         },
         listPage=page switch { Page.Items=>itemPage, Page.Monsters=>monsterPage, Page.Minions=>minionPage, Page.Equipment=>equipPage, Page.Parameters=>dataPage,
-            Page.Presentation=>presentation.listPage, Page.Sound=>sound.listPage, _=>listPage },
+            Page.Presentation=>presentation.listPage, Page.Sound=>sound.listPage, Page.Restaurant=>restaurant.listPage, _=>listPage },
         scroll=detailScrollY, search=page==Page.Monsters ? MonsterViews[monsterView] : page==Page.Minions ? MinionViews[minionView] :
-            page==Page.Presentation ? presentation.views[presentation.view].name : page==Page.Sound ? sound.views[sound.view].name : dataSearch,
+            page==Page.Presentation ? presentation.views[presentation.view].name : page==Page.Sound ? sound.views[sound.view].name :
+            page==Page.Restaurant ? restaurant.views[restaurant.view].name : dataSearch,
         tab=page==Page.Monsters ? monsterTab : page==Page.Minions ? minionTab : 0,
     };
     // 같은 화면인가: 목록과 그 항목 화면이 갈리는 페이지(모든 수치·대사·아트·번역)는 항목까지 본다.
@@ -138,7 +139,7 @@ public sealed partial class RoomWorkshopWindow
     private static Page Screen(Page p)=>p is Page.Compare or Page.Passage ? Page.Map : p;
     private static bool SameScreen(Spot a,Spot b)=>Screen(a.page)==Screen(b.page) &&
         (a.page is not (Page.Parameters or Page.Dialogue or Page.Art or Page.Translations) || a.item==b.item) &&
-        (a.page is not (Page.Monsters or Page.Minions or Page.Presentation or Page.Sound) || a.search==b.search);
+        (a.page is not (Page.Monsters or Page.Minions or Page.Presentation or Page.Sound or Page.Restaurant) || a.search==b.search);
 
     // 화면 이동 기록: 한 번의 클릭이 Draw를 여러 번 불러도(Navigate 뒤 SelectContent 등) 프레임 끝의 화면만 비교한다.
     private void LateUpdate()
@@ -218,6 +219,7 @@ public sealed partial class RoomWorkshopWindow
                 case Page.Equipment: OpenEquipment(s.item,s.listPage); break;
                 case Page.Presentation: OpenGroups(presentation,Page.Presentation,s.item,s.listPage,Array.FindIndex(presentation.views,v=>v.name==s.search)); break;
                 case Page.Sound: OpenSound(s.item,s.listPage,Array.FindIndex(sound.views,v=>v.name==s.search)); break;
+                case Page.Restaurant: OpenGroups(restaurant,Page.Restaurant,s.item,s.listPage,Array.FindIndex(restaurant.views,v=>v.name==s.search)); break;
                 case Page.Parameters:
                     showPresets=false;
                     OpenParameters(s.search ?? "");   // 카탈로그를 다시 만든 뒤 그 안의 항목을 고른다(없어졌으면 목록)
@@ -295,6 +297,7 @@ public sealed partial class RoomWorkshopWindow
                 if(sound.view==ClipView){ if(CatalogRef(soundClip) is WorkshopCatalog.AssetRef clip) yield return ClipName(clip); }
                 else if(sound.group!=null) yield return sound.group.title;
                 break;
+            case Page.Restaurant: yield return "식당"; yield return restaurant.views[restaurant.view].name; if(restaurant.group!=null) yield return restaurant.group.title; break;
             case Page.Balance: yield return "플레이어"; break;
             case Page.Content: break;   // 허브: 탭 캡션 '전체'를 붙이지 않는다(게임 콘텐츠)
             case Page.Map: case Page.Compare: case Page.Passage:

@@ -16,6 +16,7 @@ public class GameOverManager : Singleton<GameOverManager>
     public void TriggerGameOver()
     {
         ClearCombatWarnings();
+        AppendCoins("GameOver");
         UIOpenMotion.SetVisible(gameOverPanel, true); // 게임오버 패널 활성화
         UIEventBus.NotifyOpen("GameOver"); // UI 소리 설정의 창 이름
     }
@@ -33,10 +34,20 @@ public class GameOverManager : Singleton<GameOverManager>
             var textTransform = gameOverPanel.transform.Find("Text (TMP)");
             var tmp = textTransform != null ? textTransform.GetComponent<TextMeshProUGUI>() : null;
             if (tmp != null) tmp.text = "GameClear!";
+            AppendCoins(null);
 
             UIOpenMotion.SetVisible(gameOverPanel, true);
             UIEventBus.NotifyOpen("GameClear"); // UI 소리 설정의 창 이름
         }
+    }
+
+    // 야전식당 페소 정산 결과를 패널 문구 아래에 붙인다(정산하지 않았으면 그대로). baseText가 있으면 그 문구로 먼저 되돌린다.
+    private void AppendCoins(string baseText)
+    {
+        var label = gameOverPanel != null ? gameOverPanel.transform.Find("Text (TMP)")?.GetComponent<TextMeshProUGUI>() : null;
+        if (label == null) return;
+        if (baseText != null && label.text.Contains("\n페소")) label.text = label.text.Substring(0, label.text.IndexOf("\n페소"));
+        if (RestaurantRun.LastSettledCoins > 0) label.text += "\n페소 +" + RestaurantRun.LastSettledCoins;
     }
 
     private void ClearCombatWarnings()

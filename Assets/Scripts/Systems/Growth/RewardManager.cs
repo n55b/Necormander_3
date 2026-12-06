@@ -51,6 +51,9 @@ public class RewardManager : MonoBehaviour
                 GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
             Debug.Log($"<color=yellow>[Reward]</color> {type} Room Cleared! {goldAmount} Gold obtained (기본 보상).");
 
+            // 야전식당 식권: 일반·증강 방 클리어 때 낮은 확률로 함께 떨어진다(식당 규칙 ticketRewardChance).
+            RestaurantDrops.TryDropTicket(PlayerPosition());
+
             if (type == RoomType.Augment)
             {
                 // [증강 방 26/08/01] 전투 시작 전에 고른 카드에 딸린 보상을 그대로 준다.

@@ -383,7 +383,7 @@ public static class WorkshopItemCheck
         // 16. 게임 콘텐츠 [화면 고르기]: 허브와 전용 화면 여덟이 목록 행이고, 목록으로 도메인을 오가도 미저장 초안이 남는다
         Click(RoomWorkshopWindow.ScreenPick); yield return Frames();
         var tabs=Object.FindObjectsByType<RoomWorkshopWindow>(FindObjectsSortMode.None).Single().CheckScreenMenu;
-        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드","탭/식당"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
         yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
         int stack=cloth.MaxStack;
         GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
@@ -449,6 +449,8 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
 
+    // 목록·표의 행 id: 원본 에셋이면 에셋 GUID, DATA 새 콘텐츠(CATALOG/VARIANTS)면 변형 id.
+    private static ItemSO Resolve(string id)=>(ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO) ?? Load(AssetDatabase.GUIDToAssetPath(id),true);
     private static ItemSO Load(string name,bool path=false)
     {
         var item=AssetDatabase.LoadAssetAtPath<ItemSO>(path ? name : Items+name+".asset");
@@ -481,7 +483,9 @@ public static class WorkshopItemCheck
     // 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다.
     private static IEnumerator Select(string id)
     {
-        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id);n++){ Click("아이템 다음 쪽"); yield return Frames(); }
+        // 목록이 두 쪽 이상이면(새 콘텐츠가 늘어난 경우) 앞 쪽도 찾는다. 다른 화면 검사의 Shown 패턴과 같다.
+        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 이전 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 이전 쪽"); yield return Frames(); }
+        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 다음 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 다음 쪽"); yield return Frames(); }
         Click("아이템/"+id); yield return Frames();
     }
     // 이름에 '/'가 든 행(효과 경로)의 자식은 GameObject.Find로 찾지 못하고, "값"·"+"는 행마다 겹친다(R4).

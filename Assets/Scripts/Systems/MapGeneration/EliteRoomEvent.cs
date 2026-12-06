@@ -152,6 +152,8 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
+        // 야전식당: 싸운 엘리트만 특산 재료·처치 기록(전투를 건너뛴 층은 세지 않는다).
+        if (!SkipEncounterForCurrentFloor) RestaurantRun.OnEliteDefeated(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
 
         // 인스펙터에 할당된 상자를 방 정중앙에 생성
         SpawnRoomRewardBox(room);

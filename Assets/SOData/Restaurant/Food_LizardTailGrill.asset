@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Food_LizardTailGrill
+  m_EditorClassIdentifier: 
+  foodName: "\uB3C4\uB9C8\uBC40 \uAF2C\uB9AC \uAD6C\uC774"
+  description: "\uC22F\uBD88\uC5D0 \uBC14\uC2F9 \uAD6C\uC6B4 \uAF2C\uB9AC."
+  icon: {fileID: 0}
+  kind: 1
+  style: 3
+  onHold: 0
+  startsUnlocked: 1
+  healRatio: 0.3
+  price: -1
+  buffEffects:
+  - rid: 7996499667414679654
+  tag: 4
+  tagBonus: 0
+  linkedRecipe: {fileID: 0}
+  ingredient: {fileID: 0}
+  hintDialogue: chef_hint_lizard_tail
+  unlockDialogue: 
+  references:
+    version: 2
+    RefIds:
+    - rid: 7996499667414679654
+      type: {class: ItemStatEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: 0da752e769a7
+        label: 
+        displayText: 
+        statType: 24
+        value: 0.12
+        isPercent: 1

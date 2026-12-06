@@ -339,6 +339,8 @@ public class CharacterStatus : MonoBehaviour
         bool enemyTarget = IsEnemyTarget;
         float itemBonus = enemyTarget && ItemPouch.Instance != null ? ItemPouch.Instance.StatusDurationBonus() : 0f;
         duration = ResolveDuration(type, duration, bypassLimits, enemyTarget, itemBonus);
+        // 야전식당 선호 음식(무사·장수): 먹는 동안 적에게 걸리는 출혈 지속 +N초(전역, 런 동안).
+        if (type == StatusType.Bleed && enemyTarget) duration += RunFoodModifiers.BleedDurationBonus;
 
         // 이번 호출로 '새로' 걸린 것인지. 재적중(지속시간 갱신)에는 텍스트를 안 띄운다 —
         // 다단히트 스킬이 1초에 다섯 번 갱신하면 "빙결!"이 다섯 번 겹쳐 뜬다.

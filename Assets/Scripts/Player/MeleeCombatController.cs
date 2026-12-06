@@ -89,7 +89,8 @@ public partial class MeleeCombatController : MonoBehaviour
         System.Collections.Generic.List<MinionStandbyInfusion> extras = null;
         foreach (var inf in source.standbyInfusions)
         {
-            if (inf == null || !inf.IsActive || !inf.AppliesToSwing(swingIndex) || Random.value >= inf.chance) continue;
+            // 확률 = 현현 효과 확률 + 야전식당 선호 음식 보정(이미 상태이상이 있는 효과에만. 음식은 새로 걸지 못한다)
+            if (inf == null || !inf.IsActive || !inf.AppliesToSwing(swingIndex) || Random.value >= Mathf.Clamp01(inf.chance + RunFoodModifiers.InfusionChanceBonus(source))) continue;
             LastInfusionStatuses.Add(inf.status);
             if (!info.applyStatus.HasValue)
             {

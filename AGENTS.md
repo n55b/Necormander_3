@@ -40,7 +40,7 @@
 - `-Suite ProjectContent`는 DATA 굽기 검사(`ProjectDataBakeCheck`)를 실행한다. 굽기 대상이 늘면 이 검사에 케이스를 더한다(제작실 편집에서 굽기까지 잇던 굽기 왕복 검사는 퇴역했다).
 
 - 제작실은 Unity 메뉴 `Tools > 제작실 > 자동 점검 (Self Check)`으로 검사한다. 사용자 방 초안·콘텐츠 초안 복구 파일·도장은 임시 폴더로 분리되어 바뀌지 않는다(콘텐츠 초안 폴더는 창 시작 전 `WorkshopSelfCheck.Awake`에서 바꾼다). 화면 열기 묶음(`ScreenChecks`)은 DATA에 쓰지 않고 각 화면의 그리기 실패와 글리프·넘침을 보므로, 새 제작실 화면은 여기에 한 줄을 더한다.
-- `-Suite Workshop`은 같은 자동 점검을 격리 복사본에서 배치로 실행하고(`WorkshopSelfCheckMenu.RunBatch`), 방 묶음 뒤에 상태이상·아이템·몬스터·플레이어와 소환수·장비·화면·연출·사운드 화면 검사(`WorkshopStatusCheck`·`WorkshopItemCheck`·`WorkshopMonsterCheck`·`WorkshopMinionCheck`·`WorkshopEquipmentCheck`·`WorkshopPresentationCheck`·`WorkshopSoundCheck`)를 잇는다. 이 검사들은 DATA에 쓰므로 배치에서만 실행한다. 결과는 격리 복사본의 `Logs/Verification/workshop-self-check.txt`에 남는다. 게임 콘텐츠 화면을 바꾸면 이 스위트를 실행한다.
+- `-Suite Workshop`은 같은 자동 점검을 격리 복사본에서 배치로 실행하고(`WorkshopSelfCheckMenu.RunBatch`), 방 묶음 뒤에 상태이상·아이템·몬스터·플레이어와 소환수·장비·화면·연출·사운드 화면 검사(`WorkshopStatusCheck`·`WorkshopItemCheck`·`WorkshopMonsterCheck`·`WorkshopMinionCheck`·`WorkshopEquipmentCheck`·`WorkshopPresentationCheck`·`WorkshopSoundCheck`)와 식당 화면 검사(`WorkshopRestaurantCheck`)를 잇는다. 이 검사들은 DATA에 쓰므로 배치에서만 실행한다. 결과는 격리 복사본의 `Logs/Verification/workshop-self-check.txt`에 남는다. 게임 콘텐츠 화면을 바꾸면 이 스위트를 실행한다.
 
 - [작업·검증표](Docs/Maintenance/작업_검증.md)에서 요청의 증상, 소유 파일, 재현 씬과 확인 명령을 연결한다. 여러 요청이 섞여 있으면 확인할 조건과 결과를 각각 남긴다.
 - `pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Baseline`은 격리 프로젝트에서 에셋·화면·월드·전투 기준선을 확인한다. 구조 이동 전후에는 `-CompareTo`에 이전 `asset-inventory.json`을 전달한다.

@@ -23,7 +23,7 @@ using Object = UnityEngine.Object;
 // 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(미저장이 남지 않아 이어지는 WorkshopItemCheck가 다른 화면으로 가도 미저장 확인이 뜨지 않는다).
 public static class WorkshopStatusCheck
 {
-    private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
+    private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","식당","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
 
     // capture: 행마다 화면을 남기는 편집기 쪽 저장 함수(검토용 캡처). 없으면 건너뛴다.
     public static IEnumerator Run(Action<string> capture=null)

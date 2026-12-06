@@ -145,6 +145,8 @@ public sealed class DungeonLayoutPlanner
         if (boss) types.Add(RoomType.Boss);
         for (int i = 0; i < counts.reward; i++) types.Add(RoomType.Reward);
         for (int i = 0; i < counts.augment; i++) types.Add(RoomType.Augment);
+        // 식당은 전투가 없는 특수방이다. 보스방은 막다른 끝방(RoomConnectivity.IsTerminalEncounter)이라 식당은 늘 보스방보다 앞에서 닿는다.
+        for (int i = 0; i < counts.restaurant; i++) types.Add(RoomType.Restaurant);
         return types;
     }
 
