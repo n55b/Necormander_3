@@ -35,6 +35,8 @@ public class ShopPopupUI : MonoBehaviour
     private int _shownGold = int.MinValue;
     private int _openedFrame = -1;
     private int _closedFrame = -1;
+    private int _minCardWidth = 88;          // 프리팹 카드 폭(Awake에서 읽음)
+    private const int MaxCardWidth = 150;    // 카드가 적을 때 넓히는 한계
 
     // ─── 공개 API ────────────────────────────────────────────────────
     public static bool IsOpen => _instance != null && UIOpenMotion.IsShown(_instance.panel);
@@ -97,6 +99,8 @@ public class ShopPopupUI : MonoBehaviour
         if (closeButton != null) closeButton.onClick.AddListener(Close);
         _titleText = panel != null ? panel.transform.Find("Window/Title")?.GetComponent<TMP_Text>() : null;
         _defaultTitle = _titleText != null ? _titleText.text : null;
+        if (_titleText != null) _titleText.textWrappingMode = TextWrappingModes.NoWrap;   // 긴 제목이 두 줄로 꺾여 카드 위로 내려오지 않게
+        if (slotTemplate != null) _minCardWidth = Mathf.RoundToInt(((RectTransform)slotTemplate.transform).sizeDelta.x);
     }
 
     // 씬이 내려갈 때 UIPopUpManager 목록에 남지 않도록 빼둔다.
@@ -162,8 +166,29 @@ public class ShopPopupUI : MonoBehaviour
             if (used) _slots[i].Setup(stock[i], this);
         }
 
+        LayoutCards(count);
         if (emptyLabel != null) emptyLabel.SetActive(count == 0);
         RefreshGold(force: true);
+    }
+
+    // 카드가 적으면(식당·마을 요리사) 폭을 넓혀 한 단계 큰 비트맵 글꼴을 쓴다. 많으면 프리팹 폭 그대로.
+    // 카드 줄 전체 폭과 칸 폭의 짝이 안 맞으면 가운데 정렬로 반 픽셀에 놓여 글자 획 굵기가 들쭉날쭉해지므로, 왼쪽 여백 1px로 맞춘다.
+    private void LayoutCards(int count)
+    {
+        if (count <= 0 || slotContainer == null) return;
+        var group = slotContainer.GetComponent<HorizontalLayoutGroup>();
+        float spacing = group != null ? group.spacing : 0f;
+        float available = slotContainer.rect.width;
+        int width = Mathf.FloorToInt((available - spacing * (count - 1)) / count);
+        width -= width % 2;
+        width = Mathf.Clamp(width, _minCardWidth, MaxCardWidth);
+        for (int i = 0; i < count; i++) _slots[i].ApplyWidth(width);
+
+        if (group == null) return;
+        int rest = Mathf.RoundToInt(available - width * count - spacing * (count - 1));
+        int left = rest % 2 != 0 ? 1 : 0;
+        if (group.padding.left != left) group.padding.left = left;
+        LayoutRebuilder.MarkLayoutForRebuild(slotContainer);
     }
 
     // 골드가 바뀌었을 때만 보유 골드 텍스트와 카드 상태(구매 가능/부족)를 갱신한다.

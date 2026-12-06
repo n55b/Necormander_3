@@ -20,7 +20,7 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
 
     public override string InteractionPrompt => "F : 요리사와 이야기하기";
     public IReadOnlyList<ShopOffer> Stock { get { Rebuild(); return _stock; } }
-    public string Title => "마을 요리사 · " + (_page == Page.Expand ? "메뉴 늘리기" : _page == Page.Research ? "연구" : _page == Page.Book ? "레시피북" : "야전식당 준비");
+    public string Title => _page == Page.Expand ? "메뉴 늘리기" : _page == Page.Research ? "연구" : _page == Page.Book ? "레시피북" : "야전식당";
     public int Balance => RestaurantMeta.Coins;
     public string BalanceText(int balance) => $"보유 페소  <color=#{ColorUtility.ToHtmlStringRGB(CoinColor)}>{balance:N0}</color>";
     public Component Owner => this;

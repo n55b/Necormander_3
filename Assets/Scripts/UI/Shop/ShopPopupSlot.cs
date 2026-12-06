@@ -31,6 +31,7 @@ public class ShopPopupSlot : MonoBehaviour
             icon.sprite = offer.Icon;
             icon.enabled = icon.sprite != null;
         }
+        LiftForMissingIcon(icon == null || !icon.enabled);
         if (nameText != null) nameText.text = offer.GetTitle();
         if (descText != null) descText.text = offer.GetDescription();
         SmoothWheelScroll.Attach(descriptionScroll);
@@ -74,7 +75,63 @@ public class ShopPopupSlot : MonoBehaviour
         _shake = StartCoroutine(Shake((RectTransform)canvasGroup.transform));
     }
 
+    /// <summary>
+    /// 카드 폭을 정하고 안쪽 글 상자를 짝수 여백으로 맞춘다(홀수 여백이면 가운데 정렬 글자가 반 픽셀에 걸린다).
+    /// 넓은 카드는 설명 8px(Galmuri7) → 10px(Galmuri9), 이름 10px → 12px(Galmuri11). 한글은 7px 격자에서 받침·모음이 뭉개진다.
+    /// </summary>
+    internal void ApplyWidth(int width)
+    {
+        CacheLayout();
+        var rt = (RectTransform)transform;
+        rt.sizeDelta = new Vector2(width, rt.sizeDelta.y);
+        float inner = width - 8;
+        if (nameText != null) SetWidth(nameText.rectTransform, inner);
+        if (priceText != null) SetWidth(priceText.rectTransform, inner);
+        if (descriptionScroll != null) SetWidth((RectTransform)descriptionScroll.transform, inner);
+        if (buyButton != null) SetWidth((RectTransform)buyButton.transform, Mathf.Min(inner - 10, 96));
+
+        bool wide = width >= WideCardWidth;
+        if (nameText != null) PixelText.Configure(nameText, wide ? 12 : 10);
+        if (descText != null) PixelText.Configure(descText, wide ? 10 : 8);
+    }
+
     // ─── 내부 전용 ───────────────────────────────────────────────────
+    private const int WideCardWidth = 120;
+    private bool _layoutCached;
+    private float _nameY, _descY, _descHeight, _iconSpace;
+
+    // 프리팹 배치를 한 번 기억해 둔다(아이콘 유무에 따라 되돌리기 위해).
+    private void CacheLayout()
+    {
+        if (_layoutCached) return;
+        _layoutCached = true;
+        if (nameText != null) _nameY = nameText.rectTransform.anchoredPosition.y;
+        if (descriptionScroll != null)
+        {
+            var d = (RectTransform)descriptionScroll.transform;
+            _descY = d.anchoredPosition.y;
+            _descHeight = d.sizeDelta.y;
+        }
+        // 아이콘 자리 = 아이콘 위 여백 + 높이 + 이름까지 틈. 이름을 아이콘 위 여백 자리로 올린다.
+        if (icon != null) _iconSpace = Mathf.Max(0f, -_nameY + icon.rectTransform.anchoredPosition.y);
+    }
+
+    // 아이콘이 없는 카드(요리사 메뉴 등)는 빈 아이콘 자리만큼 이름·설명을 올리고 설명 칸을 늘린다.
+    private void LiftForMissingIcon(bool missing)
+    {
+        CacheLayout();
+        float lift = missing ? _iconSpace : 0f;
+        if (nameText != null) { var n = nameText.rectTransform; n.anchoredPosition = new Vector2(n.anchoredPosition.x, _nameY + lift); }
+        if (descriptionScroll != null)
+        {
+            var d = (RectTransform)descriptionScroll.transform;
+            d.anchoredPosition = new Vector2(d.anchoredPosition.x, _descY + lift);
+            d.sizeDelta = new Vector2(d.sizeDelta.x, _descHeight + lift);
+        }
+    }
+
+    private static void SetWidth(RectTransform rt, float width) => rt.sizeDelta = new Vector2(width, rt.sizeDelta.y);
+
     // 레이아웃 그룹이 카드 위치를 잡으므로 카드 자체 대신 안쪽 Content 를 흔든다.
     private IEnumerator Shake(RectTransform rt)
     {
