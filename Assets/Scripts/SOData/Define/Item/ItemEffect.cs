@@ -23,6 +23,9 @@ public sealed class ItemEffectInfoAttribute : System.Attribute
 ///   · ItemRoomEntryShieldEffect — 방 입장 시 보호막
 ///   · ItemDashChargeEffect      — N개마다 최대 대시 횟수 +1
 ///   · ItemCritOverflowEffect    — 치명타 확률 초과분을 치명타 피해로 변환
+///   · ItemStatusDurationEffect  — 적에게 거는 상태이상 지속 시간 증가(CharacterStatus.ApplyStatus 가 읽는다)
+///   · ItemTriggerBuffEffect     — 계기(대시·회피·피격 등) 뒤 정해진 시간 동안 능력치 보정(ItemPouch + ItemTriggerBuffs)
+///   · ItemProcEffect(발동 효과)  — 계기가 일어나면 행동 하나: 피격 무효(ItemHitBlockEffect), 투사체(ItemProjectileEffect)
 ///
 /// [표시 문구] 주머니 UI 의 '개당 효과 / 현재 총 효과 / 1개 더 획득 시' 문구는 Describe() 가 만든다.
 /// displayText 가 비어 있으면 종류별 자동 문구(AutoText)를, 채워져 있으면 그 문구에 {값} 같은
@@ -144,13 +147,16 @@ public class ItemStatEffect : ItemEffect
 
     /// <summary>표시용 능력치 이름. 표에 없는 능력치는 StatType 의 한글 [InspectorName] 을 쓴다
     /// (메모 label 은 '게임에 안 보임'이라 여기서 쓰지 않는다).</summary>
-    public string StatTitle => statType switch
+    public string StatTitle => StatTitleFor(statType);
+
+    /// <summary>능력치의 표시 이름(StatTitle 과 같은 표). 조건부 능력치도 쓴다.</summary>
+    public static string StatTitleFor(StatType type) => type switch
     {
         StatType.CritChance => "치명타 확률", StatType.CritDamage => "치명타 피해",
         StatType.Defense => "방어력", StatType.MoveSpeed => "이동 속도",
         StatType.Evasion => "회피율", StatType.DashRechargeSpeed => "대시 충전 속도",
         StatType.DashDistance => "대시 거리", StatType.Health => "최대 체력",
-        _ => StatName(statType)
+        _ => StatName(type)
     };
 
     private static Dictionary<StatType, string> _statNames;
@@ -308,4 +314,204 @@ public class ItemStatusContagionEffect : ItemEffect
         => $"상태이상 걸린 적 처치 시 가까운 적 {targets}명에게 같은 상태이상 {stacks}스택 전이(지속 {Num(Ratio(count) * 100f)}%)";
     protected override void FillTokens(int count, Dictionary<string, string> tokens) => tokens["값"] = Num(Ratio(count) * 100f);
     public override string TokenHelp => "{값} 지속 비율(%) · " + base.TokenHelp;
+}
+
+// ── 상태이상 지속 시간(26/12/05) ─────────────────────────────────────────
+// 실행은 CharacterStatus.ApplyStatus 가 맡는다: 적에게 걸 때 지속 시간 x (1 + 주머니의 bonus 합).
+// 경직(평타의 짧은 경직)·약점 노출(취약이 터진 결과)·자초한 그로기(bypassLimits)는 늘지 않고, 기절은 0.5~2초 상한을 지킨다.
+[ItemEffectInfo("상태이상 지속 시간 증가", "적에게 거는 상태이상의 지속 시간을 늘린다. 보유 개수만큼 합산된다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않는다.")]
+[System.Serializable]
+public class ItemStatusDurationEffect : ItemEffect
+{
+    [Tooltip("1개당 지속 시간 증가율. 0.2 = +20%. 개수만큼 합산한다(+20% 두 개 = +40%).")]
+    [Min(0f)] public float bonus = 0.2f;
+
+    public float Bonus(int count) => Mathf.Max(0f, bonus) * count;
+    protected override string AutoText(int count) => $"상태이상 지속 시간 +{Num(Bonus(count) * 100f)}%";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        tokens["값"] = Num(Bonus(count) * 100f);
+        tokens["1개값"] = Num(Mathf.Max(0f, bonus) * 100f);
+    }
+    public override string TokenHelp => "{값} 개수 반영 증가율(%) · {1개값} 1개당 증가율(%) · " + base.TokenHelp;
+}
+
+// ── 조건부 능력치(26/12/05) ──────────────────────────────────────────────
+/// <summary>조건부 능력치의 계기. 저장값을 지키려고 새 계기는 뒤에 추가한다.</summary>
+public enum ItemBuffTrigger
+{
+    [UnityEngine.InspectorName("대시")] Dash = 0,                     // LShift 대시 성공(MeleeDodgeController.OnDodgeStarted)
+    [UnityEngine.InspectorName("회피(회피율)")] Evade = 1,            // 회피율로 적의 공격이 빗나감(DamageEventBus.OnEvasionOccurred). 대시 무적으로 피한 것은 아니다
+    [UnityEngine.InspectorName("피격")] Hurt = 2,                     // 플레이어가 실제 피해를 입음(DamageEventBus.OnDamageReceived)
+    [UnityEngine.InspectorName("기본 공격 적중")] BasicAttackHit = 3, // 플레이어 평타가 적에게 맞음. 휘두르기만 한 것은 아니다(소환수 자동 공격 제외)
+    [UnityEngine.InspectorName("적 처치")] Kill = 4,                  // 적이 죽음(처치 시 상태이상 전이와 같은 기준)
+    [UnityEngine.InspectorName("교대")] Swap = 5,                     // Space 소환수 교대(PlayerSkillController.Swapped)
+    [UnityEngine.InspectorName("치명타")] Crit = 6,                   // 아군(플레이어·소환수) 공격이 적에게 치명타로 맞음
+    [UnityEngine.InspectorName("방 입장")] RoomEnter = 7,             // 새 방에 들어감(RoomInstance.OnPlayerEnteredRoom, 방마다 1번)
+}
+
+/// <summary>
+/// 조건부 능력치: 계기가 일어나면 duration 초 동안 능력치를 보정한다("대시 후 3초 동안 이동 속도 +10%").
+/// 수치는 보유 개수만큼 합산하고 시간은 늘지 않는다. 버프 중 다시 일어나면 시간만 새로 잡는다(중첩 없음, 장비 이벤트 버프와 같다).
+/// 실행은 ItemPouch 가 계기 이벤트를 듣고 ItemTriggerBuffs 규칙으로 켜고 끈다.
+/// </summary>
+[ItemEffectInfo("조건부 능력치", "대시·회피·피격·기본 공격 적중·적 처치·교대·치명타 뒤 정해진 시간 동안 능력치를 올리거나 내린다. 수치는 보유 개수만큼 합산되고 시간은 늘지 않는다. 버프 중 다시 일어나면 시간만 새로 잡는다.")]
+[System.Serializable]
+public class ItemTriggerBuffEffect : ItemEffect
+{
+    [Tooltip("이 일이 일어나면 버프가 켜진다.")]
+    public ItemBuffTrigger trigger = ItemBuffTrigger.Dash;
+    [Tooltip("버프 유지 시간(초). 개수가 늘어도 그대로다. 버프 중 다시 일어나면 이 시간으로 새로 잡는다.")]
+    [Min(0f)] public float duration = 3f;
+    public StatType statType = StatType.MoveSpeed;
+    [Tooltip("보정치(1개당). isPercent 면 0.1 = +10%, 아니면 고정치. 음수면 감소. 보유 개수만큼 합산한다.")]
+    public float value = 0.1f;
+    [Tooltip("true=비율(합연산), false=고정치.")]
+    public bool isPercent = true;
+
+    /// <summary>시간제 버프로 쓰지 않는 능력치: 최대 체력(끝날 때 현재 체력까지 깎일 수 있다), 대시 충전 횟수·치명타 초과분 변환(시간제로 의미가 없다).</summary>
+    public static bool BlocksStat(StatType type)
+        => type == StatType.Health || type == StatType.DashCharges || type == StatType.CritOverflowConversion;
+    public static string StatBlockReason(StatType type)
+        => BlocksStat(type) ? $"'{ItemStatEffect.StatTitleFor(type)}'은(는) 조건부 능력치로 쓰지 않습니다. 상시 효과는 '능력치 보정'을 쓰세요." : null;
+
+    public static string TriggerText(ItemBuffTrigger t) => t switch
+    {
+        ItemBuffTrigger.Dash => "대시", ItemBuffTrigger.Evade => "회피", ItemBuffTrigger.Hurt => "피격",
+        ItemBuffTrigger.BasicAttackHit => "기본 공격 적중", ItemBuffTrigger.Kill => "적 처치",
+        ItemBuffTrigger.Swap => "교대", ItemBuffTrigger.Crit => "치명타", ItemBuffTrigger.RoomEnter => "방 입장", _ => t.ToString()
+    };
+
+    /// <summary>개수가 반영된 저장 단위 보정치.</summary>
+    public float Amount(int count) => value * Mathf.Max(0, count);
+    public bool ScalesToPercent => ItemStatEffect.ScalesToPercentFor(statType, isPercent);
+    public bool ShowsPercentSign => ItemStatEffect.ShowsPercentSignFor(statType, isPercent);
+    public float DisplayAmount(int count) => Amount(count) * (ScalesToPercent ? 100f : 1f);
+
+    /// <summary>버프 하나를 건다. source 는 버프마다 다른 키(ItemTriggerBuffs.Buff)라 주머니의 상시 보정과 섞이지 않는다.</summary>
+    public void Apply(CharacterStat stat, object source, int count)
+    {
+        if (stat == null || BlocksStat(statType)) return;
+        if (isPercent) stat.Mods.AddPercent(source, statType, Amount(count));
+        else           stat.Mods.AddFlat(source, statType, Amount(count));
+    }
+
+    protected override string AutoText(int count)
+        => $"{TriggerText(trigger)} 후 {Num(duration)}초 동안 {ItemStatEffect.StatTitleFor(statType)} {DisplayAmount(count):+0.##;-0.##;0}{(ShowsPercentSign ? "%" : "")}";
+
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        tokens["값"] = Num(DisplayAmount(count));
+        tokens["1개값"] = Num(DisplayAmount(1));
+        tokens["능력치"] = ItemStatEffect.StatTitleFor(statType);
+        tokens["계기"] = TriggerText(trigger);
+        tokens["시간"] = Num(duration);
+    }
+
+    public override string TokenHelp => "{계기} 계기 이름 · {시간} 지속 시간(초) · {값} 개수 반영 수치 · {1개값} 1개당 수치 · {능력치} 능력치 이름 · " + base.TokenHelp;
+}
+
+// ── 발동 효과(26/12/05) ──────────────────────────────────────────────────
+// 계기 + 행동. 공통 바탕(ItemProcEffect)은 계기만 갖고, 행동마다 파생 클래스가 자기 칸만 가진다 — 툴에는 그 행동에 필요한 칸만 보인다.
+// 새 행동은 파생 클래스 하나([ItemEffectInfo] + Execute)로 늘린다. 실행은 ItemPouch 가 계기 이벤트를 듣고 부른다.
+
+/// <summary>발동 효과가 실행될 때 받는 정보.</summary>
+public readonly struct ItemProcContext
+{
+    public readonly CharacterStat player;
+    public readonly Vector2 origin;      // 플레이어 몸 가운데
+    public readonly Vector2 direction;   // 대시 계기면 대시 방향, 아니면 바라보는 방향
+    public ItemProcContext(CharacterStat player, Vector2 origin, Vector2 direction) { this.player = player; this.origin = origin; this.direction = direction; }
+}
+
+[System.Serializable]
+public abstract class ItemProcEffect : ItemEffect
+{
+    [Tooltip("이 일이 일어나면 발동한다.")]
+    public ItemBuffTrigger trigger = ItemBuffTrigger.Dash;
+
+    /// <summary>계기가 일어났을 때 ItemPouch 가 부른다. count = 이 아이템 보유 개수.</summary>
+    public abstract void Execute(in ItemProcContext context, int count);
+
+    /// <summary>문장 앞머리: "대시할 때", "방에 들어갈 때" 등.</summary>
+    public static string When(ItemBuffTrigger t) => t switch
+    {
+        ItemBuffTrigger.Dash => "대시할 때", ItemBuffTrigger.Evade => "회피할 때", ItemBuffTrigger.Hurt => "피격될 때",
+        ItemBuffTrigger.BasicAttackHit => "기본 공격이 적중할 때", ItemBuffTrigger.Kill => "적을 처치할 때",
+        ItemBuffTrigger.Swap => "교대할 때", ItemBuffTrigger.Crit => "치명타가 날 때", ItemBuffTrigger.RoomEnter => "방에 들어갈 때",
+        _ => t.ToString()
+    };
+
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) => tokens["계기"] = ItemTriggerBuffEffect.TriggerText(trigger);
+    public override string TokenHelp => "{계기} 계기 이름 · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 발동: 피격 무효. 계기가 일어나면 플레이어의 '피격 무효' 횟수를 이 값으로 맞춘다(더해서 쌓지 않는다 — 남은 횟수가 더 많으면 그대로).
+/// 무효는 CharacterHealth 가 실제로 맞는 피해 1번에 쓴다: 회피·무적으로 끝난 접촉과 상태이상 피해(중독·출혈 틱 등)에는 쓰지 않는다.
+/// 예: 수호의 부적 = 계기 '방 입장', 횟수 1 → 방마다 첫 피격 무효.
+/// </summary>
+[ItemEffectInfo("발동: 피격 무효", "계기가 일어나면 다음 피격을 정한 횟수만큼 무효로 한다(피해·경직·넉백·상태이상 모두). 횟수는 쌓이지 않고 맞춰진다. 상태이상 피해(중독·출혈 틱 등)에는 쓰지 않는다. 예: 방 입장 + 1회 = 방마다 첫 피격 무효.")]
+[System.Serializable]
+public class ItemHitBlockEffect : ItemProcEffect
+{
+    [Tooltip("계기마다 맞출 무효 횟수. 개수가 늘어도 그대로다.")]
+    [Min(1)] public int charges = 1;
+
+    public ItemHitBlockEffect() { trigger = ItemBuffTrigger.RoomEnter; }
+
+    public override void Execute(in ItemProcContext context, int count)
+    {
+        var health = context.player != null ? context.player.Health : null;
+        if (health != null) health.SetHitBlocks(Mathf.Max(health.HitBlocks, charges));
+    }
+
+    protected override string AutoText(int count) => $"{When(trigger)}마다 다음 피격 {charges}회 무효";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        base.FillTokens(count, tokens);
+        tokens["값"] = charges.ToString();
+    }
+    public override string TokenHelp => "{값} 무효 횟수 · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 발동: 투사체. 계기가 일어나면 투사체 1발(ItemProjectile)을 쏜다. 대시 계기면 대시 방향, 아니면 바라보는 방향.
+/// 피해 = 플레이어 공격력 x 비율(1개당) x 보유 개수. 발 수·속도·사거리는 개수와 무관. 피해 갈래는 아이템(치명타 없음).
+/// 예: 바람 칼날 = 계기 '대시', 비율 0.25, 관통 → 3개면 공격력 75%.
+/// </summary>
+[ItemEffectInfo("발동: 투사체", "계기가 일어나면 투사체 1발을 쏜다(대시 계기면 대시 방향, 아니면 바라보는 방향). 피해는 공격력 비율이고 보유 개수만큼 합산된다. 치명타는 없다. 그림 칸을 비우면 임시 그림을 쓴다.")]
+[System.Serializable]
+public class ItemProjectileEffect : ItemProcEffect
+{
+    [Tooltip("피해 = 공격력 x 이 값(1개당). 0.25 = 공격력 25%. 보유 개수만큼 합산한다.")]
+    [Min(0f)] public float attackRatio = 0.25f;
+    [Tooltip("날아가는 속도(유닛/초).")]
+    [Min(0.1f)] public float speed = 14f;
+    [Tooltip("날아가는 거리(유닛). 다 날면 사라진다. 벽에 닿으면 먼저 멈춘다.")]
+    [Min(0.1f)] public float range = 7f;
+    [Tooltip("켜면 길 위의 적을 한 번씩 모두 맞히고, 끄면 첫 적에서 사라진다.")]
+    public bool pierce = true;
+    [Tooltip("날아가는 그림. 오른쪽을 향한 그림을 넣으면 날아가는 방향으로 돌아간다. 비우면 임시 그림.")]
+    public Sprite sprite;
+
+    /// <summary>개수가 반영된 피해.</summary>
+    public float Damage(float attack, int count) => Mathf.Max(0f, attack) * Mathf.Max(0f, attackRatio) * Mathf.Max(0, count);
+
+    public override void Execute(in ItemProcContext context, int count)
+    {
+        if (context.player == null) return;
+        ItemProjectile.Launch(context.player.gameObject, context.origin, context.direction, Damage(context.player.ATK, count), speed, range, pierce, sprite);
+    }
+
+    private string Way => trigger == ItemBuffTrigger.Dash ? "진행 방향" : "바라보는 방향";
+    protected override string AutoText(int count)
+        => $"{When(trigger)} {Way}으로 투사체 1발 (공격력 {Num(Mathf.Max(0f, attackRatio) * count * 100f)}%{(pierce ? ", 관통" : "")})";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        base.FillTokens(count, tokens);
+        tokens["값"] = Num(Mathf.Max(0f, attackRatio) * count * 100f);
+        tokens["1개값"] = Num(Mathf.Max(0f, attackRatio) * 100f);
+    }
+    public override string TokenHelp => "{값} 개수 반영 공격력 비율(%) · {1개값} 1개당 비율(%) · " + base.TokenHelp;
 }

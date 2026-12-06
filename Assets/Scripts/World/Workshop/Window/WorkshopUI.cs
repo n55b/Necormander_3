@@ -608,9 +608,16 @@ internal sealed class WorkshopRightClick : MonoBehaviour, IPointerClickHandler
     }
 }
 
-// A white blinking bar after the character at the caret, sized to the box (single line) or the glyph line.
+// A white blinking bar after the character at the caret, one text line tall wherever it is: in an empty box, at the
+// start, while an IME composes (한글 조합) and after a line break. It used to fall back to the whole box height when
+// no glyph stood before it, which made it as tall as a two-line box.
 internal sealed class WorkshopCaret : MonoBehaviour
 {
+    // TMP keeps the length of the text being composed private; the box already shows it after the caret, so the caret
+    // goes after it. Without the property (another TMP version) the caret stays where Unity puts the insertion point.
+    private static readonly System.Reflection.PropertyInfo CompositionLength = typeof(TMP_InputField).GetProperty("compositionLength",
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+
     private TMP_InputField field;
     private RectTransform bar;
     private int lastPosition = -1;
@@ -622,52 +629,72 @@ internal sealed class WorkshopCaret : MonoBehaviour
         bar.gameObject.SetActive(false);
     }
 
+    // Read by the self check: the bar's rect in the box's local space, null while it is not drawn.
+    internal Rect? CheckBar => bar != null && bar.gameObject.activeSelf
+        ? new Rect(bar.anchoredPosition - bar.sizeDelta * .5f, bar.sizeDelta) : (Rect?)null;
+
+    private static int Composing(TMP_InputField input)
+    {
+        try { return CompositionLength != null ? Mathf.Max(0, (int)CompositionLength.GetValue(input)) : 0; }
+        catch (Exception) { return 0; }
+    }
+
     private void LateUpdate()
     {
         if (field == null || bar == null) return;
         bool show = field.isFocused && field.selectionAnchorPosition == field.selectionFocusPosition;
         if (!show) { bar.gameObject.SetActive(false); lastPosition = -1; return; }
-        int position = Mathf.Clamp(field.stringPosition, 0, field.text.Length);
+        int position = Mathf.Clamp(field.stringPosition, 0, field.text.Length) + Composing(field);
         if (position != lastPosition) { lastPosition = position; blinkStart = Time.unscaledTime; }
         bool on = (Time.unscaledTime - blinkStart) % 1.06f < .6f;
         bar.gameObject.SetActive(on);
         if (!on) return;
+        Place(position);
+    }
 
+    private void Place(int position)
+    {
         var text = field.textComponent;
         var box = (RectTransform)field.transform;
         var info = text.textInfo;
-        float x; float? top = null, bottom = null;
+        Vector3 Local(Vector3 point) => box.InverseTransformPoint(text.transform.TransformPoint(point));
         int count = info?.characterCount ?? 0;
-        if (count == 0 || position == 0 || info == null)
+        position = Mathf.Min(position, count);
+        var area = text.rectTransform.rect;
+        float x = Local(new Vector3(area.xMin + text.margin.x, 0, 0)).x + 1;
+        int lineNumber = 0;
+        if (count > 0 && position == 0) { x = Local(info.characterInfo[0].bottomLeft).x; lineNumber = info.characterInfo[0].lineNumber; }
+        else if (count > 0)
         {
-            var r = text.rectTransform.rect;
-            x = box.InverseTransformPoint(text.transform.TransformPoint(new Vector3(r.xMin + text.margin.x, 0, 0))).x + 1;
-            if (count > 0 && info != null) x = box.InverseTransformPoint(text.transform.TransformPoint(info.characterInfo[0].bottomLeft)).x;
-        }
-        else
-        {
-            var character = info.characterInfo[Mathf.Min(position, count) - 1];
-            x = box.InverseTransformPoint(text.transform.TransformPoint(new Vector3(character.xAdvance, 0, 0))).x + 1;
-            if (field.lineType != TMP_InputField.LineType.SingleLine && character.lineNumber < info.lineCount)
+            var character = info.characterInfo[position - 1];
+            lineNumber = character.lineNumber;
+            // After a line break the caret starts the next line.
+            if (character.character == '\n' && lineNumber + 1 < info.lineCount)
             {
-                // The tallest glyph on the caret's line, so a full stop at the end does not shrink the caret.
-                var line = info.lineInfo[character.lineNumber];
-                float lineTop = float.MinValue, lineBottom = float.MaxValue;
-                for (int i = line.firstCharacterIndex; i <= line.lastCharacterIndex && i < count; i++)
-                {
-                    var glyph = info.characterInfo[i];
-                    if (!glyph.isVisible) continue;
-                    lineTop = Mathf.Max(lineTop, glyph.topLeft.y); lineBottom = Mathf.Min(lineBottom, glyph.bottomLeft.y);
-                }
-                if (lineTop > lineBottom)
-                {
-                    top = box.InverseTransformPoint(text.transform.TransformPoint(new Vector3(0, lineTop, 0))).y + 1;
-                    bottom = box.InverseTransformPoint(text.transform.TransformPoint(new Vector3(0, lineBottom, 0))).y - 1;
-                }
+                // Same x as the caret at the very start: the left of what follows on the new line (TMP keeps an end marker there).
+                lineNumber++;
+                if (position < count) x = Local(info.characterInfo[position].bottomLeft).x;
             }
+            else x = Local(new Vector3(character.xAdvance, 0, 0)).x + 1;
         }
+
+        // One line tall: the line's ascender to descender, widened to any glyph on that line that reaches past them
+        // (a fallback face). Without line data (nothing laid out yet) it keeps the old box-sized bar.
         var rect = box.rect;
-        float high = top ?? rect.yMax - 3, low = bottom ?? rect.yMin + 3;
+        float high = rect.yMax - 3, low = rect.yMin + 3;
+        if (info != null && lineNumber < info.lineCount)
+        {
+            var line = info.lineInfo[lineNumber];
+            float top = line.ascender, bottom = line.descender;
+            for (int i = line.firstCharacterIndex; i <= line.lastCharacterIndex && i < count; i++)
+            {
+                var glyph = info.characterInfo[i];
+                if (!glyph.isVisible) continue;
+                top = Mathf.Max(top, glyph.topLeft.y); bottom = Mathf.Min(bottom, glyph.bottomLeft.y - 1);
+            }
+            if (top > bottom) { high = Local(new Vector3(0, top, 0)).y + 1; low = Local(new Vector3(0, bottom, 0)).y; }
+        }
+        high = Mathf.Min(high, rect.yMax - 1); low = Mathf.Max(low, rect.yMin + 1);
         x = Mathf.Clamp(x, rect.xMin + 2, rect.xMax - 2);
         bar.anchoredPosition = new Vector2(Mathf.Round(x) + .5f, (high + low) * .5f);
         bar.sizeDelta = new Vector2(1, Mathf.Max(6, high - low));

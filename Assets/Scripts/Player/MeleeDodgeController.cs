@@ -49,6 +49,8 @@ public class MeleeDodgeController : MonoBehaviour
     private bool _isDashing;
     private float _dashTimeLeft;
     private Vector2 _dashDir;
+    /// <summary>마지막 대시의 실제 방향(입력 방향, 없으면 바라보는 방향, 벽에 막히면 실제 이동 방향). OnDodgeStarted 때 이미 정해져 있다.</summary>
+    public Vector2 DashDirection => _dashDir;
     private Vector2 _dashEndPosition;
     private Vector2 _dashStartPosition;
     private float _dashTravelDuration;

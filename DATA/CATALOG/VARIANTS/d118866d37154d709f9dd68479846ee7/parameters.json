@@ -1,0 +1,7 @@
+{
+  "description": "상태이상 지속시간 +2.5%",
+  "shopDescription": "",
+  "icon": "",
+  "tier": "Tier4",
+  "effects/@66aa5fdb2466/bonus": "0.025"
+}

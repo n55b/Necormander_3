@@ -63,6 +63,10 @@ public static class ItemAuthoring
     // 수치 칸의 표시 배율과 단위: 저장 0.04 ↔ 표시 4. 게임 문구(ItemStatEffect.AutoText)와 같은 판정이다.
     public static (float scale, string unit) StatUnit(ItemStatEffect e) =>
         (e.ScalesToPercent ? 100f : 1f, e.ShowsPercentSign ? (e.isPercent ? "%" : "%p") : null);
+    public static (float scale, string unit) StatUnit(ItemTriggerBuffEffect e) =>
+        (e.ScalesToPercent ? 100f : 1f, e.ShowsPercentSign ? (e.isPercent ? "%" : "%p") : null);
+    // 조건부 능력치의 능력치 칸: 시간제로 쓰지 않는 능력치가 먼저, 그다음 보정 방식.
+    public static string TriggerStatReason(StatType stat, bool percent) => ItemTriggerBuffEffect.StatBlockReason(stat) ?? StatReason(stat, percent);
 
     private static IReadOnlyList<(Type type, string name, string help)> effectTypes;
     // [ItemEffectInfo]가 있는 비추상 파생 타입, 이름순. 새 효과 클래스는 속성만 달면 '효과 추가' 목록에 나온다.
@@ -116,6 +120,19 @@ public static class ItemAuthoring
             }
             if (e is ItemStatEffect s && StatReason(s.statType, s.isPercent) is string reason)
                 list.Add(new Warning(EffectPath(e) + "/isPercent", "보정 방식이 무시됨", reason));
+            if (e is ItemProjectileEffect pe && pe.attackRatio <= 0f)
+                list.Add(new Warning(EffectPath(e) + "/attackRatio", "투사체 피해 0", "피해(공격력 비율)가 0이라 투사체가 맞아도 피해가 없습니다."));
+            if (e is ItemHitBlockEffect hb && hb.trigger != ItemBuffTrigger.RoomEnter)
+                list.Add(new Warning(EffectPath(e) + "/trigger", "피격 무효 계기 확인", "피격 무효는 보통 '방 입장'에 씁니다. '" + ItemTriggerBuffEffect.TriggerText(hb.trigger) + "' 계기라면 그때마다 횟수가 다시 채워집니다. 의도한 것인지 확인하세요."));
+            if (e is ItemTriggerBuffEffect tb)
+            {
+                if (ItemTriggerBuffEffect.StatBlockReason(tb.statType) is string blocked)
+                    list.Add(new Warning(EffectPath(e) + "/statType", "조건부로 쓰지 않는 능력치", blocked + " 이 효과는 게임에서 무시됩니다."));
+                else if (StatReason(tb.statType, tb.isPercent) is string tbReason)
+                    list.Add(new Warning(EffectPath(e) + "/isPercent", "보정 방식이 무시됨", tbReason));
+                if (tb.duration <= 0f)
+                    list.Add(new Warning(EffectPath(e) + "/duration", "지속 시간 0", "지속 시간이 0초라 버프가 켜지지 않습니다."));
+            }
             if (!string.IsNullOrWhiteSpace(e.displayText))
                 foreach (Match m in Token.Matches(e.Describe(1)))
                     list.Add(new Warning(EffectPath(e) + "/displayText", "모르는 치환어 " + m.Value, $"표시 문구에 알 수 없는 치환어 {m.Value}가 있습니다. 쓸 수 있는 치환어: {e.TokenHelp}"));

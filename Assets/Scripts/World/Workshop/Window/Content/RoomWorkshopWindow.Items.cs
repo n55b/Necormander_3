@@ -300,7 +300,7 @@ public sealed partial class RoomWorkshopWindow
             if(shop!=null)
             {
                 var row=WorkshopUI.Box(detail,"상점 진열",0,y,DetailW-6,24,Color.clear);
-                var label=WorkshopUI.Label(row.transform,"상점 진열",0,0,118,22,10);
+                var label=WorkshopUI.Label(row.transform,"상점 진열",2,0,116,22,10);
                 if(d.files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal))) label.color=WorkshopUI.Mint;
                 WorkshopUI.Toggle(row.transform,"값",120,1,90,InShop,on=>Safe(()=>{
                     DraftStore.Edit(d,(files,_)=>ProjectStructure.SetMember(files,item,shop,"itemPool",on)); Draw(page);
@@ -314,8 +314,13 @@ public sealed partial class RoomWorkshopWindow
             if(growth!=null)
             {
                 var row=WorkshopUI.Box(detail,"시작 아이템",0,y,DetailW-6,24,Color.clear);
-                WorkshopUI.Label(row.transform,"시작 아이템",0,0,118,22,10);
-                if(growth.startingItem==item) WorkshopUI.Label(row.transform,"새 게임에 1개 지급",120,0,176,22,8);
+                WorkshopUI.Label(row.transform,"시작 아이템",2,0,116,22,10);
+                if(growth.startingItem==item)
+                {
+                    // 잘못 지정했을 때 되돌릴 수 있게 [해제]를 둔다. 해제하면 새 게임은 시작 아이템 없이 시작한다. 장비에는 해제가 없다(시작 장비는 늘 있어야 한다).
+                    WorkshopUI.Label(row.transform,"새 게임에 1개 지급",120,0,110,22,8);
+                    WorkshopUI.Button(row.transform,"해제",234,1,62,20,()=>Safe(ClearStartingItem),false,"시작 아이템 해제");
+                }
                 else WorkshopUI.Button(row.transform,"시작 아이템으로",120,1,110,20,()=>Safe(()=>MakeStartingItem(e)),false,"시작 아이템");
                 y+=24;
             }
@@ -350,13 +355,21 @@ public sealed partial class RoomWorkshopWindow
         y+=22;
         if(!string.IsNullOrEmpty(info.help)) y=Note(detail,y,info.help.Split(new[]{". "},StringSplitOptions.None)[0].TrimEnd('.')+".");
         static string Short(string label)=>label.Contains(" · ") ? label.Substring(label.LastIndexOf(" · ",StringComparison.Ordinal)+3) : label;
-        foreach(var f in d.fields.Where(f=>f.path.StartsWith(prefix+"/",StringComparison.Ordinal)).ToArray())
+        // 계기 칸을 맨 위에: 발동 효과는 계기가 바탕 클래스에 있어 반사 순서로는 행동 칸 뒤에 온다.
+        foreach(var f in d.fields.Where(f=>f.path.StartsWith(prefix+"/",StringComparison.Ordinal)).OrderBy(f=>f.path==prefix+"/trigger" ? 0 : 1).ToArray())
         {
             string leaf=f.path.Substring(prefix.Length+1);
             if(leaf is "label" or "displayText") continue;
             Func<(float,string)> unit=null; Func<int,string> blocked=null;
             if(effect is ItemStatEffect && leaf=="value") unit=()=>Live() is ItemStatEffect s ? ItemAuthoring.StatUnit(s) : (1f,null);
             if(effect is ItemRoomClearHealEffect && leaf=="value") unit=()=>On(V("isPercent")) ? (100f,"%") : (1f,null);
+            // 조건부 능력치: 수치 칸은 능력치 보정과 같은 단위, 능력치 칸은 시간제로 쓰지 않는 능력치(최대 체력 등)와 보정 방식이 맞지 않는 능력치를 막는다.
+            if(effect is ItemTriggerBuffEffect && leaf=="value") unit=()=>Live() is ItemTriggerBuffEffect tb ? ItemAuthoring.StatUnit(tb) : (1f,null);
+            if(effect is ItemTriggerBuffEffect && leaf=="statType")
+            {
+                var statNames=Enum.GetNames(typeof(StatType));
+                blocked=i=>ItemAuthoring.TriggerStatReason((StatType)Enum.Parse(typeof(StatType),statNames[i]),On(V("isPercent")));
+            }
             if(effect is ItemStatEffect && leaf=="statType")
             {
                 var names=Enum.GetNames(typeof(StatType));
@@ -390,29 +403,52 @@ public sealed partial class RoomWorkshopWindow
         card.sizeDelta=new Vector2(DetailW-6,y-top+2);
         return y+6;
     }
+    // 효과 종류 고르기. 상자는 화면(360) 안 가운데에 두고 최대 높이 320, 종류가 많으면 안쪽 목록이 세로로 스크롤된다(휠 한 칸 = 22px).
+    // 행: 이름 버튼(18, id "효과 종류/<이름>") + 설명(Micro 8, 끝까지 줄바꿈). 효과 종류가 늘어도 레이아웃을 고칠 필요가 없다.
+    private const int EffectMenuW=320, EffectMenuMaxH=320, EffectMenuPad=4, EffectHelpW=300;
     private void OpenEffectTypes(DraftStore.Draft d,ItemSO item)
     {
         var types=ItemAuthoring.EffectTypes;
-        var box=WorkshopUI.Frame(WorkshopUI.Overlay(content,"효과 종류 선택"),"효과 종류",160,40,320,12+types.Count*34).rectTransform;
+        var overlay=WorkshopUI.Overlay(content,"효과 종류 선택");
+        // 설명 높이를 먼저 잰다(비트맵 글꼴 크기는 그리기 직전에 정해지므로 재기 전에 적용한다).
+        var probe=WorkshopUI.Label(overlay,types.Count>0 ? types[0].help : "",0,0,EffectHelpW,0,8);
+        probe.textWrappingMode=TextWrappingModes.Normal;
+        probe.GetComponent<PixelText>().PrepareForRender();
+        var helpH=types.Select(t=>string.IsNullOrEmpty(t.help) ? 0 : Mathf.CeilToInt(probe.GetPreferredValues(t.help,EffectHelpW,0).y)).ToArray();
+        probe.gameObject.SetActive(false); UnityEngine.Object.Destroy(probe.gameObject);
+        int RowH(int i)=>19+helpH[i]+6;
+        int total=2; for(int i=0;i<types.Count;i++) total+=RowH(i);
+        int boxH=Mathf.Min(EffectMenuMaxH,total+EffectMenuPad*2);
+        int boxY=Mathf.Max(20,(PixelViewport.Height-boxH)/2);
+        var box=WorkshopUI.Frame(overlay,"효과 종류",160,boxY,EffectMenuW,boxH).rectTransform;
+        int viewW=EffectMenuW-EffectMenuPad*2;
+        var list=WorkshopUI.Scroll(box,"효과 종류 목록",EffectMenuPad,EffectMenuPad,viewW,boxH-EffectMenuPad*2,null,out _);
+        int y=2;
         for(int i=0;i<types.Count;i++)
         {
             var t=types[i];
-            WorkshopUI.Button(box,t.name,8,8+i*34,304,18,()=>Safe(()=>{
+            WorkshopUI.Button(list,t.name,2,y,viewW-6,18,()=>Safe(()=>{
                 WorkshopUI.CloseOverlay();
                 DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,item,"effects",t.type));
                 Draw(page);
             }),false,"효과 종류/"+t.name);
-            WorkshopUI.Label(box,t.help,10,27+i*34,300,12,8).overflowMode=TextOverflowModes.Truncate;
+            if(helpH[i]>0)
+            {
+                var help=WorkshopUI.Label(list,t.help,4,y+19,EffectHelpW,helpH[i],8);
+                help.textWrappingMode=TextWrappingModes.Normal; help.overflowMode=TextOverflowModes.Overflow; help.alignment=TextAlignmentOptions.TopLeft;
+            }
+            y+=RowH(i);
         }
+        WorkshopUI.SetContentHeight(list,y);
     }
-    // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
+    // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다(e가 null이면 비운다). 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
     private void SaveGrowthStart(string path,Entry e)
     {
         var growth=ItemGrowth;
         var entry=EnsureCatalog().FirstOrDefault(x=>x.source==growth) ?? throw new InvalidOperationException("성장 레지스트리를 찾을 수 없습니다.");
         var g=DraftStore.Open(entry);
         if(g.Dirty) throw new InvalidOperationException("성장 레지스트리에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
-        DraftStore.Set(g,g.byPath[path],e.id);
+        DraftStore.Set(g,g.byPath[path],e?.id ?? "");
         DraftStore.Save(g);
     }
     private void MakeStartingItem(Entry e)
@@ -420,6 +456,12 @@ public sealed partial class RoomWorkshopWindow
         SaveGrowthStart("startingItem",e);
         itemRows=null; Draw(page);
         Say("시작 아이템을 바꿨습니다 · 다음 새 게임부터");
+    }
+    private void ClearStartingItem()
+    {
+        SaveGrowthStart("startingItem",null);
+        itemRows=null; Draw(page);
+        Say("시작 아이템을 해제했습니다 · 다음 새 게임부터 시작 아이템 없이 시작합니다");
     }
 
     // 미리보기 열(158×148): 탭 y2 · 본문 y22(82) · 주머니 보유 개수 y106 · 경고 줄 y130.

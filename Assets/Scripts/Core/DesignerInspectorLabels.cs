@@ -298,6 +298,19 @@ ItemRoomClearHealEffect.value|회복량|
 ItemRoomClearHealEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
 ItemRoomEntryShieldEffect.amount|보호막(1개당)|
 ItemDashChargeEffect.copiesPerCharge|몇 개마다 +1|대시 횟수가 1 늘어나는 개수입니다.|개
+ItemStatusDurationEffect.bonus|지속 시간 증가(1개당)|적에게 거는 상태이상의 지속 시간이 늘어납니다. 개수만큼 합산합니다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않습니다.|%|100
+ItemTriggerBuffEffect.trigger|계기|이 일이 일어나면 버프가 켜집니다. 회피는 회피율로 공격이 빗나간 경우(대시 무적 아님), 기본 공격 적중은 평타가 적에게 맞은 경우입니다. 버프 중 다시 일어나면 시간만 새로 잡습니다.
+ItemTriggerBuffEffect.duration|지속 시간|버프가 유지되는 시간입니다. 개수가 늘어도 그대로입니다.|초
+ItemTriggerBuffEffect.statType|능력치|
+ItemTriggerBuffEffect.value|수치|1개당 보정치입니다. 개수만큼 합산하고, 음수면 감소합니다.
+ItemTriggerBuffEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
+ItemProcEffect.trigger|계기|이 일이 일어나면 발동합니다. 방 입장은 새 방에 들어갈 때 1번, 대시는 LShift 대시, 회피는 회피율로 공격이 빗나간 경우입니다.
+ItemHitBlockEffect.charges|무효 횟수|계기마다 다음 피격을 이 횟수만큼 무효로 합니다. 쌓이지 않고 이 값으로 맞춰지며, 상태이상 피해(중독·출혈 틱 등)에는 쓰지 않습니다.|회
+ItemProjectileEffect.attackRatio|피해(공격력 비율)|1개당 피해입니다. 25 = 공격력 25%. 보유 개수만큼 합산하며 치명타는 없습니다.|%|100
+ItemProjectileEffect.speed|속도|날아가는 속도입니다.|유닛/초
+ItemProjectileEffect.range|사거리|날아가는 거리입니다. 벽에 닿으면 먼저 멈춥니다.|유닛
+ItemProjectileEffect.pierce|관통|켜면 길 위의 적을 한 번씩 모두 맞히고, 끄면 첫 적에서 사라집니다.
+ItemProjectileEffect.sprite|그림|날아가는 그림입니다. 오른쪽을 향한 그림을 넣으면 날아가는 방향으로 돌아갑니다. 비우면 임시 그림을 씁니다.
 MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
 EnemyMinionDataSO.maxHP|최대 체력||체력
 EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해

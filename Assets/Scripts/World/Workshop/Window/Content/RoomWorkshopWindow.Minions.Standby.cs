@@ -35,7 +35,7 @@ public sealed partial class RoomWorkshopWindow
         y=Note(detail,y+24,"효과마다 휘두르기 1회마다 따로 추첨합니다(여러 개가 함께 붙을 수 있음)\n현현 효과를 쓸지는 플레이어 화면 · 상태이상 수치는 상태이상 화면");
         Section(detail,ref y,"일괄");
         var row=WorkshopUI.Box(detail,"일괄 확률",0,y,DetailW-6,24,Color.clear);
-        WorkshopUI.Label(row.transform,"일괄 확률",0,0,118,22,10);
+        WorkshopUI.Label(row.transform,"일괄 확률",2,0,116,22,10);
         WorkshopUI.Stepper(row.transform,null,120,1,90,()=>standbyBulkInput,v=>standbyBulkInput=v,1,0,100);
         WorkshopUI.Label(row.transform,"%",212,0,24,22,10);
         HintOn(WorkshopUI.Button(row.transform,"미리보기",238,1,58,20,()=>Safe(()=>{ standbyBulk=standbyBulkInput; Draw(page); }),false,"일괄 미리보기"),

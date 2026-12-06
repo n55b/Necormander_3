@@ -197,7 +197,7 @@ public sealed partial class RoomWorkshopWindow
         if(ItemGrowth is GrowthRegistrySO growth && !Removed(e))
         {   // '시작 장비' 줄: 시작 장비면 안내, 아니면 [시작 장비로](성장 레지스트리 문서를 바로 저장). 삭제 표시된 장비는 숨긴다.
             var row=WorkshopUI.Box(detail,"시작 장비",0,y,DetailW-6,24,Color.clear);
-            WorkshopUI.Label(row.transform,"시작 장비",0,0,118,22,10);
+            WorkshopUI.Label(row.transform,"시작 장비",2,0,116,22,10);
             if(growth.startingEquipment==eq) WorkshopUI.Label(row.transform,"새 게임에 이 장비로 시작",120,0,176,22,8);
             else WorkshopUI.Button(row.transform,"시작 장비로",120,1,110,20,()=>Safe(()=>MakeStartingEquipment(e)),false,"시작 장비");
             y+=24;
@@ -230,7 +230,7 @@ public sealed partial class RoomWorkshopWindow
         var parents=UpgradeParents(e);
         int lines=(start ? 1 : 0)+parents.Length, height=Math.Max(1,lines)*18+4, line=0;
         var row=WorkshopUI.Box(detail,"강화 전",0,y,DetailW-6,height,Color.clear);
-        WorkshopUI.Label(row.transform,"얻는 길",0,0,118,18,10);
+        WorkshopUI.Label(row.transform,"얻는 길",2,0,116,18,10);
         if(start) WorkshopUI.Label(row.transform,"시작 장비 · 새 게임에 지급",120,18*line++,176,18,8);
         foreach(var parent in parents)
             WorkshopTip.Clipped(WorkshopUI.Button(row.transform,ContentTitle(parent)+" 열기",120,18*line++,176,16,()=>Safe(()=>OpenEquipment(parent.Document)),false,"강화 전/"+parent.Document));

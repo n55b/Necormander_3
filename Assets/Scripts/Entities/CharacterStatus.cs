@@ -114,6 +114,27 @@ public class CharacterStatus : MonoBehaviour
     }
 
     private bool IsEnemyTarget => _stat != null && _stat.IsEnemy;
+    // 아이템 지속 시간 증가가 닿는 상태이상. 경직은 '기절 시간 증가'가 묻지 않게 따로 둔 상태이고, 약점 노출은 취약이 터진 결과다.
+    internal static bool ItemDurationApplies(StatusType type) => type != StatusType.Hitstun && type != StatusType.Exposed && type != StatusType.None;
+
+    /// <summary>
+    /// 걸 지속 시간을 정한다(장면 없이 부를 수 있어 자체 검사가 쓴다).
+    /// 0 이하면 타입별 기본값. 적에게 거는 것(enemyTarget)은 아이템 합 itemBonus 만큼 x (1 + itemBonus) — 경직·약점 노출·bypassLimits 는 제외.
+    /// 기절 상한: 명시한 값은 예전처럼 0.5~2초로 자른다. 기본값은 그대로 두되, 아이템으로 늘어난 몫만 2초에서 멈춘다.
+    /// </summary>
+    internal static float ResolveDuration(StatusType type, float duration, bool bypassLimits, bool enemyTarget, float itemBonus)
+    {
+        bool given = duration > 0f;
+        if (!given) duration = StatusRules.DefaultDuration(type);
+        float baseDuration = duration;
+        if (!bypassLimits && enemyTarget && ItemDurationApplies(type)) duration *= 1f + Mathf.Max(0f, itemBonus);
+        if (type == StatusType.Stun && !bypassLimits)
+        {
+            if (given) duration = Mathf.Clamp(duration, StatusRules.STUN_MIN, StatusRules.STUN_MAX);
+            else if (duration > baseDuration) duration = Mathf.Max(baseDuration, Mathf.Min(duration, StatusRules.STUN_MAX));
+        }
+        return duration;
+    }
 
     private void Update()
     {
@@ -314,8 +335,10 @@ public class CharacterStatus : MonoBehaviour
 
         // 타입별 기본 지속시간. 기절만, 소스가 명시한 값을 0.5~2초로 clamp 한다.
         // (bypassLimits = 자초한 그로기는 clamp 대상이 아니다 — ApplyFixedStun 주석 참조)
-        if (duration <= 0f) duration = StatusRules.DefaultDuration(type);
-        else if (type == StatusType.Stun && !bypassLimits) duration = Mathf.Clamp(duration, StatusRules.STUN_MIN, StatusRules.STUN_MAX);
+        // [아이템 '상태이상 지속 시간 증가'] 적에게 거는 것만 x (1 + 주머니 합). 규칙은 ResolveDuration.
+        bool enemyTarget = IsEnemyTarget;
+        float itemBonus = enemyTarget && ItemPouch.Instance != null ? ItemPouch.Instance.StatusDurationBonus() : 0f;
+        duration = ResolveDuration(type, duration, bypassLimits, enemyTarget, itemBonus);
 
         // 이번 호출로 '새로' 걸린 것인지. 재적중(지속시간 갱신)에는 텍스트를 안 띄운다 —
         // 다단히트 스킬이 1초에 다섯 번 갱신하면 "빙결!"이 다섯 번 겹쳐 뜬다.

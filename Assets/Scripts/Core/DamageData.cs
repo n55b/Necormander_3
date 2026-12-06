@@ -48,7 +48,8 @@ public enum DamageCategory
     [UnityEngine.InspectorName("적 소환수")] EnemyMinion,    // 적 일반
     [UnityEngine.InspectorName("적 엘리트")] EnemyElite,     // 적 엘리트
     [UnityEngine.InspectorName("적 보스")] EnemyBoss,      // 적 보스
-    [UnityEngine.InspectorName("적 디버프")] EnemyDebuff     // 적발 상태이상 (지금은 없지만 예약)
+    [UnityEngine.InspectorName("적 디버프")] EnemyDebuff,    // 적발 상태이상 (지금은 없지만 예약)
+    [UnityEngine.InspectorName("아이템")] Item            // 아이템이 낸 피해(발동: 투사체 등). 치명타가 없고, 평타·스킬 갈래 효과와 아이템의 적중·치명타 계기를 일으키지 않는다(26/12/05)
 }
 
 [System.Serializable]

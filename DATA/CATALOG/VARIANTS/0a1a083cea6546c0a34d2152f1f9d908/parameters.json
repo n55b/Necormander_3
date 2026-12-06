@@ -1,0 +1,10 @@
+{
+  "description": "피격 후 2초동안 공격력 4%",
+  "shopDescription": "",
+  "icon": "",
+  "maxStack": "4",
+  "effects/@d2d69f0ac1d2/trigger": "Hurt",
+  "effects/@d2d69f0ac1d2/statType": "Attack",
+  "effects/@d2d69f0ac1d2/value": "0.04",
+  "effects/@d2d69f0ac1d2/duration": "2"
+}
