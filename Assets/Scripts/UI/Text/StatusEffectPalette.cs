@@ -131,6 +131,9 @@ public class StatusEffectPalette : ScriptableObject
 
     private static StatusEffectPalette _shared;
     private static bool _sharedResolved;
+    // 못 찾은 결과도 기억하므로 도메인 리로드를 끈 플레이 진입에서 다시 찾게 비운다.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetShared() { _shared = null; _sharedResolved = false; }
 
     /// <summary>
     /// 프리팹마다 배선하지 않고 코드에서 바로 집는 공용 팔레트. HitBoxColorConfigSO 와 같은 방식이다 —

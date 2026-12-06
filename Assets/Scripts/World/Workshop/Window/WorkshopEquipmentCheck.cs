@@ -44,7 +44,7 @@ public static class WorkshopEquipmentCheck
         Require(rows.Select(r=>r.name).SequenceEqual(tree.Select(e=>"장비/"+Id(e))) && rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text).SequenceEqual(titles),
             "rows follow the upgrade tree: "+string.Join(" | ",rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text)));
         for(int i=0;i<tree.Length;i++)
-            Require(rows[i].transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==tree[i].icon,"row "+tree[i].name+" shows its icon");
+            Require((rows[i].transform.Find("Icon/Art") is Transform art && art.TryGetComponent(out Image picture) ? picture.sprite : null)==tree[i].icon,"row "+tree[i].name+" shows its icon");
         WorkshopPresentationCheck.RequireScreenPick(window,"장비");
         Require(window.CheckLocation=="게임 콘텐츠 › 장비 › "+gauntlet.equipmentName,"the location reads the equipment ("+window.CheckLocation+")");
         WorkshopStatusCheck.VerifyText("equipment");
@@ -110,7 +110,7 @@ public static class WorkshopEquipmentCheck
         Click("값/ViperSC"); yield return Frames();
         var scHand=hands.Single(a=>a.title=="ViperSC");
         Require(draft.values["handAnimationOverride"]?.ToString()==scHand.key && gauntlet.handAnimationOverride==sc.handAnimationOverride,"picking ViperSC writes its GUID and the live hand");
-        Require(Named("handAnimationOverride").Find("손 미리보기/Fit/Art")?.GetComponent<Image>()?.sprite==scHand.preview,"the hand preview shows the baked ViperSC hand");
+        Require(Named("handAnimationOverride").Find("손 미리보기/Fit/Art") is Transform handArt && handArt.TryGetComponent(out Image handPicture) && handPicture.sprite==scHand.preview,"the hand preview shows the baked ViperSC hand");
         Require(Text("요약 본문").Contains("손 ViperSC"),"the summary names the hand: "+Text("요약 본문"));
         capture?.Invoke("5");
         Press(Child<Button>("handAnimationOverride","원본")); yield return Frames();

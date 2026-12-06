@@ -37,7 +37,7 @@ public static class WorkshopItemCheck
             var item=Item(row.name.Substring("아이템/".Length));
             // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art". 아이콘을 비운 새 아이템(DATA icon "")은 칸이 없다.
             var icon=row.transform.Find("Icon") as RectTransform;
-            Require(icon?.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && (item.icon!=null || ProjectContentVariants.IsVariant(item)),"row "+item.name+" shows its icon");
+            Require((icon?.Find("Art") is Transform art && art.TryGetComponent(out Image picture) ? picture.sprite : null)==item.icon && (item.icon!=null || ProjectContentVariants.IsVariant(item)),"row "+item.name+" shows its icon");
             Require(icon==null || icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }

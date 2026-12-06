@@ -252,7 +252,7 @@ public class PlayerSkillController : MonoBehaviour
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
-            var health = enemy.GetComponent<CharacterHealth>() ?? enemy.GetComponentInParent<CharacterHealth>();
+            var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
             if (health != null && health.IsDead) continue;
             float d = ((Vector2)enemy.transform.position - me).sqrMagnitude;
             if (d > sqr) continue;
@@ -326,7 +326,7 @@ public class PlayerSkillController : MonoBehaviour
         foreach (var enemy in CharacterStatus.ActiveEnemies)
         {
             if (enemy == null) continue;
-            var health = enemy.GetComponent<CharacterHealth>() ?? enemy.GetComponentInParent<CharacterHealth>();
+            var health = enemy.TryGetComponent(out CharacterHealth own) ? own : enemy.GetComponentInParent<CharacterHealth>();
             if (health != null && health.IsDead) continue;
             targets.Add(enemy.transform);
         }

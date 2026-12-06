@@ -12,6 +12,9 @@ public sealed class WorkshopRoom
     [Serializable] public sealed class Piece
     {
         public string id, catalog, source;
+        // 원본 배치물(source)을 처음 고칠 때 그 자리에 있던 오브젝트 이름. id가 형제 순서 경로라 원본 방이 바뀌면
+        // 같은 경로가 다른 오브젝트를 가리킬 수 있다. 초안 목록(WorkshopDrafts.List)이 판이 다를 때 이 이름으로 대조한다. 옛 파일은 null.
+        public string sourceName;
         public Vector3 local;
         public bool removed;
     }
@@ -94,7 +97,8 @@ public sealed class WorkshopRoom
     // 이 문서가 방에 주는 카메라 설정: 자기 편집이 있으면 그것, 없으면 원본 프리팹의 것.
     internal (bool useBox, Rect box) CameraFor(RoomInstance basis) =>
         cameraEdited ? (cameraUseBox, cameraBox) : basis != null ? (basis.useCameraBox, basis.cameraBox) : (false, default);
-    private static bool ValidPoint(Vector3 p) => Mathf.Abs(p.x)<=512 && Mathf.Abs(p.y)<=512 && Mathf.Abs(p.z)<=10;
+    // 편집 범위(±512). 클릭·붙여넣기·끌기·방향키가 같은 규칙을 쓴다(RoomWorkshopWindow.PlaceProblem).
+    internal static bool ValidPoint(Vector3 p) => Mathf.Abs(p.x)<=512 && Mathf.Abs(p.y)<=512 && Mathf.Abs(p.z)<=10;
 
     internal static bool ValidStyle(Matrix4x4 matrix, Color color)
     {

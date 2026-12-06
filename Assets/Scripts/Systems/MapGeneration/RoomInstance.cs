@@ -230,7 +230,7 @@ public class RoomInstance : MonoBehaviour
 
             if (centerTriggerObj != null)
             {
-                var triggerComp = centerTriggerObj.GetComponent<RoomCombatTrigger>() ?? centerTriggerObj.AddComponent<RoomCombatTrigger>();
+                if (!centerTriggerObj.TryGetComponent(out RoomCombatTrigger triggerComp)) triggerComp = centerTriggerObj.AddComponent<RoomCombatTrigger>();
                 triggerComp.Init(this);
             }
         }

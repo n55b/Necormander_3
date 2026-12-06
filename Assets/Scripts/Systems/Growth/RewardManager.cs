@@ -35,6 +35,9 @@ public class RewardManager : MonoBehaviour
         Debug.Log("<color=cyan>[RewardManager]</color> Initialized.");
     }
 
+    // 파괴된 주인을 정적 칸에 남기지 않는다(GameManager.OnDestroy와 같은 규약).
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
     public void RequestClearReward(RoomType type)
     {
         // 증강 방은 '일반 전투 방 + 증강'이다. 그래서 기본 보상(골드)을 일반 방과 똑같이 받고,

@@ -113,16 +113,18 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     /// 하나만으로는 <b>항상 null</b> 이었다 — 등급 판정이 죽어 있던 진짜 이유가 이것이다.
     /// 부모·자식 양방향으로 찾는다(프로젝트의 IDamageable 탐색과 같은 순서).
     /// </summary>
+    // 첫 고리는 TryGetComponent다. 에디터의 GetComponent<T>()는 없을 때 가짜 null을 돌려줘
+    // ??가 부모·자식 탐색으로 넘어가지 않는다(에디터만 등급·회피·공격 스탯이 빠졌다).
     private static CharacterStatus ResolveStatus(GameObject attacker)
-        => attacker.GetComponent<CharacterStatus>()
-        ?? attacker.GetComponentInParent<CharacterStatus>()
+        => attacker.TryGetComponent(out CharacterStatus own) ? own
+        : attacker.GetComponentInParent<CharacterStatus>()
         ?? attacker.GetComponentInChildren<CharacterStatus>(true);
 
     /// <summary>공격자 오브젝트의 CharacterStat. 위 ResolveStatus 와 같은 이유로 자식까지 본다
     /// (루트만 보면 플레이어·적 모두 null 이라 명중/회피 판정과 공격 스탯이 통째로 빠졌다).</summary>
     private static CharacterStat ResolveStat(GameObject attacker)
-        => attacker.GetComponent<CharacterStat>()
-        ?? attacker.GetComponentInParent<CharacterStat>()
+        => attacker.TryGetComponent(out CharacterStat own) ? own
+        : attacker.GetComponentInParent<CharacterStat>()
         ?? attacker.GetComponentInChildren<CharacterStat>(true);
 
     /// <summary>

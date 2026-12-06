@@ -720,7 +720,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         GameObject fillMark = CreateFallbackCircle(land, 0f, new Color(1f, 0.35f, 0f, 0.25f));
 
         // 잔상은 체공 내내. (창은 자동 만료 — 슈퍼아머라 넉백 오발동 없음)
-        entity.GetComponent<DashAfterimage>()?.BeginDash(airTime + 0.3f);
+        if (entity.TryGetComponent(out DashAfterimage afterimage)) afterimage.BeginDash(airTime + 0.3f);
 
         try
         {
@@ -872,7 +872,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         float chargeSpeed = entity.Stats.MOVESPEED * normalChargeSpeedMultiplier;
 
         // [잔상] 일반 돌진 동안만 잔상 방출 윈도우 오픈
-        entity.GetComponent<DashAfterimage>()?.BeginDash(normalChargeMaxDuration + 0.5f);
+        if (entity.TryGetComponent(out DashAfterimage afterimage)) afterimage.BeginDash(normalChargeMaxDuration + 0.5f);
         PolishFeedback.Play(FeedbackCue.ChargeStart, entity.transform.position, dir);
 
         float elapsed = 0f;
@@ -1136,7 +1136,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         float maxDuration = Mathf.Max(0.01f, wallChargeMaxDuration);
 
         // [잔상] 패턴1 강한 돌진 동안만 잔상 방출 윈도우 오픈
-        entity.GetComponent<DashAfterimage>()?.BeginDash(maxDuration + 0.5f);
+        if (entity.TryGetComponent(out DashAfterimage afterimage)) afterimage.BeginDash(maxDuration + 0.5f);
         PolishFeedback.Play(FeedbackCue.ChargeStart, entity.transform.position, chargeDir);
 
         float elapsed = 0f;

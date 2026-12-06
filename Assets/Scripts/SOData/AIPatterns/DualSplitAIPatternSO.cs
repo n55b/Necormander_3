@@ -122,7 +122,7 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
                 Debug.LogWarning($"<color=red>[DualSplit]</color> Failed to find any RoomInstance to register {obj.name}!");
             }
         }
-        obj.GetComponent<AstroNuts.Monsters.MonsterDeathHandler>()?.BeginSpawnPositionTrace(spawnPos);
+        if (obj.TryGetComponent(out AstroNuts.Monsters.MonsterDeathHandler death)) death.BeginSpawnPositionTrace(spawnPos);
         return obj;
     }
 

@@ -143,7 +143,7 @@ public class PlayerStateUI : MonoBehaviour
         shownSwapTenths = int.MinValue;
         if (playerHealth != null)
         {
-            var motion = GetComponent<CombatHudMotion>() ?? gameObject.AddComponent<CombatHudMotion>();
+            if (!TryGetComponent(out CombatHudMotion motion)) motion = gameObject.AddComponent<CombatHudMotion>();
             if (motionGroups != null)
                 for (int i = 0; i < motionGroups.Length; i++) HudMotionElement.Attach(motionGroups[i], i * .71f);
             if (idleGroups != null)

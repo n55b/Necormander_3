@@ -218,8 +218,8 @@ public class MinionActionSkillSO : MinionSkillSO
             bool hasInvokedKeyword = false;
             System.Action<CharacterHealth> onHit = (health) =>
             {
-                var stat = health.GetComponent<CharacterStat>()
-                    ?? health.GetComponentInParent<CharacterStat>()
+                var stat = health.TryGetComponent(out CharacterStat own) ? own
+                    : health.GetComponentInParent<CharacterStat>()
                     ?? health.GetComponentInChildren<CharacterStat>();
                 if (stat == null) return;
                 if (!hasInvokedKeyword)
@@ -268,8 +268,8 @@ public class MinionActionSkillSO : MinionSkillSO
                     if (health == null || health.IsDead) return;
                     info.impactPulse++;
                     health.GetDamage(info);
-                    var stat = health.GetComponent<CharacterStat>()
-                        ?? health.GetComponentInParent<CharacterStat>()
+                    var stat = health.TryGetComponent(out CharacterStat own) ? own
+                        : health.GetComponentInParent<CharacterStat>()
                         ?? health.GetComponentInChildren<CharacterStat>();
                     if (stat != null) ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, dirFromPlayer);
                 });

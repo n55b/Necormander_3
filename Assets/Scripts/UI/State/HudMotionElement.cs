@@ -50,7 +50,7 @@ public sealed class HudMotionElement : MonoBehaviour
     public static void Attach(RectTransform target, float phase, Motion behavior = Motion.Responsive)
     {
         if (target == null) return;
-        var item = target.GetComponent<HudMotionElement>() ?? target.gameObject.AddComponent<HudMotionElement>();
+        if (!target.TryGetComponent(out HudMotionElement item)) item = target.gameObject.AddComponent<HudMotionElement>();
         item.Behavior = behavior;
         item.Phase = phase;
         item.Response = .86f + .18f * Mathf.Cos(phase);

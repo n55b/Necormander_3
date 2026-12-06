@@ -445,7 +445,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
   4. `MapGenerator` 후반(인스턴스 생성~문 연결)이 실패하면 `ClearExistingMap` 뒤 새 시드로 N회 다시 시도한다. `_isGenerating`은 finally로 해제한다.
   5. `Fader.FadeOutInRoutine`의 `onBlackoutCallback?.Invoke()`를 try/catch로 감싼다. 문과 SceneLoader를 한 번에 보호한다.
   6. `OptionManager.OpenDirectlyToSettings`에 SubsystemRegistration 리셋 한 줄을 둔다.
-- **효과**: 무한 로딩·암전 소프트락 경로 5개(B-019·B-028·B-029·B-031·B-162)가 회복 가능한 오류로 바뀌고, 맵 생성 실패 대부분은 재시도로 자동 해소된다.
+- **효과**: 무한 로딩·암전 소프트락 경로 5개(B-019·B-028·B-029·B-031·B-162)가 회복 가능한 오류로 바뀐다. 맵 생성 실패는 재시도로 풀리지 않는다(4번 새 시드 재시도는 정상 플레이에서 닿지 않고 자식 코루틴 예외를 잡지 못해 미뤘다). 대신 진행 정지 감시(`SceneLoader.stallSeconds`)가 타이틀로 돌려보낸다(README X07 진행 줄).
 - **작업량**: M
 - **선행·주의**: T02와 `GameManager.cs`에서 충돌하므로 순서대로 커밋한다.
 - **검증**

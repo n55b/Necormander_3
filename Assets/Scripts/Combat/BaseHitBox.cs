@@ -15,6 +15,9 @@ public class BaseHitBox : MonoBehaviour
     // 못 찾으면 하드코딩 색으로 폴백한다.
     private static HitBoxColorConfigSO _colorConfig;
     private static bool _colorConfigLoaded;
+    // 못 찾은 결과(null)도 기억하므로 도메인 리로드를 끈 플레이 진입에서 다시 읽게 비운다.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetColorConfig() { _colorConfig = null; _colorConfigLoaded = false; }
     private static HitBoxColorConfigSO ColorConfig
     {
         get
@@ -228,8 +231,8 @@ public class BaseHitBox : MonoBehaviour
         foreach (var hit in _overlapScratch)
         {
             if (hit == null) continue;
-            var damageable = hit.GetComponent<IDamageable>()
-                ?? hit.GetComponentInParent<IDamageable>()
+            var damageable = hit.TryGetComponent(out IDamageable own) ? own
+                : hit.GetComponentInParent<IDamageable>()
                 ?? hit.GetComponentInChildren<IDamageable>();
             if (damageable == null || damageable.IsDead || !_pulseTargets.Add(damageable)) continue;
             pulseContacts.Add((hit, damageable));
@@ -531,7 +534,8 @@ public class BaseHitBox : MonoBehaviour
         // 반드시 피해 처리 전에 저장한다. 막타는 Die()에서 충돌체를 꺼 bounds를 비운다.
         if (effectPrefab != null && effectPrefab.TryGetComponent<ImpactFeedback>(out _))
         {
-            var col = target as Collider2D ?? target.GetComponent<Collider2D>() ?? target.GetComponentInParent<Collider2D>();
+            var col = target as Collider2D;
+            if (col == null && !target.TryGetComponent(out col)) col = target.GetComponentInParent<Collider2D>();
             if (col != null && col.enabled && col.gameObject.activeInHierarchy) return col.bounds.center;
         }
         return target.transform.position;
@@ -606,8 +610,8 @@ public class BaseHitBox : MonoBehaviour
         if (receiver is CharacterHealth health && health.Stat != null && health.Stat.Status != null)
             return health.Stat.Status.HasStatus(StatusType.Freeze);
         if (target == null) return false;
-        var status = target.GetComponent<CharacterStatus>()
-            ?? target.GetComponentInParent<CharacterStatus>()
+        var status = target.TryGetComponent(out CharacterStatus own) ? own
+            : target.GetComponentInParent<CharacterStatus>()
             ?? target.GetComponentInChildren<CharacterStatus>();
         return status != null && status.HasStatus(StatusType.Freeze);
     }

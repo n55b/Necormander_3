@@ -33,12 +33,12 @@ public class MinionSkillCaster : MonoBehaviour
     private void RegisterVisual(GameObject visual)
     {
         FeedbackAnchor = visual.transform;
-        _visualTransition = visual.GetComponent<VisualSquashStretch>();
+        visual.TryGetComponent(out _visualTransition);
         _visualSounds = visual.GetComponentInChildren<EntitySoundSet>();
         // 그림을 만든 뒤라 '나타날 때' 소리는 프리팹 프로필로 난다(지금 데이터에는 그 조건이 없다). 우클릭·자동 공격·대쉬가 모두 지나므로 예외 없는 한 줄.
         if (_visualSounds != null) _visualSounds.profile = ProfileFor(Data, _visualSounds.profile);
         if (_quiet) return;
-        if (PolishFeedback.Enabled(FeedbackCue.MinionAppear)) _visualTransition?.Materialize();
+        if (PolishFeedback.Enabled(FeedbackCue.MinionAppear)) if (_visualTransition != null) _visualTransition.Materialize();
         PolishFeedback.Play(FeedbackCue.MinionAppear, visual.transform.position, Vector2.up,
             PolishFeedback.MinionTier(Data as MainMinionDataSO))?.FollowOrigin(visual.transform);
     }
@@ -165,13 +165,14 @@ public class MinionSkillCaster : MonoBehaviour
         RegisterVisual(vfx);
         vfx.transform.localPosition = Vector3.zero;
 
-        var squash = vfx.GetComponent<VisualSquashStretch>();
-        squash?.Play("Appear");
+        // TryGetComponent는 없을 때 진짜 null을 준다. 람다는 vfx보다 오래 살 수 있어 != null로 파괴까지 거른다.
+        vfx.TryGetComponent(out VisualSquashStretch squash);
+        if (squash != null) squash.Play("Appear");
         // 이벤트·태그·폴백 모두 같은 판정창을 거치므로 외형도 여기서 함께 반응한다.
         var openWindow = onHitWindow;
-        onHitWindow = (duration, continuous) => { squash?.PlayAttack(); openWindow?.Invoke(duration, continuous); };
+        onHitWindow = (duration, continuous) => { if (squash != null) squash.PlayAttack(); openWindow?.Invoke(duration, continuous); };
         var hitPulse = onHitPulse;
-        onHitPulse = () => { squash?.PlayAttack(); hitPulse?.Invoke(); };
+        onHitPulse = () => { if (squash != null) squash.PlayAttack(); hitPulse?.Invoke(); };
 
         var sr = vfx.GetComponentInChildren<SpriteRenderer>();
         if (sr != null) sr.flipX = faceRight;
@@ -317,7 +318,7 @@ public class MinionSkillCaster : MonoBehaviour
         var vfx = Instantiate(visual, transform.position, Quaternion.identity, transform);
         RegisterVisual(vfx);
         vfx.transform.localPosition = Vector3.zero;
-        vfx.GetComponent<VisualSquashStretch>()?.PlayDash();
+        if (vfx.TryGetComponent(out VisualSquashStretch dashSquash)) dashSquash.PlayDash();
 
         var anim = vfx.GetComponentInChildren<Animator>();
 

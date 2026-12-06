@@ -70,9 +70,38 @@ public static class WorkshopPrefabs
         };
     }
 
+    // 게임이 쓰는 방: 방 풀(RoomPrefabData)에 든 방과 튜토리얼 순서(MapGenerationDataSO.tutorialRooms)에 든 방.
     internal static bool IsRegistered(WorkshopCatalog catalog, WorkshopCatalog.Template template) =>
-        catalog.roomPool != null && template.room != null &&
-        catalog.roomPool.roomEntries.Any(entry => entry.prefabs != null && entry.prefabs.Contains(template.room.gameObject));
+        template.tutorialOrder > 0 || (catalog.roomPool != null && template.room != null &&
+        catalog.roomPool.roomEntries.Any(entry => entry.prefabs != null && entry.prefabs.Contains(template.room.gameObject)));
+
+    // 방 삭제를 막는 이유(여럿이면 ' · '로 잇는다), 막을 것이 없으면 null. 지우면 튜토리얼·던전 생성이 깨지거나
+    // 그 방을 원본으로 쓰는 초안이 말없이 '원본 방이 삭제되었습니다'로 잠긴다. 그 방 자신의 초안(id == 방 id)은 삭제가 함께 지운다.
+    internal static string DeleteBlocker(WorkshopCatalog catalog, WorkshopCatalog.Template t, IEnumerable<WorkshopDrafts.Entry> drafts)
+    {
+        var reasons = new List<string>();
+        if (t.tutorialOrder > 0) reasons.Add("튜토리얼 순서에 든 방");
+        else if (IsRegistered(catalog, t)) reasons.Add("RoomPrefabData에 등록된 방 · 등록을 먼저 해제하세요");
+        var users = drafts.Where(d => d.error == null && d.doc.template == t.id && d.doc.id != t.id).Select(d => d.doc.title).ToList();
+        if (users.Count > 0) reasons.Add("이 방을 원본으로 쓰는 초안 " + users.Count + "개 · " + string.Join(", ", users.Take(2)));
+        return reasons.Count == 0 ? null : string.Join(" · ", reasons);
+    }
+
+    // 고정 적을 둘 수 있는 방: 일반 전투(NormalRoomEvent)가 있어야 저장한 적이 웨이브로 나온다.
+    internal static bool AllowsEnemies(WorkshopCatalog.Template t) => t.room.TryGetComponent<NormalRoomEvent>(out _);
+
+    // 저장 태그가 원본 방의 이벤트와 맞는지. 게임은 roomType이 아니라 방의 IRoomEvent(RoomInstance)로 동작하므로
+    // 일반 방을 '보스'로 저장하면 보스 방 자리에 일반 전투가 돈다. 튜토리얼 방은 이벤트가 섞여 있어 늘 맞는다.
+    internal static bool EventFits(WorkshopCatalog.Template t, RoomTag tag)
+    {
+        t.room.TryGetComponent<IRoomEvent>(out var ev);
+        return tag switch
+        {
+            RoomTag.Normal or RoomTag.Augment => ev is NormalRoomEvent,
+            RoomTag.Elite => ev is EliteRoomEvent, RoomTag.Boss => ev is BossRoomEvent, RoomTag.Reward => ev is RewardRoomEvent,
+            RoomTag.Shop => ev is ShopRoomEvent, RoomTag.Spawn => ev is SpawnRoomEvent, _ => true
+        };
+    }
 
     // The base a new empty room borrows its doors, tilemap layers and room events from.
     internal static WorkshopCatalog.Template BaseFor(WorkshopCatalog catalog, RoomTag tag) =>
@@ -142,6 +171,8 @@ public static class WorkshopPrefabs
         {
             if (!WorkshopGeometry.IsEditablePiece(root, node)) continue;
             string key = WorkshopCatalog.PathOf(root, node);
+            // sourceName은 비운다: 새 빈 방은 바탕의 배치물을 모두 지우므로 바탕 방이 바뀌어 경로가 밀려도 결과가 같다.
+            // 이름을 남기면 바탕(보통 DefaultRoom)을 저장할 때마다 그 바탕으로 만든 새 방 초안이 모두 '열 수 없음'으로 잠긴다.
             doc.pieces.Add(new WorkshopRoom.Piece { id = key, source = key, local = root.InverseTransformPoint(node.position), removed = true });
         }
         return doc;
@@ -158,6 +189,10 @@ public static class WorkshopPrefabs
         string target = PathFor(tag, name);
         if (target != source && File.Exists(target)) throw new IOException("같은 이름의 방이 이미 있습니다 · " + target);
         doc.Validate(catalog);
+        // 방 이벤트 규칙은 Validate가 아니라 여기서 막는다: Validate에 넣으면 규칙 전에 만든 초안이 열리지도 않아 고칠 수 없다.
+        if (!EventFits(template, tag)) throw new IOException("이 방의 이벤트와 맞지 않는 태그입니다 · " + Label(tag));
+        int enemies = AllowsEnemies(template) ? 0 : doc.pieces.Count(p => string.IsNullOrEmpty(p.source) && !p.removed && catalog.FindPiece(p.catalog)?.enemy == true);
+        if (enemies > 0) throw new IOException("일반 전투가 없는 방에 고정 적 " + enemies + "개 · 지운 뒤 저장하세요.");
         EnsureFolder(Folder(tag));
         var root = PrefabUtility.LoadPrefabContents(source);
         try
@@ -174,9 +209,11 @@ public static class WorkshopPrefabs
 #endif
     }
 
-    internal static void Delete(WorkshopCatalog.Template template)
+    internal static void Delete(WorkshopCatalog catalog, WorkshopCatalog.Template template)
     {
 #if UNITY_EDITOR
+        // 목록의 삭제 버튼이 이미 막지만, 다른 길로 불러도 같은 관문을 지난다.
+        if (DeleteBlocker(catalog, template, WorkshopDrafts.List(catalog)) is string blocker) throw new IOException(blocker);
         string path = PathOf(template) ?? throw new IOException("삭제할 프리팹을 찾을 수 없습니다.");
         if (!AssetDatabase.MoveAssetToTrash(path)) throw new IOException("프리팹을 삭제하지 못했습니다 · " + path);
         WorkshopDrafts.Delete(template.id);
@@ -316,9 +353,19 @@ internal static class WorkshopDrafts
             try
             {
                 var doc = JsonUtility.FromJson<WorkshopRoom>(File.ReadAllText(path)) ?? throw new InvalidDataException("임시 저장을 읽을 수 없습니다.");
-                // A small change to the base prefab should not lock the work away; the checks below still apply.
                 var template = catalog.FindRoom(doc.template) ?? throw new InvalidDataException("원본 방이 삭제되었습니다.");
-                doc.baseRevision = template.revision;
+                // 원본 프리팹이 바뀌어도(저장·바탕 편집) 작업을 잠그지 않되, 고친 원본 배치물이 아직 같은 오브젝트를 가리키는지
+                // 이름으로 대조한다. id가 형제 순서 경로라 원본에서 오브젝트가 빠지면 같은 경로가 다른 오브젝트를 옮기거나 지운다.
+                // ponytail: 이름만 비교해 같은 이름 형제(예: Torch 둘) 사이의 밀림은 못 잡는다. 필요하면 원본 로컬 위치도 기록해 대조한다.
+                // sourceName이 없는 옛 초안은 대조 없이 연다(잠가 두지 않는다).
+                if (doc.baseRevision != template.revision)
+                {
+                    var root = template.room.transform;
+                    if (doc.pieces.Any(p => p != null && !string.IsNullOrEmpty(p.source) && !string.IsNullOrEmpty(p.sourceName) &&
+                                            WorkshopCatalog.Resolve(root, p.source)?.name != p.sourceName))
+                        throw new InvalidDataException("원본 방이 바뀌어 고친 배치물이 맞지 않습니다 · 이 초안은 열 수 없습니다.");
+                    doc.baseRevision = template.revision;
+                }
                 doc.Validate(catalog);
                 entry.doc = doc;
             }
@@ -354,11 +401,11 @@ internal sealed class NaturalOrder : IComparer<string>
         int i = 0, j = 0;
         while (i < a.Length && j < b.Length)
         {
-            if (char.IsDigit(a[i]) && char.IsDigit(b[j]))
+            if (D(a[i]) && D(b[j]))
             {
                 int si = i, sj = j;
-                while (i < a.Length && char.IsDigit(a[i])) i++;
-                while (j < b.Length && char.IsDigit(b[j])) j++;
+                while (i < a.Length && D(a[i])) i++;
+                while (j < b.Length && D(b[j])) j++;
                 int byValue = long.Parse(a.Substring(si, Math.Min(18, i - si))).CompareTo(long.Parse(b.Substring(sj, Math.Min(18, j - sj))));
                 if (byValue != 0) return byValue;
             }
@@ -370,6 +417,8 @@ internal sealed class NaturalOrder : IComparer<string>
             }
         }
         return (a.Length - i).CompareTo(b.Length - j);
+        // ASCII 숫자만: char.IsDigit은 전각 '１' 같은 숫자도 참이라 long.Parse가 예외를 던져 방 목록 정렬이 깨진다.
+        static bool D(char c) => c >= '0' && c <= '9';
     }
 }
 #endif

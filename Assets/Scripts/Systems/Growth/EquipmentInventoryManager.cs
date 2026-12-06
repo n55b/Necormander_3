@@ -147,7 +147,7 @@ public class EquipmentInventoryManager : MonoBehaviour
     private void ProcSerendipity(CharacterStat stat)
     {
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (player != null) player.GetComponent<PlayerSkillController>()?.ResetMainSummonCooldown();
+        if (player != null && player.TryGetComponent(out PlayerSkillController skills)) skills.ResetMainSummonCooldown();
         _serendipityElapsed = 0f;
         _moveBuffRemaining = Weapon.moveBuffSeconds;
         RefreshMoveBuff(stat);

@@ -77,7 +77,7 @@ public sealed partial class RoomWorkshopWindow
     // ---------- Test opponent for boss and elite rooms ----------
 
     // Chosen opponent per room (room id → asset name, "" = random elite). Test only: never written into the room,
-    // and kept until the editor closes.
+    // 플레이가 끝날 때까지 남는다(F6 시험 왕복에도 남고, 다음 플레이 시작에 ResetSession이 비운다).
     private static readonly Dictionary<string,string> trialFoeChoice = new();
 
     // Rooms with a fight get [전투 설정]: normal combat rooms set their waves, elite and boss rooms pick the test

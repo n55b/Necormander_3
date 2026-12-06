@@ -128,10 +128,8 @@ public sealed partial class RoomWorkshopWindow
         else
         {
             var entry=tool==Tool.Enemy ? enemies[enemyIndex] : props[propIndex];
-            if(entry.enemy && catalog.FindRoom(Doc.template).room.GetComponent<NormalRoomEvent>()==null)
-            {Say("고정 적은 일반 전투가 있는 방에 배치할 수 있습니다.");return;}
-            if(entry.enemy && !preview.Walkable(world))
-            {Say("적을 배치할 바닥이 필요합니다.");return;}
+            // 놓일 자리(자석을 거친 local)로 판정한다. 붙여넣기도 같은 규칙(PlaceProblem)을 쓴다.
+            if(PlaceProblem(entry,local) is string why) {Say(why);return;}
             string selected=Guid.NewGuid().ToString("N");
             selection.Clear();selection.Add(selected);
             Doc.pieces.Add(new WorkshopRoom.Piece {id=selected,catalog=entry.id,local=local});

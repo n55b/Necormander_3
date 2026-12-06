@@ -188,8 +188,8 @@ public static class ArtistSourceSync
         UnityEngine.Object selected = Selection.activeObject;
         if (selected is GameObject go)
         {
-            selected = go.GetComponent<UnityEngine.UI.Image>()?.overrideSprite;
-            if (selected == null) selected = go.GetComponent<SpriteRenderer>()?.sprite;
+            selected = go.TryGetComponent(out UnityEngine.UI.Image image) ? image.overrideSprite : null;
+            if (selected == null && go.TryGetComponent(out SpriteRenderer renderer)) selected = renderer.sprite;
         }
         if (selected is Sprite sprite && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite,out string guid,out long id))
         {

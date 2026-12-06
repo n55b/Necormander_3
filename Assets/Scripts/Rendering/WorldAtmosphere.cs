@@ -4,6 +4,8 @@ using UnityEngine.Rendering;
 [DisallowMultipleComponent, DefaultExecutionOrder(1600)]
 public sealed class WorldAtmosphere : MonoBehaviour
 {
+    // 효과·안개·글자·제작실 색 견본이 모두 읽는 팔레트(Resources 경로). 이름이 바뀌면 여기 한 곳만 고친다.
+    internal const string PalettePath = "WorldAtmosphere/necrohanderPalette";
     public enum View { Composite, WorldColor, EmissionMask, FloorMask, FogOpacity }
     public View Preview { get; set; }
     private Material material, groundMaterial, backdropMaterial;
@@ -83,7 +85,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
         cloudMap = Resources.Load<Texture2D>("WorldAtmosphere/CloudCover");
         var shader = Resources.Load<Shader>("WorldAtmosphere/WorldAtmosphere");
         if (shader == null) return;
-        var palette = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        var palette = Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
         material = new Material(shader);
         material.SetTexture("_Palette", palette);
         surfaceRenderer = CreatePlane("World mist and bloom", "World Atmosphere", 0, material);

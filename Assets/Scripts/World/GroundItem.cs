@@ -141,7 +141,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             if (info.name != null)
             {
                 PixelText.Configure(info.name, 10);
-                var frame = info.GetComponent<GroundRewardLabel>() ?? info.gameObject.AddComponent<GroundRewardLabel>();
+                if (!info.TryGetComponent(out GroundRewardLabel frame)) frame = info.gameObject.AddComponent<GroundRewardLabel>();
                 frame.Bind(info);
             }
             if (info.price != null) PixelText.Configure(info.price, 8);

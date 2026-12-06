@@ -96,7 +96,7 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
         if (wait > 0f) yield return new WaitForSeconds(wait);
 
         // RewardSelectionUI를 통해 보상 선택 창 표시
-        RewardManager.Instance.ShowRewardSelection(rewards, OwnerRoom ?? GetComponentInParent<RoomInstance>());
+        RewardManager.Instance.ShowRewardSelection(rewards, OwnerRoom != null ? OwnerRoom : GetComponentInParent<RoomInstance>());
         Debug.Log($"<color=magenta>[EliteRewardBox]</color> Opened, presenting {rewards.Count} rewards.");
 
         // 상호작용 후 자기 자신을 파괴
@@ -117,7 +117,8 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
         if (wait > 0f) yield return new WaitForSeconds(wait);
 
         if (InventoryManager.Instance != null) InventoryManager.Instance.GainGold(amount);
-        var room = OwnerRoom ?? GetComponentInParent<RoomInstance>();
+        // OwnerRoom은 코드가 넣는 방이라 파괴될 수 있다. ??는 파괴된 Unity 객체를 null로 보지 않는다.
+        var room = OwnerRoom != null ? OwnerRoom : GetComponentInParent<RoomInstance>();
         if (room != null && room.roomType == RoomType.Reward && !room.isCleared) room.MarkCleared(notify: false);
         Debug.Log($"<color=magenta>[EliteRewardBox]</color> 소환수가 최대 강화라 {amount}G 로 대체 지급.");
         SpriteVisibility.RetireInteractable(gameObject, .16f);

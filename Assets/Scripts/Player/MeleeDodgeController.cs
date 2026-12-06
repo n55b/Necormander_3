@@ -69,7 +69,7 @@ public class MeleeDodgeController : MonoBehaviour
 
     private void Awake()
     {
-        _afterimage = GetComponent<DashAfterimage>();
+        TryGetComponent(out _afterimage);
         _player = GetComponent<PlayerController>();
         _rb = GetComponent<Rigidbody2D>();
         _currentCharges = _lastMaxCharges = MaxCharges;
@@ -181,7 +181,7 @@ public class MeleeDodgeController : MonoBehaviour
         _dashTravelDuration = actualDist / Mathf.Max(0.01f, dashSpeed);
         _dashElapsed = _dashProgress = 0f;
         _dashTimeLeft = _dashTravelDuration + 0.1f; // 충돌로 도착 불가할 때만 쓰는 안전 종료
-        _afterimage?.BeginDash(_dashTimeLeft);
+        if (_afterimage != null) _afterimage.BeginDash(_dashTimeLeft);
 
         // 대쉬 공격: 플레이어 대쉬 경로(실제 이동 거리 그대로)에 소환수의 대쉬 판정·연출을 깐다.
         // 기본은 필드에 현현한 소환수의 대쉬 공격이다. 거리 배율은 쓰지 않는다.
@@ -406,7 +406,7 @@ public class MeleeDodgeController : MonoBehaviour
 
     private void EndDash()
     {
-        _afterimage?.EndDash();
+        if (_afterimage != null) _afterimage.EndDash();
         _isDashing = false;
 
         if (_rb != null)

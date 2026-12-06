@@ -249,7 +249,7 @@ public static class PresentationRegressionCheck
                     !koreanLabel.text.Any(c => c is >= '\uAC00' and <= '\uD7A3'))
                     yield return null;
                 Require(koreanLabel.text.Any(c => c is >= '\uAC00' and <= '\uD7A3') && UsesPixelGlyphs(koreanLabel),
-                    $"localized settings labels use the same pixel font ({koreanLabel.text} / expected {koreanLabel.GetComponent<LocalizeStringEvent>()?.StringReference.GetLocalizedString()})");
+                    $"localized settings labels use the same pixel font ({koreanLabel.text} / expected {(koreanLabel.TryGetComponent(out LocalizeStringEvent localized) ? localized.StringReference.GetLocalizedString() : null)})");
                 yield return null;
                 Canvas.ForceUpdateCanvases();
                 var continueLabel = GameObject.Find("Load Button").GetComponentInChildren<TextMeshProUGUI>();
@@ -363,7 +363,7 @@ public static class PresentationRegressionCheck
                 var visibleKeys = new System.Collections.Generic.List<string>();
                 foreach (var label in tutorial.GetComponentsInChildren<TextMeshProUGUI>())
                 {
-                    label.GetComponent<TMPTextEffectPlayer>()?.FinishReveal();
+                    if (label.TryGetComponent(out TMPTextEffectPlayer typing)) typing.FinishReveal();
                     label.ForceMeshUpdate();
                     var info = label.textInfo;
                     for (int i = 0; i < info.characterCount; i++)
@@ -733,7 +733,7 @@ public static class PresentationRegressionCheck
         Require(camera.GetComponent<WorldAtmosphere>() != null, "Village world atmosphere attached");
         var shadows = GroundShadowRenderCheck.Verify(camera);
         while (shadows.MoveNext()) yield return shadows.Current;
-        var swatches = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        var swatches = Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
         Require(swatches != null && swatches.width == 16 && swatches.height == 9 &&
             swatches.filterMode == FilterMode.Point && swatches.mipmapCount == 1 && swatches.isReadable, "artist palette");
         foreach (string path in new[] { "Assets/Resources/WorldAtmosphere/WorldSparks.shader",

@@ -157,7 +157,7 @@ public static class DungeonLayoutCheck
                     break;
                 case DungeonLayoutMode.Boss:
                     var boss = map.AllRooms.Single(room => room.roomType == RoomType.Boss);
-                    Require(boss.GetComponent<BossRoomEvent>()?.PrewarmBossData == settings.GetBossForFloor(bossFloor),
+                    Require((boss.TryGetComponent(out BossRoomEvent bossEvent) ? bossEvent.PrewarmBossData : null) == settings.GetBossForFloor(bossFloor),
                         "boss arena uses the authored boss for the floor");
                     var finish=VerifyBossFinish(boss);
                     while(finish.MoveNext()) yield return finish.Current;

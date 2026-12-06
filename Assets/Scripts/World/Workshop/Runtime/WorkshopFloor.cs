@@ -26,7 +26,8 @@ internal sealed class WorkshopFloor
 
     internal List<string> TutorialOrder(WorkshopCatalog catalog)
     {
-        if (tutorialOrder is { Count: > 0 }) return new List<string>(tutorialOrder);
+        // 지워진 방 id는 뺀다: 방 순서 편집(DrawRoute)이 FindRoom(id).title에서 멈추지 않고, 다음 '순서 적용'이 floor.json에서도 지운다.
+        if (tutorialOrder is { Count: > 0 }) return tutorialOrder.Where(id => catalog.FindRoom(id) != null).ToList();
         return catalog.generation.tutorialRooms.Select(prefab =>
             catalog.rooms.FirstOrDefault(room => room.room != null && room.room.gameObject == prefab)?.id)
             .Where(id => id != null).ToList();

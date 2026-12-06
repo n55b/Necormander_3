@@ -119,7 +119,7 @@ public sealed class WorldSparkField : MonoBehaviour
         batch.receiveShadows = false;
         var shader = Resources.Load<Shader>("WorldAtmosphere/WorldSparks");
         material = new Material(shader);
-        material.SetTexture("_Palette",Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+        material.SetTexture("_Palette",Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
         batch.sharedMaterial = material;
         mesh = new Mesh { name = "World spark ring" }; mesh.MarkDynamic();
         mesh.SetVertexBufferParams(vertices.Length, new VertexAttributeDescriptor(VertexAttribute.Position),

@@ -53,7 +53,7 @@ public class Projectile : MonoBehaviour
         nextFeedbackTrail = Time.time;
         if (shooter != null && shooter.layer == Layers.Enemy && TryGetComponent<SpriteRenderer>(out var picture))
         {
-            flightShadow = picture.GetComponent<AirborneShadow>() ?? picture.gameObject.AddComponent<AirborneShadow>();
+            if (!picture.TryGetComponent(out flightShadow)) flightShadow = picture.gameObject.AddComponent<AirborneShadow>();
             UpdateFlightShadow();
         }
         _targetLayer = targetLayer;

@@ -12,6 +12,9 @@ public class SceneOptionManager : MonoBehaviour
         Instance = this;
     }
 
+    // 파괴된 주인을 정적 칸에 남기지 않는다(GameManager.OnDestroy와 같은 규약).
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
     public void OpenOptionScene()
     {
         // 로딩 중에 옵션 씬을 Additive 로 얹으면 층 이동이 단계 없는 Single 경로로 바뀐다.

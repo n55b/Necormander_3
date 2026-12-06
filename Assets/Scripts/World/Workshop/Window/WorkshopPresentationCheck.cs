@@ -198,7 +198,7 @@ public static class WorkshopPresentationCheck
             " · table "+string.Join(",",declared.OrderBy(r=>r))+" · files "+string.Join(", ",places));
         yield return Select(skinDoc,"windowFrame");
         var sample=Named("스킨 견본");
-        Require(sample.GetComponent<UISkinPart>()?.role==UISkinRole.WindowFrame && Texts().Any(t=>t.text.StartsWith("쓰는 곳: ",StringComparison.Ordinal)),"the window frame group shows its sample and uses");
+        Require(sample.TryGetComponent(out UISkinPart part) && part.role==UISkinRole.WindowFrame && Texts().Any(t=>t.text.StartsWith("쓰는 곳: ",StringComparison.Ordinal)),"the window frame group shows its sample and uses");
         Color32 frame=skin.windowFrame.color;
         Press(Child<Button>("windowFrame/color","값")); yield return Frames();
         var other=PaletteCell(frame);

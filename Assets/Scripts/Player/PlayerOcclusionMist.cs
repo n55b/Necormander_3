@@ -41,7 +41,7 @@ public sealed class PlayerOcclusionMist : MonoBehaviour
         depth = GetComponent<YSortableObject>();
         if (occluderLayers.value == 0) occluderLayers = Layers.WallMask | Layers.ObjectMask;
         defaultMist = Resources.Load<Shader>("WorldAtmosphere/WorldPixelSprite");
-        Shader.SetGlobalTexture("_OcclusionFogPalette", Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+        Shader.SetGlobalTexture("_OcclusionFogPalette", Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
     }
 
     private void LateUpdate() => UpdateMist(Time.deltaTime);

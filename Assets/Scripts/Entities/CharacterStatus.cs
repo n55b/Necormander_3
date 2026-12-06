@@ -200,7 +200,7 @@ public class CharacterStatus : MonoBehaviour
     /// <summary>자기 자신에게 상태이상 피해를 넣는다. 공격자는 없다(도트라 귀속이 애매함).</summary>
     private void DealSelfDamage(float amount, DamageType type, string popup)
     {
-        var health = GetComponent<CharacterHealth>() ?? GetComponentInChildren<CharacterHealth>();
+        var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
         if (health != null && !health.IsDead)
             health.GetDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
     }
@@ -360,7 +360,8 @@ if (isNewlyApplied)
             }
         }
 
-        debuffTerminal?.UpdateUI(type, inst.Stacks);
+        // 직렬화 칸이라 비어 있으면 에디터에서 가짜 null이다. ?.는 그것을 못 걸러 낸다.
+        if (debuffTerminal != null) debuffTerminal.UpdateUI(type, inst.Stacks);
 
         // 걸린 순간의 알림 텍스트. 비폭은 여기 못 온다 — 위 임계치 분기에서 return 되고,
         // 터질 때 DetonateBloodPop 이 따로 띄운다.
@@ -418,7 +419,7 @@ if (isNewlyApplied)
             case StatusType.Bleed:
                 // 스택 x 공격력 x 계수. DamageType.Burst + 갈래 Debuff = 방어 무시·치명타 없음·취약 보너스 없음, 약점 노출은 받는다.
                 float damage = stacks * Mathf.Max(0f, power) * StatusRules.BLEED_BURST_ATK_RATIO;
-                var health = GetComponent<CharacterHealth>() ?? GetComponentInChildren<CharacterHealth>();
+                var health = TryGetComponent(out CharacterHealth own) ? own : GetComponentInChildren<CharacterHealth>();
                 if (damage > 0f && health != null && !health.IsDead)
                     health.GetDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
                 break;
@@ -441,7 +442,7 @@ if (isNewlyApplied)
     public void RemoveStatus(StatusType type)
     {
         if (!_statuses.Remove(type)) return;
-        debuffTerminal?.RemoveIcon(type);
+        if (debuffTerminal != null) debuffTerminal.RemoveIcon(type);
     }
 
     /// <summary>걸린 상태이상과 그 내성만 푼다(제작실 시험의 [모두 풀기]). 감속·보호막·슈퍼아머는 상태이상이 아니라 그대로 둔다(ClearStatus와 다르다).</summary>
@@ -527,6 +528,6 @@ if (isNewlyApplied)
         _hasSuperArmor = false; _superArmorGauge = 0f;
 
         // UI 갱신
-        debuffTerminal?.RemoveAll();
+        if (debuffTerminal != null) debuffTerminal.RemoveAll();
     }
 }

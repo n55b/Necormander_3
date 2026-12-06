@@ -87,7 +87,8 @@ public sealed partial class RoomWorkshopWindow
         var p=Doc.pieces.Find(e=>e.id==key);
         if(p==null)
         {
-            p=new WorkshopRoom.Piece {id=key,source=key};
+            // 원본 배치물을 처음 고칠 때 그 자리의 이름을 남긴다: 원본 방이 바뀐 뒤 초안 목록이 같은 오브젝트인지 대조한다(WorkshopDrafts.List).
+            p=new WorkshopRoom.Piece {id=key,source=key,sourceName=WorkshopCatalog.Resolve(catalog.FindRoom(Doc.template).room.transform,key)?.name};
             Doc.pieces.Add(p);
         }
         return p;

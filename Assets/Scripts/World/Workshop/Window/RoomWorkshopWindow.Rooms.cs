@@ -20,6 +20,7 @@ public sealed partial class RoomWorkshopWindow
         internal WorkshopCatalog.Template template;
         internal Action open, duplicate, delete;
         internal Action discard;   // a saved room with unsaved work: drop only that work (the prefab stays)
+        internal string blocked;   // 프리팹 삭제를 막는 이유(WorkshopPrefabs.DeleteBlocker). null이면 지울 수 있다
     }
 
     private int tagFilter = -1;
@@ -58,12 +59,13 @@ public sealed partial class RoomWorkshopWindow
             rows.Add(new RoomRow
             {
                 title = template.title, key = template.id, tag = tag, template = template, registered = registered,
+                blocked = WorkshopPrefabs.DeleteBlocker(catalog, template, drafts),
                 path = WorkshopPrefabs.PathOf(template),
                 recent = draft != null ? draft.time : opened > 0 ? new DateTime(opened, DateTimeKind.Utc) : DateTime.MinValue,
                 meta = WorkshopPrefabs.Label(tag) + (draft != null ? " · 수정 중(임시 저장)" : "") + (registered ? " · 게임 등록됨" : " · 미등록"),
                 open = () => { if (draft != null) Begin(draft.doc, true); else Begin(WorkshopRoom.FromTemplate(template), false); },
                 duplicate = () => Duplicate(draft?.doc ?? WorkshopRoom.FromTemplate(template)),
-                delete = () => { WorkshopPrefabs.Delete(template); if (Doc?.template == template.id) WorkshopTrial.Draft = null; },
+                delete = () => { WorkshopPrefabs.Delete(catalog, template); if (Doc?.template == template.id) WorkshopTrial.Draft = null; },
                 discard = draft == null ? null : () => { WorkshopDrafts.Delete(template.id); if (Doc?.id == template.id) WorkshopTrial.Draft = null; }
             });
         }
@@ -161,7 +163,7 @@ public sealed partial class RoomWorkshopWindow
         else WorkshopUI.Label(content, "DATA 폴더를 찾지 못해 콘텐츠 편집을 쓸 수 없습니다.", 14, 300, 600, 24);
 
         if (pendingDelete != null) DrawDeleteConfirm();
-        else if (previousControl is "방 이름 검색" or "검색") content.Find("검색")?.GetComponent<Button>()?.Select();
+        else if ((previousControl is "방 이름 검색" or "검색") && content.Find("검색") is Transform searchButton && searchButton.TryGetComponent(out Button searchKey)) searchKey.Select();
     }
 
     private void DrawDeleteConfirm()
@@ -175,10 +177,16 @@ public sealed partial class RoomWorkshopWindow
         const string rooms = PrefabRoot + "Room Map Prefabs/";
         string file = row.path != null && row.path.StartsWith(rooms) ? row.path.Substring(rooms.Length) : row.path;
         WorkshopUI.Label(content, row.draft ? "임시 저장을 지웁니다. 되돌릴 수 없습니다." : "파일  ·  " + file, 166, 158, 310, 16);
-        if (!row.draft)
+        // 튜토리얼·방 풀에 든 방, 다른 초안의 원본인 방은 지울 수 없다. 휴지통 안내 자리에 이유를 두 줄까지 보이고
+        // 삭제 버튼만 막는다(임시 작업 버리기는 그대로).
+        bool deletable = row.draft || row.blocked == null;
+        if (!deletable)
+        {
+            var why = WorkshopUI.Label(content, "삭제 불가 · " + row.blocked, 166, 176, 310, 36);
+            why.textWrappingMode = TextWrappingModes.Normal; why.color = new Color32(255, 140, 140, 255);
+        }
+        else if (!row.draft)
             WorkshopUI.Label(content, "프리팹은 휴지통으로 이동해 복구할 수 있습니다.", 166, 176, 310, 16);
-        if (row.registered)
-            WorkshopUI.Label(content, "주의 · RoomPrefabData에 등록된 방 · 등록도 정리하세요.", 166, 196, 310, 16).color = new Color32(255, 140, 140, 255);
         void Delete()
         {
             pendingDelete = null;
@@ -199,11 +207,13 @@ public sealed partial class RoomWorkshopWindow
                 Draw(page);
                 Say("임시 작업을 버렸습니다 · " + row.title + " · 저장된 상태로 돌아갔습니다.");
             }).name = "임시 작업 버리기";
-            Btn("프리팹 삭제", 288, 240, 92, 24, Delete).name = "삭제 확인";
+            var deletePrefab = Btn("프리팹 삭제", 288, 240, 92, 24, Delete);
+            deletePrefab.name = "삭제 확인"; deletePrefab.interactable = deletable;
             Btn("취소", 384, 240, 90, 24, () => { pendingDelete = null; Draw(page); }, true).Select();
             return;
         }
-        Btn("삭제", 166, 240, 150, 24, Delete).name = "삭제 확인";
+        var confirmDelete = Btn("삭제", 166, 240, 150, 24, Delete);
+        confirmDelete.name = "삭제 확인"; confirmDelete.interactable = deletable;
         Btn("취소", 324, 240, 150, 24, () => { pendingDelete = null; Draw(page); }, true).Select();
     }
 
@@ -290,6 +300,7 @@ public sealed partial class RoomWorkshopWindow
 
     private void DrawSavePanel()
     {
+        var template = catalog.FindRoom(Doc.template);
         Modal(100, 52, 440, 252);
         WorkshopUI.Label(content, "방 저장", 116, 60, 200, 24, 15);
         WorkshopUI.Label(content, "이름", 116, 92, 40, 20);
@@ -305,7 +316,7 @@ public sealed partial class RoomWorkshopWindow
                 saveTag = tag; savedNote = null;
                 if (suggested || !IsSavedPrefab) saveName = WorkshopPrefabs.SuggestName(saveTag, catalog);
                 Draw(page);
-            }, saveTag == tag);
+            }, saveTag == tag, "저장 태그 " + WorkshopPrefabs.Label(tag)).interactable = WorkshopPrefabs.EventFits(template, tag);   // 방 이벤트와 맞는 태그만(Save도 막는다)
         }
         var where = WorkshopUI.Label(content, "", 116, 172, 410, 16);
         var state = WorkshopUI.Label(content, "", 116, 190, 410, 16);
@@ -318,11 +329,12 @@ public sealed partial class RoomWorkshopWindow
             saveName = typed;
             string problem = WorkshopPrefabs.CheckName(typed);
             string target = WorkshopPrefabs.PathFor(saveTag, (typed ?? "").Trim());
-            string source = WorkshopPrefabs.PathOf(catalog.FindRoom(Doc.template));
+            string source = WorkshopPrefabs.PathOf(template);
             // The folder every room prefab shares is left out so the path fits: Room Map Prefabs/<태그>/Variants/<이름>.prefab
             where.text = "저장 위치  ·  " + (target.StartsWith(PrefabRoot) ? target.Substring(PrefabRoot.Length) : target);
             bool exists = System.IO.File.Exists(target);
             bool overwrite = target == source && IsSavedPrefab;
+            if (problem == null && !WorkshopPrefabs.EventFits(template, saveTag)) problem = "이 방의 이벤트와 맞지 않는 태그입니다.";
             state.text = problem ?? (overwrite ? "기존 프리팹을 덮어씁니다." : exists ? "같은 이름의 방이 이미 있습니다. 다른 이름을 쓰세요." : "새 프리팹으로 저장합니다.");
             state.color = problem != null || exists && !overwrite ? new Color32(255, 140, 140, 255) : WorkshopUI.Mint;
             if (confirm != null)

@@ -1340,7 +1340,7 @@ public System.Action OnMapGenerated;
         yield return pending;
         var obj = pending.Result[0];
         obj.name = planned.Prefab.name + "(Clone)";
-        var room = obj.GetComponent<RoomInstance>() ?? obj.AddComponent<RoomInstance>();
+        if (!obj.TryGetComponent(out RoomInstance room)) room = obj.AddComponent<RoomInstance>();
         if (WorkshopTrial.RoomAt(planned.Cell) is WorkshopRoom edited)
             WorkshopGeometry.ApplyToGame(edited,room,WorkshopTrial.Library);
         room.Initialize(planned.Type);
@@ -1382,8 +1382,8 @@ public System.Action OnMapGenerated;
         SpawnIsaacDoorAtAnchor(from, origin);
         SpawnIsaacDoorAtAnchor(to, destination);
 
-        var originDoor = origin.GetComponent<DoorController>() ?? origin.gameObject.AddComponent<DoorController>();
-        var destinationDoor = destination.GetComponent<DoorController>() ?? destination.gameObject.AddComponent<DoorController>();
+        if (!origin.TryGetComponent(out DoorController originDoor)) originDoor = origin.gameObject.AddComponent<DoorController>();
+        if (!destination.TryGetComponent(out DoorController destinationDoor)) destinationDoor = destination.gameObject.AddComponent<DoorController>();
         originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap),
             origin.OpeningCenter(globalWallTilemap), origin.OpeningWidth(globalWallTilemap));
         destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap),

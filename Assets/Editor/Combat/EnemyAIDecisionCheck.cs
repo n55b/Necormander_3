@@ -26,6 +26,7 @@ public static class EnemyAIDecisionCheck
         Check(EnemyAIDecisions.Elite(false, false, true) == EliteAction.BasicAttack, "elite basic attack is used before the special is due");
         Check(EnemyAIDecisions.Elite(false, false, false) == EliteAction.Chase, "elite chases while neither attack is due");
         Check(EnemyAIDecisions.BoneMasterPhaseTwo(false, false, true) == AIState.Skill, "phase two opens with execution inside range during recovery");
+        CheckComponentLookups();
 
         var scene = EditorSceneManager.NewPreviewScene();
         var standard = LoadPattern<ChargerAIPatternSO>("Enemy Charger Pattern.asset");
@@ -92,6 +93,44 @@ public static class EnemyAIDecisionCheck
         }
 
         Debug.Log("[EnemyAIDecisionCheck] ALL CHECKS PASSED");
+    }
+
+    // X10-0b: 에디터의 GetComponent<T>()는 없는 컴포넌트에 '가짜 null'(살아 있는 C# 객체)을 돌려줘서
+    // GetComponent 뒤에 붙인 `??`가 부모·자식 탐색으로 넘어가지 않았다. 그러면 에디터만
+    // 빌드와 다른 갈래를 탄다(적 등급·회피·공격 스탯·BossCombat 키·HUD 모션). 적 프리팹처럼 스탯을
+    // 자식 'CharacterStatStuff'에 단 구조로 빌드와 같은 결과가 나오는지 본다.
+    // AddComponent는 편집 모드라 Awake·OnEnable이 돌지 않는다. 실패해도 씬에 남지 않게 숨김 객체로 만든다.
+    private static void CheckComponentLookups()
+    {
+        var root = new GameObject("Lookup fixture") { hideFlags = HideFlags.HideAndDontSave, layer = Layers.Enemy };
+        var hud = new GameObject("Lookup HUD", typeof(RectTransform)) { hideFlags = HideFlags.HideAndDontSave };
+        try
+        {
+            root.AddComponent<SpriteRenderer>();
+            root.AddComponent<EnemyController>();
+            var stuff = new GameObject("CharacterStatStuff") { hideFlags = HideFlags.HideAndDontSave };
+            stuff.transform.SetParent(root.transform);
+            stuff.AddComponent<CharacterStat>(); // RequireComponent로 CharacterStatus·CharacterHealth가 같이 붙는다.
+            stuff.GetComponent<CharacterStatus>().Tier = EnemyTier.Elite;
+            // 스탯 없는 판정 오브젝트: 공격자 레이어 대신 부모 스탯의 IsEnemy를 읽어야 한다.
+            var hit = new GameObject("Hit") { hideFlags = HideFlags.HideAndDontSave, layer = Layers.Default };
+            hit.transform.SetParent(stuff.transform);
+            var hitCollider = hit.AddComponent<BoxCollider2D>();
+
+            Check(CharacterHealth.ResolveCategoryFromAttacker(root) == DamageCategory.EnemyElite,
+                "an enemy root resolves the elite tier from its stat child");
+            Check(SkillCombatUtil.IsEnemyAttacker(hit), "a stat-less hit object reads its parent stat, not its layer");
+            Check(SkillCombatUtil.ResolveEntityTransform(hitCollider) == root.transform,
+                "a child collider resolves the BaseEntity root (BossCombat lane key)");
+
+            HudMotionElement.Attach((RectTransform)hud.transform, 0f);
+            Check(hud.TryGetComponent<HudMotionElement>(out _), "HudMotionElement.Attach adds the component");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+            Object.DestroyImmediate(hud);
+        }
     }
 
     private static T LoadPattern<T>(string path) where T : AIPatternSO

@@ -734,7 +734,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
     {
         // The natural wave stays registered with its room while the controlled encounter runs.
         yield return new WaitForSecondsRealtime(2);
-        var sources = wave.Where(e => e != null).Select(e => e.GetComponent<BaseEntity>()?.MinionData)
+        var sources = wave.Where(e => e != null).Select(e => e.TryGetComponent(out BaseEntity entity) ? entity.MinionData : null)
             .Where(d => d != null).Distinct().ToArray();
         if (sources.Length == 0) throw new InvalidOperationException("Empty encounter roster");
         report.sceneResources.Add($"authored wave actors={wave.Count}");

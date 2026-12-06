@@ -65,6 +65,9 @@ internal static class WorkshopUI
         return art;
     }
     private static readonly Dictionary<Sprite,RectInt> visibleRects=new();
+    // 도메인 리로드를 끄고 플레이해도 지난 판의 스프라이트·팔레트 캐시를 들고 오지 않게 한다(지금은 리로드가 켜져 있어 규약일 뿐).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetCaches() { visibleRects.Clear(); palette=null; }
     // 그림의 불투명 부분(그림 픽셀, 왼쪽 아래 기준). 시트는 읽기 불가라 GPU로 한 번 읽고 캐시한다.
     private static RectInt VisibleRect(Sprite sprite)
     {
@@ -440,7 +443,7 @@ internal static class WorkshopUI
     private static bool LoadPalette()
     {
         if(palette!=null) return true;
-        var texture=Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        var texture=Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
         if(texture==null || !texture.isReadable) return false;
         paletteW=texture.width; paletteH=texture.height; palette=texture.GetPixels32();
         return true;

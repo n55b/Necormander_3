@@ -40,7 +40,7 @@ public static class WorkshopMonsterCheck
             var data=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("몬스터/".Length)),true);
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,TierColor(data.tier)),"row "+data.name+" stripe is the tier color");
             var sprite=data.minionPrefab!=null ? data.minionPrefab.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite!=null)?.sprite : null;
-            if(sprite!=null) Require(row.transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==sprite,"row "+data.name+" shows the first prefab sprite");
+            if(sprite!=null) Require(row.transform.Find("Icon/Art") is Transform art && art.TryGetComponent(out Image picture) && picture.sprite==sprite,"row "+data.name+" shows the first prefab sprite");
         }
         Require(WorkshopStatusCheck.Screen()=="몬스터 ▼","the screen picker reads the monster screen ("+WorkshopStatusCheck.Screen()+")");
         var opened=(EnemyMinionDataSO)DraftStore.All.Single(d=>d.live).entry.source;

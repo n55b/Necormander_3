@@ -60,7 +60,7 @@ internal sealed class PixelFramePresentation : IDisposable
         if (upscaleShader != null)
         {
             material = new Material(upscaleShader);
-            material.SetTexture("_Palette", Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+            material.SetTexture("_Palette", Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
             image.material = material;
         }
         picture = image.rectTransform;

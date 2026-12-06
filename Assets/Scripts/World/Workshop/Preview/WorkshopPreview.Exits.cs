@@ -19,7 +19,7 @@ internal sealed partial class WorkshopPreview
 
     private RoomAnchor ExitAnchor(Vector2Int direction, Transform node)
     {
-        var anchor = node.GetComponent<RoomAnchor>() ?? node.gameObject.AddComponent<RoomAnchor>();
+        if (!node.TryGetComponent(out RoomAnchor anchor)) anchor = node.gameObject.AddComponent<RoomAnchor>();
         anchor.direction = direction;
         return anchor;
     }

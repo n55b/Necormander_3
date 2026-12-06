@@ -36,7 +36,7 @@ public abstract class BaseEntity : MonoBehaviour
     public EnemyMinionDataSO MinionData => minionData;
     protected Animator _animator;
     private VisualSquashStretch _visualSquash;
-    public void PlayAttackFeedback() => _visualSquash?.PlayAttack();
+    public void PlayAttackFeedback() { if (_visualSquash != null) _visualSquash.PlayAttack(); }
     [SerializeField] protected AIState _lastState = (AIState)(-1); // 이전 상태 기록
     [SerializeField] protected Transform _target = null;
     [SerializeField] protected CharacterStat _targetStat = null;
@@ -191,7 +191,7 @@ public abstract class BaseEntity : MonoBehaviour
 
     protected virtual void Awake()
     {
-        _visualSquash = GetComponent<VisualSquashStretch>();
+        TryGetComponent(out _visualSquash); // 없으면 진짜 null이라 아래 != null 검사가 에디터·빌드에서 같다.
         _animator = GetComponentInChildren<Animator>();
 
         _stats = GetComponentInChildren<CharacterStat>();
@@ -248,7 +248,7 @@ public abstract class BaseEntity : MonoBehaviour
 
     public void PlayArrival(EnemyTier tier)
     {
-        _visualSquash?.SetActorAmplitude(CameraSettingsSO.Instance?.enemyPoseStrength ?? .8f);
+        if (_visualSquash != null) _visualSquash.SetActorAmplitude(CameraSettingsSO.Instance?.enemyPoseStrength ?? .8f);
         _pictureMotion?.Descend(tier, _visualSquash, _sr, _stats != null ? _stats.Health : null);
     }
 

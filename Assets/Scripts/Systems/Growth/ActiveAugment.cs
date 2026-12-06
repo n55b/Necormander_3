@@ -135,7 +135,7 @@ public static class ActiveAugment
         if (unit == null) return;
         if (_enemyMaxHpBonus == 0f && _enemyAttackBonus == 0f) return;
 
-        var stat = unit.GetComponent<CharacterStat>() ?? unit.GetComponentInChildren<CharacterStat>();
+        var stat = unit.TryGetComponent(out CharacterStat own) ? own : unit.GetComponentInChildren<CharacterStat>();
         if (stat == null || !stat.IsEnemy) return;
 
         if (_enemyMaxHpBonus != 0f) stat.Mods.AddPercent(SourceKey, StatType.Health, _enemyMaxHpBonus);

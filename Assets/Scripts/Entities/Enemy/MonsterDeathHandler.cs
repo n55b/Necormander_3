@@ -73,7 +73,7 @@ namespace AstroNuts.Monsters
             _animator = GetComponentInChildren<Animator>();
             _agent = GetComponent<NavMeshAgent>();
             _rb = GetComponent<Rigidbody2D>();
-            _baseEntity = GetComponent<BaseEntity>();
+            TryGetComponent(out _baseEntity); // 없으면 진짜 null로 남아 아래 != null 검사가 에디터와 빌드에서 같게 동작한다.
             _hpCanvas = GetComponentInChildren<Canvas>(true); // 머리 위 HP바/디버프 패널이 담긴 Canvas
         }
 
@@ -84,7 +84,7 @@ namespace AstroNuts.Monsters
             BeginDeathPositionTrace(); // CharacterHealth를 거치지 않는 직접 호출도 기록한다.
             SampleDeathPosition("사망 이벤트 이후");
             _isDead = true;
-            GetComponent<PixelActorMotion>()?.CancelDescent();
+            if (TryGetComponent(out PixelActorMotion motion)) motion.CancelDescent();
 
             foreach (var col in collidersToDisable)
                 if (col != null) col.enabled = false;
@@ -93,7 +93,7 @@ namespace AstroNuts.Monsters
                 if (behaviour != null) behaviour.enabled = false;
 
             // 돌격 등 코루틴으로 이동 중인 공격이 있다면 먼저 멈춤 (enabled=false만으론 코루틴이 안 멈춤)
-            _baseEntity?.CancelAttack();
+            if (_baseEntity != null) _baseEntity.CancelAttack();
 
             // 사망 시 BaseEntity와 MonsterDeathHandler에 남아있는 모든 공격/패턴 코루틴 강제 정지
             if (_baseEntity != null)

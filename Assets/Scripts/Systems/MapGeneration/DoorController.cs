@@ -76,7 +76,7 @@ public class DoorController : MonoBehaviour
 
         _isTeleporting = true;
         player.SetInputBlocked(true, PlayerController.InputBlockOwner.Door);
-        player.GetComponent<VisualSquashStretch>()?.Dematerialize();
+        if (player.TryGetComponent(out VisualSquashStretch squash)) squash.Dematerialize();
         PolishFeedback.PlaySound(FeedbackCue.PortalArrive, player.transform.position);
 
         // 문은 양(시간/색)을 안 들고 있다. '방이동' 이라는 신호 이름만 넘기면
@@ -128,7 +128,7 @@ public class DoorController : MonoBehaviour
     /// <summary>페이드 인까지 끝난 뒤: 조작 복구.</summary>
     private void FinishTeleport(PlayerController player, bool arrived)
     {
-        if (player != null) player.GetComponent<VisualSquashStretch>()?.Materialize();
+        if (player != null && player.TryGetComponent(out VisualSquashStretch squash)) squash.Materialize();
         if (player != null && arrived) PolishFeedback.PlaySound(FeedbackCue.DoorEmerge, player.transform.position);
         if (player != null) player.SetInputBlocked(false, PlayerController.InputBlockOwner.Door);
         _isTeleporting = false;

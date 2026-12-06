@@ -11,7 +11,8 @@ public static class SkillCombatUtil
     public static bool IsEnemyAttacker(GameObject attacker)
     {
         if (attacker == null) return false;
-        var stat = attacker.GetComponent<CharacterStat>() ?? attacker.GetComponentInParent<CharacterStat>();
+        // 첫 고리는 TryGetComponent다(에디터의 GetComponent는 없을 때 가짜 null이라 ??가 넘어가지 않는다).
+        var stat = attacker.TryGetComponent(out CharacterStat own) ? own : attacker.GetComponentInParent<CharacterStat>();
         if (stat != null) return stat.IsEnemy;
         return attacker.layer == Layers.Enemy;
     }
@@ -20,8 +21,8 @@ public static class SkillCombatUtil
     public static CharacterStat ResolveStat(CharacterHealth health)
     {
         if (health == null) return null;
-        return health.GetComponent<CharacterStat>()
-            ?? health.GetComponentInParent<CharacterStat>()
+        return health.TryGetComponent(out CharacterStat own) ? own
+            : health.GetComponentInParent<CharacterStat>()
             ?? health.GetComponentInChildren<CharacterStat>();
     }
 
@@ -39,8 +40,8 @@ public static class SkillCombatUtil
     public static Transform ResolveEntityTransform(Component source)
     {
         if (source == null) return null;
-        var entity = source.GetComponent<BaseEntity>()
-            ?? source.GetComponentInParent<BaseEntity>()
+        var entity = source.TryGetComponent(out BaseEntity own) ? own
+            : source.GetComponentInParent<BaseEntity>()
             ?? source.GetComponentInChildren<BaseEntity>();
         return entity != null ? entity.transform : source.transform;
     }
@@ -213,7 +214,7 @@ public static class SkillCombatUtil
         if (enemy == null) yield break;
 
         // 넉백 경직 및 돌진/공격 인터럽트: 수동 Lerp 이동을 타므로 물리 힘은 0으로 전달(충돌 예방)
-        var entity = enemy.GetComponent<BaseEntity>() ?? enemy.GetComponentInChildren<BaseEntity>();
+        var entity = enemy.TryGetComponent(out BaseEntity own) ? own : enemy.GetComponentInChildren<BaseEntity>();
         if (entity != null) entity.ApplyKnockback(Vector2.zero);
 
         var status = enemy.GetComponentInChildren<CharacterStatus>() ?? enemy.GetComponentInParent<CharacterStatus>();

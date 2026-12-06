@@ -43,7 +43,7 @@ public static class FeedbackSetup
         RequireCatalog(catalog); // 목록이 틀렸으면 프리팹을 하나도 다시 저장하지 않고 멈춘다.
         WirePrefab("Assets/Prefabs/Player Melee.prefab",go=>
         {
-            var feedback=go.GetComponent<PlayerFeedback>()??go.AddComponent<PlayerFeedback>();
+            if(!go.TryGetComponent(out PlayerFeedback feedback)) feedback=go.AddComponent<PlayerFeedback>();
             Set(feedback,"player",go.GetComponent<PlayerController>()); Set(feedback,"combat",go.GetComponent<MeleeCombatController>());
             Set(feedback,"dodge",go.GetComponent<MeleeDodgeController>()); Set(feedback,"skills",go.GetComponent<PlayerSkillController>());
         });

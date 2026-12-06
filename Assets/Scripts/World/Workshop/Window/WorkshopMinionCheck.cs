@@ -181,7 +181,7 @@ public static class WorkshopMinionCheck
         Require(rows.Select(r=>r.name).SequenceEqual(tree.Select(m=>"소환수/"+Id(m))) && rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text).SequenceEqual(titles),
             "rows follow the evolution tree: "+string.Join(" | ",rows.Select(r=>r.GetComponentInChildren<TMP_Text>().text)));
         for(int i=0;i<tree.Length;i++)
-            Require(rows[i].transform.Find("Icon")?.Find("Art")?.GetComponent<Image>()?.sprite==tree[i].minionIcon,"row "+tree[i].name+" shows its minion icon");
+            Require((rows[i].transform.Find("Icon/Art") is Transform art && art.TryGetComponent(out Image picture) ? picture.sprite : null)==tree[i].minionIcon,"row "+tree[i].name+" shows its minion icon");
         yield return Select(Id(dash));
         WorkshopPresentationCheck.RequireScreenPick(window,"소환수");
         WorkshopStatusCheck.VerifyText("minions");

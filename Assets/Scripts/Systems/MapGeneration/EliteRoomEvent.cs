@@ -253,8 +253,8 @@ private void SpawnEliteOnly(RoomInstance room)
         GameObject target = _activeEnemies[0];
         if (target == null) return;
 
-        var stat = target.GetComponent<CharacterStat>()
-                ?? target.GetComponentInChildren<CharacterStat>(true);
+        var stat = target.TryGetComponent(out CharacterStat own) ? own
+                : target.GetComponentInChildren<CharacterStat>(true);
         if (stat == null) return;
 
         if (stat.Health == null) stat.Setup();

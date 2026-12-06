@@ -165,6 +165,9 @@ public sealed partial class RoomWorkshopWindow
     }
     internal List<EnemyMinionDataSO> CheckTrialFoes(RoomType type) => TrialFoes(type);
     internal void CheckSelect(string pieceId) { selection.Clear(); selection.Add(pieceId); RefreshSelection(); Draw(page); }
+    // 무결성 점검: 클립보드에 배치물 하나만 두고 Ctrl+V와 같은 길로 붙인다 / 고른 배치물을 방향키 한 칸만큼 민다.
+    internal void CheckPaste(string id, Vector3 local) { clipboard.Clear(); clipboard.Add((id, local)); PasteClipboard(); }
+    internal void CheckNudge(Vector2 direction) => Nudge(direction, false);
     internal ScriptableObject CheckMonsterSource => MonsterViewDraft?.entry.source;   // 몬스터 화면 지금 보기에서 고른 항목(적·군집·패턴)
     internal Button CheckButton(string name) => workspace.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == name);
     // 영역 헤더 줄(y 0~30)의 게임 콘텐츠 탭 버튼(허브 id "게임 콘텐츠"·"탭/…"). 게임 콘텐츠는 [화면 고르기] 목록이라 늘 비어야 한다(화면 검사가 확인한다).
@@ -332,6 +335,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("방 · 효과", EffectChecks(), 120, recover: false);
         yield return Stage("방 · 흩뿌리기", ScatterChecks(), 120, recover: false);
         yield return Stage("방 · 도장", StampChecks(), 120, recover: false);
+        yield return Stage("방 · 무결성", IntegrityChecks(), 120, recover: false);
         yield return Stage("방 · 재료 목록", LibraryChecks(), 120, recover: false);
         yield return Stage("방 · 전투 설정", EncounterChecks(), 120, recover: false);
         yield return Stage("방 · 카메라", CameraChecks(), 120, recover: false);
@@ -846,6 +850,132 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return window.CheckStampCount == 9 ? StampLands(new Vector3Int(140, 0, 0)) : "가장자리 범위에서 " + window.CheckStampCount + "칸을 떴습니다 (9칸 예상).";
         });
         yield return null;
+    }
+
+    // ---------- room integrity (X13 T10·T11) ----------
+
+    // 원본이 바뀐 초안의 배치물 대조, 삭제 관문, 튜토리얼 순서의 지워진 방, 붙여넣기·방향키·도장·저장 태그의 배치 규칙, 이름 정렬.
+    // 시험 초안은 WorkshopDrafts.TestFolder에만 쓰고 이 단계 안에서 지운다('연결' 단계가 초안 폴더를 전후로 비교한다).
+    // 점검 방에 한 편집은 실행 취소로 되돌린다. 도장 단계가 도장 도구로 끝나므로 선택 도구로 바꾸고 시작한다.
+    private IEnumerator IntegrityChecks()
+    {
+        var window = Window; var catalog = window.CheckCatalog;
+        window.CheckTool("Select");
+        var tutorial = catalog.rooms.FirstOrDefault(t => t.tutorialOrder > 0);
+
+        Run("방 초안 · 원본이 바뀌면 배치물 이름을 대조", () =>
+        {
+            if (!WorkshopDrafts.Folder.StartsWith(root)) return "초안 폴더가 임시 폴더가 아닙니다: " + WorkshopDrafts.Folder;
+            var template = catalog.DefaultRoom;
+            var origin = template.room.transform;
+            var node = origin.GetComponentsInChildren<Transform>(true).FirstOrDefault(n => WorkshopGeometry.IsEditablePiece(origin, n));
+            if (node == null) return "일반 방 원본에 편집할 수 있는 배치물이 없습니다.";
+            string key = WorkshopCatalog.PathOf(origin, node), id = Guid.NewGuid().ToString("N");
+            // 다른 판에서 저장된 초안: 원본 배치물 하나를 옮겨 두었고 그때 그 자리의 이름이 name이었다.
+            WorkshopDrafts.Entry Listed(string name)
+            {
+                var doc = new WorkshopRoom { id = id, title = "점검 초안", template = template.id, baseRevision = "stale" };
+                doc.pieces.Add(new WorkshopRoom.Piece { id = key, source = key, sourceName = name, local = origin.InverseTransformPoint(node.position) });
+                WorkshopDrafts.Write(id, doc.Serialize());
+                return WorkshopDrafts.List(catalog).FirstOrDefault(e => e.doc.id == id);
+            }
+            try
+            {
+                var wrong = Listed(node.name + "#");
+                if (wrong == null) return "목록에 시험 초안이 없습니다.";
+                if (wrong.error == null) return "배치물 이름이 다른데 초안이 열립니다.";
+                var right = Listed(node.name);
+                if (right == null || right.error != null) return "이름이 같은데 열 수 없습니다: " + right?.error;
+                return right.doc.baseRevision == template.revision ? null : "원본 판으로 맞춰지지 않았습니다.";
+            }
+            finally { WorkshopDrafts.Delete(id); }
+        });
+
+        Run("방 삭제 · 튜토리얼·등록·초안이 쓰는 방은 막힘", () =>
+        {
+            if (tutorial == null) return "튜토리얼 순서에 든 방이 카탈로그에 없습니다.";
+            var drafts = WorkshopDrafts.List(catalog);
+            if (WorkshopPrefabs.DeleteBlocker(catalog, tutorial, drafts) == null) return "튜토리얼 방 삭제가 막히지 않습니다.";
+            if (!WorkshopPrefabs.IsRegistered(catalog, tutorial)) return "튜토리얼 방이 미등록으로 보입니다.";
+            string blocked = WorkshopPrefabs.DeleteBlocker(catalog, catalog.DefaultRoom, drafts);
+            if (blocked == null) return "일반 방 원본(방 풀) 삭제가 막히지 않습니다.";
+            // 점검 방은 일반 방 원본을 바탕으로 한 빈 방 초안이라 그 원본을 쓰는 초안으로 나와야 한다.
+            return blocked.Contains(Title) ? null : "막힌 이유에 점검 방이 없습니다: " + blocked;
+        });
+
+        Run("튜토리얼 순서 · 지워진 방 id는 빠짐", () =>
+        {
+            if (tutorial == null) return "튜토리얼 순서에 든 방이 카탈로그에 없습니다.";
+            var order = new WorkshopFloor { tutorialOrder = { Guid.NewGuid().ToString("N"), tutorial.id } }.TutorialOrder(catalog);
+            return order.Count == 1 && order[0] == tutorial.id ? null : "순서가 [" + string.Join(", ", order) + "]입니다.";
+        });
+
+        Run("붙여넣기 · 바닥 밖 적은 붙이지 않음", () =>
+        {
+            var shop = WorkshopPrefabs.BaseFor(catalog, RoomTag.Shop);
+            if (shop == null) return "상점 기준 방이 없습니다.";
+            if (WorkshopPrefabs.AllowsEnemies(shop)) return "상점 방에 고정 적을 놓을 수 있습니다.";
+            var enemy = catalog.pieces.FirstOrDefault(p => p.enemy);
+            if (enemy == null) return "적 배치물이 카탈로그에 없습니다.";
+            int Placed() => window.CheckDoc.pieces.Count(p => p.catalog == enemy.id && !p.removed);
+            int before = Placed();
+            // 칠한 바닥(출구 사이 몇 칸)에서 한참 떨어진 곳. ±512 안이라 바닥 규칙만 걸린다.
+            window.CheckPaste(enemy.id, new Vector3(300, 300, 0));
+            int added = Placed() - before;
+            string status = window.CheckStatusLine ?? "";
+            if (added > 0) window.CheckUndo();
+            return added > 0 ? "바닥 밖에 적 " + added + "개가 붙었습니다." : status.Contains("바닥") ? null : "상태 줄에 이유가 없습니다: " + status;
+        });
+        yield return null;
+
+        Run("방향키 · ±512 밖으로 옮기지 않음", () =>
+        {
+            string pieceId = Guid.NewGuid().ToString("N");
+            window.CheckBeginStroke();
+            window.CheckDoc.pieces.Add(new WorkshopRoom.Piece { id = pieceId, catalog = window.CheckProps[0].id, local = new Vector3(511.9f, 0, 0) });
+            window.CheckEndStroke(); window.CheckRebuild();
+            window.CheckSelect(pieceId);
+            window.CheckNudge(Vector2.right);
+            float x = window.CheckDoc.pieces.First(p => p.id == pieceId).local.x;
+            // 미는 것이 막혔으면 놓기 하나, 밀렸으면 둘을 되돌린다.
+            for (int i = 0; i < 2 && window.CheckDoc.pieces.Any(p => p.id == pieceId); i++) window.CheckUndo();
+            if (window.CheckDoc.pieces.Any(p => p.id == pieceId)) return "실행 취소 뒤 시험 소품이 남았습니다.";
+            return x <= 512 ? null : "x " + x + "까지 밀렸습니다.";
+        });
+        yield return null;
+
+        Run("도장 · 카탈로그에 없는 타일은 뜨지 않음", () =>
+        {
+            window.CheckLayer(0);
+            var ground = window.CheckPreview.Ground;
+            var stray = ScriptableObject.CreateInstance<Tile>();
+            try
+            {
+                // 흙길 한 칸 + 카탈로그에 없는 타일 한 칸. 앞 도장 점검(x 80~150)과 겹치지 않는 자리다.
+                ground.SetTile(new Vector3Int(300, 0, 0), floorTile);
+                ground.SetTile(new Vector3Int(301, 0, 0), stray);
+                window.CheckSample(new Vector2Int(300, 0), new Vector2Int(301, 0));
+                return window.CheckStampCount == 1 ? null : "카탈로그에 없는 타일까지 " + window.CheckStampCount + "칸을 떴습니다 (1칸 예상).";
+            }
+            finally { window.CheckRebuild(); Destroy(stray); }
+        });
+        yield return null;
+
+        window.CheckButton("저장")?.onClick.Invoke();
+        yield return null;
+        Run("저장 창 · 방 이벤트와 맞지 않는 태그는 못 고름", () =>
+        {
+            var shop = WorkshopPrefabs.BaseFor(catalog, RoomTag.Shop);
+            if (shop != null && WorkshopPrefabs.EventFits(shop, RoomTag.Normal)) return "상점 원본을 일반 태그로 저장할 수 있습니다.";
+            var boss = window.CheckButton("저장 태그 보스");
+            if (boss == null) return "저장 창에 [보스] 태그 버튼(저장 태그 보스)이 없습니다.";
+            if (boss.interactable) return "일반 방을 보스 태그로 고를 수 있습니다.";
+            return new[] { "일반", "증강" }.All(l => window.CheckButton("저장 태그 " + l)?.interactable == true) ? null : "일반·증강 태그를 고를 수 없습니다.";
+        });
+        window.CheckButton("저장 창 닫기")?.onClick.Invoke();
+        yield return null;
+
+        Run("이름 정렬 · 전각 숫자도 예외 없음", () => { NaturalOrder.Instance.Compare("방１", "방2"); return null; });
     }
 
     // ---------- stamp library ----------

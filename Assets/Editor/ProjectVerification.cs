@@ -33,50 +33,7 @@ public static class ProjectVerification
     // GetComponentInParent/InChildren은 진짜 null을 돌려주므로 대상이 아니다.
     private static readonly Regex FakeNullLookup = new(@"GetComponent<[\w.]+>\(\)\s*(\?\?|\?\.)", RegexOptions.Compiled);
     private static readonly Regex FakeNullLineEnd = new(@"GetComponent<[\w.]+>\(\)\s*$", RegexOptions.Compiled);
-    // 파일별로 이미 있던 가짜 null 자리 수(2026-12-06, 59곳). 이 수를 넘는 새 자리만 실패로 본다.
-    // ponytail: 줄 번호가 아니라 개수로 묶은 래칫이라 한 파일 안에서 고친 자리와 새 자리가 맞바뀌면 못 잡는다. X10(Phase 1 wave 3)이 자리를 고치면 그 파일 줄을 줄이거나 지운다.
-    private static readonly Dictionary<string, int> KnownFakeNull = new(StringComparer.Ordinal)
-    {
-        ["Assets/Editor/Art/ArtistSourceSync.cs"] = 2,
-        ["Assets/Editor/Feedback/FeedbackSetup.cs"] = 1,
-        ["Assets/Editor/Map/DungeonLayoutCheck.cs"] = 1,
-        ["Assets/Editor/UI/PresentationRegressionCheck.cs"] = 2,
-        ["Assets/Scripts/Combat/BaseHitBox.cs"] = 3,
-        ["Assets/Scripts/Combat/Projectile.cs"] = 1,
-        ["Assets/Scripts/Entities/CharacterHealth.cs"] = 2,
-        ["Assets/Scripts/Entities/CharacterStatus.cs"] = 2,
-        ["Assets/Scripts/Entities/Enemy/MonsterDeathHandler.cs"] = 1,
-        ["Assets/Scripts/Entities/Minion/MinionSkillCaster.cs"] = 1,
-        ["Assets/Scripts/Entities/Minion/SummonFieldAgent.cs"] = 1,
-        ["Assets/Scripts/NPC/VillageDebugLoadout.cs"] = 1,
-        ["Assets/Scripts/Player/PlayerController.Input.cs"] = 3,
-        ["Assets/Scripts/Player/PlayerSkillController.cs"] = 2,
-        ["Assets/Scripts/Rendering/PixelRenderBenchmark.cs"] = 1,
-        ["Assets/Scripts/SOData/AIPatterns/DualSplitAIPatternSO.cs"] = 1,
-        ["Assets/Scripts/SOData/AIPatterns/EliteChargerAIPatternSO.cs"] = 3,
-        ["Assets/Scripts/SOData/Define/Skill/ConcreteSkills/MinionActionSkillSO.cs"] = 2,
-        ["Assets/Scripts/SOData/Define/Skill/SkillCombatUtil.cs"] = 4,
-        ["Assets/Scripts/Systems/Growth/ActiveAugment.cs"] = 1,
-        ["Assets/Scripts/Systems/Growth/EquipmentInventoryManager.cs"] = 1,
-        ["Assets/Scripts/Systems/Growth/ItemReactionDriver.cs"] = 2,
-        ["Assets/Scripts/Systems/MapGeneration/BossRoomEvent.cs"] = 1,
-        ["Assets/Scripts/Systems/MapGeneration/DoorController.cs"] = 2,
-        ["Assets/Scripts/Systems/MapGeneration/EliteRoomEvent.cs"] = 1,
-        ["Assets/Scripts/Systems/MapGeneration/MapGenerator.cs"] = 3,
-        ["Assets/Scripts/Systems/MapGeneration/RoomInstance.cs"] = 1,
-        ["Assets/Scripts/UI/State/HudMotionElement.cs"] = 1,
-        ["Assets/Scripts/UI/State/PlayerStateUI.cs"] = 1,
-        ["Assets/Scripts/World/AmbientBirdFlock.cs"] = 1,
-        ["Assets/Scripts/World/GroundItem.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Preview/WorkshopPreview.Exits.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Preview/WorkshopPreview.Passage.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Window/RoomWorkshopWindow.Rooms.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Window/WorkshopEquipmentCheck.cs"] = 2,
-        ["Assets/Scripts/World/Workshop/Window/WorkshopItemCheck.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Window/WorkshopMinionCheck.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Window/WorkshopMonsterCheck.cs"] = 1,
-        ["Assets/Scripts/World/Workshop/Window/WorkshopPresentationCheck.cs"] = 1,
-    };
+    // 2026-12-06 X10(Phase 1 wave 3)이 59곳을 모두 고쳐 허용 목록 없이 한 곳이라도 나오면 실패한다.
     // 직렬화 객체 하나(--- 머리줄 다음)의 최상위 칸. 같은 키가 두 번이면 어느 값이 읽힐지 로더에 달리고 다음 저장 때 한쪽이 사라진다.
     private static readonly Regex TopLevelKey = new(@"^  (\w+):", RegexOptions.Compiled);
     // 프리팹·모델 인스턴스의 m_SourcePrefab이 가리키는 프리팹 에셋 자체의 local ID. LoadAllAssetsAtPath에는 나오지 않는다.
@@ -227,11 +184,8 @@ public static class ProjectVerification
         if (paths.Any(path => path.Contains("/Legacy/", StringComparison.OrdinalIgnoreCase) &&
                 executableExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
             problems.Add("An executable asset is inside an Assets/…/Legacy folder.");
-        var newFakeNull = fakeNull.GroupBy(site => site.Substring(0, site.LastIndexOf(':')))
-            .Where(file => file.Count() > KnownFakeNull.GetValueOrDefault(file.Key)).SelectMany(file => file).ToList();
-        if (newFakeNull.Count > 0)
-            problems.Add($"GetComponent<T>() followed by ?? or ?. in more files or places than KnownFakeNull allows ({newFakeNull.Count} sites listed). Use TryGetComponent or an explicit == null check:\n" + string.Join("\n", newFakeNull));
-        Debug.Log($"[ProjectVerification] Fake-null sites: {fakeNull.Count} (known ceiling {KnownFakeNull.Values.Sum()}).");
+        if (fakeNull.Count > 0)
+            problems.Add($"GetComponent<T>() followed by ?? or ?. ({fakeNull.Count} sites). Use TryGetComponent or an explicit == null check:\n" + string.Join("\n", fakeNull));
         if (duplicateKeys.Count > 0)
             problems.Add($"Duplicate serialized keys ({duplicateKeys.Count}):\n" + string.Join("\n", duplicateKeys));
         // 정당한 예외만 'path | guid | fileID' 앞부분으로 더한다(2026-12-06 첫 실행: unresolved GUID 0, 끊긴 하위 에셋 25 중 아래 묶음만 남김).

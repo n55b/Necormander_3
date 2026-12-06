@@ -97,7 +97,7 @@ public class VillageDebugLoadout : MonoBehaviour
         SetIcon(go, btn, icon);
 
         // 마우스 따라다니는 호버 툴팁 — 실제 HUD 스킬 슬롯과 동일하게 SkillTooltipTrigger + CommonTooltipUI 사용.
-        var trigger = go.GetComponent<SkillTooltipTrigger>() ?? go.AddComponent<SkillTooltipTrigger>();
+        if (!go.TryGetComponent(out SkillTooltipTrigger trigger)) trigger = go.AddComponent<SkillTooltipTrigger>();
         trigger.SetData(label, tooltipDesc);
 
         if (btn != null)

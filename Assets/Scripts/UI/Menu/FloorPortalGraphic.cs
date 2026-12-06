@@ -22,12 +22,8 @@ public sealed class FloorPortalGraphic : MaskableGraphic
     private static readonly int Coverage = Shader.PropertyToID("_Coverage");
     private static readonly int TravelTime = Shader.PropertyToID("_TravelTime");
 
-    private static Texture2D travelPalette;
-    internal static Color32 TravelColor(int column, int row)
-    {
-        if (travelPalette == null) travelPalette = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
-        return travelPalette.GetPixel(column, travelPalette.height - 1 - row);
-    }
+    // 팔레트 칸(왼쪽 위 원점)의 색. 글자 모션과 같은 CPU 조회를 쓰고, 팔레트가 없으면 눈에 띄는 자홍색이다.
+    internal static Color32 TravelColor(int column, int row) => TextMotionLibrary.PaletteColor(new Vector2Int(column, row), Color.magenta);
 
     private static Canvas CreateTravelCanvas(Camera cam)
     {

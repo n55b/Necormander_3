@@ -88,7 +88,7 @@ internal sealed partial class WorkshopPreview
         }
         passageChanges.Clear();
         var node = doors[direction];
-        var anchor = node.GetComponent<RoomAnchor>() ?? node.gameObject.AddComponent<RoomAnchor>();
+        if (!node.TryGetComponent(out RoomAnchor anchor)) anchor = node.gameObject.AddComponent<RoomAnchor>();
         anchor.direction = direction;
         var before = new Dictionary<Vector3Int, Color32>();
         var removed = new HashSet<Vector3Int>();

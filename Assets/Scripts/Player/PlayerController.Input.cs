@@ -52,7 +52,7 @@ public partial class PlayerController
 
     private Vector2 ReadCurrentMoveInput()
     {
-        var move = GetComponent<PlayerInput>()?.actions?.FindAction("Player/Move");
+        var move = TryGetComponent(out PlayerInput input) && input.actions != null ? input.actions.FindAction("Player/Move") : null;
         return move != null && move.enabled ? move.ReadValue<Vector2>() : Vector2.zero;
     }
 
@@ -72,14 +72,14 @@ public partial class PlayerController
     public void OnMinionSkill(InputAction.CallbackContext context)
     {
         if (!context.performed || !CanStartGameplayAction || IsCombatPointerBlocked) return;
-        GetComponent<PlayerSkillController>()?.ExecuteMinionSkill(transform);
+        if (TryGetComponent(out PlayerSkillController skills)) skills.ExecuteMinionSkill(transform);
     }
 
     public void OnMinionSwap(InputAction.CallbackContext context)
     {
         if (!context.performed || !CanStartGameplayAction ||
             (DialogueUI.Instance != null && DialogueUI.Instance.ConsumesAdvanceInput)) return;
-        GetComponent<PlayerSkillController>()?.TrySwapSummon();
+        if (TryGetComponent(out PlayerSkillController skills)) skills.TrySwapSummon();
     }
 
     public void OnInteract(InputAction.CallbackContext context)

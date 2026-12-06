@@ -240,8 +240,8 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         if (_activeBoss == null || BossHPBarUI.Instance == null) return;
 
         // WorldHPBar 와 동일한 경로. CharacterHealth 는 자식 CharacterStatStuff 에 붙어 있다.
-        var stat = _activeBoss.GetComponent<CharacterStat>()
-                ?? _activeBoss.GetComponentInChildren<CharacterStat>(true);
+        var stat = _activeBoss.TryGetComponent(out CharacterStat own) ? own
+                : _activeBoss.GetComponentInChildren<CharacterStat>(true);
         if (stat == null) return;
 
         if (stat.Health == null) stat.Setup();   // 스폰 직후 아직 Init 전일 수 있음
