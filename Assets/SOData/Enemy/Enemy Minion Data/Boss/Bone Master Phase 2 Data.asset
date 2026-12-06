@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 0
   minionName: "\uBCF8 \uB9C8\uC2A4\uD130 (2\uD398\uC774\uC988)"
   minionIcon: {fileID: 0}
-  shopCost: 150
   rewardItemData:
     itemName: 
     description: 
@@ -40,7 +39,6 @@ MonoBehaviour:
     icon: {fileID: 0}
     rarity: 0
   impactColor: {r: 0.9, g: 0.87, b: 0.75, a: 1}
-  baseEffectValue: 0
   attack: 17
   maxHP: 840
   attackSpeed: 1.1

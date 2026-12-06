@@ -15,5 +15,3 @@ MonoBehaviour:
   cursorTexture: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   _material: {fileID: 2100000, guid: 65afc86da0e4c204c9de94fc3358e757, type: 2}
-  _basicMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
-  _spr: {fileID: 0}

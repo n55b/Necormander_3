@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 0
   minionName: "\uB3CC\uC9C4 \uC778\uD615"
   minionIcon: {fileID: -5783352143196586617, guid: 36208386774834c4ba2d366cd31db059, type: 3}
-  shopCost: 150
   rewardItemData:
     itemName: 
     description: 
@@ -41,12 +40,12 @@ MonoBehaviour:
     rarity: 0
   feedbackTier: 0
   feedbackColor: {r: 0.95, g: 0.82, b: 0.45, a: 1}
+  soundProfile: {fileID: 0}
   minionSkill: {fileID: 11400000, guid: 368593fef46344339a29343712cf5b05, type: 2}
   dashModifier:
     uiTitle: 
     uiDescription: 
     uiIcon: {fileID: 0}
-    lengthMultiplier: 0.8
     width: 1.4
     hitAtOrigin: 0
     originRadius: 2
@@ -57,11 +56,15 @@ MonoBehaviour:
     onHitStatus: 0
     pushesEnemies: 1
     pushForce: 3
+  entryStrike:
+    damageMultiplier: 1
+    radius: 2.5
+    causesHitstun: 1
+    hitBoxPrefab: {fileID: 0}
   finisher:
     uiTitle: 
     uiDescription: 
     uiIcon: {fileID: 0}
-    internalCooldown: 1.5
     hitCount: 1
     damageMultiplier: 2
     element: 0
@@ -69,7 +72,6 @@ MonoBehaviour:
     hitBoxSize: {x: 3.5, y: 3.2}
     hitBoxPrefab: {fileID: 0}
     spawnOffset: 1.7
-    minionOffsetFromHitBox: 0
     summonAttackDistance: 2.2
     causesHitstun: 1
     knockbackForce: 6

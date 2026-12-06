@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 0
   minionName: Enemy Small Slime
   minionIcon: {fileID: 0}
-  shopCost: 150
   rewardItemData:
     itemName: 
     description: 
@@ -40,7 +39,6 @@ MonoBehaviour:
     icon: {fileID: 0}
     rarity: 0
   impactColor: {r: 0.9, g: 0.87, b: 0.75, a: 1}
-  baseEffectValue: 0
   attack: 5
   maxHP: 30
   attackSpeed: 1

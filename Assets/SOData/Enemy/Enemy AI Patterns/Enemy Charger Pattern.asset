@@ -12,8 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4f38edb6ca09bf43a4d90557123e46a, type: 3}
   m_Name: Enemy Charger Pattern
   m_EditorClassIdentifier: 
-  pushRadius: 0.8
-  pushStrength: 2
+  attackRangeInset: 0.2
+  rangedFleeThreshold: 3
+  fleeTriggerDistance: 7
+  fleeStepDistance: 3.5
+  fleeArrivalDistance: 0.5
+  fleeSpreadAngle: 90
+  fallbackAttackWindup: 1
+  attackAnimationIntervalRatio: 0.9
+  chasePathRefreshInterval: 0.12
   spawnTelegraph: 0
   aimLinePrefab: {fileID: 4280725952711924581, guid: cab592efd7b92504fb55c3c437314bc3, type: 3}
   showAimLine: 0

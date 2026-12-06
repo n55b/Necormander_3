@@ -13,27 +13,22 @@ MonoBehaviour:
   m_Name: Viper
   m_EditorClassIdentifier: 
   equipmentName: "\uBC14\uC774\uD37C"
-  description: "\uAE30\uBCF8 \uACF5\uACA9 3\uC5F0\uD0C0 (1 / 1 / 1.5). \uBCF4\uD1B5 \uACF5\uACA9
-    \uC18D\uB3C4 \xB7 \uACBD\uC9C1 0.2\uCD08.\n\uACF5\uACA9\uB825 +7.\n"
+  description: "\uAE30\uBCF8 \uACF5\uACA9 3\uC5F0\uD0C0 (1 / 1 / 1.5). \uBCF4\uD1B5
+    \uACF5\uACA9 \uC18D\uB3C4 \xB7 \uACBD\uC9C1 0.2\uCD08.\n\uACF5\uACA9\uB825 +7.\n"
   icon: {fileID: 744203835, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
-  rarity: 0
-  shopCost: 150
+  formerAssetNames: []
   handAnimationOverride: {fileID: 22100000, guid: 877bf30da491cef4790d3701cfeb694c, type: 2}
   passives:
   - rid: 2773715241801089033
-  maxEnhanceLevel: 3
   upgradeOptions:
   - {fileID: 11400000, guid: bc110321650c07a4e963feceea3b7dd6, type: 2}
   - {fileID: 11400000, guid: 8fb4141a9ca938646a4217203cbac663, type: 2}
   upgradeStage: 1
-  upgradeOnly: 1
   comboMultipliers: {x: 1, y: 1, z: 1.5}
   basicHitsPerContact: 1
   basicRepeatHitInterval: 0
   basicDamagePerHit: 1
   minionDashDamageMultiplier: 1
-  exploitsWeakness: 1
-  weaknessDuration: 10
   serendipity: 0
   resetChance: 0.13
   guaranteedProcSeconds: 33

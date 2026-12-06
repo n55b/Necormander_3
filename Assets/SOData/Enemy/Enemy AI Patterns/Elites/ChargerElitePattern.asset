@@ -12,8 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e686fe67993e67a4585571d63c02851e, type: 3}
   m_Name: ChargerElitePattern
   m_EditorClassIdentifier: 
-  pushRadius: 0.8
-  pushStrength: 2
   attackRangeInset: 0.2
   rangedFleeThreshold: 3
   fleeTriggerDistance: 7
@@ -119,7 +117,6 @@ MonoBehaviour:
   chargeSpeedMultiplier: 9
   chargeHitRadius: 1.5
   chargeTelegraphLength: 25
-  chargeTelegraphOvershoot: 2
   chargeTelegraphColor: {r: 1, g: 0, b: 0, a: 0.35}
   chargeTelegraphFillColor: {r: 1, g: 0.25, b: 0.1, a: 0.75}
   wallChargeStunDuration: 1.5

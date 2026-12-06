@@ -40,12 +40,12 @@ MonoBehaviour:
     rarity: 0
   feedbackTier: 0
   feedbackColor: {r: 0.95, g: 0.82, b: 0.45, a: 1}
+  soundProfile: {fileID: 0}
   minionSkill: {fileID: 11400000, guid: 9e6780eb641747948d78784454effb69, type: 2}
   dashModifier:
     uiTitle: 
     uiDescription: 
     uiIcon: {fileID: 0}
-    lengthMultiplier: 1.2
     width: 1
     hitAtOrigin: 0
     originRadius: 2
@@ -56,11 +56,15 @@ MonoBehaviour:
     onHitStatus: 6
     pushesEnemies: 0
     pushForce: 3
+  entryStrike:
+    damageMultiplier: 1
+    radius: 2.5
+    causesHitstun: 1
+    hitBoxPrefab: {fileID: 0}
   finisher:
     uiTitle: 
     uiDescription: 
     uiIcon: {fileID: 0}
-    internalCooldown: 1.5
     hitCount: 1
     damageMultiplier: 0.5
     element: 0
@@ -68,7 +72,6 @@ MonoBehaviour:
     hitBoxSize: {x: 3, y: 2.8}
     hitBoxPrefab: {fileID: 0}
     spawnOffset: 1.6
-    minionOffsetFromHitBox: 0
     summonAttackDistance: 2
     causesHitstun: 1
     knockbackForce: 4
