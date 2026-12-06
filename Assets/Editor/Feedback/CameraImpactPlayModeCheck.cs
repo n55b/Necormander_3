@@ -35,6 +35,7 @@ public static class CameraImpactPlayModeCheck
             CameraSettingsSO.Instance.cameraMotion = PixelMotionStep.Whole;
             profile.shakeMs = 380;
             profile.decay = 1;
+            float requested = Time.unscaledTime;
             manager.Request(ImpactKind.Normal, Vector2.right, hit);
             manager.Request(ImpactKind.Finisher, Vector2.right, hit);
             manager.Request(ImpactKind.Finisher, Vector2.right, hit);
@@ -54,6 +55,11 @@ public static class CameraImpactPlayModeCheck
                 yield return null;
             }
             Require(peak > .1f && peak <= profile.pixels + .05f, $"camera displacement in logical pixels: {peak}");
+            // 흔들림은 Time.unscaledTime으로 진행한다. 실시간 0.42초 창의 마지막 프레임이 느리면(혼전 측정과 같은 부하) 그 프레임의
+            // 카메라 시각이 아직 380ms 안이라 0이 아니다. 흔들림 시계가 끝을 넘긴 뒤 두 번 더 갱신하고 본다.
+            while (Time.unscaledTime < requested + profile.shakeMs / 1000f + .02f) yield return null;
+            yield return null;
+            yield return null;
             Require(rig.State.PositionCorrection.sqrMagnitude < .000001f, "shake returns to follow position");
             float pixel = output.orthographicSize * 2 / PixelViewport.Height;
             Vector3 origin = ground != null ? ground.CellToWorld(Vector3Int.zero) : Vector3.zero;

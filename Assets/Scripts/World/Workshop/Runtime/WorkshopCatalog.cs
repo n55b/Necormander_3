@@ -20,7 +20,9 @@ public sealed class WorkshopCatalog : ScriptableObject
     {
         public string id;
         public TileBase tile;
-        public Sprite Sample => tile switch
+        public Sprite Sample => SampleOf(tile);
+        // 재료 목록·도장 보관함 그림이 같이 쓰는 타일 대표 그림.
+        public static Sprite SampleOf(TileBase tile) => tile switch
         {
             WorkshopTerrainTile terrain => terrain.PaletteSprite,
             Tile plain => plain.sprite,

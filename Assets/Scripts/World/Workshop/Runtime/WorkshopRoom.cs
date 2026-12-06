@@ -138,7 +138,9 @@ public sealed class WorkshopRoom
     {
         cells.Sort((a,b) => a.layer != b.layer ? a.layer.CompareTo(b.layer) :
             a.at.y != b.at.y ? a.at.y.CompareTo(b.at.y) : a.at.x.CompareTo(b.at.x));
-        return JsonUtility.ToJson(this,true);
+        // 압축 JSON: 실행 취소 스냅샷·복구 파일·SameAsSaved 비교가 모두 이 문자열을 쓰고 읽을 때는 FromJson이라 옛 들여쓴 파일도 열린다.
+        // 사람이 읽는 도장 파일(WorkshopStamp)은 들여쓴 채로 둔다.
+        return JsonUtility.ToJson(this);
     }
 }
 

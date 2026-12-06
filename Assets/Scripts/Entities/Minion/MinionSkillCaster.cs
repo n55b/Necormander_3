@@ -23,8 +23,28 @@ public class MinionSkillCaster : MonoBehaviour
     // 아무도 수명을 안 정해줬을 때만 쓰는 상한. 실제로는 PlaySequenced 가 시전 시간에 맞춰 다시 잡는다.
     private const float DEFAULT_LIFETIME = 3f;
 
-    // 넉백 코루틴(0.2s)이나 마지막 타격 판정이 아직 돌고 있을 수 있으므로 약간 여유를 준다.
+    // 마지막 타격 판정이 아직 열려 있을 수 있으므로 약간 여유를 준다. 밀기 코루틴은 밀리는 적이 돌린다(SkillCombatUtil.PushEnemy).
     private const float DESPAWN_TAIL = 0.25f;
+
+    // 판정창 최소 길이. 이보다 짧으면 물리 틱 사이에 열렸다 닫혀 한 번도 못 맞힐 수 있다.
+    private const float MIN_HIT_WINDOW = 0.05f;
+
+    /// <summary>
+    /// PlaySequenced 의 onHitWindow 로 넘기는 '판정 열기' 하나. 자동 공격(MeleeCombatController)과 우클릭 스킬(MinionActionSkillSO)이
+    /// 같은 규칙을 쓴다: 창은 최소 MIN_HIT_WINDOW, 지속 모드 다단히트는 창에 hitCount 를 고르게 나누고, 이벤트당 모드는 펄스로만 때린다.
+    /// </summary>
+    internal static System.Action<float, bool> HitWindowOpener(BaseHitBox box, Collider2D col, DamageInfo info, int hitCount,
+        System.Action<CharacterHealth> onHit = null)
+        => (window, useContinuous) =>
+        {
+            if (box == null) return;
+            float w = Mathf.Max(MIN_HIT_WINDOW, window);
+            box.isContinuousDamage = useContinuous && hitCount > 1;
+            if (box.isContinuousDamage) box.damageTickRate = w / hitCount;
+            box.SetManualHitOnly(!useContinuous); // 이벤트당 모드면 펄스로만 타격(OnTriggerStay/sleep 비의존)
+            if (col != null) col.enabled = true;
+            box.Init(info, Layers.EnemyMask, w, 0f, true, onHit);
+        };
 
     private Coroutine _despawn;
     private VisualSquashStretch _visualTransition;
@@ -184,6 +204,7 @@ public class MinionSkillCaster : MonoBehaviour
         if (anim == null || anim.runtimeAnimatorController == null)
         {
             onHitWindow?.Invoke(hitWindow, true); // 애니가 없으면 기다릴 이유가 없다(창=지속)
+            SetLifetime(castDuration + DESPAWN_TAIL); // 애니메이터 분기와 같은 수명. 빠지면 기본 3초 동안 시전체가 남았다(A-139)
             return vfx;
         }
 

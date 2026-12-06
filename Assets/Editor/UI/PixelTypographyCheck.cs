@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using TMPro;
 using UnityEditor;
@@ -20,6 +21,7 @@ public static class PixelTypographyCheck
     {
         Require(!EditorApplication.isPlayingOrWillChangePlaymode, "Run in Edit Mode.");
         CheckInvariantNumbers();
+        CheckInlineIconsAttachOrder();
         foreach (var (name, pixels) in new[] { ("Micro", 8), ("Small", 10), ("Body", 12), ("Emphasis", 12), ("Large", 15) })
         {
             var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>($"Assets/Resources/PixelFonts/{name}.asset");
@@ -141,6 +143,62 @@ public static class PixelTypographyCheck
             CultureInfo.DefaultThreadCurrentCulture = threadDefault;
         }
     }
+
+    // X24-22(C-135): 효과 재생기를 VectorUiInlineIcons보다 먼저 붙이면 재생기 Awake가 null을 기억한다.
+    // 그러면 LateUpdate의 Pose가 기준 메시(TMP 비트맵 아이콘이 보이는 색)를 되살려 비트맵과 벡터 아이콘이 겹쳐 그려진다.
+    // 플레이에서 AddComponent는 그 자리에서 Awake·OnEnable을 부르지만 에디트 모드는 부르지 않으므로 같은 순서로 직접 부른다.
+    private static void CheckInlineIconsAttachOrder()
+    {
+        var sprites = AssetDatabase.LoadAssetAtPath<TMP_SpriteAsset>("Assets/Resources/Sprite Assets/Tutorial.asset");
+        Require(sprites != null, "Tutorial inline sprite asset");
+        sprites.UpdateLookupTables();
+        int index = sprites.spriteCharacterTable.FindIndex(c => c.glyph is TMP_SpriteGlyph g && VectorUiCatalog.TryGet(g.sprite, out _));
+        Require(index >= 0, "a vector-cataloged inline sprite in Tutorial.asset");
+
+        var canvas = new GameObject("PixelTypographyCheck inline icons", typeof(RectTransform), typeof(Canvas)) { hideFlags = HideFlags.HideAndDontSave };
+        try
+        {
+            var holder = new GameObject("Label", typeof(RectTransform)) { hideFlags = HideFlags.HideAndDontSave };
+            holder.transform.SetParent(canvas.transform, false);
+            var label = holder.AddComponent<TextMeshProUGUI>();
+            label.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/PixelFonts/Body.asset");
+            label.spriteAsset = sprites;
+            label.rectTransform.sizeDelta = new Vector2(200, 40);
+            var effect = holder.AddComponent<TMPTextEffectPlayer>();
+            Invoke(effect, "Awake");
+            Invoke(effect, "OnEnable");
+            var icons = holder.AddComponent<VectorUiInlineIcons>();
+            Invoke(icons, "Awake");
+            Invoke(icons, "OnEnable");
+
+            label.text = $"체<sprite index={index}>";   // '체'는 위 bilingual 견본이 보장하는 글자
+            effect.PlayPreset("Wave");
+            Require(effect.PlayingPreset != null, "looping Wave preset for the inline icon check");
+            label.ForceMeshUpdate();
+            Invoke(effect, "LateUpdate");
+
+            var info = label.textInfo;
+            int found = 0;
+            for (int i = 0; i < info.characterCount; i++)
+            {
+                var ch = info.characterInfo[i];
+                if (!ch.isVisible || ch.elementType != TMP_TextElementType.Sprite) continue;
+                found++;
+                byte alpha = info.meshInfo[ch.materialReferenceIndex].colors32[ch.vertexIndex].a;
+                Require(alpha == 0, $"vector inline icon hides TMP's bitmap quad when the effect player is attached first (alpha {alpha})");
+            }
+            Require(found == 1, "inline sprite glyph in the attach-order label");
+            Invoke(icons, "OnDisable");
+            Invoke(effect, "OnDisable");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(canvas);
+        }
+    }
+
+    private static void Invoke(object target, string method)
+        => target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Invoke(target, null);
 
     private static void Require(bool condition, string label)
     {

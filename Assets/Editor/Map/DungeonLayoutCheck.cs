@@ -339,7 +339,10 @@ public static class DungeonLayoutCheck
         Require(stampedLayers > 0, "generated floor contains at least one stamped ground layer");
         VerifyRoomCoordinates(map);
         VerifyWaterCells(map, layout.Mode.ToString());
+        VerifyPushStopsBeforeWater(map, layout.Mode.ToString());
         VerifyArrowTraps(map, layout.Mode.ToString());
+        VerifyMinimapIcons(map);
+        VerifySceneGround();
         Require(map.AllRooms.Sum(room => map.GetConnectedRooms(room).Count) == 2 * layout.Doors.Count,
             "minimap graph matches the planned number of doors");
         foreach (var pair in layout.Doors)
@@ -402,6 +405,107 @@ public static class DungeonLayoutCheck
         }
         if (water == 0) Debug.Log($"[DungeonLayoutCheck] NOTE {label}: no water-only cells on this floor");
         else Debug.Log($"[DungeonLayoutCheck] {label}: {water} water-only cells keep ground samples out");
+    }
+
+    // X19-7: 물가에서 물 쪽으로 밀린 적은 물(땅 없는 Unsteppable 칸) 위에 멈추지 않는다. 밀기는 매 걸음 GetSafeDestination을 거쳐
+    // 충돌체가 없는 타일만의 물도 막는다. 시험 몸은 충돌체가 없어 밀기 반지름 기본값 .3을 쓰고, 그 발 상자로 끝 자리의 땅을 본다.
+    // 땅 칸 둘(물가 칸, 시작 칸) 뒤에서 물 칸을 향해 한 번만 민다(밀기는 OnEnemyDisplaced를 알리므로 층마다 한 번). 코루틴은 직접 돌린다.
+    private static void VerifyPushStopsBeforeWater(MapGenerator map, string label)
+    {
+        const float Radius = .3f, Force = 3f, Duration = .2f;
+        var foot = Vector2.one * (Radius * 2f);
+        var steps = new[] { Vector3Int.right, Vector3Int.left, Vector3Int.up, Vector3Int.down };
+        if (Time.deltaTime <= 0f)
+        {
+            Debug.Log($"[DungeonLayoutCheck] NOTE {label}: time is paused, water push skipped");
+            return;
+        }
+        foreach (var room in map.AllRooms)
+        {
+            var water = room != null ? room.unsteppableTilemap : null;
+            if (water == null) continue;
+            var ground = room.groundTilemap;
+            foreach (var cell in water.cellBounds.allPositionsWithin)
+            {
+                if (!water.HasTile(cell)) continue;
+                Vector2 center = water.GetCellCenterWorld(cell);
+                if (ground != null && ground.HasTile(ground.WorldToCell(center))) continue;
+                foreach (var step in steps)
+                {
+                    Vector2 shore = water.GetCellCenterWorld(cell - step), start = water.GetCellCenterWorld(cell - step * 2);
+                    if (!map.HasGroundSupport(shore, Vector2.one * .2f) || !map.HasGroundSupport(start, foot)) continue;
+                    var probe = new GameObject("WaterPushProbe").transform;
+                    probe.position = start;
+                    try
+                    {
+                        var push = SkillCombatUtil.PushEnemy(probe, (center - start).normalized, Force, Duration);
+                        int frames = 0;
+                        while (push.MoveNext() && ++frames < 10000) { }
+                        Require(frames < 10000, $"{label}: water push finishes");
+                        Require(map.HasGroundSupport(probe.position, foot),
+                            $"{label} {room.name}: push from {start} toward water cell {cell} ends off the ground at {(Vector2)probe.position}");
+                        Debug.Log($"[DungeonLayoutCheck] {label}: push toward water {cell} stops on ground at {(Vector2)probe.position} ({Vector2.Distance(start, probe.position):0.00} of {Force})");
+                    }
+                    finally { Object.DestroyImmediate(probe.gameObject); }
+                    return;
+                }
+            }
+        }
+        Debug.Log($"[DungeonLayoutCheck] NOTE {label}: no shore two ground cells deep for the water push");
+    }
+
+    // X24-2: 방 아이콘은 RoomInstance.MinimapIcon(SyncMinimapIcon이 켠 자식) 한 곳에서 온다. HUD에 그려진 방의 MarkerImage가
+    // 그 그림이고, 아이콘이 없는 보스 방은 'B' 글자다. 전투 HUD는 현재 방 지형만 그려 아이콘이 없으므로 비전투에서만 본다.
+    private static void VerifyMinimapIcons(MapGenerator map)
+    {
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        if (player != null && player.GetPlayerState() == PlayerStates.Battle) return;
+        UIBasedMiniMap.Instance.RefreshMap();
+        var hud = GetHudMap();
+        int icons = 0;
+        foreach (var room in map.AllRooms)
+        {
+            if (room == null || room.roomType == RoomType.Normal) continue;
+            var drawn = hud.Cast<RectTransform>().Where(c => c.gameObject.activeSelf && c.name == $"RoomUI_{room.name}").ToArray();
+            if (drawn.Length == 0) continue; // 아직 밝혀지지 않은 방
+            var icon = room.MinimapIcon;
+            if (icon != null && icon.gameObject.activeSelf && icon.sprite != null)
+            {
+                Require(drawn.Any(c => c.Find("MarkerImage") is Transform marker && marker.TryGetComponent(out Image image) && image.sprite == icon.sprite),
+                    $"{room.name} ({room.roomType}): HUD marker uses the room's minimap icon {icon.sprite.name}");
+                icons++;
+            }
+            else if (room.roomType == RoomType.Boss)
+                Require(drawn.Any(c => c.Find("SymbolText") != null), $"{room.name}: boss room without an icon shows the B marker");
+        }
+        Debug.Log($"[DungeonLayoutCheck] {icons} revealed room icons come from RoomInstance.MinimapIcon.");
+    }
+
+    // X23-15: 씬 바닥(PixelArtUpscaleRig.SceneGround)은 방(RoomInstance) 밑이 아닌 'Ground' 타일맵이다. 켜진 방 Ground가
+    // 마지막 루트에 있어도 바뀌지 않는다(예전엔 마지막에 찾은 Ground가 이겨 WorldFloorMask·벽 접촉 그림자가 방 타일맵을 썼다).
+    private static void VerifySceneGround()
+    {
+        var rig = Object.FindFirstObjectByType<PixelArtUpscaleRig>();
+        var camera = PixelArtUpscaleRig.RenderCamera;
+        Require(rig != null && camera != null, "pixel rig and render camera exist for the scene-ground check");
+        var bind = typeof(PixelArtUpscaleRig).GetMethod("BindScene", Private);
+        var decoy = new GameObject("SceneGroundDecoyRoom", typeof(RoomInstance));
+        if (decoy.scene != camera.gameObject.scene) SceneManager.MoveGameObjectToScene(decoy, camera.gameObject.scene);
+        var grid = new GameObject("Grid", typeof(Grid));
+        grid.transform.SetParent(decoy.transform, false);
+        new GameObject("Ground", typeof(Tilemap)).transform.SetParent(grid.transform, false);
+        try
+        {
+            bind.Invoke(rig, null);
+            var ground = PixelArtUpscaleRig.SceneGround;
+            Require(ground != null && ground.GetComponentInParent<RoomInstance>(true) == null,
+                $"scene ground is the scene-level Ground, not a room's ({(ground != null ? ground.transform.root.name : "none")})");
+        }
+        finally
+        {
+            Object.DestroyImmediate(decoy);
+            bind.Invoke(rig, null);
+        }
     }
 
     // 화살 함정의 발사 자리는 함정이 놓인 방의 월드 범위 안이다. 겨냥 사각형을 roomSize(월드의 2배)로 잡으면 문 틈으로 빠진 광선이
@@ -562,7 +666,45 @@ public static class DungeonLayoutCheck
         var body = player.GetComponent<Rigidbody2D>();
         Require(body.position == (Vector2)player.transform.position && body.linearVelocity == Vector2.zero,
             $"door movement moves the body with the transform: rb {body.position} transform {player.transform.position} v {body.linearVelocity}");
+
+        // X24-1: 닫힌 전체 지도는 그리지 않는다(문 이동·전투 전환마다 숨은 지도까지 다시 만들던 비용). 열 때 MapUIManager가 다시 그린다.
+        var full = GetFullMap();
+        Require(CountRoomUi(full) == 0, $"closed full map draws no rooms after a door move ({CountRoomUi(full)} drawn)");
+        var mapUI = Object.FindFirstObjectByType<MapUIManager>();
+        Require(mapUI != null, "the map UI manager exists");
+        mapUI.ToggleFullMap(true);
+        try
+        {
+            int revealed = map.AllRooms.Count(room => room != null && (room.hasBeenVisited || room == map.CurrentRoom ||
+                map.GetConnectedRooms(room).Any(c => c != null && (c.hasBeenVisited || c == map.CurrentRoom))));
+            Require(mapUI.IsMapOpen && CountRoomUi(full) == revealed,
+                $"opening the map draws every revealed room ({CountRoomUi(full)} drawn, {revealed} revealed)");
+            Require(full.Cast<RectTransform>().Any(child => child.gameObject.activeSelf && child.name == $"RoomUI_{neighbor.name}" &&
+                    child.anchoredPosition == Vector2.zero && child.TryGetComponent(out Button button) && button.interactable),
+                "the current room on the open map is a clickable button");
+        }
+        finally { mapUI.ToggleFullMap(false); }
+
+        // X24-3: 플레이어 마커는 방 밖(문틈·복도)에서도 적 마커처럼 지형 경계(±0.5)에서 멈춘다. 플레이어를 옮기면 문 트리거를 밟으므로
+        // 가장 먼 방을 기준으로 마커를 계산해 '방 밖' 자리를 만들고, 끝나면 현재 방 기준으로 되돌린다.
+        var minimap = UIBasedMiniMap.Instance;
+        var update = typeof(UIBasedMiniMap).GetMethod("UpdateRealTimeMarkers", Private);
+        var markers = (List<RectTransform>)typeof(UIBasedMiniMap).GetField("_playerMarkers", Private).GetValue(minimap);
+        var far = map.AllRooms.Where(room => room != null)
+            .OrderByDescending(room => ((Vector2)player.transform.position - room.WorldCenter).sqrMagnitude).First();
+        update.Invoke(minimap, new object[] { far });
+        try
+        {
+            Require(markers.Count > 0 && markers.All(marker => marker == null ||
+                    (Mathf.Abs(marker.anchoredPosition.x) <= ((RectTransform)marker.parent).sizeDelta.x * .5f + .01f &&
+                     Mathf.Abs(marker.anchoredPosition.y) <= ((RectTransform)marker.parent).sizeDelta.y * .5f + .01f)),
+                $"player minimap marker stays inside its room frame while outside {far.name}");
+        }
+        finally { update.Invoke(minimap, new object[] { map.CurrentRoom }); }
     }
+
+    private static int CountRoomUi(RectTransform container)
+        => container.Cast<RectTransform>().Count(child => child.gameObject.activeSelf && child.name.StartsWith("RoomUI_", StringComparison.Ordinal));
 
     // 지도 클릭 이동은 문과 같은 규칙을 쓴다(X19-9·X24-4): 로딩 중에는 움직이지 않고, 암전 동안 입력이 막히며, 끝나면 풀리고
     // 현재 방이 목적지로 바뀐다. 내린 자리는 플레이어 몸이 설 수 있는 땅이다(방 중앙이 막혔으면 문 도착 지점).
@@ -582,10 +724,13 @@ public static class DungeonLayoutCheck
         var running = typeof(Fader).GetField("_running", Private);
         float settle = Time.realtimeSinceStartup + 5f;
         while (running.GetValue(Fader.FullScreenFader) != null && Time.realtimeSinceStartup < settle) yield return null;
+        var mapUI = Object.FindFirstObjectByType<MapUIManager>();
         Button FindButton()
         {
-            UIBasedMiniMap.Instance.RefreshMap();
-            var full = (RectTransform)typeof(UIBasedMiniMap).GetField("fullMapContainer", Private).GetValue(UIBasedMiniMap.Instance);
+            // 전체 지도는 열렸을 때만 그린다(X24-1). 이미 열려 있으면 ToggleFullMap은 다시 그리기만 한다. 이동이 지도를 닫는다.
+            mapUI.ToggleFullMap(true);
+            Require(mapUI.IsMapOpen, "the full map opens for travel");
+            var full = GetFullMap();
             var marker = full.Cast<RectTransform>().FirstOrDefault(child => child.name == $"RoomUI_{target.name}");
             Require(marker != null && marker.TryGetComponent(out Button button) && button.interactable,
                 "visited start room has a full-map travel button");
@@ -678,6 +823,9 @@ public static class DungeonLayoutCheck
 
     private static RectTransform GetHudMap()
         => (RectTransform)typeof(UIBasedMiniMap).GetField("hudMapContainer", Private).GetValue(UIBasedMiniMap.Instance);
+
+    private static RectTransform GetFullMap()
+        => (RectTransform)typeof(UIBasedMiniMap).GetField("fullMapContainer", Private).GetValue(UIBasedMiniMap.Instance);
 
     private static void Require(bool condition, string message)
     {

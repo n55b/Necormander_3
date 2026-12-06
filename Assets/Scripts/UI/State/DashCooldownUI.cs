@@ -146,8 +146,8 @@ private const float FILL_THRESHOLD = 0.005f; // fillAmount 변경 최소 단위
             var track = (RectTransform)fill.transform.parent;
             float strength = i == activePip ? pulse*pulse : 0;
             track.localScale = new Vector3(1, 1 + .40f * strength, 1);
-            var resting = i < current ? new Color32(126,230,187,255) : new Color32(119,132,134,255);
-            fill.color = Color.Lerp(resting, new Color32(255,237,196,255), refill ? strength : 0);
+            var resting = i < current ? new Color32(126,230,187,255) : RoundedPlate.RimInk;
+            fill.color = Color.Lerp(resting, RoundedPlate.FocusInk, refill ? strength : 0);
             if (track.TryGetComponent<Image>(out var backing))
                 backing.color = Color.Lerp(new Color32(42,51,49,255), new Color32(230,139,155,255), refill ? 0 : strength);
             fill.rectTransform.anchorMax = new Vector2(i < current ? 1f : i == current ? progress : 0f, 1f);

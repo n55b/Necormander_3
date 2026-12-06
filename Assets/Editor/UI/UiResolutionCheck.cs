@@ -251,6 +251,43 @@ public static class UiResolutionCheck
         }
     }
 
+    // X04-3: 공용 툴팁은 Input System 마우스(실제 화면 좌표)를 따른다. 7개 크기에서 같은 링크를 가상 마우스로 짚어
+    // 그 주인이 띄운 툴팁이 마우스 옆(오프셋 안)에 오고, 논리 자리는 크기와 무관하게 같은지 본다.
+    // target은 지금 크기에서 짚을 실제 화면 좌표, move는 가상 마우스를 그 자리로 옮긴다.
+    public static IEnumerator VerifyTooltipHover(string screen, UnityEngine.Object owner, Func<Vector2> target, Action<Vector2> move)
+    {
+        if (!Enabled) yield break;
+        var tooltip = CommonTooltipUI.Instance;
+        var panel = (RectTransform)VerifyKit.Field(typeof(CommonTooltipUI), "tooltipPanel").GetValue(tooltip);
+        var offset = (Vector2)VerifyKit.Field(typeof(CommonTooltipUI), "offset").GetValue(tooltip);
+        var canvas = panel.GetComponentInParent<Canvas>().rootCanvas;
+        var previous = new Vector2Int(Screen.width, Screen.height);
+        Vector2? reference = null;
+        foreach (var size in Sizes)
+        {
+            var resize = Resize(size);
+            while (resize.MoveNext()) yield return resize.Current;
+            Vector2 physical = target();
+            move(physical);
+            yield return null;
+            yield return null;
+            Vector2 mouse = PixelViewport.ScreenToGamePoint(physical, PixelViewport.CalculateDisplayRect(size.x, size.y));
+            Vector2 pivot = PixelViewport.CanvasToGamePoint(canvas, panel.position);
+            float reach = offset.magnitude * PixelViewport.CanvasPixelsPerUnit(canvas, (RectTransform)canvas.transform) + 2f;
+            void Check(bool ok, string reason)
+            {
+                if (!ok) throw new InvalidOperationException($"[UI resolution] {screen} tooltip at {size}: {reason}; mouse {mouse}, tooltip pivot {pivot}");
+            }
+            Check(tooltip.IsShownBy(owner), "the hovered owner's tooltip is not shown");
+            Check(Vector2.Distance(pivot, mouse) <= reach, $"tooltip is not beside the mouse (reach {reach})");
+            if (reference.HasValue) Check(Vector2.Distance(reference.Value, pivot) < 2, $"tooltip moved from {reference.Value}");
+            reference ??= pivot;
+            Debug.Log($"[UI resolution] PASS {screen} tooltip {size.x}x{size.y} mouse={mouse} pivot={pivot}");
+        }
+        var restore = Resize(previous);
+        while (restore.MoveNext()) yield return restore.Current;
+    }
+
     public static IEnumerator Verify(string screen, RectTransform panel, Selectable control = null)
     {
         if (!Enabled) yield break;

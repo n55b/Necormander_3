@@ -198,21 +198,20 @@ public static class SkillCombatUtil
         if (mover != null) mover.position = to;
     }
 
-    /// <summary>
-    /// 적을 pushDir 로 force 만큼 duration 동안 밀어낸다.
-    /// 슈퍼아머면 아머만 깎고 종료, 아니면 벽에 클램프하며 이동.
-    /// 기존 5개 스킬(Tetsuzanko/FlickerJab/GuardBreak/NeedleSobat/Leap)에 복붙돼 있던 로직을 통합한 것.
-    ///
-    /// applyVulnerability 인자는 삭제됐다 — 취약 시스템 자체가 없어졌다.
-    /// 슈퍼아머는 여전히 밀기를 막는다(= 강인함).
-    /// </summary>
     /// <summary>플레이어 진영이 적을 밀치거나 끌어당길 때 발생. 발동형 버프(투지) 등이 구독한다.</summary>
     public static event System.Action OnEnemyDisplaced;
     /// <summary>밀침/끌기가 실제로 일어났음을 알린다. 자체 이동 로직(Gather/GroundSmash)은 직접 호출한다.</summary>
     public static void NotifyEnemyDisplaced() => OnEnemyDisplaced?.Invoke();
 
-    public static IEnumerator PushEnemy(Transform enemy, Vector2 pushDir, float force, float duration,
-                                        float superArmorDamage = 30f, System.Action onWallHit = null)
+    /// <summary>
+    /// 적을 pushDir 로 force 만큼 duration 동안 밀어낸다. 슈퍼아머면 아머만 깎고 끝난다(= 강인함).
+    /// 걸음마다 대시와 같은 판정(GetSafeDestination: 벽 콜라이더·Wall 타일·물 단독 셀)을 거치고,
+    /// 걸음이 막혀 짧아지면 그 자리에서 멈춘다(벽·낭떠러지 끝).
+    /// 코루틴은 밀리는 적이 돌린다(호출자 몫). 곧 사라지는 시전체에서 돌리면 밀기가 중간에 끊긴다.
+    /// ponytail: BaseEntity 넉백 경직(KnockbackRecover 0.25초)이 duration 보다 짧으면 끝무렵 NavMeshAgent 가 다시 켜져 밀기와 겨룬다.
+    ///   지금 데이터의 밀기는 0.2초(DashDoll_Active)뿐이다. 더 긴 밀기를 쓰면 경직 만료를 duration 까지 늘린다(X19-D2).
+    /// </summary>
+    public static IEnumerator PushEnemy(Transform enemy, Vector2 pushDir, float force, float duration, float superArmorDamage = 30f)
     {
         if (enemy == null) yield break;
 
@@ -228,11 +227,8 @@ public static class SkillCombatUtil
 
         NotifyEnemyDisplaced(); // 밀침 성공(슈퍼아머 제외) → 발동형 버프 트리거
 
-        float elapsed = 0f;
         Vector2 startPos = enemy.position;
         Vector2 targetPos = startPos + pushDir * force;
-        // 벽뿐 아니라 낭떠러지(Unsteppable)도 넉백을 제동한다 — 적이 못 밟는 곳으로 밀려나지 않도록.
-        int obstacleMask = Layers.WallMask | Layers.UnsteppableMask;
 
         // 몬스터 콜라이더 크기로 충돌 반지름 산정
         var enemyCol = enemy.GetComponent<Collider2D>();
@@ -243,40 +239,27 @@ public static class SkillCombatUtil
             else checkRadius = Mathf.Max(enemyCol.bounds.extents.x, enemyCol.bounds.extents.y);
         }
 
-        while (elapsed < duration)
+        // 마지막 걸음(elapsed >= duration)은 Lerp 가 targetPos 를 주므로 끝맺음 스냅도 같은 판정을 거친다.
+        float elapsed = 0f;
+        while (true)
         {
             if (enemy == null) yield break;
             elapsed += Time.deltaTime;
-            float t = elapsed / duration;
-
-            Vector2 nextPos = Vector2.Lerp(startPos, targetPos, t);
-            Vector2 moveDir = nextPos - (Vector2)enemy.position;
-            float moveDist = moveDir.magnitude;
-
-            if (moveDist > 0.001f)
-            {
-                RaycastHit2D hit = Physics2D.CircleCast(enemy.position, checkRadius, moveDir.normalized, moveDist, obstacleMask);
-                if (hit.collider != null)
-                {
-                    // 충돌 지점에서 벽 바깥 법선 방향으로 반지름+안전오차만큼 밀착
-                    enemy.position = hit.point + hit.normal * (checkRadius * 1.02f);
-                    onWallHit?.Invoke(); // 벽에 처박힘 → 철산고 등 추가 효과
-                    yield break;
-                }
-                enemy.position = nextPos;
-            }
+            Vector2 next = duration > 0f ? Vector2.Lerp(startPos, targetPos, elapsed / duration) : targetPos;
+            if (!StepSafely(enemy, next, checkRadius) || elapsed >= duration) yield break;
             yield return null;
         }
+    }
 
-        if (enemy != null)
-        {
-            Vector2 moveDir = targetPos - (Vector2)enemy.position;
-            float moveDist = moveDir.magnitude;
-            if (moveDist > 0.001f)
-            {
-                RaycastHit2D hit = Physics2D.CircleCast(enemy.position, checkRadius * 0.9f, moveDir.normalized, moveDist, obstacleMask);
-                enemy.position = hit.collider != null ? (Vector2)hit.centroid : targetPos;
-            }
-        }
+    /// <summary>enemy 를 goal 쪽으로 안전한 곳까지 옮긴다. 막혀서 요청보다 ContactTolerance 넘게 짧게 갔으면 false.</summary>
+    private static bool StepSafely(Transform enemy, Vector2 goal, float radius)
+    {
+        Vector2 from = enemy.position;
+        Vector2 delta = goal - from;
+        float distance = delta.magnitude;
+        if (distance <= 0.001f) return true;
+        Vector2 next = GetSafeDestination(from, delta, distance, radius);
+        enemy.position = next;
+        return Vector2.Distance(from, next) >= distance - ContactTolerance;
     }
 }

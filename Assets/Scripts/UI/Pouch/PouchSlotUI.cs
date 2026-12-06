@@ -28,7 +28,7 @@ public class PouchSlotUI : MonoBehaviour, IPointerClickHandler, ISubmitHandler
         {
             if (selectionFrame.TryGetComponent<Graphic>(out var oldFrame)) oldFrame.enabled = false;
             selectedOutline = ControlFocusRing.Create((RectTransform)selectionFrame.transform, "Selected item");
-            selectedOutline.color = new Color32(255,237,196,255);
+            selectedOutline.color = RoundedPlate.FocusInk;
         }
         selectionFrame.SetActive(selected);
     }

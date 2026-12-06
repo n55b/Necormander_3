@@ -67,6 +67,25 @@ public sealed partial class RoomWorkshopWindow
         UpdateCursorPreview(map, map.GetCellCenterWorld(cell), true);
     }
 
+    // 조립·칠하기 점검(X13): 타일 재료 고르기, 사각형·지우기(PaintCells)와 채우기를 편집 한 번씩으로, 점검 전 문서로 되돌리기.
+    internal void CheckUseTile(string id) => UseQuick(new QuickMaterial('t', id));
+    internal void CheckPaintArea(Vector2Int lo, Vector2Int hi, bool erase)
+    {
+        var cells = new List<Vector2Int>();
+        for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) cells.Add(new Vector2Int(x, y));
+        before = Doc.Serialize();
+        PaintCells(preview.Map(layer), cells, erase);
+        EndStroke();
+    }
+    internal void CheckFill(Vector2Int cell) { before = Doc.Serialize(); Fill(preview.Map(layer), cell); EndStroke(); }
+    internal void CheckRestore(string snapshot)
+    {
+        WorkshopTrial.Draft = JsonUtility.FromJson<WorkshopRoom>(snapshot);
+        WorkshopTrial.Undo.Clear(); WorkshopTrial.Redo.Clear();
+        WriteRecovery(Doc.id, snapshot);
+        Rebuild();
+    }
+
     internal void CheckStampAt(Vector3Int cell)
     {
         before = Doc.Serialize();
@@ -339,6 +358,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Stage("방 · 흩뿌리기", ScatterChecks(), 120, recover: false);
         yield return Stage("방 · 도장", StampChecks(), 120, recover: false);
         yield return Stage("방 · 무결성", IntegrityChecks(), 120, recover: false);
+        yield return Stage("방 · 조립과 칠하기", AssemblyChecks(), 120, recover: false);
         yield return Stage("방 · 재료 목록", LibraryChecks(), 120, recover: false);
         yield return Stage("방 · 전투 설정", EncounterChecks(), 120, recover: false);
         yield return Stage("방 · 카메라", CameraChecks(), 120, recover: false);
@@ -981,6 +1001,150 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return null;
 
         Run("이름 정렬 · 전각 숫자도 예외 없음", () => { NaturalOrder.Instance.Compare("방１", "방2"); return null; });
+    }
+
+    // ---------- assembly, undo depth and batched painting (X13-1·4·5) ----------
+
+    // 조립한 방의 모양: 켜진 오브젝트마다 "형제 이름 경로@방 기준 위치". 숨김과 삭제는 같게 본다(시험은 숨기고 저장은 지운다).
+    // 고정 적 묶음은 전투 시작 전까지 꺼져 있으니 켜진 것으로 센다. Instantiate가 붙이는 (Clone)은 뗀다(저장은 프리팹 연결로 만든다).
+    private static List<string> Shape(Transform root)
+    {
+        static string Clean(string name) => name.EndsWith("(Clone)", StringComparison.Ordinal) ? name.Substring(0, name.Length - 7).TrimEnd() : name;
+        var list = new List<string>();
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == root) continue;
+            bool shown = true; string path = "";
+            for (var n = t; n != root; n = n.parent)
+            {
+                if (!n.gameObject.activeSelf && n.name != WorkshopGeometry.WorkshopEncounter) shown = false;
+                path = Clean(n.name) + "/" + path;
+            }
+            if (shown) list.Add(path + "@" + root.InverseTransformPoint(t.position).ToString("F3"));
+        }
+        list.Sort(StringComparer.Ordinal);
+        return list;
+    }
+
+    private IEnumerator AssemblyChecks()
+    {
+        var window = Window; var catalog = window.CheckCatalog;
+        string toolBefore = window.CheckToolName;
+
+        Run("방 · 조립 일치 (F6 시험 = 프리팹 저장)", () =>
+        {
+            List<Transform> Editable(WorkshopCatalog.Template t) => t.room.GetComponentsInChildren<Transform>(true)
+                .Where(n => WorkshopGeometry.IsEditablePiece(t.room.transform, n)).ToList();
+            var template = catalog.rooms.Where(t => t.tutorialOrder == 0 && WorkshopPrefabs.AllowsEnemies(t) && !string.IsNullOrEmpty(WorkshopPrefabs.PathOf(t)))
+                .OrderByDescending(t => t == catalog.DefaultRoom).FirstOrDefault(t => Editable(t).Count >= 2);
+            if (template == null) return "일반 전투가 있고 배치물이 둘 이상인 방 원본이 없습니다.";
+            var prop = catalog.pieces.FirstOrDefault(p => !p.enemy && !p.trap && p.prefab != null);
+            var trap = catalog.pieces.FirstOrDefault(p => p.trap && p.prefab != null);
+            var enemy = catalog.pieces.FirstOrDefault(p => p.enemy && p.prefab != null);
+            if (prop == null || trap == null || enemy == null) return "소품·함정·적 배치물이 카탈로그에 모두 있지 않습니다.";
+            // 옮긴 원본 하나, 지운 원본 하나, 새 소품·함정·고정 적, 네 방향 출구(없던 방향은 새 문), 같은 방향 여분 출구 숨기기.
+            var origin = template.room.transform;
+            var nodes = Editable(template);
+            var doc = WorkshopRoom.Create(template);
+            doc.singleDoors = true;
+            string moved = WorkshopCatalog.PathOf(origin, nodes[0]), gone = WorkshopCatalog.PathOf(origin, nodes[1]);
+            doc.pieces.Add(new WorkshopRoom.Piece { id = moved, source = moved, local = origin.InverseTransformPoint(nodes[0].position) + new Vector3(1, .5f, 0) });
+            doc.pieces.Add(new WorkshopRoom.Piece { id = gone, source = gone, local = origin.InverseTransformPoint(nodes[1].position), removed = true });
+            doc.pieces.Add(new WorkshopRoom.Piece { id = "prop", catalog = prop.id, local = new Vector3(2, 1, 0) });
+            doc.pieces.Add(new WorkshopRoom.Piece { id = "trap", catalog = trap.id, local = new Vector3(3, 1, 0) });
+            doc.pieces.Add(new WorkshopRoom.Piece { id = "enemy", catalog = enemy.id, local = new Vector3(4, 1, 0) });
+            foreach (var d in new[] { Vector2Int.right, Vector2Int.up, Vector2Int.left, Vector2Int.down })
+                doc.SetDoor(d, new Vector3(d.x * 7, d.y * 7, 0));
+            // 시험 쪽: 꺼진 부모 아래에 복제해 방 스크립트의 Awake 없이 조립만 본다.
+            var holder = new GameObject("조립 점검");
+            holder.SetActive(false);
+            try
+            {
+                var trial = Instantiate(template.room.gameObject, holder.transform);
+                WorkshopTrial.Assemble(doc, trial.transform);
+                var saved = UnityEditor.PrefabUtility.LoadPrefabContents(WorkshopPrefabs.PathOf(template));
+                try
+                {
+                    WorkshopPrefabs.AssembleSaved(doc, saved, catalog, WorkshopPrefabs.TagOf(template));
+                    var a = Shape(trial.transform); var b = Shape(saved.transform);
+                    var onlyTrial = a.Except(b).FirstOrDefault(); var onlySaved = b.Except(a).FirstOrDefault();
+                    if (onlyTrial != null || onlySaved != null || a.Count != b.Count)
+                        return "시험과 저장의 방이 다릅니다 · 시험에만 " + (onlyTrial ?? "-") + " · 저장에만 " + (onlySaved ?? "-") + " · " + a.Count + "/" + b.Count + "개";
+                    bool trialRandom = trial.GetComponent<NormalRoomEvent>().UsesRandomEnemies, savedRandom = saved.GetComponent<NormalRoomEvent>().UsesRandomEnemies;
+                    if (trialRandom || savedRandom) return "고정 적 묶음이 전투에 연결되지 않았습니다 · 시험 " + !trialRandom + " / 저장 " + !savedRandom;
+                    return a.Any(e => e.StartsWith(WorkshopGeometry.WorkshopEncounter + "/", StringComparison.Ordinal)) ? null : "고정 적이 '" + WorkshopGeometry.WorkshopEncounter + "'에 없습니다.";
+                }
+                finally { UnityEditor.PrefabUtility.UnloadPrefabContents(saved); }
+            }
+            finally { DestroyImmediate(holder); }
+        });
+        yield return null;
+
+        string start = window.CheckDoc.Serialize();
+        Run("실행 취소 · 200번까지, 압축 기록", () =>
+        {
+            string afterFirst = null, beforeLast = null;
+            for (int i = 0; i <= WorkshopTrial.UndoLimit; i++)
+            {
+                window.CheckBeginStroke();
+                if (i == WorkshopTrial.UndoLimit) beforeLast = window.CheckDoc.Serialize();
+                window.CheckDoc.Paint(0, new Vector2Int(600 + i, 600), tileId);
+                window.CheckEndStroke();
+                if (i == 0) afterFirst = window.CheckDoc.Serialize();
+            }
+            if (WorkshopTrial.Undo.Count != WorkshopTrial.UndoLimit) return "201번 칠한 뒤 실행 취소 기록이 " + WorkshopTrial.Undo.Count + "개입니다.";
+            // Stack은 위(최근)부터 열거한다: 맨 아래가 200번 되돌린 상태 = 첫 칠 뒤.
+            if (WorkshopTrial.Undo.Last() != afterFirst) return "200번 되돌린 상태가 첫 칠 뒤가 아닙니다.";
+            if (WorkshopTrial.Undo.Peek().IndexOf('\n') >= 0) return "실행 취소 기록이 들여쓴 JSON입니다.";
+            var doc = window.CheckDoc;
+            if (JsonUtility.FromJson<WorkshopRoom>(JsonUtility.ToJson(doc, true)).Serialize() != doc.Serialize()) return "들여쓴 옛 파일을 읽으면 문서가 달라집니다.";
+            window.CheckUndo();
+            return window.CheckDoc.Serialize() == beforeLast ? null : "실행 취소 한 번이 마지막 칠 전으로 돌아가지 않았습니다.";
+        });
+        window.CheckRestore(start);
+        yield return null;
+
+        // 바뀐 칸과 8이웃의 그림이 RefreshAllTiles 뒤에도 같으면 한 번에 새로 고친 이웃 범위가 빠짐없다.
+        string Seamless(Vector2Int lo, Vector2Int hi, string step)
+        {
+            var map = window.CheckPreview.Ground;
+            var cells = new List<Vector3Int>();
+            for (int y = lo.y - 1; y <= hi.y + 1; y++) for (int x = lo.x - 1; x <= hi.x + 1; x++) cells.Add(new Vector3Int(x, y, 0));
+            var drawn = cells.Select(c => map.GetSprite(c)).ToArray();
+            map.RefreshAllTiles();
+            for (int i = 0; i < cells.Count; i++)
+                if (map.GetSprite(cells[i]) != drawn[i]) return step + " 뒤 " + cells[i] + " 칸의 자동 타일 모양이 이웃과 맞지 않습니다.";
+            return null;
+        }
+        Run("일괄 칠하기 · 사각형·지우기·채우기 뒤 자동 타일 이웃이 맞음", () =>
+        {
+            window.CheckLayer(0);
+            window.CheckUseTile(tileId);
+            var ground = window.CheckPreview.Ground;
+            Vector2Int lo = new(200, 20), hi = new(211, 31), holeLo = new(204, 24), holeHi = new(207, 27);
+            window.CheckPaintArea(lo, hi, false);
+            if (ground.GetTile(new Vector3Int(205, 25, 0)) != floorTile) return "사각형이 칠해지지 않았습니다.";
+            string problem = Seamless(lo, hi, "사각형");
+            if (problem != null) return problem;
+            window.CheckPaintArea(holeLo, holeHi, true);
+            if (ground.HasTile(new Vector3Int(205, 25, 0))) return "지우개 사각형이 지우지 않았습니다.";
+            problem = Seamless(holeLo, holeHi, "지우기");
+            if (problem != null) return problem;
+            window.CheckFill(new Vector2Int(205, 25));
+            int filled = 0;
+            for (int y = holeLo.y; y <= holeHi.y; y++) for (int x = holeLo.x; x <= holeHi.x; x++) if (ground.GetTile(new Vector3Int(x, y, 0)) == floorTile) filled++;
+            if (filled != 16) return "채우기가 빈 4×4 칸 중 " + filled + "칸을 칠했습니다.";
+            problem = Seamless(holeLo, holeHi, "채우기");
+            if (problem != null) return problem;
+            // 정보용: 2만 칸 사각형 한 번의 시간(실패 조건 아님).
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            window.CheckPaintArea(new Vector2Int(400, 100), new Vector2Int(599, 199), false);
+            Debug.Log("[자동 점검] 2만 칸 사각형 칠하기 " + watch.ElapsedMilliseconds + "ms");
+            return null;
+        });
+        window.CheckRestore(start);
+        window.CheckTool(toolBefore);
+        yield return null;
     }
 
     // ---------- stamp library ----------

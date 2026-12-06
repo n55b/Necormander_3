@@ -29,13 +29,20 @@ public sealed partial class RoomWorkshopWindow
         if (!erase && palette.Length == 0) return;
         string id = erase ? "" : palette[materialIndex].id;
         var tile = erase ? null : palette[materialIndex].tile;
+        // 바뀌는 칸을 모아 타일맵에 한 번에 쓰고 자동 타일 이웃도 한 번만 새로 고친다(D1-108·115).
+        var changed = new List<Vector3Int>();
         foreach (var at in cells.Distinct())
         {
             if (Mathf.Abs(at.x) > 1024 || Mathf.Abs(at.y) > 1024) continue;
             var cell = (Vector3Int)at;
             if (map.GetTile(cell) == tile) continue;
-            Doc.Paint(layer, at, id); map.SetTile(cell, tile);
-            if (layer <= 1) WorkshopTerrainTile.RefreshNeighbors(map, cell);
+            Doc.Paint(layer, at, id); changed.Add(cell);
+        }
+        if (changed.Count > 0)
+        {
+            var positions = changed.ToArray();
+            map.SetTiles(positions, Enumerable.Repeat(tile, positions.Length).ToArray());
+            if (layer <= 1) WorkshopTerrainTile.RefreshNeighbors(map, positions);
         }
         if (!erase) { RememberTile(id); RememberQuick(new QuickMaterial('t', id, tool == Tool.Auto ? -1 : layer)); }
         fillRegion = null; ghostKey = null;

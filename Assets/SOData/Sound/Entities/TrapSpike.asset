@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dc001d053cc46ebb75b4278961b8bb7, type: 3}
+  m_Name: TrapSpike
+  m_EditorClassIdentifier: 
+  sounds:
+  - clips:
+    - {fileID: 8300000, guid: 9166fd2c016724648a2084a8eb7deb04, type: 3}
+    volume: 0.5
+    pitchMin: 1
+    pitchMax: 1
+    enabled: 1
+    volumeVariation: 0
+    minPlaybackInterval: 0
+    priority: 128
+    audibleRange: 0
+    id: 19644501831e
+    name: "\uC19F\uC74C"
+    trigger: 0
+    animationState: 
+    minInterval: 0
+    delay: 0
+  - clips:
+    - {fileID: 8300000, guid: 9166fd2c016724648a2084a8eb7deb04, type: 3}
+    volume: 0.2
+    pitchMin: 1
+    pitchMax: 1
+    enabled: 1
+    volumeVariation: 0
+    minPlaybackInterval: 0
+    priority: 128
+    audibleRange: 0
+    id: 208dcb038d4e
+    name: "\uB0B4\uB824\uAC10"
+    trigger: 0
+    animationState: 
+    minInterval: 0
+    delay: 0

@@ -62,6 +62,6 @@ public class MapUIManager : MonoBehaviour
     private void OnMapClosed()
     {
         UIEventBus.NotifyClose("Map");
-        UIBasedMiniMap.Instance?.SetHudVisible(true);
+        if (UIBasedMiniMap.Instance != null) UIBasedMiniMap.Instance.SetHudVisible(true);
     }
 }

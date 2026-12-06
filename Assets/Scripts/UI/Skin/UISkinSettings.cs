@@ -193,9 +193,9 @@ public class OpenMotion
     [KoLabel("기다렸다 시작 (초)", 0f, 1f), Tooltip("창이 켜지고 나서 연출이 시작되기까지의 시간. 그동안은 시작 모습으로 멈춰 있습니다.")]
     public float delay = 0f;
     [KoLabel("걸리는 시간 (초)", 0.01f, 1.5f)] public float duration = 0.18f;
-    [KoLabel("시작 크기", 0.3f, 1.5f), Tooltip("1보다 작으면 작게 시작해 커지고, 1보다 크면 크게 시작해 줄어듭니다. 1이면 크기 변화 없음.")]
-    public float startScale = 0.92f;
-    [KoLabel("크기 변화 곡선"), Tooltip("가로: 진행(0→1), 세로: 진행률(0=시작 크기, 1=원래 크기). 1을 살짝 넘었다 돌아오면 '통' 튀는 느낌이 납니다.")]
+    // 크기 연출은 없다: 창을 키우고 줄이면 640×360 픽셀 격자에서 테두리·글자가 번진다.
+    // 이 곡선은 이름과 달리 시작 위치 차이에서 제자리로 오는 이동을 정한다(UIOpenMotion.Pose). 저장 키 때문에 이름은 그대로 둔다.
+    [KoLabel("위치 변화 곡선"), Tooltip("가로: 진행(0→1), 세로: 진행률(0=시작 위치 차이만큼 떨어진 곳, 1=제자리). 1을 살짝 넘었다 돌아오면 '통' 튀는 느낌이 납니다.")]
     public AnimationCurve scaleCurve = MotionCurves.Overshoot();
     [KoLabel("시작 투명도", 0f, 1f), Tooltip("0이면 완전히 투명한 상태에서 나타납니다. 1이면 투명도 변화 없음.")]
     public float startAlpha = 0f;
@@ -203,8 +203,8 @@ public class OpenMotion
     [KoLabel("시작 위치 차이 (UI 칸)"), Tooltip("(0, -10)이면 10칸 아래에서 올라옵니다. 위치를 코드가 정하는 창(툴팁)은 (0, 0)으로 두세요.")]
     public Vector2 startOffset = Vector2.zero;
 
-    public static OpenMotion Window() => new OpenMotion { duration = 0.2f, startScale = 0.92f, startAlpha = 0f, startOffset = new Vector2(0f, -10f) };
-    public static OpenMotion Popup() => new OpenMotion { duration = 0.1f, startScale = 0.85f, startAlpha = 0f, startOffset = Vector2.zero };
+    public static OpenMotion Window() => new OpenMotion { duration = 0.2f, startAlpha = 0f, startOffset = new Vector2(0f, -10f) };
+    public static OpenMotion Popup() => new OpenMotion { duration = 0.1f, startAlpha = 0f, startOffset = Vector2.zero };
 }
 
 [Serializable]

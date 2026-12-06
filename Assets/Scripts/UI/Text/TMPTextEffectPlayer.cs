@@ -244,6 +244,8 @@ public class TMPTextEffectPlayer : MonoBehaviour
             Vector3 delta = native ? grid.LocalOffset(offsets[i]) : (Vector3)offsets[i];
             for(int j=0;j<4;j++) mesh.vertices[ch.vertexIndex+j]+=delta;
         }
+        // 재생기가 VectorUiInlineIcons보다 먼저 붙으면 Awake가 null을 기억한다. 비어 있을 때만 다시 찾는다(할당 없음).
+        if (inlineIcons == null) TryGetComponent(out inlineIcons);
         if (inlineIcons != null)
         {
             // Vector sprites have their own graphic. Keep TMP's textured quad hidden on every upload.

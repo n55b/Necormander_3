@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// 모든 NPC의 베이스 클래스. IInteractable을 구현합니다.
@@ -20,7 +21,9 @@ public class NPCBase : MonoBehaviour, IInteractable
     [SerializeField] protected PopupSystem popupSystem;
 
     [Header("NPC 표시 이름")]
-    [SerializeField] public new string name = "";
+    // Object.name(게임오브젝트 이름)을 가리지 않도록 displayName이다. 씬에는 옛 키 'name'으로 저장돼 있다.
+    // 이 값이 UI 소리 창 키(PopupSystem.npcName)이므로 글자를 바꾸면 그 NPC 창 소리가 끊긴다.
+    [SerializeField, FormerlySerializedAs("name")] public string displayName = "";
 
     [SerializeField] private string workshopId;
     [SerializeField] private Transform workshopActor;
@@ -33,7 +36,7 @@ public class NPCBase : MonoBehaviour, IInteractable
         if (string.IsNullOrWhiteSpace(WorkshopGreeting) || DialogueUI.Instance == null)
             return Interact(interactor);
         if (DialogueUI.Instance.IsPlaying) return false;
-        DialogueUI.Instance.PlayGreeting(workshopActor.name, string.IsNullOrEmpty(name) ? workshopActor.name : name,
+        DialogueUI.Instance.PlayGreeting(workshopActor.name, string.IsNullOrEmpty(displayName) ? workshopActor.name : displayName,
             WorkshopGreeting, () => { if (this != null && interactor != null) Interact(interactor); });
         return true;
     }

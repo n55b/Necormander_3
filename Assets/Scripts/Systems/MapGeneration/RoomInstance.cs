@@ -99,6 +99,10 @@ public class RoomInstance : MonoBehaviour
     [Tooltip("방 프리팹 하위의 MiniMapIcons 최상위 부모 오브젝트입니다. 미지정 시 transform.Find(\"MiniMapIcons\")로 자동 검색합니다.")]
     [SerializeField] private Transform miniMapIconsParent;
 
+    /// <summary>이 방 종류의 미니맵 아이콘(SyncMinimapIcon이 켠 MiniMapIcons 자식 하나). 일반·스폰·보스처럼 자식이 없으면 null이다.
+    /// UIBasedMiniMap은 자식 이름을 다시 찾지 않고 이 그림·색을 그린다(X24-2).</summary>
+    internal SpriteRenderer MinimapIcon { get; private set; }
+
     /// <summary>방의 월드 크기(벽 띠 포함 타일맵 bounds × 배율). Initialize 전에는 0이다.</summary>
     public Vector2 WorldSize { get; private set; }
     /// <summary>방 중앙의 월드 좌표. 방 루트 위치가 아니라 타일맵 bounds 중앙이다.</summary>
@@ -261,6 +265,7 @@ public class RoomInstance : MonoBehaviour
     /// <summary>방 종류에 맞는 MiniMapIcons 자식 하나만 켠다. 일반 방은 아이콘을 켜지 않는다.</summary>
     private void SyncMinimapIcon()
     {
+        MinimapIcon = null;
         // 인스펙터에 직접 연결된 부모 트랜스폼을 우선 사용하고, 없을 때만 동적 탐색(Find)으로 보완
         Transform iconsParent = miniMapIconsParent != null ? miniMapIconsParent : transform.Find("MiniMapIcons");
         if (iconsParent != null)
@@ -310,6 +315,7 @@ public class RoomInstance : MonoBehaviour
             if (targetIcon != null)
             {
                 targetIcon.gameObject.SetActive(true);
+                MinimapIcon = targetIcon.TryGetComponent(out SpriteRenderer icon) ? icon : null;
             }
         }
     }

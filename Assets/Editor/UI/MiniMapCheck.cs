@@ -116,7 +116,23 @@ public static class MiniMapCheck
             Check(visited.a == 1f && unvisited.a == 1f && current.a == 1f, "방 색 불투명");
             Check(visited.grayscale > unvisited.grayscale && current != visited, "방문/미방문/현재 구분");
 
-            var fit = typeof(UIBasedMiniMap).GetMethod("FitBackground", BindingFlags.NonPublic | BindingFlags.Static);
+            // 전체 지도 색은 직렬화 칸이다(X24-5). 판은 불투명하고 현재/방문/미방문이 구분된다.
+            Color Field(string name) => settings.FindProperty(name).colorValue;
+            Check(Field("fullCurrentRoomFill").a == 1f && Field("fullVisitedRoomFill").a == 1f && Field("fullUnvisitedRoomFill").a == 1f &&
+                  Field("fullCurrentRoomFill") != Field("fullVisitedRoomFill") && Field("fullVisitedRoomFill") != Field("fullUnvisitedRoomFill"),
+                "전체 지도 방 색 직렬화/구분");
+
+            // X24-1 전제: 전체 지도 컨테이너는 MapUIManager가 여닫는 창 자체이고 프리팹에서 꺼져 있다. RefreshMap은 이 창이 보일 때만
+            // 전체 지도를 그리고, ToggleFullMap이 열자마자 RefreshMap을 부른다.
+            var full = settings.FindProperty("fullMapContainer").objectReferenceValue as RectTransform;
+            var mapUI = root.GetComponentInChildren<MapUIManager>(true);
+            Check(full != null && mapUI != null && !full.gameObject.activeSelf &&
+                  new SerializedObject(mapUI).FindProperty("fullMapUIWindow").objectReferenceValue == full.gameObject,
+                "전체 지도 컨테이너 = 닫힌 지도 창");
+            CheckRoomIcon(root.scene);
+
+            var fit = typeof(UIBasedMiniMap).GetMethod("FitBackground", BindingFlags.NonPublic | BindingFlags.Instance);
+            var miniMap = root.GetComponent<UIBasedMiniMap>();
             foreach (string field in new[] { "fullMapBackground", "hudMapBackground" })
             {
                 var background = settings.FindProperty(field).objectReferenceValue as RectTransform;
@@ -159,21 +175,40 @@ public static class MiniMapCheck
                 rect.sizeDelta = new Vector2(300f, 240f);
                 var drawn = new List<GameObject> { room };
                 room.transform.SetAsFirstSibling(); // 복도가 맨 뒤로 들어가는 순서도 재현.
-                fit.Invoke(null, new object[] { container, background, drawn });
+                fit.Invoke(miniMap, new object[] { container, background, drawn });
                 Check(background.GetSiblingIndex() == 0, field + " 복도보다 뒤");
                 var corners = new Vector3[4];
                 rect.GetWorldCorners(corners);
                 foreach (var corner in corners)
                     Check(background.rect.Contains(background.InverseTransformPoint(corner)), field + " 큰 방 포함");
                 drawn.Clear();
-                fit.Invoke(null, new object[] { container, background, drawn });
+                fit.Invoke(miniMap, new object[] { container, background, drawn });
                 Check(Vector2.Distance(background.sizeDelta, container.rect.size + Vector2.one * 24f) < 0.01f,
                     field + " 이전 큰 방 배경 크기 초기화");
                 UnityEngine.Object.DestroyImmediate(room);
             }
-            Debug.Log("[MiniMapCheck] PASS: 색상, 배경 배선/순서/크기");
+            Debug.Log("[MiniMapCheck] PASS: 색상, 전체 지도 창·방 아이콘, 배경 배선/순서/크기");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // X24-2: 방 아이콘의 원본은 RoomInstance.SyncMinimapIcon이 켠 자식 하나(MinimapIcon)다. 미니맵은 이름으로 찾지 않고 이것을 읽는다.
+    private static void CheckRoomIcon(UnityEngine.SceneManagement.Scene scene)
+    {
+        const string RoomPath = "Assets/Prefabs/Map/Room Map Prefabs/Normal/Variants/Room_Normal 7.prefab";
+        var room = ((GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(RoomPath), scene)).GetComponent<RoomInstance>();
+        var sync = typeof(RoomInstance).GetMethod("SyncMinimapIcon", BindingFlags.NonPublic | BindingFlags.Instance);
+        try
+        {
+            room.roomType = RoomType.Shop;
+            sync.Invoke(room, null);
+            var icon = room.MinimapIcon;
+            Check(icon != null && icon.gameObject.activeSelf && icon.sprite != null && icon.name == "ShopMiniMapIcon", "상점 방 아이콘 = 켜진 ShopMiniMapIcon");
+            room.roomType = RoomType.Normal;
+            sync.Invoke(room, null);
+            Check(room.MinimapIcon == null && !icon.gameObject.activeSelf, "일반 방은 아이콘 없음");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(room.gameObject); }
     }
 
     private static void Check(bool condition, string message)

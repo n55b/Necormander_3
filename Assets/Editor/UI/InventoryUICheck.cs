@@ -10,6 +10,9 @@ using UnityEngine.UI;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.Events;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using AstroNuts.Localization;
 using Object = UnityEngine.Object;
 
 /// <summary>실제 프리팹/데이터로 재실행하는 회귀 검사. 저장 데이터와 현재 씬은 수정하지 않는다.</summary>
@@ -19,6 +22,7 @@ public static class InventoryUICheck
     private const string PouchPath = "Assets/Prefabs/UI/PouchUI.prefab";
     private const string ExplainPath = "Assets/Prefabs/UI/SkillExplainUI.prefab";
     private const string PickerPath = "Assets/Prefabs/UI/Hand Slot Selection/HandSlotSelectionUI.prefab";
+    private const string TooltipPath = "Assets/Prefabs/UI/Hand Slot Selection/CommonTooltipUI.prefab";
     private const string RuntimeKey = "InventoryUICheck.Runtime";
     private const string RuntimeBatchKey = "InventoryUICheck.RuntimeBatch";
     private static readonly Vector2 WorldDropPoint = new Vector2(950, 80);
@@ -177,6 +181,93 @@ public static class InventoryUICheck
         }
     }
 
+    // 공용 툴팁(실제 프리팹·실제 키워드 사전). X24-14 키워드 부록은 하이라이터와 같은 단어 경계와 사전 색,
+    // X24-16 다른 아이콘이 꺼지거나 Hide()로 닫혀도 주인 판정이 맞고, X24-17 멈춘 마우스에서는 다시 배치하지 않는다.
+    private static System.Collections.IEnumerator CheckTooltip(Canvas canvas)
+    {
+        var init = UnityEngine.Localization.Settings.LocalizationSettings.InitializationOperation;
+        while (!init.IsDone) yield return null;
+        var tooltip = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(TooltipPath), canvas.transform).GetComponent<CommonTooltipUI>();
+        var dictionary = (KeywordDictionary)Read(tooltip, "keywordDictionary");
+        var panel = (RectTransform)Read(tooltip, "tooltipPanel");
+        var body = (TMP_Text)Read(tooltip, "descriptionText");
+        var entry = dictionary.entries.First(e => e != null && !string.IsNullOrEmpty(e.id) && e.displayName != null && !e.displayName.IsEmpty);
+        string word = entry.displayName.GetLocalizedString();
+        // 예전 Contains 규칙은 낱말 속 키워드('충격파' 속 '격파')도 찾았다.
+        Check(KeywordHighlighter.FirstKeyword("가" + word + "다", dictionary) == null, $"낱말 속 '{word}'는 키워드가 아님");
+        Check(KeywordHighlighter.FirstKeyword(word + " 부여", dictionary) == entry, $"'{word} 부여'의 첫 키워드는 {entry.id}");
+        // 툴팁 배치가 Input System 마우스를 읽으므로 가상 마우스를 둔다. 배치 모드에서도 이벤트가 들어오도록 입력 설정을 잠시 바꾼다.
+        var previous = InputSystem.settings;
+        var settings = Object.Instantiate(previous);
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+        InputSystem.settings = settings;
+        var mouse = InputSystem.AddDevice<Mouse>();
+        void Point(Vector2 at) { InputSystem.QueueStateEvent(mouse, new MouseState { position = at }); InputSystem.Update(); }
+        GameObject keywordHost = null, iconHost = null;
+        try
+        {
+            var center = new Vector2(Screen.width, Screen.height) * .5f;
+            Point(center);
+            tooltip.Show(new TooltipData("t", word + " 부여"));
+            string tag = $"<color=#{ColorUtility.ToHtmlStringRGB(entry.badgeColor)}>[{word}]</color>";
+            Check(body.text.StartsWith(word + " 부여") && body.text.Contains(tag), $"평문 설명 부록은 사전 색 {tag}: {body.text}");
+            tooltip.Show(new TooltipData("t", "가" + word + "다"));
+            Check(body.text == "가" + word + "다", "낱말 속 키워드에는 부록이 없음: " + body.text);
+
+            keywordHost = new GameObject("Keyword tooltip check", typeof(RectTransform), typeof(TextMeshProUGUI));
+            keywordHost.transform.SetParent(canvas.transform, false);
+            ((RectTransform)keywordHost.transform).sizeDelta = new Vector2(400, 60);
+            var label = keywordHost.GetComponent<TextMeshProUGUI>();
+            label.font = body.font;
+            label.text = KeywordHighlighter.ApplyTags(word + " 부여", dictionary);
+            var keyword = keywordHost.AddComponent<AstroNuts.UI.KeywordTooltipController>();
+            Field(keyword, "dictionary", dictionary);
+            label.ForceMeshUpdate();
+            Check(label.textInfo.linkCount > 0, "하이라이터가 키워드 링크를 씌움: " + label.text);
+            var link = label.textInfo.linkInfo[0];
+            var first = label.textInfo.characterInfo[link.linkTextfirstCharacterIndex];
+            var last = label.textInfo.characterInfo[link.linkTextfirstCharacterIndex + link.linkTextLength - 1];
+            var over = new PointerEventData(EventSystem.current) {
+                position = RectTransformUtility.WorldToScreenPoint(null, label.transform.TransformPoint((first.bottomLeft + last.topRight) * .5f)) };
+            keyword.OnPointerMove(over);
+            Check(tooltip.IsShownBy(keyword), "키워드 링크 호버가 툴팁을 띄움");
+            iconHost = new GameObject("Unrelated icon tooltip");
+            iconHost.AddComponent<SkillTooltipTrigger>();
+            iconHost.SetActive(false);
+            Check(tooltip.IsShownBy(keyword), "상관없는 아이콘이 꺼져도 키워드 툴팁은 남음");
+            tooltip.Hide();
+            Check(!UIOpenMotion.IsShown(panel.gameObject), "Hide()는 누가 띄웠든 닫음");
+            keyword.OnPointerMove(over);
+            Check(tooltip.IsShownBy(keyword), "닫힌 뒤 같은 링크 위 움직임은 툴팁을 다시 띄움");
+            tooltip.Hide();
+
+            var far = new Vector3(-5000, -5000, 0);
+            panel.position = far;
+            tooltip.Show(new TooltipData("Still", "mouse"));
+            Check(panel.position != far, "Show가 툴팁을 마우스 옆에 놓음");
+            yield return null; yield return null;
+            var parked = panel.position + new Vector3(37, 23, 0);
+            panel.position = parked;
+            yield return null; yield return null;
+            Check(panel.position == parked, "멈춘 마우스와 같은 패널 크기에서는 다시 배치하지 않음");
+            Point(center + new Vector2(20, -10));
+            yield return null; yield return null;
+            Check(panel.position != parked, "마우스가 움직이면 다시 배치");
+            Debug.Log("[InventoryUICheck] TOOLTIP PASS — 키워드 부록 단어 경계·사전 색, 주인 판정, 멈춘 마우스 배치 생략.");
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(mouse);
+            InputSystem.settings = previous;
+            Object.Destroy(settings);
+            if (keywordHost != null) Object.Destroy(keywordHost);
+            if (iconHost != null) Object.Destroy(iconHost);
+            Object.Destroy(tooltip.gameObject);
+        }
+    }
+
     private static System.Collections.IEnumerator RuntimeCheck()
     {
         // MCP 실행 중 에디터가 비활성이어도 실제 Game Update가 진행되게 한다.
@@ -198,6 +289,8 @@ public static class InventoryUICheck
             .Select(name => AssetDatabase.LoadAssetAtPath<MainMinionDataSO>($"Assets/SOData/Minion/Main/{name}.asset")).ToArray();
         Check(minions.All(minion => minion != null), "교체 시나리오의 소환수 에셋");
         var canvas = new GameObject("Canvas", typeof(Canvas)).GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var tooltipCheck = CheckTooltip(canvas);
+        while (tooltipCheck.MoveNext()) yield return tooltipCheck.Current;
         var picker = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PickerPath), canvas.transform).GetComponent<MainMinionSelectionUI>();
         var landing = CheckDropLanding(minions[0]);
         while (landing.MoveNext()) yield return landing.Current;

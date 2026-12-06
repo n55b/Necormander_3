@@ -822,6 +822,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
         var dirIndicator = entity.GetComponentInChildren<EntityDirectionIndicator>();
         float wt = 0f;
+        bool aimLocked = false; // 조준 확정 신호는 추적이 끝나는 순간 한 번(CanTrackAim 은 순수 질의다).
         while (wt < windup)
         {
             if (entity == null || (entity.Stats != null && entity.Stats.Health != null && entity.Stats.Health.IsDead))
@@ -831,7 +832,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             }
 
             wt += Time.deltaTime;
-            if (CanTrackAim(wt, windup, entity) && entity.Target != null) dir = GetAimDir(entity);
+            if (CanTrackAim(wt, windup)) { if (entity.Target != null) dir = GetAimDir(entity); }
+            else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
             BossAttackIndicator.Aim(entity, dir);
             dirIndicator?.SetAimOverride(dir); // 충전 중 실시간 재조준을 인디케이터에도 반영 (돌진 개시 후 자동 만료 → 이동 방향 복귀)
             // 레인은 플레이어를 통과시키되, 벽/장애물에 막히는 지점까지만 그린다.
@@ -1055,6 +1057,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         var dirIndicator = entity.GetComponentInChildren<EntityDirectionIndicator>();
 
         // 조준은 마지막 aimLockLeadTime 전에 고정한다. 바닥/방향/머리 위 게이지 모두 같은 chargeDir을 쓴다.
+        bool aimLocked = false; // 조준 확정 신호는 추적이 끝나는 순간 한 번(CanTrackAim 은 순수 질의다).
         while (t < scaledChargeWindup)
         {
             if (entity == null || (entity.Stats != null && entity.Stats.Health != null && entity.Stats.Health.IsDead))
@@ -1064,11 +1067,15 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             }
 
             t += Time.deltaTime;
-            if (CanTrackAim(t, scaledChargeWindup, entity) && entity.Target != null)
+            if (CanTrackAim(t, scaledChargeWindup))
             {
-                chargeDir = GetAimDir(entity);
-                entity.LookAtTarget(entity.Target);
+                if (entity.Target != null)
+                {
+                    chargeDir = GetAimDir(entity);
+                    entity.LookAtTarget(entity.Target);
+                }
             }
+            else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
 
             // 레인은 플레이어에서 끊지 않고 통과시킨다. 어디까지 위험한지 다 보여야
             // 어느 쪽으로 피할지 판단이 된다. 대신 돌진 루프와 동일한 마스크·반지름으로

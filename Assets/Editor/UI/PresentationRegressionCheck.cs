@@ -1443,7 +1443,7 @@ public static class PresentationRegressionCheck
         actor.SetActive(true);
         var popup = guide.GetComponent<PopupSystem>();
         Require(mgr != null && popup != null && popup.Panel != null, "the village guide NPC has its popup window");
-        string key = guide.name;   // NPCBase의 표시 이름이 UI 소리 키다
+        string key = guide.displayName;   // NPCBase의 표시 이름이 UI 소리 키다
         int opens = 0, closes = 0;
         Action<string> opened = ui => { if (ui == key) opens++; };
         Action<string> closed = ui => { if (ui == key) closes++; };
@@ -1579,6 +1579,9 @@ public static class PresentationRegressionCheck
                     skipCaption.preferredWidth <= skipCaption.rectTransform.rect.width, language + " Skip caption fits before its icon");
                 SaveFrame(camera.targetTexture, "CompanionChoice-" + language);
             }
+            var keywordHover = VerifyRewardKeywordHover(picker);
+            try { while (keywordHover.MoveNext()) yield return keywordHover.Current; }
+            finally { (keywordHover as IDisposable)?.Dispose(); }
             var skip = picker.GetComponentsInChildren<Button>().First(b => b.name == "Skip Button");
             if (UiResolutionCheck.Enabled)
             {
@@ -1675,6 +1678,82 @@ public static class PresentationRegressionCheck
             // 같은 계열 중복 장착은 거부되므로 두 칸을 먼저 비우고 되돌린다.
             for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, null);
             for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, savedSlots[i]);
+        }
+    }
+
+    // X24-13: 보상 카드 설명의 키워드 호버는 설명 글자의 KeywordTooltipController 한 길이다. 가상 마우스로 실제 입력 모듈
+    // (InputSystemUIInputModule → ViewportPointProcessor → 레이캐스트)을 거쳐 링크 위에서 툴팁이 뜨고, 스크롤로 뷰포트 밖에
+    // 나간 링크는 RectMask2D가 레이캐스트에서 빼며, 설명 글자 위 클릭·휠은 여전히 카드 버튼·스크롤로 올라가는지 본다.
+    private static IEnumerator VerifyRewardKeywordHover(RewardSelectionUI picker)
+    {
+        var card = picker.GetComponentsInChildren<RewardCard>()[0];
+        int index = (int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(card);
+        var dictionary = (AstroNuts.Localization.KeywordDictionary)VerifyKit.Field(typeof(RewardCard), "keywordDictionary").GetValue(card);
+        var entry = dictionary.entries.First(e => e != null && !string.IsNullOrEmpty(e.id) && e.displayName != null && !e.displayName.IsEmpty);
+        string word = entry.displayName.GetLocalizedString();
+        var tooltip = CommonTooltipUI.Instance;
+        Require(tooltip != null, "village has the shared tooltip");
+        var panel = (RectTransform)VerifyKit.Field(typeof(CommonTooltipUI), "tooltipPanel").GetValue(tooltip);
+        var title = (TMP_Text)VerifyKit.Field(typeof(CommonTooltipUI), "titleText").GetValue(tooltip);
+        var scroll = card.GetComponentInChildren<ScrollRect>();
+        var viewport = scroll.viewport;
+        var body = scroll.content.GetComponent<TextMeshProUGUI>();
+        var keyword = body.GetComponent<AstroNuts.UI.KeywordTooltipController>();
+        Require(keyword != null && body.raycastTarget, "reward description hovers through its KeywordTooltipController");
+        // 첫 줄에 키워드, 아래로 긴 글: 스크롤로 키워드를 뷰포트 밖으로 올릴 수 있게 한다.
+        card.Setup(new RewardCandidate { displayData = new GrowthItemData { itemName = "Keyword",
+            description = word + "\n" + string.Join("\n", Enumerable.Repeat("line", 30)) } }, index);
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        Vector3 LinkWorld()
+        {
+            body.ForceMeshUpdate();
+            Require(body.textInfo.linkCount > 0, $"reward description links '{word}': {body.text}");
+            var link = body.textInfo.linkInfo[0];
+            var first = body.textInfo.characterInfo[link.linkTextfirstCharacterIndex];
+            var last = body.textInfo.characterInfo[link.linkTextfirstCharacterIndex + link.linkTextLength - 1];
+            return body.transform.TransformPoint((first.bottomLeft + last.topRight) * .5f);
+        }
+        Vector2 Physical(Vector3 world) => PixelViewport.GameToScreenPoint(PixelViewport.CanvasToGamePoint(body.canvas, world),
+            PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
+        using var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER);
+        void Move(Vector2 point) { pad.pointer = point; pad.Left(false); }
+        try
+        {
+            Move(Physical(LinkWorld()));
+            yield return null; yield return null;
+            for (float end = Time.realtimeSinceStartup + .5f; Plain(title.text) != word && Time.realtimeSinceStartup < end;) yield return null;
+            Require(tooltip.IsShownBy(keyword) && Plain(title.text) == word,
+                $"hovering '{word}' in a reward description shows its keyword tooltip (title '{title.text}')");
+            if (UiResolutionCheck.Enabled)
+            {
+                var sizes = UiResolutionCheck.VerifyTooltipHover("Reward keyword", keyword, () => Physical(LinkWorld()), Move);
+                while (sizes.MoveNext()) yield return sizes.Current;
+            }
+            // 링크 중심을 뷰포트 위 가장자리보다 6 논리 px 위로 올린다. 그 자리는 카드 안이지만 마스크 밖이다.
+            scroll.StopMovement();
+            float lift = viewport.rect.yMax - viewport.InverseTransformPoint(LinkWorld()).y + 6f / PixelViewport.CanvasPixelsPerUnit(body.canvas, viewport);
+            scroll.content.anchoredPosition += new Vector2(0, lift);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Require(viewport.InverseTransformPoint(LinkWorld()).y > viewport.rect.yMax, "the description scrolls its keyword above the viewport");
+            Move(Physical(LinkWorld()));
+            yield return null; yield return null;
+            Require(!UIOpenMotion.IsShown(panel.gameObject), "a keyword scrolled out of the viewport shows no tooltip");
+            var inside = PixelViewport.PointerForCanvas(body.canvas, Physical(viewport.TransformPoint(viewport.rect.center)));
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = inside }, hits);
+            Require(hits.Count > 0 && hits[0].gameObject == body.gameObject,
+                $"the description text takes the pointer inside its viewport, got [{string.Join(", ", hits.Select(h => h.gameObject.name))}]");
+            Require(ExecuteEvents.GetEventHandler<IPointerClickHandler>(body.gameObject) == card.gameObject &&
+                ExecuteEvents.GetEventHandler<IScrollHandler>(body.gameObject) == scroll.gameObject,
+                "a click over the description still picks the card and the wheel still scrolls it");
+            Debug.Log($"[Presentation] PASS reward keyword hover '{word}', masked when scrolled out, click and wheel pass through");
+        }
+        finally
+        {
+            if (tooltip != null) tooltip.Hide();
+            card.Setup(Candidates(picker)[index], index);
         }
     }
 

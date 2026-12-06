@@ -123,7 +123,7 @@ public sealed partial class RoomWorkshopWindow
             changes[i]=new TileChangeData(positions[i],tile.tile,tile.color,matrix);
         }
         map.SetTiles(changes,true);
-        if (layer<=1) foreach (var at in positions) WorkshopTerrainTile.RefreshNeighbors(map,at);
+        if (layer<=1) WorkshopTerrainTile.RefreshNeighbors(map,positions);
     }
 
     private void DrawStampLibrary()

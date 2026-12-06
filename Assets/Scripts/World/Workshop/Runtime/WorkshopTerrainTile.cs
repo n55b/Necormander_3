@@ -54,14 +54,20 @@ public sealed class WorkshopTerrainTile : TileBase
     }
 
     // A hand-painted Tile does not notify neighboring terrain brushes when its art changes.
-    public static void RefreshNeighbors(Tilemap map, Vector3Int center)
+    public static void RefreshNeighbors(Tilemap map, Vector3Int center) => RefreshNeighbors(map, new[] { center });
+
+    // 여러 칸을 한꺼번에 바꾼 뒤(채우기·사각형·도장·통로 되돌리기): 바뀐 칸과 그 8이웃을 한 번씩만 새로 고친다.
+    // 칸마다 부르면 채우기 4만 칸이 36만 번 RefreshTile을 부른다(D1-108).
+    public static void RefreshNeighbors(Tilemap map, System.Collections.Generic.IEnumerable<Vector3Int> centers)
     {
-        for (int y = -1; y <= 1; y++)
-        for (int x = -1; x <= 1; x++)
-        {
-            var at = center + new Vector3Int(x, y, 0);
-            if (map.GetTile(at) is WorkshopTerrainTile) map.RefreshTile(at);
-        }
+        var seen = new System.Collections.Generic.HashSet<Vector3Int>();
+        foreach (var center in centers)
+            for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+            {
+                var at = center + new Vector3Int(x, y, 0);
+                if (seen.Add(at) && map.GetTile(at) is WorkshopTerrainTile) map.RefreshTile(at);
+            }
     }
 
     public override void RefreshTile(Vector3Int position, ITilemap map)

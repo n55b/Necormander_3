@@ -20,7 +20,7 @@ public sealed class GroundRewardLabel : BaseMeshEffect
     public void Bind(Tooltip tooltip, SpriteRenderer above = null)
     {
         panel = (RectTransform)transform;
-        label = tooltip.name;
+        label = tooltip.title;
         aboveSprite = above;
         var background = (Image)graphic;
         background.sprite = null;
@@ -29,7 +29,7 @@ public sealed class GroundRewardLabel : BaseMeshEffect
         background.raycastTarget = false;
         localAnchor = panel.localPosition;
         if (TryGetComponent<LayoutGroup>(out var layout)) layout.enabled = false;
-        if (tooltip.price != null) tooltip.price.gameObject.SetActive(false);
+        if (tooltip.caption != null) tooltip.caption.gameObject.SetActive(false);
         panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one * .5f;
         var textRect = label.rectTransform;
         textRect.anchorMin = Vector2.zero;

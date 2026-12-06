@@ -227,30 +227,13 @@ public class MinionActionSkillSO : MinionSkillSO
                     hasInvokedKeyword = true;
                     Debug.Log($"<color=yellow>[MinionAction]</color> {actionType} 발동! (미니언 시전)");
                 }
-                ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, dirFromPlayer);
+                ApplyActionEffect(health, dirFromPlayer);
             };
 
             caster.PlaySequenced(
                 animSet, animDuration, eventWindow, hitCount, faceRight,
                 // 판정 열기. useContinuous=true 면 창 동안 hitCount 균등 틱, false(이벤트당)면 단발+펄스.
-                (window, useContinuous) =>
-                {
-                    if (box == null) return;
-
-                    float w = Mathf.Max(0.05f, window);
-                    if (useContinuous && hitCount > 1)
-                    {
-                        box.isContinuousDamage = true;
-                        box.damageTickRate = w / hitCount;
-                    }
-                    else
-                    {
-                        box.isContinuousDamage = false;
-                    }
-                    box.SetManualHitOnly(!useContinuous); // 이벤트당 모드면 펄스로만 타격(OnTriggerStay/sleep 비의존)
-                    if (col != null) col.enabled = true;
-                    box.Init(info, Layers.EnemyMask, w, 0f, true, onHit);
-                },
+                MinionSkillCaster.HitWindowOpener(box, col, info, hitCount, onHit),
                 onHitPulse: () => { if (box != null) box.PulseDamageOverlapping(); },
                 onAttackEnd: () => { if (col != null) col.enabled = false; });
         }
@@ -267,11 +250,11 @@ public class MinionActionSkillSO : MinionSkillSO
                         ?? closestTarget.GetComponentInParent<CharacterHealth>();
                     if (health == null || health.IsDead) return;
                     info.impactPulse++;
-                    health.GetDamage(info);
+                    health.TakeDamage(info);
                     var stat = health.TryGetComponent(out CharacterStat own) ? own
                         : health.GetComponentInParent<CharacterStat>()
                         ?? health.GetComponentInChildren<CharacterStat>();
-                    if (stat != null) ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, dirFromPlayer);
+                    if (stat != null) ApplyActionEffect(health, dirFromPlayer);
                 });
         }
 
@@ -308,11 +291,7 @@ public class MinionActionSkillSO : MinionSkillSO
             zones[i] = z;
         }
 
-        System.Action<CharacterHealth> onHit = (health) =>
-        {
-            if (caster == null) return;
-            ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, pushDir);
-        };
+        System.Action<CharacterHealth> onHit = (health) => ApplyActionEffect(health, pushDir);
 
         bool opened = false;
         caster.PlaySequenced(
@@ -340,18 +319,17 @@ public class MinionActionSkillSO : MinionSkillSO
             });
     }
 
-    private void ApplyActionEffect(Transform targetTransform, MinionSkillCaster caster, Vector2 dirFromPlayer)
+    /// <summary>
+    /// 밀기·당기기는 밀리는 적이 코루틴을 돌린다. 시전체(MinionSkillCaster)는 판정창 직후 사라지므로
+    /// 거기서 돌리면 창 끝무렵에 맞은 적의 밀기가 중간에 끊겼다(B-133). 몸(BaseEntity)이 없으면 피격 컴포넌트가 돌린다.
+    /// </summary>
+    private void ApplyActionEffect(CharacterHealth health, Vector2 dirFromPlayer)
     {
-        switch (actionType)
-        {
-            case MinionActionType.DamageOnly:
-                break;
-            case MinionActionType.DamageAndPush:
-                caster.StartCoroutine(SkillCombatUtil.PushEnemy(targetTransform, dirFromPlayer, forceAmount, forceDuration));
-                break;
-            case MinionActionType.DamageAndPull:
-                caster.StartCoroutine(SkillCombatUtil.PushEnemy(targetTransform, -dirFromPlayer, forceAmount, forceDuration));
-                break;
-        }
+        if (actionType == MinionActionType.DamageOnly || health == null) return;
+        Vector2 dir = actionType == MinionActionType.DamageAndPull ? -dirFromPlayer : dirFromPlayer;
+        Transform target = SkillCombatUtil.ResolveEntityTransform(health);
+        MonoBehaviour runner = target.TryGetComponent(out BaseEntity entity) && entity.isActiveAndEnabled ? (MonoBehaviour)entity : health;
+        if (!runner.isActiveAndEnabled) return;
+        runner.StartCoroutine(SkillCombatUtil.PushEnemy(target, dir, forceAmount, forceDuration));
     }
 }

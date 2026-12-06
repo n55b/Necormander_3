@@ -17,7 +17,7 @@ public class PopupSystem : MonoBehaviour
 
     private void Awake()
     {
-        npcName = GetComponent<NPCBase>().name;
+        npcName = GetComponent<NPCBase>().displayName;
     }
 
     // ─── 팝업 ────────────────────────────────────────────────────────

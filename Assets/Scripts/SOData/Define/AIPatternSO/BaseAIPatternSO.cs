@@ -224,6 +224,10 @@ public class BaseAIPatternSO : AIPatternSO
 
         // [2] Execution (타격)
         if (!entity.HasFiredHitEvent) entity.PlayAttackFeedback();
+        // 적 데이터 공격음은 여기 한 곳에서 한 번 낸다(X22-6). 이벤트 유무·근접/원거리와 무관하다. 주인 = 적 데이터(제작실 재생 기록).
+        var data = entity.MinionData;
+        if (data != null && data.AttackSound != null)
+            SoundClipGroup.PlayClip(data.AttackSound, entity.AttackSoundVolume, 1f, 128, data, "공격음");
         ExecuteBasicAttack(entity);
         entity.HasFiredHitEvent = true;
 
@@ -272,7 +276,10 @@ public class BaseAIPatternSO : AIPatternSO
 
     protected virtual void ExecuteBasicAttack(BaseEntity entity)
     {
-        if (entity.team == Team.Enemy) PolishFeedback.PlaySound(FeedbackCue.EnemyMelee, entity.transform.position);
+        // 공용 검격음은 데이터 공격음이 없을 때만(있으면 AttackRoutine 이 이미 냈다).
+        var data = entity.MinionData;
+        if (entity.team == Team.Enemy && (data == null || data.AttackSound == null))
+            PolishFeedback.PlaySound(FeedbackCue.EnemyMelee, entity.transform.position);
         // 기본값: 근접 공격 수행 (HitBox가 아닌 직접 데미지 부여 방식)
         ExecuteAttack(entity, entity.Target);
     }

@@ -197,7 +197,7 @@ public static class WorkshopPrefabs
         var root = PrefabUtility.LoadPrefabContents(source);
         try
         {
-            Apply(doc, root, catalog, tag);
+            AssembleSaved(doc, root, catalog, tag);
             PrefabUtility.SaveAsPrefabAsset(root, target, out bool saved);
             if (!saved) throw new IOException("프리팹을 저장하지 못했습니다 · " + target);
         }
@@ -242,80 +242,13 @@ public static class WorkshopPrefabs
         AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
     }
 
-    private static void Apply(WorkshopRoom doc, GameObject root, WorkshopCatalog catalog, RoomTag tag)
+    // 저장 쪽 조립(WorkshopGeometry.Assemble, trial = false). 자동 점검 '방 · 조립 일치'가 F6 시험 쪽과 비교한다.
+    internal static void AssembleSaved(WorkshopRoom doc, GameObject root, WorkshopCatalog catalog, RoomTag tag)
     {
-        var room = root.GetComponent<RoomInstance>();
-        var origin = root.transform;
-        WorkshopGeometry.ApplyTiles(doc, origin, catalog);
-        WorkshopGeometry.ApplyCamera(doc, room);
-        foreach (var exit in doc.exits)
-        {
-            var anchor = root.GetComponentsInChildren<RoomAnchor>().FirstOrDefault(a => a.direction == exit.direction);
-            if (anchor == null)
-            {
-                anchor = new GameObject("Workshop door").AddComponent<RoomAnchor>();
-                anchor.transform.SetParent(origin, false);
-                anchor.direction = exit.direction;
-            }
-            anchor.transform.position = origin.TransformPoint(exit.local);
-        }
-        // Resolve every authored object before anything is added or removed: ids are sibling paths.
-        var removed = new List<GameObject>();
-        foreach (var piece in doc.pieces.Where(p => !string.IsNullOrEmpty(p.source)))
-        {
-            var target = WorkshopCatalog.Resolve(origin, piece.source);
-            if (target == null) continue;
-            if (piece.removed) removed.Add(target.gameObject);
-            else target.position = origin.TransformPoint(piece.local);
-        }
-        Transform Group(string name)
-        {
-            var group = origin.Find(name);
-            if (group != null) return group;
-            group = new GameObject(name).transform;
-            group.SetParent(origin, false);
-            return group;
-        }
-        var combat = root.GetComponent<NormalRoomEvent>();
-        Transform encounter = null;
-        bool createdEncounter = false;
-        foreach (var piece in doc.pieces.Where(p => string.IsNullOrEmpty(p.source) && !p.removed))
-        {
-            var item = catalog.FindPiece(piece.catalog);
-            if (item?.prefab == null) continue;
-            Transform parent;
-            if (item.enemy)
-            {
-                if (encounter == null)
-                {
-                    string name = tag == RoomTag.Tutorial ? "Tutorial Enemies" : "Workshop encounter";
-                    createdEncounter = origin.Find(name) == null;
-                    encounter = Group(name);
-                }
-                parent = encounter;
-            }
-            else
-            {
-                bool trap = AssetDatabase.GetAssetPath(item.prefab).StartsWith("Assets/Prefabs/Traps/", StringComparison.Ordinal);
-                parent = Group(trap ? "TrapObject" : "DecorateObject");
-            }
-            var instance = (GameObject)PrefabUtility.InstantiatePrefab(item.prefab, parent);
-            instance.transform.position = origin.TransformPoint(piece.local);
-        }
-        // Sibling paths are resolved above, so objects can now be removed safely.
-        if (doc.singleDoors) removed.AddRange(WorkshopGeometry.ExtraAnchors(origin).Select(anchor => anchor.gameObject));
-        foreach (var gone in removed)
-        {
-            if (gone == null) continue;
-            // An object inside a nested prefab cannot be destroyed from the outer prefab; hiding keeps the edit.
-            try { UnityEngine.Object.DestroyImmediate(gone); }
-            catch (InvalidOperationException) { if (gone != null) gone.SetActive(false); }
-        }
-        if (doc.waves.Count > 0 && combat != null)
-            combat.ConfigureWaves(doc.waves.Select(id => catalog.FindCluster(id).asset).ToArray());
-        if (createdEncounter && combat != null && tag != RoomTag.Tutorial) combat.SetWorkshopEnemies(encounter);
+        WorkshopGeometry.Assemble(doc, root.transform, catalog, tag == RoomTag.Tutorial, false,
+            (prefab, parent) => (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent));
         var type = TypeFor(tag);
-        if (type.HasValue) room.roomType = type.Value;
+        if (type.HasValue) root.GetComponent<RoomInstance>().roomType = type.Value;
     }
 #endif
 }

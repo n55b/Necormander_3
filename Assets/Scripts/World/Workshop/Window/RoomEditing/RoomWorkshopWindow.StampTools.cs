@@ -61,14 +61,6 @@ public sealed partial class RoomWorkshopWindow
         Btn("상하 Y", 583, 203, 42, 20, () => TransformStamp(2)).name = "도장 상하";
     }
 
-    private static Sprite SpriteOf(TileBase tile) => tile switch
-    {
-        WorkshopTerrainTile terrain => terrain.PaletteSprite,
-        Tile plain => plain.sprite,
-        AnimatedTile animated when animated.m_AnimatedSprites is { Length: > 0 } => animated.m_AnimatedSprites[0],
-        _ => null
-    };
-
     // A small picture of a saved stamp, drawn once per file version.
     private Texture StampThumbnail(string path, WorkshopStamp saved)
     {
@@ -90,7 +82,7 @@ public sealed partial class RoomWorkshopWindow
         foreach (var cell in saved.cells)
         {
             var tile = catalog.Tile(cell.tile);
-            var sprite = SpriteOf(tile);
+            var sprite = WorkshopCatalog.TileEntry.SampleOf(tile);
             if (sprite == null) continue;
             var r = sprite.textureRect; var source = sprite.texture;
             var uv = new Rect(r.x / source.width, r.y / source.height, r.width / source.width, r.height / source.height);

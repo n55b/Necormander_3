@@ -52,6 +52,19 @@ public static class WorkshopTrial
     internal static EnemyMinionDataSO PlannedElite { get; private set; }
     private static bool previousTutorial;
     internal static readonly Stack<string> Undo = new(), Redo = new();
+    // 실행 취소 깊이. 스냅샷 하나가 방 문서 전체(압축 JSON)라 끝없이 쌓지 않는다. 깊이가 느는 곳은 편집 끝(EndStroke) 하나다.
+    internal const int UndoLimit = 200;
+    internal static void PushUndo(string snapshot)
+    {
+        if (Undo.Count >= UndoLimit)
+        {
+            // Stack은 위(최근)부터 열거한다: 최근 UndoLimit-1개를 남기고 가장 오래된 것을 버린다.
+            var kept = Undo.Take(UndoLimit - 1).Reverse().ToArray();
+            Undo.Clear();
+            foreach (var entry in kept) Undo.Push(entry);
+        }
+        Undo.Push(snapshot);
+    }
     // 콘텐츠 시험이 넣는 (문서 id, 개수): 아이템은 주머니에 넣고, 적은 시험장에 소환한다. 소환수는 개수 자리에 칸 번호(1 활성·2 대기)다.
     // 장비는 개수 1(단계는 장비의 upgradeStage, EquipmentInstance.Roll)이다.
     // WorkshopReturn이 플레이어 준비 뒤 처리한다. 방·층·적 방 시험은 비운다.
@@ -119,6 +132,9 @@ public static class WorkshopTrial
         TrialFoe=foe; Loadout.Clear();
         return Begin(null,null);
     }
+    // F6 시험의 방 조립(MapGenerator가 시험 방 칸에 부른다). 자동 점검 '방 · 조립 일치'가 같은 길로 저장 쪽과 비교한다.
+    internal static void Assemble(WorkshopRoom doc, Transform room) =>
+        WorkshopGeometry.Assemble(doc, room, Library, Library.FindRoom(doc.template).tutorialOrder > 0, true);
     internal static bool PlayFloor(WorkshopFloor settings){ Loadout.Clear(); return Begin(null,settings); }
     private static bool Begin(Vector3? cursor, WorkshopFloor floor)
     {

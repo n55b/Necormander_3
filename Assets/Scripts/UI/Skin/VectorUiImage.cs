@@ -254,7 +254,7 @@ public sealed class VectorUiImage : Image
                            region[2].x == region[3].x && region[3].y == region[0].y;
         foreach (var layer in shape.layers)
         {
-            var ink = layer == shape.layers[0] && focus > 0 ? Color32.Lerp(layer.color,new Color32(255,237,196,layer.color.a),focus) : layer.color;
+            var ink = layer == shape.layers[0] && focus > 0 ? Color32.Lerp(layer.color,new Color32(RoundedPlate.FocusInk.r,RoundedPlate.FocusInk.g,RoundedPlate.FocusInk.b,layer.color.a),focus) : layer.color;
             var tint = Multiply(ink, color);
             var points = layer.vertices;
             var triangles = layer.triangles;

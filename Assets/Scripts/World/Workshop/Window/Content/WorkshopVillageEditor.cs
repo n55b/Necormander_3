@@ -34,7 +34,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
             // ID가 겹치면 그 NPC만 빼고 알린다. 예외로 끝나면 마을 편집 버튼과 마을 조명이 말없이 사라진다.
             if (!originals.TryAdd(npc.WorkshopId,npc.WorkshopActor.position))
             {
-                Debug.LogWarning($"[마을 편집] NPC ID '{npc.WorkshopId}'가 겹쳐 '{npc.name}'을(를) 편집 목록에서 뺍니다.", npc);
+                Debug.LogWarning($"[마을 편집] NPC ID '{npc.WorkshopId}'가 겹쳐 '{npc.displayName}'을(를) 편집 목록에서 뺍니다.", npc);
                 continue;
             }
             originallyVisible.Add(npc.WorkshopId,npc.WorkshopActor.gameObject.activeSelf);
@@ -78,7 +78,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
             WorkshopUI.Button(panel,"이전 NPC",8,32,65,20,()=>Select(-1));
             WorkshopUI.Button(panel,"다음 NPC",156,32,65,20,()=>Select(1));
             WorkshopUI.Label(panel,(index+1)+" / "+actors.Length,91,32,65,20);
-            string actorName = string.IsNullOrWhiteSpace(Selected.name) ? Selected.WorkshopActor.name : Selected.name;
+            string actorName = string.IsNullOrWhiteSpace(Selected.displayName) ? Selected.WorkshopActor.name : Selected.displayName;
             WorkshopUI.Label(panel,actorName,8,59,96,19,12);
             coordinates = WorkshopUI.Label(panel,"",106,59,115,19);
             UpdateCoordinates();

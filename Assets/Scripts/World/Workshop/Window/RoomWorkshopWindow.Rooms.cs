@@ -415,6 +415,8 @@ public sealed partial class RoomWorkshopWindow
         var template = catalog.FindRoom(Doc.template);
         if (template == null) return false;
         var root = template.room.transform;
+        // 편집 끝마다 불리므로 타일맵 4장을 칸마다 찾지 않고 한 번만 찾는다(D1-087).
+        var maps = Enumerable.Range(0, WorkshopCatalog.Layers.Length).Select(l => WorkshopCatalog.Map(root, l)).ToArray();
         var copy = JsonUtility.FromJson<WorkshopRoom>(Doc.Serialize());
         copy.cells.RemoveAll(c => SameCell(c));
         copy.pieces.RemoveAll(p =>
@@ -437,7 +439,7 @@ public sealed partial class RoomWorkshopWindow
 
         bool SameCell(WorkshopRoom.Cell c)
         {
-            var map = WorkshopCatalog.Map(root, c.layer);
+            var map = maps[c.layer];   // Validate가 레이어 범위를 막는다
             if (map == null) return false;
             var at = (Vector3Int)c.at;
             string was = catalog.Id(map.GetTile(at));

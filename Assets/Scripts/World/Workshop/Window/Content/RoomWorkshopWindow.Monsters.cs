@@ -359,6 +359,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"연출·소리");
         y=FieldRow(detail,y,d,"impactColor");
         y=FieldRow(detail,y,d,"AttackSound");
+        y=FieldRow(detail,y,d,"deathSound");
         return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n새 외형은 Unity에서 "+WorkshopCatalog.BodyFolder+"에 프리팹을 만들면 후보에 듭니다 · 전용 방은 Unity 인스펙터")+4;
     }
     // 상세 맨 아래 코드 경로의 바탕: 원본은 에셋 이름, 새 콘텐츠는 복제 원본(definition.json template)의 에셋 이름.

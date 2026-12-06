@@ -199,31 +199,8 @@ public override void Init(BaseEntity entity)
         _controller?.SetStateText("...", Color.gray);
     }
 
-    protected override void UpdateTargeting(BaseEntity entity)
-    {
-        if (GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
-        {
-            entity.Target = GameManager.Instance.PLAYERCONTROLLER.transform;
-        }
-        else
-        {
-            entity.Target = null;
-        }
-    }
-
-    private static Vector2 SafeDirTo(BaseEntity entity, Vector2 origin, Transform target)
-    {
-        if (target == null) return (Vector2)entity.transform.right;
-        Vector2 raw = (Vector2)target.position - origin;
-        if (raw.sqrMagnitude < 0.01f) return (Vector2)entity.transform.right;
-        return raw.normalized;
-    }
-
-    private void Warp(BaseEntity entity, Vector3 pos)
-    {
-        if (_controller != null) _controller.WarpTo(pos);
-        else entity.transform.position = pos;
-    }
+    // 보스는 늘 플레이어만 노린다. 타깃 규칙은 AIPatternSO.PlayerTarget 한 곳(SafeDirTo·Warp 는 BossAIPatternSO).
+    protected override void UpdateTargeting(BaseEntity entity) => entity.Target = PlayerTarget();
 
     protected override void UpdateStateTransitions(BaseEntity entity)
     {
@@ -329,6 +306,8 @@ public override void Init(BaseEntity entity)
 
     private float SlideDistance(Vector2 origin, Vector2 dir, float wanted)
     {
+        // 0 이하면 벽 캐스트 없이 0. 휩쓸기 전진 0(현재값)이 매 예고 프레임 CircleCast 를 돌리던 것도 이걸로 빠진다.
+        if (wanted <= 0f) return 0f;
         if (_controller == null) return wanted;
 
         // [버그 수정 — 벽을 뚫고 미끄러지던 문제] 예전엔 0 을 '제한 없음'으로 해석해서,
@@ -423,7 +402,7 @@ public override void Init(BaseEntity entity)
         _controller?.SetStateText("휩쓸기", col);
 
         var tele = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_Sweep, tele);
+        _controller.PrepareAttack(animState_Sweep, tele, FeedbackCue.BossSweep);
         if (tele.Hijacked) { FinishBasicAttack(entity); yield break; }
         dir = SafeDirTo(entity, origin, entity.Target);
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
@@ -431,16 +410,18 @@ public override void Init(BaseEntity entity)
         GameObject telegraph = BoneMasterTelegraphUtil.SpawnCone(entity, stepEnd, dir, radius, sweepHalfAngle, col);
 
         // 마지막 aimLockLeadTime 동안은 방향 고정. 게이지와 실제 판정은 같은 dir/stepEnd를 사용한다.
-        yield return BossCounterTelegraph.Run(entity, _controller, windup, dir, kind, col,
+        bool aimLocked = false;
+        yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, windup, dir, kind, col,
                                               counterGaugeAmount, tele, fakeHealPerHit: fakeCounterHealPerHit,
                                               onTick: () =>
                                               {
                                                   Warp(entity, origin);
-                                                  if (CanTrackAim(tele.Elapsed, windup, entity))
+                                                  if (CanTrackAim(tele.Elapsed, windup))
                                                   {
                                                       dir = AimToward(entity, dir, origin, sweepTurnSpeed);
                                                       if (entity.Target != null) entity.LookAtTarget(entity.Target);
                                                   }
+                                                  else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
                                                   stepEnd = origin + dir * SlideDistance(origin, dir, sweepStepDistance);
                                                   BoneMasterTelegraphUtil.UpdateCone(
                                                       telegraph, stepEnd, dir,
@@ -501,13 +482,13 @@ public override void Init(BaseEntity entity)
         _controller?.SetStateText("찌르기", col);
 
         var tele = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_Thrust, tele);
+        _controller.PrepareAttack(animState_Thrust, tele, FeedbackCue.BossThrust);
         if (tele.Hijacked) { FinishBasicAttack(entity); yield break; }
         dir = SafeDirTo(entity, origin, entity.Target);
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
         GameObject telegraph = BoneMasterTelegraphUtil.SpawnLane(
             entity, origin, dir, length, width, col, laneTelegraphPrefab, windup);
-        yield return BossCounterTelegraph.Run(entity, _controller, windup, dir, kind, col,
+        yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, windup, dir, kind, col,
                                               counterGaugeAmount, tele, fakeHealPerHit: fakeCounterHealPerHit,
                                               onTick: () => Warp(entity, origin));
         if (telegraph != null) Object.Destroy(telegraph);
@@ -558,7 +539,7 @@ private IEnumerator BasicAttack_LeapSlam(BaseEntity entity)
         PlayState(entity, animState_Jump);
         yield return new WaitForSeconds(StateClipLength(entity.Animator, animState_Jump));
         var prep = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_JumpFall, prep);
+        _controller.PrepareAttack(animState_JumpFall, prep, landing: true);
         if (prep.Hijacked) { FinishBasicAttack(entity); yield break; }
 
         // life 가 도약 시간까지 덮어야 한다 — 예고가 끝나도 착지(:Destroy)까지는 장판이 떠 있어야 하니까.
@@ -570,11 +551,13 @@ private IEnumerator BasicAttack_LeapSlam(BaseEntity entity)
         // 도약은 카운터 대상이 아니다(0830 확정). 무채색 = '쳐도 소용없다'는 신호.
         BossAttackIndicator.Begin(entity, trackTime + lockTime + leapDuration, default, counterNoneColor);
 
+        // 착지점 추적은 trackTime(leapWindup) 하나가 정한다. 예전엔 전체 예고 기준 CanTrackAim 을 같이 물어,
+        // lockAt(전체 - aimLockLeadTime)이 늘 trackTime 뒤라 조준 확정 신호가 한 번도 울리지 않았다.
         float t = 0f;
         while (t < trackTime)
         {
             t += Time.deltaTime;
-            if (CanTrackAim(t, trackTime + lockTime + leapDuration, entity) && entity.Target != null)
+            if (entity.Target != null)
             {
                 landPos = entity.Target.position;
                 BoneMasterTelegraphUtil.UpdatePosition(telegraph, landPos);
@@ -583,6 +566,7 @@ private IEnumerator BasicAttack_LeapSlam(BaseEntity entity)
         }
 
         // 착지점 확정 — 여기서부터는 절대 안 따라간다. 플레이어가 빠져나갈 수 있는 구간.
+        PlayAimLock(entity);
         _controller?.SetStateText("기본 공격: 도약 지점 확정!", Color.yellow);
         BoneMasterTelegraphUtil.UpdatePosition(telegraph, landPos);
 
@@ -646,47 +630,6 @@ private IEnumerator BasicAttack_LeapSlam(BaseEntity entity)
         _specialLockUntil = Time.time + Mathf.Max(0f, postPatternRecovery) + Mathf.Max(0f, extraLock);
     }
 
-    #region 벽 판정 (슬라이드 돌진 / 도약 착지 공용)
-    /// <summary>
-    /// 벽/장애물 레이어. 다른 차저(ChargerAIPatternSO / EliteChargerAIPatternSO)와 같은 마스크를 쓴다.
-    /// 필드 초기화식으로 쓰면 안 된다 — LayerMask.GetMask 는 ScriptableObject 생성자에서 호출이
-    /// 금지돼 있어서 "NameToLayer is not allowed to be called from a ScriptableObject constructor"
-    /// 예외가 난다. 처음 쓸 때 한 번만 조회한다.
-    /// </summary>
-    private static int _wallMask;
-    private static int WallMask => _wallMask != 0 ? _wallMask : (_wallMask = LayerMask.GetMask("Wall", "Object"));
-
-    /// <summary>
-    /// 돌진을 멈춰야 하는가.
-    ///
-    /// [버그 수정 — 보스가 벽을 뚫고 계속 달리던 문제] 다른 차저들은 rb.linearVelocity 로 달려서
-    /// 콜라이더가 몸을 물리적으로 막아주지만, 이 보스는 Warp(순간이동)로 달리기 때문에 막아주는
-    /// 물리가 아예 없다 — 여기서 직접 보지 않으면 방 벽이든 기둥이든 그냥 통과한다.
-    /// </summary>
-    private bool IsTouchingWall(Vector2 pos)
-    {
-        return Physics2D.OverlapCircle(pos, wallCheckRadius, WallMask) != null;
-    }
-
-
-    /// <summary>
-    /// [버그 수정 4 — 가끔 경직이 안 걸리는 문제] 프레임이 잠깐 튀어(GC, 오브젝트 파괴 등) 한 프레임에
-    /// 크게 이동하면 이전 위치와 다음 위치 사이의 얇은 벽을 통째로 건너뛰어 접촉 판정을 한 번도
-    /// 못 잡는 경우가 있었다. prev→next 구간을 wallCheckRadius 간격으로 여러 지점 샘플링해서 검사한다.
-    /// </summary>
-    private bool IsTouchingWallSwept(Vector2 prevPos, Vector2 nextPos)
-    {
-        float dist = Vector2.Distance(prevPos, nextPos);
-        int steps = Mathf.Max(1, Mathf.CeilToInt(dist / Mathf.Max(0.05f, wallCheckRadius)));
-        // i는 1부터 — i=0은 prevPos(= 이번 프레임 시작 위치)라 "이미 서 있던 자리"를 다시 검사한다.
-        // 돌진은 항상 벽 직전에서 멈추므로 다음 돌진의 시작 위치는 벽에서 wallCheckRadius 안쪽인
-        // 경우가 많고, 그러면 첫 검사에서 즉시 걸려 한 칸도 못 가고 자해 경직에 빠진다.
-        for (int i = 1; i <= steps; i++)
-        {
-            Vector2 sample = Vector2.Lerp(prevPos, nextPos, steps == 0 ? 0f : (float)i / steps);
-            if (IsTouchingWall(sample)) return true;
-        }
-        return false;
-    }
-    #endregion
+    // 벽 판정은 SlideDistance → BoneMasterController.GetChargeDistance(Layers.WallObjectMask) 한 곳이다.
+    // 박치기 돌격 시절의 IsTouchingWall/IsTouchingWallSwept(호출부 없음)와 늦은 마스크 캐시는 지웠다.
 }

@@ -19,6 +19,8 @@ public abstract class BaseEntity : MonoBehaviour
     private float attackHitActiveDuration = 0.2f;
     [SerializeField, Range(0f, 1f), Tooltip("유닛 공격 효과음의 볼륨입니다. 전체 효과음 볼륨과 곱해집니다.")]
     private float attackSoundVolume = 0.4f;
+    /// <summary>적 데이터 공격음(EnemyMinionDataSO.AttackSound)의 볼륨. 재생은 BaseAIPatternSO 공격 루틴의 타격 순간 한 곳이다.</summary>
+    internal float AttackSoundVolume => attackSoundVolume;
 
     [Header("팀 설정")]
     public Team team;
@@ -142,11 +144,8 @@ public abstract class BaseEntity : MonoBehaviour
     {
         HasFiredHitEvent = true;
         PlayAttackFeedback();
-
-        if (minionData != null && minionData.AttackSound != null)
-        {
-            SoundManager.Instance.PlaySFX(minionData.AttackSound, attackSoundVolume);
-        }
+        // 공격음은 여기서 내지 않는다. 이벤트가 있는 적만 소리가 나고 공용 검격음과 겹쳐 두 번 울렸다(A-021).
+        // BaseAIPatternSO.AttackRoutine 의 타격 순간이 유일한 재생 지점이다.
     }
 
     public virtual void OnAttackEndEvent()

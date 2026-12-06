@@ -27,24 +27,19 @@ public class TrapArrow : MonoBehaviour
     [SerializeField] private LayerMask targetLayer;
     [SerializeField] private Animator plateAnimator; // PlateVisual의 Animator (미지정 시 자식에서 자동 탐색)
 
-    [Header("소리")]
-    [Tooltip("압력판 작동 사운드")]
-    [SerializeField] private AudioClip plateSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float plateVolume = .06f;
-    [Tooltip("화살 발사 사운드")]
-    [SerializeField] private AudioClip arrowFireSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float arrowFireVolume = .045f;
-
+    // 소리 프로필(Assets/SOData/Sound/Entities/TrapArrow)의 소리 이름. 이름이 다르면 그 소리가 나지 않는다: 제작실 사운드 화면은 함정 프로필의 이름·소리 삭제를 막고, 원본 .asset은 FeedbackSetup.Validate가 본다.
+    internal const string PlateSound = "발판";
+    internal const string FireSound = "발사";
 
     private const string StateOn = "TrapOn";
     private const string StateOff = "TrapOff";
 
     private bool _isCooldown = false;
+    private EntitySoundSet _sounds; // 같은 오브젝트의 사운드 세트(소리는 제작실 > 사운드 > 오브젝트)
 
     private void Start()
     {
+        _sounds = GetComponent<EntitySoundSet>();
         if (firePoint == null)
         {
             firePoint = transform;
@@ -93,12 +88,7 @@ public class TrapArrow : MonoBehaviour
             plateAnimator.Play(StateOn, 0, 0f);
         }
 
-        // 압력판 작동 사운드 재생
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySFX(plateSound, plateVolume);
-
-        }
+        if (_sounds != null) _sounds.PlayNamed(PlateSound);
         // 밟은 후 설정된 지연 시간 대기
         yield return new WaitForSeconds(fireDelay);
 
@@ -191,13 +181,9 @@ public class TrapArrow : MonoBehaviour
         {
             // 화살의 목적지는 발판(현재 함정의 위치)으로 조준하여 저격 발사
             Vector2 targetPos = (Vector2)transform.position;
-            projectile.Init(targetPos, damage, targetLayer, gameObject, arrowSpeed, arrowLifeTime, playLaunchSound: arrowFireSound == null);
-            // 화살 발사 사운드 재생
-            if (SoundManager.Instance != null)
-            {
-                SoundManager.Instance.PlaySFX(arrowFireSound, arrowFireVolume);
-            }
-
+            // 함정 발사음이 있으면(간격에 막혀도) 화살 자체 발사음은 끈다 — 한 발에 한 겹.
+            bool ownSound = _sounds != null && _sounds.PlayNamed(FireSound);
+            projectile.Init(targetPos, damage, targetLayer, gameObject, arrowSpeed, arrowLifeTime, playLaunchSound: !ownSound);
         }
         else
         {

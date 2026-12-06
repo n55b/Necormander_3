@@ -20,16 +20,10 @@ public class TrapSpike : MonoBehaviour
     [Tooltip("Spike_Attack 클립에서 가시가 완전히 솟은 시점(초). 내려갈 때 이 지점부터 거꾸로 재생합니다.")]
     [SerializeField] private float spikeFullyUpTime = 0.325f;
 
-    [Header("소리")]
-    [Tooltip("가시가 솟아올라 피해를 줄 때 사운드")]
-    [SerializeField] private AudioClip spikeSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float spikeVolume = 1f;
-    [Tooltip("가시가 내려가며 함정이 종료될 때 사운드")]
-    [SerializeField] private AudioClip spikeDownSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float spikeDownVolume = 1f;
 
+    // 소리 프로필(Assets/SOData/Sound/Entities/TrapSpike)의 소리 이름. 이름이 다르면 그 소리가 나지 않는다: 제작실 사운드 화면은 함정 프로필의 이름·소리 삭제를 막고, 원본 .asset은 FeedbackSetup.Validate가 본다.
+    internal const string RiseSound = "솟음";
+    internal const string DownSound = "내려감";
 
     // Traps.aseprite 태그 기반 Animator 상태 (SpikeTrap.controller)
     private const string StateIdle = "Spike_Idle";     // 대기
@@ -43,6 +37,7 @@ public class TrapSpike : MonoBehaviour
     private const float FallbackAttackHitTime = 0.225f; // Spike_Attack 클립의 OnHitEvent 시점
 
     private TrapAnimationEventRelay _relay;
+    private EntitySoundSet _sounds; // 같은 오브젝트의 사운드 세트(소리는 제작실 > 사운드 > 오브젝트)
     private bool _hitEventFired = false;
 
     private bool _isTriggered = false;
@@ -51,6 +46,7 @@ public class TrapSpike : MonoBehaviour
 
     private void Start()
     {
+        _sounds = GetComponent<EntitySoundSet>();
         // PlateVisual의 Animator 자동 탐색 후 대기(Idle) 상태로 초기화
         if (plateAnimator == null)
         {
@@ -136,11 +132,7 @@ public class TrapSpike : MonoBehaviour
             yield return null;
         }
 
-        // 가시 발동 사운드 재생
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySFX(spikeSound, spikeVolume);
-        }
+        if (_sounds != null) _sounds.PlayNamed(RiseSound);
 
         // 가시 활성화
         _isActive = true;
@@ -166,11 +158,7 @@ public class TrapSpike : MonoBehaviour
             spikeVisual.SetActive(false);
         }
 
-        // 가시 하강(종료) 사운드 재생
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySFX(spikeDownSound, spikeDownVolume);
-        }
+        if (_sounds != null) _sounds.PlayNamed(DownSound);
         if (plateAnimator != null)
         {
             // 비활성화: On 때 재생한 애니메이션(Active → Attack)을 역순으로 재생 (Attack 역재생 → Active 역재생) 후 Idle
@@ -190,6 +178,8 @@ public class TrapSpike : MonoBehaviour
 
     private void ApplyDamageToCollider(Collider2D col)
     {
+        // 진입·머무름·솟는 순간 세 경로가 모두 지나므로 대상 레이어도 여기서 거른다(머무름은 레이어를 안 봤다, X19-11).
+        if (((1 << col.gameObject.layer) & targetLayer) == 0) return;
         var health = col.GetComponent<CharacterHealth>();
         if (health == null) health = col.GetComponentInParent<CharacterHealth>();
         if (health == null) health = col.GetComponentInChildren<CharacterHealth>();
@@ -200,7 +190,7 @@ public class TrapSpike : MonoBehaviour
             {
                 _hitTargets.Add(health);
                 DamageInfo info = new DamageInfo(damage, DamageType.Physical, gameObject, category: DamageCategory.Trap);
-                health.GetDamage(info);
+                health.TakeDamage(info);
             }
         }
     }

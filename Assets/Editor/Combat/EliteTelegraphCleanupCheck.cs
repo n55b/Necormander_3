@@ -233,6 +233,7 @@ public static class EliteTelegraphCleanupCheck
             Check(ranged.GetType().GetField("_chasePathTarget", Private).GetValue(ranged) == null,
                 "a ranged enemy that just fired retreats instead of finishing its chase path (destination " + archerAgent.destination + ")");
 
+            VerifyAttackSound(origin + Vector3.down * 2f, spawned);
             VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
 
             // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
@@ -305,6 +306,59 @@ public static class EliteTelegraphCleanupCheck
         Check(hitbox.TryGetComponent(out CircleCollider2D circle) && circle.isTrigger && Mathf.Approximately(circle.radius, .5f),
             "the fallback leap hitbox has a radius-0.5 trigger collider so it can deal damage");
         brain.OnAttackCancelled(elite);
+    }
+
+    /// <summary>
+    /// X22-6: 적 공격음은 공격 루틴의 타격 순간 한 곳에서만 난다. 데이터에 공격음이 있으면 그것 하나(문 = SoundClipGroup.Played,
+    /// 주인 = 적 데이터)이고 근접 검격(88)은 대신 나지 않는다. 옛 코드는 OnHitEvent 에서만 공격음을 내서, 이벤트 없는
+    /// 이 합성 적은 공격음 0번에 검격 1번이었다. PolishFeedback.PlaySound 는 SoundManager 가 있어야 울리므로 없으면 잠시 만든다.
+    /// </summary>
+    private static void VerifyAttackSound(Vector3 position, List<Object> spawned)
+    {
+        var manager = SoundManager.Instance;
+        if (manager == null)
+        {
+            var host = new GameObject("Attack sound test SoundManager");
+            spawned.Add(host);
+            manager = host.AddComponent<SoundManager>();
+        }
+        float volume = manager.globalSfxVolume;
+        manager.globalSfxVolume = 1f; // 저장된 옵션 음량이 0이면 풀이 재생을 거절해 두 수가 모두 0이 된다
+
+        var swing = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+        spawned.Add(swing);
+        swing.spawnTelegraph = false;
+        SetField(swing, "fallbackAttackWindup", 0f); // 애니메이터 없는 적: 선딜 없이 바로 타격까지 간다
+        var data = ScriptableObject.CreateInstance<EnemyMinionDataSO>();
+        spawned.Add(data);
+        data.AttackSound = AudioClip.Create("Attack sound test clip", 441, 1, 44100, false);
+        spawned.Add(data.AttackSound);
+        // 플레이어가 있으면 그 자리에서 휘두른다: 검격(88)은 들리는 거리(24) 밖이면 SoundPlayed 전에 걸러져
+        // '검격 0번'이 늘 참이 된다(공격음과 검격이 함께 나는 A-021 이중 재생을 못 잡는다). Target 이 없어 피해는 없다.
+        var player = PolishFeedback.Player;
+        if (player != null) position = player.transform.position;
+        var swinger = SpawnEnemy("Attack sound test", position, swing, spawned);
+        typeof(BaseEntity).GetField("minionData", Private).SetValue(swinger, data);
+
+        int attackPlays = 0, meleePlays = 0;
+        Action<AudioClip, Object, string> played = (clip, owner, _) => { if (clip == data.AttackSound && owner == data) attackPlays++; };
+        Action<FeedbackCue, AudioClip> cue = (c, _) => { if (c == FeedbackCue.EnemyMelee) meleePlays++; };
+        SoundClipGroup.Played += played;
+        PolishFeedback.SoundPlayed += cue;
+        try
+        {
+            var routine = (IEnumerator)Call(swing, "AttackRoutine", swinger);
+            for (int i = 0; i < 16 && routine.MoveNext(); i++) { }
+            Check(!swinger.IsAttacking, "the synthetic attack routine runs to the end");
+            Check(attackPlays == 1 && meleePlays == 0,
+                $"an enemy with an attack sound plays it once and no generic melee cue (attack {attackPlays}, melee {meleePlays})");
+        }
+        finally
+        {
+            SoundClipGroup.Played -= played;
+            PolishFeedback.SoundPlayed -= cue;
+            if (manager != null) manager.globalSfxVolume = volume;
+        }
     }
 
     private static EnemyController SpawnEnemy(string name, Vector3 position, AIPatternSO brain, List<Object> spawned)

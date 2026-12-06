@@ -36,6 +36,8 @@ public static class DamagePipelineCheck
             while (push.MoveNext()) yield return push.Current;
             var slow = EnemyHitSlowComesFromData();
             while (slow.MoveNext()) yield return slow.Current;
+            DeathSoundComesFromData();
+            HitBoxActivateCuePlaysOnce();
         }
         finally { Object.Destroy(attacker); }
         Debug.Log($"{Tag}PASS: {passed} checks");
@@ -363,6 +365,69 @@ public static class DamagePipelineCheck
                     $"{label}: 감속 {count}개, 이동 배율 {speed}");
             }
             finally { Discard(foe); Discard(target); Object.Destroy(data); Object.Destroy(pattern); }
+        }
+    }
+
+    // ── X16-6a: 처치음은 적 데이터에서 온다(브레인 종류를 보지 않는다) ─────────────
+    // 옛 PolishFeedback.Killed 는 브레인이 DualSplitAIPatternSO 면 분열음(93)을 냈다. 그 패턴을 쓰는 적(오늘은 사자탈 셋)만
+    // 분열음, 나머지는 기본값(92 몬스터 영혼 소멸)이어야 소리가 그대로다. 제작실 복제본도 같은 규칙이라 패턴 종류로 기대값을 정한다.
+    // ponytail: 기획자가 DATA로 처치음을 따로 고르고 구우면 이 등가 검사는 틀린 실패를 낸다. 그때는 사자탈 셋 = 분열음만 남긴다.
+
+    private static readonly string[] SplitDeathData = { "Monster LionMask", "Enemy Small Lion", "Enemy Small Mask" };
+
+    private static void DeathSoundComesFromData()
+    {
+        int seen = 0, split = 0;
+        foreach (var guid in AssetDatabase.FindAssets("t:EnemyMinionDataSO", new[] { "Assets/SOData" }))
+        {
+            var data = AssetDatabase.LoadAssetAtPath<EnemyMinionDataSO>(AssetDatabase.GUIDToAssetPath(guid));
+            if (data == null) continue;
+            seen++;
+            if (Array.IndexOf(SplitDeathData, data.name) >= 0) split++;
+            var expected = data.aiPattern is DualSplitAIPatternSO ? FeedbackCue.SplitDeath : FeedbackCue.EnemyDeath;
+            Require(data.deathSound == expected, $"{data.name} 처치음 {expected} ({data.deathSound})");
+        }
+        Require(split == SplitDeathData.Length && seen > split, $"사자탈 {split}개 포함 적 데이터 {seen}개의 처치음을 봤다");
+    }
+
+    // ── X16-6b: 히트박스 시전음은 패턴이 실어 준 ActivateCue 하나, 판정이 켜질 때 한 번 ─────
+    // 옛 BaseHitBox 는 활성화마다 공격자 브레인이 마법사 패턴인지 봤다(복제 패턴은 소리를 잃었다).
+    // 상자는 플레이어 자리에 둔다: 시전음(90)은 들리는 거리 밖이면 SoundPlayed 전에 걸러져 '0번'이 늘 참이 된다.
+    // 시전음 없는 상자를 먼저 켠다: 뒤에 켜면 MagicCast 최소 재생 간격이 옛 브레인 검사의 소리를 막아 버린다.
+    // ponytail: 재생 수는 SoundManager·연출 카탈로그가 있을 때만 의미가 있다(없으면 둘 다 0). 한 번 소비는 ActivateCue 로 따로 본다.
+
+    private static void HitBoxActivateCuePlaysOnce()
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<BaseHitBox>("Assets/Prefabs/Effect/Combat/Skills/TelegraphHitbox Prefab.prefab");
+        Require(prefab != null, "TelegraphHitbox Prefab 로드");
+        int casts = 0;
+        Action<FeedbackCue, AudioClip> count = (cue, _) => { if (cue == FeedbackCue.MagicCast) casts++; };
+        var magician = ScriptableObject.CreateInstance<EnemyMagicianAIPatternSO>();
+        var data = ScriptableObject.CreateInstance<EnemyMinionDataSO>();
+        data.attack = 1; data.aiPattern = magician;
+        var caster = Entity("시전음 마법사", new Vector2(-700, 0), data);
+        var player = PolishFeedback.Player;
+        Vector3 at = player != null ? player.transform.position : new Vector3(-700, 10);
+        var cued = Object.Instantiate(prefab, at, Quaternion.identity);
+        var plain = Object.Instantiate(prefab, at, Quaternion.identity);
+        PolishFeedback.SoundPlayed += count;
+        try
+        {
+            // 시전음 없는 상자: 공격자가 마법사 패턴이어도 소리를 고르지 않는다.
+            plain.Init(new DamageInfo(1, DamageType.Physical, caster.gameObject), 0, .2f, 0f);
+            Require(!plain.ActivateCue.HasValue && casts == 0, $"시전음 없는 상자는 공격자 브레인과 무관하게 조용하다 ({casts})");
+            cued.ActivateCue = FeedbackCue.MagicCast;
+            cued.Init(new DamageInfo(1, DamageType.Physical, caster.gameObject), 0, .2f, .1f);
+            Require(cued.ActivateCue.HasValue && casts == 0, $"예고 중에는 시전음이 나지 않는다 ({casts})");
+            cued.ForceActivate();
+            cued.ForceActivate();
+            Require(!cued.ActivateCue.HasValue && casts <= 1, $"판정이 켜질 때 시전음을 한 번 소비한다 ({casts})");
+        }
+        finally
+        {
+            PolishFeedback.SoundPlayed -= count;
+            Object.Destroy(cued.gameObject); Object.Destroy(plain.gameObject);
+            Discard(caster); Object.Destroy(data); Object.Destroy(magician);
         }
     }
 

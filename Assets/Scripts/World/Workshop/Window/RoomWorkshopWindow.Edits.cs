@@ -70,7 +70,7 @@ public sealed partial class RoomWorkshopWindow
         var updated=Doc.Serialize();
         if(old==updated) return;
         bool wasDirty=dirty;
-        WorkshopTrial.Undo.Push(old); WorkshopTrial.Redo.Clear(); dirty=true; playWarned=false;
+        WorkshopTrial.PushUndo(old); WorkshopTrial.Redo.Clear(); dirty=true; playWarned=false;
         if(!ForgetIfSaved(wasDirty)) Recover(updated);
         UpdateDetail();
         if(dropped && preview!=null) foreach(string key in selection) preview.Land(key);

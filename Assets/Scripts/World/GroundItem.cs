@@ -138,13 +138,13 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             PixelArtUpscaleRig.BindCanvas(canvas);
         if (info != null)
         {
-            if (info.name != null)
+            if (info.title != null)
             {
-                PixelText.Configure(info.name, 10);
+                PixelText.Configure(info.title, 10);
                 if (!info.TryGetComponent(out GroundRewardLabel frame)) frame = info.gameObject.AddComponent<GroundRewardLabel>();
                 frame.Bind(info);
             }
-            if (info.price != null) PixelText.Configure(info.price, 8);
+            if (info.caption != null) PixelText.Configure(info.caption, 8);
         }
     }
 
@@ -202,8 +202,8 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
         if (!IsAvailable || infoCanvas == null || info == null) return;
         PrepareLabel();
         UIOpenMotion.SetVisible(infoCanvas, true);
-        if (info.name != null) info.name.text = _minion != null ? _minion.minionName : _item.DisplayName;
-        if (info.price != null) info.price.text = "";
+        if (info.title != null) info.title.text = _minion != null ? _minion.minionName : _item.DisplayName;
+        if (info.caption != null) info.caption.text = "";
     }
 
     public void OnLostFocus(GameObject interactor)
@@ -221,7 +221,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             tint.a = _sr.color.a;
             _sr.color = tint;
         }
-        if (info != null && info.price != null) info.price.text = progress <= 0f ? "" : $"분해 중… {progress * 100f:0}%";
+        if (info != null && info.caption != null) info.caption.text = progress <= 0f ? "" : $"분해 중… {progress * 100f:0}%";
     }
 
     public void OnHoldComplete(GameObject interactor)

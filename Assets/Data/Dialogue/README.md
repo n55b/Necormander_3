@@ -91,7 +91,7 @@ TMP 순정 태그는 그대로 통과한다: `<color=#ff5544>`, `<b>`, `<i>`, `<
 
 지금 들어 있는 키: `player` `bonemaster` `merchant` `enhancer` `ally`
 
-> 화자 이름을 몬스터 SO 의 `minionName` 이나 `NPCBase.name` 에서 끌어오지 않는다.
+> 화자 이름을 몬스터 SO 의 `minionName` 이나 `NPCBase.displayName` 에서 끌어오지 않는다.
 > 그쪽은 절반이 `Enemy Skeleton Charger` 같은 내부 ID 라서 그대로 화면에 뜬다.
 > **이름의 출처는 이 에셋(또는 줄의 표시 이름)뿐이다.**
 

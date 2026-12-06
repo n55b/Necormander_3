@@ -1365,7 +1365,7 @@ public System.Action OnMapGenerated;
         obj.name = planned.Prefab.name + "(Clone)";
         if (!obj.TryGetComponent(out RoomInstance room)) room = obj.AddComponent<RoomInstance>();
         if (WorkshopTrial.RoomAt(planned.Cell) is WorkshopRoom edited)
-            WorkshopGeometry.ApplyToGame(edited,room,WorkshopTrial.Library);
+            WorkshopTrial.Assemble(edited,room.transform);
         room.Initialize(planned.Type);
         room.gridPosition = planned.Cell;
         // 같은 층 시드면 방마다 같은 웨이브·스폰 자리가 나오도록 방 난수를 층 시드와 격자 칸에서 만든다.

@@ -89,6 +89,9 @@ public class BossCounterGauge : MonoBehaviour
 
     private void HandleDamageReceived(DamageInfo info)
     {
+        // OnDamageReceived 는 CharacterHealth 의 사망·무적 관문보다 먼저 울린다. 은신·페이즈 전환 무적이나
+        // 죽은 보스를 친 타격이 노랑 창을 깎아 파훼(와 그 보상)를 주면 안 된다.
+        if (_health.IsDead || _health.Invincible) return;
         if (!IsOpen) return;
 
         // 플레이어 계열 피해(평타/스킬/대쉬)만 게이지에 반영한다.

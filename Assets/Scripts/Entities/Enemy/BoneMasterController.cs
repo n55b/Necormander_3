@@ -73,9 +73,19 @@ public class BoneMasterController : EnemyController
     [SerializeField] private AttackMotion[] attackMotions;
     private AttackMotion _attackMotion;
 
+    // ReleaseAttack 이 낼 타격 소리와 착지 연출. 패턴이 PrepareAttack 에서 고른다(X22-7) —
+    // 예전엔 스테이트 이름의 "Sweep"/"Prod"/"Jump" 부분 문자열로 골라, Unity 에서 이름을 바꾸면 소리·흔들림이 조용히 빠졌다.
+    // FeedbackCue 는 1부터라 default(0)는 '소리 없음'이다.
+    private FeedbackCue _releaseSound;
+    private bool _releaseLanding;
+
     /// <summary>공격 시작 즉시 경고 자세로 진입한다. 인디케이터 앞에 원본 준비동작 시간을 더하지 않는다.</summary>
-    public void PrepareAttack(string state, BossCounterTelegraph.Result result)
+    /// <param name="sound">타격 순간 소리(BossSweep·BossThrust 등). 비우면 없음.</param>
+    /// <param name="landing">착지 내려찍기 — BossLand 효과와 보스 착지 카메라 흔들림을 낸다.</param>
+    public void PrepareAttack(string state, BossCounterTelegraph.Result result, FeedbackCue sound = default, bool landing = false)
     {
+        _releaseSound = sound;
+        _releaseLanding = landing;
         _attackMotion = System.Array.Find(attackMotions ?? System.Array.Empty<AttackMotion>(), m => m.state == state);
         if (_attackMotion == null || _attackMotion.clip == null || Animator == null)
         {
@@ -109,14 +119,13 @@ public class BoneMasterController : EnemyController
     public float ReleaseAttack()
     {
         if (_attackMotion == null || Animator == null) return 0f;
-        if (_attackMotion.state.Contains("Sweep")) PolishFeedback.PlaySound(FeedbackCue.BossSweep, transform.position);
-        else if (_attackMotion.state.IndexOf("Prod", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            PolishFeedback.PlaySound(FeedbackCue.BossThrust, transform.position);
-        PolishFeedback.Play(FeedbackCue.AttackRelease, transform.position, Vector2.up)?.FollowOrigin(transform);
-        if (_attackMotion.state.Contains("Jump"))
+        if (_releaseSound != default) PolishFeedback.PlaySound(_releaseSound, transform.position);
+        var release = PolishFeedback.Play(FeedbackCue.AttackRelease, transform.position, Vector2.up);
+        if (release != null) release.FollowOrigin(transform);
+        if (_releaseLanding)
         {
             PolishFeedback.Play(FeedbackCue.BossLand, transform.position);
-            CameraManager.Instance?.Request(ImpactKind.BossLanding, Vector2.up);
+            if (CameraManager.Instance != null) CameraManager.Instance.Request(ImpactKind.BossLanding, Vector2.up);
         }
         SampleAttack(_attackMotion.hitTime + 0.0001f);
         Animator.speed = 1f;
@@ -161,7 +170,13 @@ public class BoneMasterController : EnemyController
     private SpriteRenderer[] _bodyRenderers;
     /// <summary>지금 '집행' 은신 중인가. StopActivePattern 이 되돌려야 할지 판단하는 데 쓴다.</summary>
     private bool _isHidden;
-    private Color[] _bodyOriginalColors;
+    // 은신 직전에 켜져 있던 렌더러. 해제 때 이것만 되켠다(원래 꺼져 있던 로케이터·그림자 대역을 켜지 않게).
+    private bool[] _shownBeforeHide;
+    // 번쩍임 직전의 본체 색. 번쩍임은 본체(_sr)만 물들인다 — 자식(로케이터·전조)까지 칠하고 흰색으로 되돌리던 문제.
+    private bool _flashing;
+    private Color _flashRestoreColor;
+    // 페이즈 전환 무적의 소유자. 은신(소유자 this)과 따로 걸어 서로의 무적을 풀지 않는다.
+    private readonly object _phase2Invulnerable = new object();
 
     private Coroutine _stateTextClearRoutine;
     private Coroutine _groggyFlashRoutine;
@@ -280,8 +295,6 @@ public class BoneMasterController : EnemyController
         if (!showPatternText && patternLabel != null) patternLabel.gameObject.SetActive(false);
 
         _bodyRenderers = GetComponentsInChildren<SpriteRenderer>();
-        _bodyOriginalColors = new Color[_bodyRenderers.Length];
-        for (int i = 0; i < _bodyRenderers.Length; i++) _bodyOriginalColors[i] = _bodyRenderers[i].color;
 
         if (Stats != null) _baseMoveSpeedCached = Stats.BaseMoveSpeed;
 
@@ -403,7 +416,6 @@ public class BoneMasterController : EnemyController
                 {
                     Stats.SetBaseMoveSpeed(_baseMoveSpeedCached * (1f + chestBreakMoveSpeedBonus));
                 }
-                SetStateTextTemporary("흉갑 파괴! 페이즈 2 돌입!", Color.red, partBreakTextDuration);
                 Debug.Log("<color=red>[BoneMaster]</color> 흉갑 파괴! 받는피해 +15%(누적 45%), 이동속도 +15%. 페이즈2 진입.");
 
                 // CancelAttack() 을 먼저 부른다. StopAllCoroutines() 만 쓰면 공격 루틴이 끝에서
@@ -413,6 +425,8 @@ public class BoneMasterController : EnemyController
                 // 흉갑 파괴는 플레이어 타격 순간에 터지므로 공격 도중일 확률이 높다.
                 CancelAttack();
                 StopAllCoroutines();
+                // 글자 지우기 코루틴은 위 StopAllCoroutines 뒤에 시작해야 산다(앞에 두면 글자가 붙박인다).
+                SetStateTextTemporary("흉갑 파괴! 페이즈 2 돌입!", Color.red, partBreakTextDuration);
                 // [버그 수정 — 전환 순간 잔여물] StopAllCoroutines()로 죽는 코루틴은 자기가 만든
                 // 오브젝트(텔레그래프)를 못 지우고, 열어둔 카운터 게이지도 못 닫는다. 여기서 대신 정리한다.
                 CleanupDanglingTelegraphs();
@@ -444,7 +458,7 @@ private IEnumerator Phase2TransitionRoutine()
 
         ClearVisualFlash();
         HardStopMovement();
-        if (Health != null) Health.Invincible = true;
+        if (Health != null) Health.AddInvulnerable(_phase2Invulnerable);
 
         // 전환 연출 동안 세워둘 자세. 전용 모션이 없어서 Stun(1프레임)을 홀드한다 —
         // 1회 클립이 아니라 루프지만 프레임이 하나뿐이라 결과는 정지 화면과 같다.
@@ -508,7 +522,7 @@ private IEnumerator Phase2TransitionRoutine()
             Debug.LogWarning("[BoneMaster] phase2Data가 비어 있어 페이즈2 스탯/AI 전환을 건너뜁니다.");
         }
 
-        if (Health != null) Health.Invincible = false;
+        if (Health != null) Health.RemoveInvulnerable(_phase2Invulnerable);
         CurrentState = AIState.Idle; // 연출 종료 — 이제부터 정상적으로 AI 판단 재개
         Debug.Log("<color=red>[BoneMaster]</color> 페이즈 2 전투 시작!");
     }
@@ -637,15 +651,35 @@ private IEnumerator Phase2TransitionRoutine()
     /// </summary>
     public void SetHidden(bool hidden)
     {
-        if (_isHidden != hidden && Health != null && !Health.IsDead)
+        bool wasHidden = _isHidden;
+        if (wasHidden != hidden && Health != null && !Health.IsDead)
             PolishFeedback.Play(FeedbackCue.BossVanish, transform.position, hidden ? Vector2.down : Vector2.up);
         _isHidden = hidden;
         GetComponentInChildren<EnemyDebuffTerminal>(true)?.SetVisible(!hidden);
         if (_bodyRenderers != null)
-            foreach (var sr in _bodyRenderers)
-                if (sr != null) sr.enabled = !hidden;
+        {
+            // 숨기기 직전 상태를 기억하고, 해제 때는 은신이 끈 것만 되켠다. 이미 보이는 상태의 해제(정리 경로)는 건드리지 않는다.
+            if (hidden && !wasHidden)
+            {
+                _shownBeforeHide = new bool[_bodyRenderers.Length];
+                for (int i = 0; i < _bodyRenderers.Length; i++)
+                    _shownBeforeHide[i] = _bodyRenderers[i] != null && _bodyRenderers[i].enabled;
+            }
+            for (int i = 0; i < _bodyRenderers.Length; i++)
+            {
+                var sr = _bodyRenderers[i];
+                if (sr == null) continue;
+                if (hidden) sr.enabled = false;
+                else if (wasHidden) sr.enabled = _shownBeforeHide == null || i >= _shownBeforeHide.Length || _shownBeforeHide[i];
+            }
+        }
 
-        if (Health != null) Health.Invincible = hidden;
+        // 은신 무적은 소유자 this 로 건다. 페이즈 전환 무적(_phase2Invulnerable)과 섞이지 않는다.
+        if (Health != null)
+        {
+            if (hidden) Health.AddInvulnerable(this);
+            else Health.RemoveInvulnerable(this);
+        }
         if (hidden)
         {
             CounterGauge?.CloseWindow();
@@ -656,22 +690,22 @@ private IEnumerator Phase2TransitionRoutine()
 
     public void SetVisualFlash(Color color)
     {
-        if (_bodyRenderers == null) return;
-        foreach (var sr in _bodyRenderers)
+        var sr = SpriteRenderer;
+        if (sr == null) return;
+        if (!_flashing)
         {
-            if (sr == null) continue;
-            sr.color = color;
+            _flashRestoreColor = sr.color; // 겹친 번쩍임은 첫 번째 시작 전 색으로 돌아간다.
+            _flashing = true;
         }
+        sr.color = color;
     }
 
     public void ClearVisualFlash()
     {
-        if (_bodyRenderers == null) return;
-        for (int i = 0; i < _bodyRenderers.Length; i++)
-        {
-            if (_bodyRenderers[i] == null) continue;
-            _bodyRenderers[i].color = _bodyOriginalColors[i];
-        }
+        if (!_flashing) return;
+        _flashing = false;
+        var sr = SpriteRenderer;
+        if (sr != null) sr.color = _flashRestoreColor;
     }
 
     public void HardStopMovement()
@@ -744,8 +778,7 @@ public void WarpTo(Vector3 pos)
                    ? RectExitDistance(origin, dir, c, h)
                    : NoRoomScanDistance;
 
-        RaycastHit2D hit = Physics2D.CircleCast(origin, checkRadius, dir, scan,
-                                                LayerMask.GetMask("Wall", "Object"));
+        RaycastHit2D hit = Physics2D.CircleCast(origin, checkRadius, dir, scan, Layers.WallObjectMask);
         return hit.collider != null ? hit.distance : scan;
     }
 
@@ -801,38 +834,15 @@ public void WarpTo(Vector3 pos)
     /// <summary>
     /// [버그 수정 — 페이즈 전환 시 텔레그래프 잔여물] StopAllCoroutines()로 패턴 코루틴을 강제 종료하면
     /// 그 코루틴이 만든 텔레그래프(BoneMasterTelegraphUtil.SpawnXXX)를 지우는 Object.Destroy() 코드가
-    /// 실행되지 못하고 그대로 씬에 남는다(예: 견갑 찌르기 3타 도중 흉갑이 깨지면 노란 텔레그래프가 영원히
-    /// 남음). BoneMasterTelegraphUtil이 만드는 모든 텔레그래프는 "BoneMaster_Telegraph_" 접두사를 쓰므로,
-    /// 페이즈 전환 시작 시점에 이름으로 찾아 전부 정리한다.
+    /// 실행되지 못하고 그대로 씬에 남는다(예: 견갑 찌르기 3타 도중 흉갑이 깨지면 노란 텔레그래프가 영원히 남음).
+    /// 전조는 만들 때 BoneMasterTelegraphUtil 의 목록에 등록되므로 그 목록만 치운다(멱등, 씬 스캔 없음).
     /// </summary>
-    private int _lastTelegraphCleanupFrame = -1;
-
     public void CleanupDanglingTelegraphs()
     {
-        // 한 프레임에 두 번 이상 부를 이유가 없다. 정리 경로가 두 갈래(브레인의 OnAttackCancelled 훅과
-        // 컨트롤러의 StopActivePattern)라 CancelAttack 한 번에 씬 전수 스캔이 두 번 돌았다.
-        // 이 함수는 멱등이고 씬 전체를 훑으므로, 프레임당 1회면 충분하다.
-        if (_lastTelegraphCleanupFrame == Time.frameCount) return;
-        _lastTelegraphCleanupFrame = Time.frameCount;
-
         // 예고 게이지도 같은 운명이다 — 코루틴이 강제 종료되면 Stop 을 부르는 줄까지 못 가서
         // 게이지가 반쯤 찬 채로 머리 위에 얼어붙는다. 여기가 그 유일한 회수 지점이다.
         BossAttackIndicator.Stop(this);
-
-        var allTransforms = FindObjectsByType<Transform>(FindObjectsSortMode.None);
-        int count = 0;
-        foreach (var t in allTransforms)
-        {
-            if (t == null) continue;
-            if (!t.name.StartsWith("BoneMaster_Telegraph_")) continue;
-            t.gameObject.SetActive(false);
-            Destroy(t.gameObject);
-            count++;
-        }
-        if (count > 0)
-        {
-            Debug.Log($"<color=cyan>[BoneMaster]</color> 중단된 패턴이 남긴 텔레그래프 {count}개 정리함.");
-        }
+        BoneMasterTelegraphUtil.CleanupAll();
     }
 
 

@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,37 +19,31 @@ public static class FeedbackSetup
         AssetDatabase.Refresh();
         var burst=AssetDatabase.LoadAssetAtPath<FeedbackBurst>(Folder+"/Feedback Burst.prefab")??BuildBurst();
         var overlay=AssetDatabase.LoadAssetAtPath<FeedbackOverlay>(Folder+"/Feedback Overlay.prefab")??BuildOverlay();
+        // 카탈로그는 기획 수치의 원본이라 새로 만들지 않는다(옛 생성 경로와 그 후보 문서 파싱은 퇴역, X06-1).
         var catalog=AssetDatabase.LoadAssetAtPath<FeedbackCatalog>(CatalogPath);
-        bool creating = catalog==null;
-        if(creating)
-        {
-            catalog=ScriptableObject.CreateInstance<FeedbackCatalog>();
-            var matches=Regex.Matches(File.ReadAllText("Docs/Feedback/이펙트_후보_2026-10-26.txt"),@"(?m)^(\d{2})\s+★?\s*([^:：\r\n]+)[:：](.*)$")
-                .Cast<Match>().ToDictionary(m=>int.Parse(m.Groups[1].Value));
-            catalog.effects=Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>().Select(c=>Default(c,burst,matches.TryGetValue((int)c,out var m)?m:null)).ToArray();
-            ProjectParameters.IssueKeys(catalog, catalog.effects);
-            catalog.overlayPrefab=overlay;
-            AssetDatabase.CreateAsset(catalog,CatalogPath);
-        }
+        if(catalog==null) throw new Exception("[FeedbackSetup] 카탈로그 없음: "+CatalogPath);
         // FeedbackCue 에 새로 추가된 번호는 기본값 설정을 붙인다(기존 기획 수치는 그대로).
         var missing=Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>().Where(c=>catalog.Find(c)==null).ToArray();
         if(missing.Length>0)
         {
-            catalog.effects=(catalog.effects??Array.Empty<FeedbackRecipe>()).Concat(missing.Select(c=>Default(c,burst,null))).ToArray();
+            catalog.effects=(catalog.effects??Array.Empty<FeedbackRecipe>()).Concat(missing.Select(c=>Default(c,burst))).ToArray();
             ProjectParameters.IssueKeys(catalog, catalog.effects);
             EditorUtility.SetDirty(catalog);
         }
         RequireCatalog(catalog); // 목록이 틀렸으면 프리팹을 하나도 다시 저장하지 않고 멈춘다.
+        // 바뀐 것이 있을 때만 프리팹을 저장한다(다시 실행해도 재임포트·git 변경이 없게, X06-1). |는 모든 Set을 실행한다.
         WirePrefab("Assets/Prefabs/Player Melee.prefab",go=>
         {
-            if(!go.TryGetComponent(out PlayerFeedback feedback)) feedback=go.AddComponent<PlayerFeedback>();
-            Set(feedback,"player",go.GetComponent<PlayerController>()); Set(feedback,"combat",go.GetComponent<MeleeCombatController>());
-            Set(feedback,"dodge",go.GetComponent<MeleeDodgeController>()); Set(feedback,"skills",go.GetComponent<PlayerSkillController>());
+            bool added=!go.TryGetComponent(out PlayerFeedback feedback);
+            if(added) feedback=go.AddComponent<PlayerFeedback>();
+            return added | Set(feedback,"player",go.GetComponent<PlayerController>()) | Set(feedback,"combat",go.GetComponent<MeleeCombatController>())
+                | Set(feedback,"dodge",go.GetComponent<MeleeDodgeController>()) | Set(feedback,"skills",go.GetComponent<PlayerSkillController>());
         });
         WirePrefab("Assets/Prefabs/GameManager.prefab",go=>
         {
-            if(go.GetComponentInChildren<FeedbackOverlay>(true)==null)
-                PrefabUtility.InstantiatePrefab(overlay.gameObject,go.transform);
+            if(go.GetComponentInChildren<FeedbackOverlay>(true)!=null) return false;
+            PrefabUtility.InstantiatePrefab(overlay.gameObject,go.transform);
+            return true;
         });
         Surface("Assets/Prefabs/Interactables/FloorProceedPortalPrefab.prefab",FeedbackSurface.Kind.Portal);
         foreach(var guid in AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/Prefabs","Assets/Resources"}))
@@ -59,14 +52,6 @@ public static class FeedbackSetup
             if(path.Contains("/Grass/")) Surface(path,FeedbackSurface.Kind.Foliage);
             else if(path.EndsWith("/Torchlight.prefab")) Surface(path,FeedbackSurface.Kind.Ambient);
             else if(path.EndsWith("/GroundItem.prefab")||path.EndsWith("/GroundMinion.prefab")) Surface(path,FeedbackSurface.Kind.Drop);
-        }
-        foreach(var guid in creating ? AssetDatabase.FindAssets("t:MainMinionDataSO") : Array.Empty<string>())
-        {
-            var data=AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(AssetDatabase.GUIDToAssetPath(guid));
-            if(data.feedbackTier!=0) continue;
-            data.feedbackTier=data.name.Contains("Champion")||data.name.Contains("Warlord")?3:data.name.Contains("Knight")||data.name.Contains("Warrior")?1:0;
-            data.feedbackColor=data.name.Contains("Warrior")||data.name.Contains("Warlord")?new Color(.4f,.9f,1f):new Color(.95f,.82f,.45f);
-            EditorUtility.SetDirty(data);
         }
         var renderer=AssetDatabase.LoadAssetAtPath<ScriptableRendererData>("Assets/Settings/Renderer2D.asset");
         if(!renderer.rendererFeatures.Any(f=>f is FeedbackDistortionFeature))
@@ -85,9 +70,9 @@ public static class FeedbackSetup
         AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
         Validate();
     }
-    private static FeedbackRecipe Default(FeedbackCue cue,FeedbackBurst burst,Match text)
+    private static FeedbackRecipe Default(FeedbackCue cue,FeedbackBurst burst)
     {
-        var r=new FeedbackRecipe {cue=cue,title=text!=null?text.Groups[2].Value:cue.ToString(),description=text!=null?text.Groups[3].Value:"개별 켜기/강도 조절",
+        var r=new FeedbackRecipe {cue=cue,title=cue.ToString(),description="개별 켜기/강도 조절",
             prefab=burst,color=new Color(.5f,.88f,1f),shape=FeedbackShape.Rays};
         int id=(int)cue;
         if(id<=8) { r.scaleWithTier=true; r.color=new Color(1f,.88f,.58f); r.minimumTier=id==1||id==7?0:1; }
@@ -222,16 +207,19 @@ public static class FeedbackSetup
     }
     private static void Surface(string path,FeedbackSurface.Kind kind) => WirePrefab(path,go=>
     {
-        if(go.GetComponent<FeedbackSurface>()!=null) return;
+        if(go.GetComponent<FeedbackSurface>()!=null) return false;
         var component=go.AddComponent<FeedbackSurface>(); var so=new SerializedObject(component); so.FindProperty("kind").enumValueIndex=(int)kind; so.ApplyModifiedPropertiesWithoutUndo();
+        return true;
     });
-    private static void WirePrefab(string path,Action<GameObject> action)
+    // action이 true(무언가 바꿈)를 돌려줄 때만 저장한다.
+    private static void WirePrefab(string path,Func<GameObject,bool> action)
     {
         var root=PrefabUtility.LoadPrefabContents(path);
-        try { action(root); PrefabUtility.SaveAsPrefabAsset(root,path); }
+        try { if(action(root)) PrefabUtility.SaveAsPrefabAsset(root,path); }
         finally { PrefabUtility.UnloadPrefabContents(root); }
     }
-    private static void Set(Object target,string field,Object value) { var so=new SerializedObject(target); so.FindProperty(field).objectReferenceValue=value; so.ApplyModifiedPropertiesWithoutUndo(); }
+    // 값이 실제로 바뀌었으면 true.
+    private static bool Set(Object target,string field,Object value) { var so=new SerializedObject(target); so.FindProperty(field).objectReferenceValue=value; return so.ApplyModifiedPropertiesWithoutUndo(); }
     private static void SetArray(Object target,string field,Object[] values) { var so=new SerializedObject(target); var p=so.FindProperty(field); p.arraySize=values.Length; for(int i=0;i<values.Length;i++) p.GetArrayElementAtIndex(i).objectReferenceValue=values[i]; so.ApplyModifiedPropertiesWithoutUndo(); }
     [MenuItem("Tools/연출/전체 연출 배선 검증")]
     public static void Validate()
@@ -287,6 +275,20 @@ public static class FeedbackSetup
             Require(seeded.Equals(after),"소리 고르기가 게임 난수를 건드리지 않음");
         }
         finally { UnityEngine.Random.state=before; }
+        // X22-11: 함정 소리는 프리팹 사운드 세트의 프로필에서 함정 코드가 이름으로 부른다. 이 검사는 원본 .asset만 읽는다(DATA 편집은 제작실 사운드 화면이 이름·소리 삭제를 막는다).
+        // 이 표의 프리팹 이름은 RoomWorkshopWindow.IsTrapProfile과 같아야 한다 — 함정을 더하면 둘 다 고친다.
+        // 애니메이션 이벤트 받기를 켜면 자식 Animator에 중계가 붙어 함정의 OnHitEvent가 소리로도 새므로 꺼 둔다.
+        foreach(var (path,names) in new[]{
+            ("Assets/Prefabs/Traps/TrapArrow.prefab",new[]{TrapArrow.PlateSound,TrapArrow.FireSound}),
+            ("Assets/Prefabs/Traps/TrapBombBarrel.prefab",new[]{TrapBombBarrel.ExplosionSound}),
+            ("Assets/Prefabs/Traps/TrapSpike.prefab",new[]{TrapSpike.RiseSound,TrapSpike.DownSound})})
+        {
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var set=prefab!=null ? prefab.GetComponent<EntitySoundSet>() : null;
+            Require(set!=null && set.profile!=null && set.profile.sounds!=null && !set.listenAnimationEvents,"함정 사운드 세트·프로필 연결 "+path);
+            foreach(var name in names)
+                Require(set.profile.sounds.Any(e=>e!=null && string.Equals(e.name,name,StringComparison.OrdinalIgnoreCase) && e.HasClip),"함정 소리 '"+name+"'에 파일이 있음 "+path);
+        }
     }
     // 효과 수는 FeedbackCue 에서 센다. 번호를 추가할 때마다 숫자를 고치지 않아도 된다.
     private static void RequireCatalog(FeedbackCatalog c)

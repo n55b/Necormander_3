@@ -26,6 +26,9 @@ public class SummonFieldAgent : MonoBehaviour
     private const float SIDE_ALIGN_GIVEUP = 0.8f;     // 옆자리가 막혀 이 시간 동안 못 맞추면 그 자리에서 때린다
 
     private PlayerSkillController _owner;
+    // 주인의 컴포넌트는 실행 중 바뀌지 않는다. 매 프레임 GetComponent 하지 않게 Spawn 에서 한 번 잡는다(A-060).
+    private PlayerController _player;
+    private MeleeCombatController _melee;
     private MainMinionDataSO _data;
     private int _slot;
     private Vector2 _sideOffset;
@@ -52,6 +55,7 @@ public class SummonFieldAgent : MonoBehaviour
     private MinionSkillCaster _basicCaster;
     private CharacterHealth _target;
     private Transform _targetTransform;
+    private float _targetRadius; // 타겟 몸 콜라이더의 가로 반지름. 타겟을 고를 때 한 번 잰다
     private float _retargetTimer;
     private readonly Vector3[] _corners = new Vector3[16];
     private NavMeshPath _path;
@@ -85,6 +89,8 @@ public class SummonFieldAgent : MonoBehaviour
         go.transform.position = owner.transform.position + (Vector3)(side * 0.6f);
         var agent = go.AddComponent<SummonFieldAgent>();
         agent._owner = owner;
+        agent._player = owner.GetComponent<PlayerController>();
+        agent._melee = owner.GetComponent<MeleeCombatController>();
         agent.lastOwnerPosition = owner.transform.position;
         agent._data = data;
         agent._sideOffset = side * 0.6f;
@@ -343,7 +349,7 @@ public class SummonFieldAgent : MonoBehaviour
         float distance = away.magnitude;
 
         // 적과 겹치지 않을 최소 거리. 덩치 큰 적은 콜라이더 크기만큼 더 띄운다.
-        float gap = _owner.MinEnemyGap + BodyRadius(_targetTransform);
+        float gap = _owner.MinEnemyGap + _targetRadius;
         float reach = Mathf.Max(_data.finisher != null ? _data.finisher.summonAttackDistance : 2f, gap + 0.3f); // 소환수별 공격 거리
 
         // 스킬이 끝난 직후처럼 너무 붙어 있으면 먼저 물러난다. 벽에 막히면 그 자리에서 때린다.
@@ -382,10 +388,12 @@ public class SummonFieldAgent : MonoBehaviour
         MoveTo(stand, _owner.ChaseSpeed);
     }
 
+    // 몸 콜라이더는 BaseEntity 루트에 있다. 타겟 Transform 은 자식 CharacterStatStuff 라 거기서 아래로 찾으면 늘 0이었다(A-033).
+    // 소환수는 적의 좌우에 서므로 가로 반지름(extents.x)만 쓴다.
     private static float BodyRadius(Transform enemy)
     {
-        var body = enemy.GetComponentInChildren<Collider2D>();
-        return body != null && !body.isTrigger ? Mathf.Max(body.bounds.extents.x, body.bounds.extents.y) : 0f;
+        var entity = enemy != null ? enemy.GetComponentInParent<BaseEntity>() : null;
+        return entity != null && entity.TryGetComponent(out Collider2D body) && !body.isTrigger ? body.bounds.extents.x : 0f;
     }
 
     private void UpdateTarget(Vector2 player)
@@ -402,12 +410,14 @@ public class SummonFieldAgent : MonoBehaviour
         if (_target != null || _retargetTimer > 0f) return;
         _retargetTimer = RETARGET_INTERVAL;
         _target = FindTarget(player, out _targetTransform);
+        _targetRadius = BodyRadius(_targetTransform);
     }
 
     private void ClearTarget()
     {
         _target = null;
         _targetTransform = null;
+        _targetRadius = 0f;
     }
 
     // ─── 이동 ───────────────────────────────────────────────────
@@ -516,9 +526,8 @@ public class SummonFieldAgent : MonoBehaviour
 
     private bool CanFight()
     {
-        var player = _owner.GetComponent<PlayerController>();
-        return player != null && player.Stat != null && !player.Stat.IsDead
-            && !player.IsInputBlocked && !PlayerController.IsGameplayPaused;
+        return _player != null && _player.Stat != null && !_player.Stat.IsDead
+            && !_player.IsInputBlocked && !PlayerController.IsGameplayPaused;
     }
 
     /// <summary>소환수 또는 플레이어 근처(발견 범위)의 가장 가까운 적. 플레이어 곁에서 이미 싸우는 적도 찾도록 양쪽을 본다.</summary>
@@ -547,7 +556,7 @@ public class SummonFieldAgent : MonoBehaviour
 
     private void AutoAttack(Vector2 targetPos)
     {
-        var melee = _owner.GetComponent<MeleeCombatController>();
+        var melee = _melee;
         if (melee == null) return;
         Vector2 me = transform.position;
         Vector2 dir = targetPos - me;
@@ -601,7 +610,10 @@ public class SummonFieldAgent : MonoBehaviour
 
         _castCount++;
         if (_visual != null) _visual.SetActive(false);
-        MinionSkillCaster caster = perform != null ? perform() : null;
+        // 행동만 감싼다. 던지면 아래 카운터 되돌리기와 외형 복구를 건너뛰어 IsLinking 이 영원히 참으로 남고 AI 가 멈췄다(A-043·A-215).
+        MinionSkillCaster caster = null;
+        try { if (perform != null) caster = perform(); }
+        catch (Exception e) { Debug.LogException(e); }
         if (caster != null && ((Vector2)(caster.transform.position - transform.position)).sqrMagnitude > .25f)
             LeaveAfterimage();
         // 스킬로 돌진하면 시전 오브젝트가 움직인다. 끝난 자리에서 이어가도록 위치를 따라간다.

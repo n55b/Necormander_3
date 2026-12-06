@@ -235,31 +235,8 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
     private float RingLead(float configured, float csMul)
         => Mathf.Max(configured * csMul, minRingTelegraphLead);
 
-    protected override void UpdateTargeting(BaseEntity entity)
-    {
-        if (GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
-        {
-            entity.Target = GameManager.Instance.PLAYERCONTROLLER.transform;
-        }
-        else
-        {
-            entity.Target = null;
-        }
-    }
-
-    private static Vector2 SafeDirTo(BaseEntity entity, Vector2 origin, Transform target)
-    {
-        if (target == null) return (Vector2)entity.transform.right;
-        Vector2 raw = (Vector2)target.position - origin;
-        if (raw.sqrMagnitude < 0.01f) return (Vector2)entity.transform.right;
-        return raw.normalized;
-    }
-
-    private void Warp(BaseEntity entity, Vector3 pos)
-    {
-        if (_controller != null) _controller.WarpTo(pos);
-        else entity.transform.position = pos;
-    }
+    // 보스는 늘 플레이어만 노린다. 타깃 규칙은 AIPatternSO.PlayerTarget 한 곳(SafeDirTo·Warp 는 BossAIPatternSO).
+    protected override void UpdateTargeting(BaseEntity entity) => entity.Target = PlayerTarget();
 
     protected override void UpdateStateTransitions(BaseEntity entity)
     {
@@ -332,6 +309,8 @@ public class BoneMasterPhase2AIPatternSO : BossAIPatternSO
 
     private float SlideDistance(Vector2 origin, Vector2 dir, float wanted)
     {
+        // 0 이하면 벽 캐스트 없이 0(음수가 뒤로 미끄러지지도 않는다). 휩쓸기 전진 0 이 매 예고 프레임 캐스트하던 것도 빠진다.
+        if (wanted <= 0f) return 0f;
         if (_controller == null) return wanted;
 
         // [버그 수정 — 벽을 뚫고 미끄러지던 문제] 예전엔 0 을 '제한 없음'으로 해석해서,
@@ -422,7 +401,7 @@ protected override void OnAttack(BaseEntity entity)
         _controller?.SetStateText("휩쓸고 내려찍기", col);
 
         var tele = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_Sweep, tele);
+        _controller.PrepareAttack(animState_Sweep, tele, FeedbackCue.BossSweep);
         if (tele.Hijacked) { FinishBasicAttack(entity); yield break; }
         dir = SafeDirTo(entity, origin, entity.Target);
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
@@ -430,16 +409,18 @@ protected override void OnAttack(BaseEntity entity)
         GameObject cone = BoneMasterTelegraphUtil.SpawnCone(entity, stepEnd, dir, radius, sweepHalfAngle, col);
 
         // 페이즈1과 동일하게 마지막 aimLockLeadTime 동안은 방향을 고정하고 게이지만 계속 채운다.
-        yield return BossCounterTelegraph.Run(entity, _controller, windup, dir, kind, col,
+        bool aimLocked = false;
+        yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, windup, dir, kind, col,
                                               counterGaugeAmount, tele, fakeHealPerHit: fakeCounterHealPerHit,
                                               onTick: () =>
                                               {
                                                   Warp(entity, origin);
-                                                  if (CanTrackAim(tele.Elapsed, windup, entity))
+                                                  if (CanTrackAim(tele.Elapsed, windup))
                                                   {
                                                       dir = BoneMasterAIPatternSO.AimToward(entity, dir, origin, sweepTurnSpeed);
                                                       if (entity.Target != null) entity.LookAtTarget(entity.Target);
                                                   }
+                                                  else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
                                                   stepEnd = origin + dir * SlideDistance(origin, dir, sweepStepDistance);
                                                   BoneMasterTelegraphUtil.UpdateCone(
                                                       cone, stepEnd, dir,
@@ -480,11 +461,11 @@ protected override void OnAttack(BaseEntity entity)
 
         _controller?.SetStateText("내려찍기!", counterNoneColor);
         var slamTele = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_Slam, slamTele);
+        _controller.PrepareAttack(animState_Slam, slamTele, landing: true);
         if (slamTele.Hijacked) { FinishBasicAttack(entity); yield break; }
         GameObject lane = BoneMasterTelegraphUtil.SpawnLane(
             entity, stepEnd, slamDir, slamRange, slamWidth, counterNoneColor, laneTelegraphPrefab, slamLead);
-        yield return BossCounterTelegraph.Run(entity, _controller, slamLead, slamDir,
+        yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, slamLead, slamDir,
                                               BossCounterTelegraph.Kind.None, counterNoneColor,
                                               counterGaugeAmount, slamTele,
                                               onTick: () => Warp(entity, stepEnd));
@@ -538,7 +519,7 @@ protected override void OnAttack(BaseEntity entity)
                 Warp(entity, previousEnd);
             }
             var tele = new BossCounterTelegraph.Result();
-            _controller.PrepareAttack(i == 0 ? animState_Thrust : animState_ThrustFollowup, tele);
+            _controller.PrepareAttack(i == 0 ? animState_Thrust : animState_ThrustFollowup, tele, FeedbackCue.BossThrust);
             if (tele.Hijacked) { FinishBasicAttack(entity); yield break; }
 
             // 타수마다 다시 조준한다 — 앞 타격의 돌진으로 이동한 지점이 다음 타격의 시작점이 된다.
@@ -551,7 +532,7 @@ protected override void OnAttack(BaseEntity entity)
 
             GameObject telegraph = BoneMasterTelegraphUtil.SpawnLane(
                 entity, origin, dir, length, width, col, laneTelegraphPrefab, windup);
-            yield return BossCounterTelegraph.Run(entity, _controller, windup, dir, kind, col,
+            yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, windup, dir, kind, col,
                                                   counterGaugeAmount, tele, fakeHealPerHit: fakeCounterHealPerHit,
                                                   onTick: () => Warp(entity, origin));
             if (telegraph != null) Object.Destroy(telegraph);
@@ -740,7 +721,8 @@ protected override void OnAttack(BaseEntity entity)
 
         _controller?.SetStateText(useSweep ? "집행 - 휩쓸기!" : "집행 - 찌르기!", counterRealColor);
 
-        _controller.PrepareAttack(useSweep ? animState_Sweep : animState_Thrust, res);
+        _controller.PrepareAttack(useSweep ? animState_Sweep : animState_Thrust, res,
+                                  useSweep ? FeedbackCue.BossSweep : FeedbackCue.BossThrust);
         if (res.Hijacked) yield break;
         dir = SafeDirTo(entity, origin, entity.Target);
         if (entity.Target != null) entity.LookAtTarget(entity.Target);
@@ -754,7 +736,7 @@ protected override void OnAttack(BaseEntity entity)
         //
         // [버그 수정 — "부채꼴이 예고 없이 툭 뜬다"] 레인 전조에는 차오름 게이지가 프리팹에 딸려
         // 있는데 부채꼴은 코드로 그려서 정지 그림이었다. 이제 매 프레임 진행도를 먹인다.
-        yield return BossCounterTelegraph.Run(entity, _controller, windup, dir,
+        yield return BossCounterTelegraph.Run(entity, _controller.CounterGauge, windup, dir,
                                               BossCounterTelegraph.Kind.Real, counterRealColor,
                                               counterGaugeAmount, res,
                                               onTick: () =>
@@ -769,7 +751,9 @@ protected override void OnAttack(BaseEntity entity)
 
         if (res.Hijacked || res.Countered)
         {
+            // 경고 자세는 배속 0 으로 샘플링돼 있다. 배속만 되돌리면 다음 상태 변화까지 마지막 프레임에 얼어 있으므로 Idle 로 돌린다.
             if (entity.Animator != null) entity.Animator.speed = 1f;
+            PlayState(entity, "Idle");
             yield break;
         }
 
@@ -846,7 +830,7 @@ protected override void OnAttack(BaseEntity entity)
         PlayState(entity, animState_Jump);
         yield return new WaitForSeconds(StateClipLength(entity.Animator, animState_Jump));
         var prep = new BossCounterTelegraph.Result();
-        _controller.PrepareAttack(animState_JumpFall, prep);
+        _controller.PrepareAttack(animState_JumpFall, prep, landing: true);
         if (prep.Hijacked) { FinishBasicAttack(entity); yield break; }
 
         // life 가 도약 시간까지 덮어야 한다 — 예고가 끝나도 착지(:Destroy)까지는 장판이 떠 있어야 하니까.
@@ -858,11 +842,12 @@ protected override void OnAttack(BaseEntity entity)
         // 도약은 카운터 대상이 아니다(0830 확정). 무채색 = '쳐도 소용없다'는 신호.
         BossAttackIndicator.Begin(entity, trackTime + lockTime + leapDuration, default, counterNoneColor);
 
+        // 착지점 추적은 trackTime(leapWindup) 하나가 정한다(1페이즈 주석 참조 — 예전엔 조준 확정 신호가 울리지 않았다).
         float t = 0f;
         while (t < trackTime)
         {
             t += Time.deltaTime;
-            if (CanTrackAim(t, trackTime + lockTime + leapDuration, entity) && entity.Target != null)
+            if (entity.Target != null)
             {
                 landPos = entity.Target.position;
                 BoneMasterTelegraphUtil.UpdatePosition(telegraph, landPos);
@@ -871,6 +856,7 @@ protected override void OnAttack(BaseEntity entity)
         }
 
         // 착지점 확정 — 여기서부터는 절대 안 따라간다. 플레이어가 빠져나갈 수 있는 구간.
+        PlayAimLock(entity);
         _controller?.SetStateText("기본 공격: 도약 지점 확정!", Color.yellow);
         BoneMasterTelegraphUtil.UpdatePosition(telegraph, landPos);
 

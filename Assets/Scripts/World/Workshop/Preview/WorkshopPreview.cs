@@ -100,7 +100,7 @@ internal sealed partial class WorkshopPreview : System.IDisposable
     {
         var go = new GameObject(src.name) { layer=Layer };
         // Minimap icons have their own gameplay camera; they never belong to the room artwork.
-        bool mapIcon=src.gameObject.layer==LayerMask.NameToLayer("MiniMap") || src.name=="MiniMapIcons";
+        bool mapIcon=src.gameObject.layer==Layers.MiniMap || src.name=="MiniMapIcons";
         var dst = go.transform;
         dst.SetParent(parent,false);
         dst.localPosition=first ? Vector3.zero : src.localPosition;
@@ -156,7 +156,7 @@ internal sealed partial class WorkshopPreview : System.IDisposable
             pieces[WorkshopCatalog.PathOf(root,src)]=dst;
         for (int i=0;i<src.childCount;i++) Copy(src.GetChild(i),dst,root,false);
         // Saved fixed enemies wait in an inactive group until combat starts; the workbench still shows them.
-        go.SetActive(!mapIcon && (first || src.gameObject.activeSelf || src.name == "Workshop encounter"));
+        go.SetActive(!mapIcon && (first || src.gameObject.activeSelf || src.name == WorkshopGeometry.WorkshopEncounter));
         return dst;
     }
     private void Setup(Renderer copy,Renderer original)

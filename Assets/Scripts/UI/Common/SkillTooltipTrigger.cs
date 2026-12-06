@@ -27,19 +27,19 @@ public class SkillTooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointer
     public void OnPointerEnter(PointerEventData eventData)
     {
         if ((string.IsNullOrEmpty(title) && string.IsNullOrEmpty(description)) || CommonTooltipUI.Instance == null) return;
-        CommonTooltipUI.Instance.Show(new TooltipData(title, description));
+        CommonTooltipUI.Instance.Show(new TooltipData(title, description), this);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
         if (CommonTooltipUI.Instance != null)
-            CommonTooltipUI.Instance.Hide();
+            CommonTooltipUI.Instance.Hide(this);
     }
 
     private void OnDisable()
     {
-        // Make sure the tooltip doesn't get stuck open if this icon is disabled mid-hover
+        // 이 아이콘이 띄운 툴팁만 닫는다. 꺼지는 다른 아이콘이 키워드 툴팁을 닫지 않게 한다(X24-16).
         if (CommonTooltipUI.Instance != null)
-            CommonTooltipUI.Instance.Hide();
+            CommonTooltipUI.Instance.Hide(this);
     }
 }

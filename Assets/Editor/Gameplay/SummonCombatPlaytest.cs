@@ -62,8 +62,12 @@ public static class SummonCombatPlaytest
         EditorApplication.update += Tick;
     }
 
+    // 검사가 일부러 던진 예외의 문구. 이 문구가 든 오류 줄은 콘솔오류로 세지 않는다.
+    private static string _expectLog;
+
     private static void OnLog(string message, string stack, LogType type)
     {
+        if (_expectLog != null && message.Contains(_expectLog)) return;
         if (type == LogType.Error || type == LogType.Exception) _errors.Add(message);
     }
 
@@ -371,7 +375,15 @@ public static class SummonCombatPlaytest
         Check(a0.AutoAttackCount - c0 <= Mathf.FloorToInt(4.5f / skills.AutoAttackInterval) + 1, $"자동 공격 주기 {skills.AutoAttackInterval}초 범위");
         Check(damageReceived > damageBeforeAuto || enemyHealth.IsDead, "자동 공격 피해 적용");
         if (!enemyHealth.IsDead && !a0.IsLinking)
-            Check(Vector2.Distance(a0.transform.position, enemy.transform.position) >= skills.MinEnemyGap - 0.2f, "소환수가 적과 겹치지 않음");
+        {
+            // 덩치 큰 적은 몸 콜라이더 반지름만큼 더 띄운다(A-033). 허수아비 루트 콜라이더 반지름 1.
+            float bodyRadius = enemy.GetComponent<Collider2D>().bounds.extents.x;
+            var radiusField = typeof(SummonFieldAgent).GetField("_targetRadius", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            float cached = radiusField != null ? (float)radiusField.GetValue(a0) : -1f;
+            float standOff = Vector2.Distance(a0.transform.position, enemy.transform.position);
+            Check(a0.IsEngaged && Mathf.Abs(cached - bodyRadius) < 0.05f, $"교전 대상 몸 반지름 캐시 ({cached:F2} / 기대 {bodyRadius:F2})");
+            Check(standOff >= skills.MinEnemyGap + bodyRadius - 0.2f, $"소환수가 적 몸과 겹치지 않음 (거리 {standOff:F2} / 최소 {skills.MinEnemyGap + bodyRadius - 0.2f:F2})");
+        }
         // 자동 공격 1회의 모든 타격은 동작 번호 하나를 나눈다 → 반응형 상태이상은 휘두름당 REACTIVE_STACKS_PER_ACTION 만 쌓인다(X17-1).
         // 데이터의 자동 공격에는 지금 상태이상이 없어 에셋 값을 잠시 출혈·2타로 바꾸고 finally 에서 되돌린다.
         {
@@ -780,6 +792,8 @@ public static class SummonCombatPlaytest
             }
         }
 
+        yield return Upkeep(player, skills, melee, inv, enemy, enemyHealth, fighter, ice);
+
         // ── 대화 중 Space ──
         ClearSlots(inv);
         inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
@@ -810,6 +824,138 @@ public static class SummonCombatPlaytest
         }
 
         UnityEngine.Object.Destroy(enemy);
+    }
+
+    /// <summary>
+    /// 소환수 정비 회귀(T14·X19-7): 행동 예외 뒤 AI 복귀, 애니메이터 없는 시전체 수명, 판정창 여는 규칙 하나, 밀기의 실행 주체와 벽 정지.
+    /// 고치기 전 코드에서도 컴파일되도록 새 멤버는 리플렉션으로 찾는다(없으면 FAIL).
+    /// </summary>
+    private static IEnumerator Upkeep(PlayerController player, PlayerSkillController skills, MeleeCombatController melee,
+        InventoryManager inv, GameObject enemy, CharacterHealth enemyHealth, MainMinionDataSO fighter, MainMinionDataSO ice)
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+        // 행동(perform)이 던져도 연계 카운터가 풀려 일반 AI 로 돌아온다(A-043·A-215).
+        // 적을 치워 자동 공격 연계가 끼어들지 않게 한다(자동 공격도 IsLinking 을 올린다).
+        enemy.SetActive(false);
+        ClearSlots(inv);
+        inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+        yield return 0.4f;
+        {
+            var agent = skills.GetFieldAgent(inv.ActiveSummonSlot);
+            float idleDeadline = Time.realtimeSinceStartup + 4f;
+            while (agent.IsLinking && Time.realtimeSinceStartup < idleDeadline) yield return null;
+            const string thrown = "SummonPlaytest 의도한 행동 예외";
+            Func<MinionSkillCaster> fail = () => throw new InvalidOperationException(thrown);
+            var routine = (IEnumerator)VerifyKit.Method(typeof(SummonFieldAgent), "ActionRoutine").Invoke(agent, new object[] { fail, false });
+            _expectLog = thrown;
+            try { agent.StartCoroutine(routine); }
+            catch (InvalidOperationException) { } // 첫 구간 예외가 호출자에게 올라와도 아래 상태로 판정한다
+            yield return null;
+            yield return null;
+            _expectLog = null;
+            Check(!agent.IsLinking && agent.IsVisualVisible, $"행동 예외 뒤에도 연계가 풀리고 외형이 돌아옴 (연계 {agent.IsLinking}, 외형 {agent.IsVisualVisible})");
+        }
+        ClearSlots(inv);
+        yield return 0.3f;
+
+        Vector3 far = player.transform.position + Vector3.up * 40f;
+
+        // 애니메이터 없는 외형의 시전체도 시전 시간 + 꼬리 뒤에 사라진다(A-139). 기본 수명(3초)까지 남으면 FAIL.
+        {
+            var template = new GameObject("SummonPlaytest no-animator visual");
+            var caster = MinionSkillCaster.Spawn(null, far, quiet: true);
+            bool opened = false;
+            caster.PlaySequenced(new MinionAnimSet { visual = template }, 0.1f, 0.05f, 1, true, (w, c) => opened = true);
+            float t0 = Time.time;
+            float realDeadline = Time.realtimeSinceStartup + 3f;
+            while (Time.time < t0 + 0.6f && Time.realtimeSinceStartup < realDeadline) yield return null;
+            Check(opened && caster == null, $"애니메이터 없는 시전체: 판정창 열림 {opened}, 시전 시간 뒤 사라짐 {caster == null}");
+            UnityEngine.Object.Destroy(template);
+        }
+
+        // 판정창 여는 규칙 하나(A-150): 짧은 창은 0.05초로 올리고, 지속 다단은 그 창에 타수를 고르게 나눈다.
+        {
+            var opener = typeof(MinionSkillCaster).GetMethod("HitWindowOpener", Hidden);
+            var go = UnityEngine.Object.Instantiate(melee.TelegraphPrefab, far, Quaternion.identity);
+            var box = go.GetComponent<BaseHitBox>();
+            var col = go.GetComponent<Collider2D>();
+            if (col != null) col.enabled = false;
+            bool ok = false;
+            string got = "HitWindowOpener 없음";
+            if (opener != null && box != null)
+            {
+                var open = (Action<float, bool>)opener.Invoke(null, new object[] { box, col, new DamageInfo(1f), 3, null });
+                open(0.02f, true);
+                ok = box.isContinuousDamage && Mathf.Abs(box.damageTickRate - 0.05f / 3f) < 1e-5f && (col == null || col.enabled);
+                got = $"지속 {box.isContinuousDamage}, 틱 {box.damageTickRate:F4}, 콜라이더 {(col != null ? col.enabled.ToString() : "없음")}";
+            }
+            Check(ok, $"판정창 열기: 0.02초 창 → 0.05초, 3타 틱 {0.05f / 3f:F4} ({got})");
+            UnityEngine.Object.Destroy(go);
+        }
+
+        // 밀기(X19-7). 허수아비를 쓰고, 막힘 없는 방향을 고른다. 시전체가 1프레임 뒤 사라져도 밀기는 끝까지 간다.
+        enemy.SetActive(true);
+        enemyHealth.Heal(enemyHealth.MaxHP);
+        yield return 0.5f;
+        var push = ScriptableObject.CreateInstance<MinionActionSkillSO>();
+        var apply = VerifyKit.Method(typeof(MinionActionSkillSO), "ApplyActionEffect");
+        GameObject wall = null;
+        try
+        {
+            push.actionType = MinionActionType.DamageAndPush;
+            push.forceAmount = 1.5f;
+            push.forceDuration = 0.15f; // 넉백 경직(0.25초) 안에서 끝나 에이전트 복구가 위치를 건드리기 전에 잰다
+            var body = enemy.GetComponent<Collider2D>();
+            float radius = body != null ? body.bounds.extents.x : 0.3f;
+            Vector2 start = enemy.transform.position;
+            Vector2 dir = Vector2.zero;
+            foreach (var d in new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down })
+                if (Vector2.Distance(start, SkillCombatUtil.GetSafeDestination(start, d, push.forceAmount + 0.5f, radius)) >= push.forceAmount + 0.49f) { dir = d; break; }
+            Check(dir != Vector2.zero, $"(전제) 밀기 시험에 막힘 없는 방향 ({dir})");
+
+            IEnumerator Push(Vector2 pushDir)
+            {
+                MinionSkillCaster throwaway = null;
+                object[] args = apply.GetParameters().Select(p =>
+                    p.ParameterType == typeof(Transform) ? enemy.transform
+                    : p.ParameterType == typeof(CharacterHealth) ? enemyHealth
+                    : p.ParameterType == typeof(MinionSkillCaster) ? (throwaway = MinionSkillCaster.Spawn(null, far, quiet: true))
+                    : (object)pushDir).ToArray();
+                float t0 = Time.time;
+                apply.Invoke(push, args);
+                yield return null;
+                if (throwaway != null) UnityEngine.Object.Destroy(throwaway.gameObject);
+                float realDeadline = Time.realtimeSinceStartup + 3f;
+                while (Time.time < t0 + push.forceDuration + 0.03f && Time.realtimeSinceStartup < realDeadline) yield return null;
+            }
+
+            yield return Push(dir);
+            float travel = Vector2.Distance(start, enemy.transform.position);
+            Check(travel >= push.forceAmount * 0.95f, $"밀기: 시전체가 먼저 사라져도 끝까지 밀림 ({travel:F2} / {push.forceAmount})");
+
+            enemy.transform.position = start;
+            yield return 0.5f;
+            // 벽 면을 적 몸 가장자리에서 0.8 앞에 둔다. 밀기는 벽 앞에서 멈추고 몸이 벽과 겹치지 않는다.
+            const float gapToWall = 0.8f;
+            wall = new GameObject("SummonPlaytest push wall") { layer = Layers.Wall };
+            wall.transform.position = start + dir * (radius + gapToWall + 0.25f);
+            var wallBox = wall.AddComponent<BoxCollider2D>();
+            wallBox.size = dir.x != 0f ? new Vector2(0.5f, 4f) : new Vector2(4f, 0.5f);
+            Physics2D.SyncTransforms();
+            push.forceAmount = 2f;
+            yield return Push(dir);
+            float stopped = Vector2.Distance(start, enemy.transform.position);
+            Check(stopped > 0.3f && stopped <= gapToWall + 0.02f, $"밀기: 벽 앞에서 멈추고 겹치지 않음 (이동 {stopped:F2} / 벽까지 {gapToWall})");
+            enemy.transform.position = start;
+        }
+        finally
+        {
+            _expectLog = null;
+            if (wall != null) UnityEngine.Object.Destroy(wall);
+            UnityEngine.Object.Destroy(push);
+        }
+        yield return 0.3f;
     }
 
     // 스왑 쿨타임 기준값은 Player Melee 프리팹의 PlayerSkillController 값이고, 제작실 DATA(BALANCE/PLAYER/summons.json)가 있으면 그 값이 덮어쓴다.

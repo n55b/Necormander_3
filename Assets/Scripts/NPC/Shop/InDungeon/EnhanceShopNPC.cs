@@ -159,7 +159,7 @@ public class EnhanceShopNPC : NPCBase
             var rect = (RectTransform)_bubble.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
             rect.anchoredPosition = Vector2.zero;
-            PixelText.Configure(_tooltip.name, 12);
+            PixelText.Configure(_tooltip.title, 12);
             _bubble.AddComponent<GroundRewardLabel>().Bind(_tooltip, GetComponent<SpriteRenderer>());
         }
         if (observedInventory == null && EquipmentInventoryManager.Instance != null)
@@ -192,6 +192,6 @@ public class EnhanceShopNPC : NPCBase
         string title = equipped ? eq.baseData.equipmentName : "장비 강화";
         string status = !equipped ? "장비 없음" : !psi.CanEnhanceEquipped() ? "최종 장비" :
             UpgradeLimitReached ? "강화 완료" : $"{CurrentCost()}G";
-        _tooltip.name.text = $"{title}\n{status}";
+        _tooltip.title.text = $"{title}\n{status}";
     }
 }

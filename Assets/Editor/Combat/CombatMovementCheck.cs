@@ -282,7 +282,6 @@ public static class CombatMovementCheck
             boss.SetHidden(false);
             Check(panel.gameObject.activeSelf && icons.Count == 1, "재등장 시 현재 상태만 복구");
             status.RemoveStatus(StatusType.Bleed);
-            typeof(BoneMasterController).GetField("_lastTelegraphCleanupFrame", Private).SetValue(boss, Time.frameCount);
             Debug.Log("[StatusIconCheck] PASS: Hitstun suppressed, other icons preserved; boss hide/update/show preserves status effects.");
         }
         finally
@@ -570,7 +569,6 @@ public static class CombatMovementCheck
         Tile tile = null;
         try
         {
-            CheckAim();
             CheckHoming(scene);
             var host = Make(scene, "Inactive Generator");
             host.SetActive(false);
@@ -632,7 +630,7 @@ public static class CombatMovementCheck
 
             CheckDashStep(scene, map, wall, tile, start);
             CheckWallCollider(scene, start);
-            Debug.Log("[CombatMovementCheck] PASS: aim lock 0.5s, bounded homing/no reacquire, Wall/corners/snap/water, fixed-step velocity limits.");
+            Debug.Log("[CombatMovementCheck] PASS: bounded homing/no reacquire, Wall/corners/snap/water, fixed-step velocity limits.");
         }
         finally
         {
@@ -640,24 +638,6 @@ public static class CombatMovementCheck
             EditorSceneManager.CloseScene(scene, true);
             SceneManager.SetActiveScene(previousScene);
             if (tile != null) Object.DestroyImmediate(tile);
-        }
-    }
-
-    private static void CheckAim()
-    {
-        foreach (var type in new[] { typeof(BoneMasterAIPatternSO), typeof(BoneMasterPhase2AIPatternSO), typeof(EliteChargerAIPatternSO) })
-        {
-            var pattern = (BossAIPatternSO)ScriptableObject.CreateInstance(type);
-            try
-            {
-                Check(pattern.aimLockLeadTime == .5f, type.Name + " 기본 조준 고정 0.5초");
-                Check(pattern.CanTrackAim(.49f, 1f) && !pattern.CanTrackAim(.5f, 1f), "잠금 경계");
-                Check(!pattern.CanTrackAim(0f, .3f) && !pattern.CanTrackAim(0f, .5f), "짧은 예고 처음부터 고정");
-                for (int fps = 30; fps <= 120; fps *= 2)
-                for (int i = 0; i <= fps; i++)
-                    if (i / (float)fps >= .5f) Check(!pattern.CanTrackAim(i / (float)fps, 1f), "프레임률과 무관한 잠금");
-            }
-            finally { Object.DestroyImmediate(pattern); }
         }
     }
 

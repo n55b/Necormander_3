@@ -280,7 +280,9 @@ public static class PolishFeedback
             lastDefeatedRoom = MapGenerator.Instance != null ? MapGenerator.Instance.CurrentRoom : null;
             lastDefeatedTime = Time.time;
             lastDefeatedAt = pos;
-            PlaySound(entity.Brain is DualSplitAIPatternSO ? FeedbackCue.SplitDeath : FeedbackCue.EnemyDeath, pos);
+            // 처치음은 적 데이터가 정한다(X16-6a). 데이터 없는 적(보스가 부른 잡몹)은 기본 소멸음.
+            var data = entity.MinionData;
+            PlaySound(data != null ? data.deathSound : FeedbackCue.EnemyDeath, pos);
         }
         Play(FeedbackCue.KillHit,pos,Vector2.up,MinionTier());
         if(Player!=null) Play(FeedbackCue.SoulReturn,pos,Vector2.up,MinionTier(),Player.transform);

@@ -38,7 +38,7 @@ public class UIOpenMotion : MonoBehaviour
     private CanvasGroup inputGroup;
     private bool raycasts, interactable;
     private bool fadeOnly;
-    private static readonly OpenMotion PanelFade = new OpenMotion { duration = .15f, startScale = 1f, startOffset = Vector2.zero };
+    private static readonly OpenMotion PanelFade = new OpenMotion { duration = .15f, startOffset = Vector2.zero };
     private static readonly OpenMotion FallbackWindow = OpenMotion.Window(), FallbackPopup = OpenMotion.Popup();
 
     private OpenMotion Motion

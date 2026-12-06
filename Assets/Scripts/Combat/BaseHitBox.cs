@@ -163,6 +163,11 @@ public class BaseHitBox : MonoBehaviour
     // 1회 타격 시 중복 타격 방지
     private HashSet<IDamageable> _hitTargets = new HashSet<IDamageable>();
     private System.Action<CharacterHealth> _onHitEnemy;
+    /// <summary>
+    /// 판정이 켜지는 순간 한 번 낼 연출 효과음(시전음). 상자를 만든 패턴이 Init 전에 넣는다(직렬화하지 않는다).
+    /// 예전엔 활성화마다 공격자 브레인이 마법사 패턴인지 봤다(X16-6b). FeedbackCue 에 '없음' 값이 없어 nullable 이다.
+    /// </summary>
+    internal FeedbackCue? ActivateCue;
 
     // 이벤트 펄스로만 타격하는 모드(넉백 없는 다단히트용). true 면 OnTriggerStay2D 자동타격을 끄고,
     // PulseDamageOverlapping() 호출 때마다 겹친 대상을 1회씩 때린다 — OnTriggerStay 재호출(대상이 안 움직여
@@ -419,10 +424,11 @@ public class BaseHitBox : MonoBehaviour
 
     private void ActivateHitBox()
     {
-        if (!_isInitialized && _damageInfo.amount > 0f && _damageInfo.attacker != null
-            && _damageInfo.attacker.TryGetComponent<BaseEntity>(out var caster)
-            && caster.Brain is EnemyMagicianAIPatternSO)
-            PolishFeedback.PlaySound(FeedbackCue.MagicCast, transform.position);
+        if (!_isInitialized && ActivateCue.HasValue)
+        {
+            PolishFeedback.PlaySound(ActivateCue.Value, transform.position);
+            ActivateCue = null; // 한 상자에 한 번
+        }
         if (!_isInitialized) graze.Arm(GetComponent<Collider2D>(), _targetLayer, _damageInfo.amount);
         _isInitialized = true;
         _elapsed = 0f;

@@ -16,9 +16,11 @@ using UnityEngine;
 /// 회색은 어느 창도 열지 않는다. 사망·페이즈 전환·취소 시 CloseWindow 로 모두 닫는다.
 ///
 /// <para>
-/// [반드시 지킬 것] 이 코루틴은 창이 열린 채로 끊길 수 있다(부위 파괴 → StopAllCoroutines,
-/// 페이즈 전환, 사망). try/finally 로 구독을 반드시 푼다 — 안 풀면 핸들러가 영원히 살아남아
-/// 다음 패턴의 파훼가 엉뚱한 곳에서 잡힌다.
+/// [주의] 이 코루틴은 창이 열린 채로 끊길 수 있다(부위 파괴 → StopAllCoroutines, 페이즈 전환, 사망).
+/// Unity 의 StopCoroutine/StopAllCoroutines 는 이터레이터를 Dispose 하지 않으므로 아래 finally 는
+/// <b>그 경로에서 실행되지 않는다</b> — finally 는 정상 종료·break·Dispose 때만 구독을 푼다.
+/// 강제 중단의 정리(창 닫기·전조 치우기)는 브레인의 OnAttackCancelled 와 BoneMasterController.StopActivePattern 이 맡는다.
+/// 끊긴 루틴의 OnBroken 구독은 지역 함수라 남아도 broken 지역 변수만 바꾸고 아무도 읽지 않는다.
 /// </para>
 /// </summary>
 public static class BossCounterTelegraph
@@ -77,7 +79,7 @@ public static class BossCounterTelegraph
     /// <param name="onTick">매 프레임 호출. 위치 고정(Warp)이나 애니 뒤 박자 트리거를 여기서 한다.</param>
     public static IEnumerator Run(
         BaseEntity entity,
-        BoneMasterController controller,
+        BossCounterGauge gauge,
         float duration,
         Vector2 dir,
         Kind kind,
@@ -102,7 +104,6 @@ public static class BossCounterTelegraph
 
         BossAttackIndicator.Begin(entity, duration, dir, color);
 
-        BossCounterGauge gauge = controller != null ? controller.CounterGauge : null;
         bool broken = false;
         void OnBroken() => broken = true;
 

@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8779732041859338882}
   - component: {fileID: 4121358761002520511}
   - component: {fileID: 5337056074332353531}
+  - component: {fileID: 3130542652511194734}
   m_Layer: 0
   m_Name: TrapArrow
   m_TagString: Untagged
@@ -108,10 +109,6 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 0
   plateAnimator: {fileID: 3140560002721007599}
-  plateSound: {fileID: 8300000, guid: 7df7f4750b0c3d14085713e886241b93, type: 3}
-  plateVolume: 0.06
-  arrowFireSound: {fileID: 8300000, guid: 5935e286fd637514ba3821bf0ae8aae3, type: 3}
-  arrowFireVolume: 0.045
 --- !u!1 &3026181158092019469
 GameObject:
   m_ObjectHideFlags: 0
@@ -253,3 +250,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 8779732041859338882}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3130542652511194734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511892930256650316}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41466e2c6d085894da9d33a4469a1c7e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  profile: {fileID: 11400000, guid: 1c7ee89e5aa34425b0c86331be993f9a, type: 2}
+  health: {fileID: 0}
+  listenAnimationEvents: 0

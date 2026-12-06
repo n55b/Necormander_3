@@ -84,7 +84,11 @@ internal sealed partial class WorkshopPreview
         {
             var source = original.maps[layer];
             maps[layer].SetTile(new TileChangeData(cell, source.GetTile(cell), source.GetColor(cell), source.GetTransformMatrix(cell)), true);
-            if (layer <= 1) WorkshopTerrainTile.RefreshNeighbors(maps[layer], cell);
+        }
+        for (int layer = 0; layer <= 1; layer++)
+        {
+            int l = layer;
+            WorkshopTerrainTile.RefreshNeighbors(maps[l], passageChanges.Where(c => c.layer == l).Select(c => c.cell));
         }
         passageChanges.Clear();
         var node = doors[direction];

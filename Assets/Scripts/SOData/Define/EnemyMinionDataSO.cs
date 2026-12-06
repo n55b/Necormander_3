@@ -73,7 +73,12 @@ public class EnemyMinionDataSO : MinionDataSO
     public AIPatternSO aiPattern; // 이 유닛의 전체적인 AI 행동 (대기/추격/공격 통합)
 
     [Header("사운드 설정")]
+    [Tooltip("공격이 타격하는 순간 한 번 나는 소리입니다(BaseAIPatternSO 공격 루틴). 비우면 근접 공격은 공용 검격음(88)을 냅니다. 공격 루틴을 따로 둔 브레인(돌진·엘리트·본마스터·궁수 보스)은 이 칸을 쓰지 않습니다.")]
     public AudioClip AttackSound;
+    // 예전엔 PolishFeedback 이 브레인이 분열 패턴(DualSplitAIPatternSO)인지 보고 골랐다. 패턴을 복제하거나 바꾸면 소리가 따라 바뀌었다(X16-6a).
+    [KoLabel("처치음")]
+    [Tooltip("이 적이 죽을 때 나는 연출 효과음입니다. 기본은 92 몬스터 영혼 소멸, 사자탈 계열은 93 사자탈 분열입니다.")]
+    public FeedbackCue deathSound = FeedbackCue.EnemyDeath;
 
     [Header("프리팹 설정")]
     public GameObject minionPrefab;

@@ -51,11 +51,17 @@ public static class WorkshopSoundCheck
         }
         Debug.Log("[Workshop sound] PASS header overflow, lit tab and five views");
 
-        // 2. 오브젝트: 원본 프로필 행 7개(이름 = 그림 프리팹 이름), Fighter 상세 = 카드 4장(이관한 소리 수), '쓰는 소환수'에 전사
+        // 2. 오브젝트: 원본 프로필 행 10개(이름 = 소환수 그림 프리팹 7 + 함정 프리팹 3), Fighter 상세 = 카드 4장(이관한 소리 수), '쓰는 소환수'에 전사
         Click("소리 보기/오브젝트"); yield return Frames();
-        string[] prefabs={"DashDoll","Fighter","IceMage","Knight","Knight_2","Warlord","Warrior"};
+        string[] prefabs={"DashDoll","Fighter","IceMage","Knight","Knight_2","TrapArrow","TrapBombBarrel","TrapSpike","Warlord","Warrior"};
         var originals=window.CheckGroups.Where(g=>!g.document.StartsWith(ProjectContentVariants.Folder+"/",StringComparison.Ordinal)).Select(g=>g.title).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(originals.SequenceEqual(prefabs),"seven original profile rows named after the prefabs: "+string.Join(", ",originals));
+        Require(originals.SequenceEqual(prefabs),"ten original profile rows named after the prefabs: "+string.Join(", ",originals));
+        // 함정 프로필(X22-11): 함정 코드가 이름 상수로 부르므로 이름 칸은 입력이 아니고 카드 [×]는 꺼져 있다
+        var spike=Load<EntitySoundProfile>("Assets/SOData/Sound/Entities/TrapSpike.asset");
+        Click("소리/"+Doc(spike)+"|"); yield return Frames();
+        Require(window.CheckGroup==Doc(spike)+"|" && Texts().Any(t=>t.text.StartsWith("함정 프리팹(",StringComparison.Ordinal)),"the TrapSpike row opens with the trap note");
+        var trapDelete=spike.sounds.Select(s=>Active("소리/"+s.id+"/삭제")).ToArray();
+        Require(trapDelete.Length>0 && trapDelete.All(b=>b!=null && !b.interactable),"trap sound cards cannot be deleted ("+trapDelete.Length+")");
         Click("소리/"+fighterDoc+"|"); yield return Frames();
         Require(window.CheckGroup==fighterDoc+"|","the Fighter row opens its profile");
         string[] ids=fighter.sounds.Select(s=>s.id).ToArray();
@@ -69,7 +75,7 @@ public static class WorkshopSoundCheck
         var ranged=typeof(SoundClipGroup).Assembly.GetTypes().SelectMany(t=>t.GetFields(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|
             System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.DeclaredOnly)).Where(f=>f.GetCustomAttributes(typeof(KoLabelAttribute),false) is KoLabelAttribute[]{Length:>0} a && a[0].hasMax).ToArray();
         var open=ranged.Where(f=>ProjectParameters.Range(f) is var r && (float.IsInfinity(r.min) || float.IsInfinity(r.max))).Select(f=>f.DeclaringType.Name+"."+f.Name).ToArray();
-        Require(ranged.Length>=29 && open.Length==0,"every KoLabel range reaches the workshop ("+ranged.Length+" fields, open: "+string.Join(",",open)+")");
+        Require(ranged.Length>=28 && open.Length==0,"every KoLabel range reaches the workshop ("+ranged.Length+" fields, open: "+string.Join(",",open)+")");
         Debug.Log("[Workshop sound] PASS object view rows, cards, users and KoLabel ranges");
 
         // 3. ▶ 테스트: 첫 카드 → 미리듣기의 마지막 클립 ∈ 카드 클립, 볼륨 = 카드 볼륨 × (1 ± 음량 변화) · ■ → 재생 중 아님

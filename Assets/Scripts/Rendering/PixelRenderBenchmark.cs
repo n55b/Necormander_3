@@ -825,7 +825,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
         var item=ScriptableObject.CreateInstance<ItemSO>();
         item.itemName="스테이지 보상 · Stage Reward";
         var drop=GroundItem.Drop(item, player.transform.position + Vector3.up * .8f, false);
-        var label=drop.GetComponentInChildren<Tooltip>(true).name;
+        var label=drop.GetComponentInChildren<Tooltip>(true).title;
         try
         {
             foreach(var size in sizes)

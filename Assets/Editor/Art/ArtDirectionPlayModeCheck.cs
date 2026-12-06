@@ -272,7 +272,7 @@ public static class ArtDirectionPlayModeCheck
             if(n%2==0) PresentationRegressionCheck.SaveFrame(camera.targetTexture,"ArtDirection/ClearLoot-"+n.ToString("D2"));
         }
         var tip=drop.GetComponentInChildren<Tooltip>(true);
-        Check(tip!=null && tip.name.text==drop.Item.DisplayName,"stage clear item displays the awarded name");
+        Check(tip!=null && tip.title.text==drop.Item.DisplayName,"stage clear item displays the awarded name");
         drop.OnLostFocus(player.gameObject);
         player.GetComponent<Rigidbody2D>().position = (Vector2)room.transform.position + room.centerOffset + new Vector2(-2.2f, -.9f);
         var finale = VerifyBossFinish(camera, room, player);
@@ -560,7 +560,7 @@ public static class ArtDirectionPlayModeCheck
         {
             drop.OnFocused(player.gameObject);
             var tooltip = drop.GetComponentInChildren<Tooltip>(true);
-            Check(tooltip != null && tooltip.name.text == item.DisplayName,"ground reward shows the bound item name");
+            Check(tooltip != null && tooltip.title.text == item.DisplayName,"ground reward shows the bound item name");
             var cameraManager = CameraManager.Instance;
             float defaultLens = camera.orthographicSize;
             foreach (string caption in new[] {"질풍대시 - 회복", "Stage clear reward", "Enemy Skeleton Homing Magician"})
@@ -570,15 +570,15 @@ public static class ArtDirectionPlayModeCheck
                 item.itemName = caption;
                 drop.OnFocused(player.gameObject);
                 for (int n=0;n<4;n++) yield return null;
-                tooltip.name.ForceMeshUpdate();
-                var glyphs=tooltip.name.textInfo;
+                tooltip.title.ForceMeshUpdate();
+                var glyphs=tooltip.title.textInfo;
                 float peak=0;
                 for (int n=0;n<glyphs.characterCount;n++)
                 {
                     var glyph=glyphs.characterInfo[n];
                     if (!glyph.isVisible) continue;
-                    var bottom=camera.WorldToViewportPoint(tooltip.name.transform.TransformPoint(glyph.bottomLeft));
-                    var top=camera.WorldToViewportPoint(tooltip.name.transform.TransformPoint(glyph.topLeft));
+                    var bottom=camera.WorldToViewportPoint(tooltip.title.transform.TransformPoint(glyph.bottomLeft));
+                    var top=camera.WorldToViewportPoint(tooltip.title.transform.TransformPoint(glyph.topLeft));
                     peak=Mathf.Max(peak,(top.y-bottom.y)*PixelViewport.Height);
                 }
                 Check(peak>=4 && peak<=12,"world reward glyph height " + peak.ToString("0.0") + " px for " + caption);
@@ -744,22 +744,22 @@ public static class ArtDirectionPlayModeCheck
             inventory.EquipEquipment(EquipmentInstance.Roll(previous));
             shop.OnFocused(player.gameObject);
             var tip = shop.GetComponentInChildren<Tooltip>();
-            Check(tip.name.text.EndsWith("G"), "available upgrade shows its actual cost");
+            Check(tip.title.text.EndsWith("G"), "available upgrade shows its actual cost");
             Check(inventory.UpgradeTo(final), "shop fixture upgrades to Serendipity through the equipment manager");
             for (int i = 0; i < 12; i++) yield return null;
-            tip.name.ForceMeshUpdate();
-            var info = tip.name.textInfo;
-            Check(tip.name.text == final.equipmentName + "\n최종 장비" && info.lineCount == 2 && !tip.price.gameObject.activeInHierarchy,
+            tip.title.ForceMeshUpdate();
+            var info = tip.title.textInfo;
+            Check(tip.title.text == final.equipmentName + "\n최종 장비" && info.lineCount == 2 && !tip.caption.gameObject.activeInHierarchy,
                 "terminal upgrade replaces price with two distinct lines while focused");
             var plate = (RectTransform)tip.transform;
             var corners = new Vector3[4];
             plate.GetWorldCorners(corners);
             foreach (var glyph in info.characterInfo.Take(info.characterCount).Where(c => c.isVisible))
             {
-                var lo = tip.name.transform.TransformPoint(glyph.bottomLeft);
-                var hi = tip.name.transform.TransformPoint(glyph.topRight);
+                var lo = tip.title.transform.TransformPoint(glyph.bottomLeft);
+                var hi = tip.title.transform.TransformPoint(glyph.topRight);
                 float height = (camera.WorldToViewportPoint(hi).y - camera.WorldToViewportPoint(lo).y) * PixelViewport.Height;
-                Check(height > 0 && height <= 12 + 2 * tip.name.font.atlasPadding + .01f && lo.x >= corners[0].x && lo.y >= corners[0].y &&
+                Check(height > 0 && height <= 12 + 2 * tip.title.font.atlasPadding + .01f && lo.x >= corners[0].x && lo.y >= corners[0].y &&
                     hi.x <= corners[2].x && hi.y <= corners[2].y, $"terminal equipment glyph {glyph.character}: {height:F2}px bounds {lo:F3} .. {hi:F3} in {corners[0]:F3} .. {corners[2]:F3}");
             }
             PopupSystem.ShowInteractionIcon(shop.GetComponent<Collider2D>(), 0);

@@ -22,14 +22,11 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
     [Tooltip("Visual의 Animator (미지정 시 자식에서 자동 탐색)")]
     [SerializeField] private Animator animator;
 
-    [Header("소리")]
-
-    [Tooltip("최종 폭발 사운드")]
-    [SerializeField] private AudioClip explosionSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float explosionVolume = 1f;
     [Tooltip("폭발 시 카메라 흔들림 강도")]
     [SerializeField] private float explosionShakeForce;
+
+    // 소리 프로필(Assets/SOData/Sound/Entities/TrapBombBarrel)의 소리 이름. 이름이 다르면 그 소리가 나지 않는다: 제작실 사운드 화면은 함정 프로필의 이름·소리 삭제를 막고, 원본 .asset은 FeedbackSetup.Validate가 본다.
+    internal const string ExplosionSound = "폭발";
 
     // Traps.aseprite 태그 기반 Animator 상태 (BombBarrel.controller)
     private const string StateIdle = "Jar_Idle";       // 점화 전 대기
@@ -40,6 +37,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
     private const float FallbackExplodeHitTime = 0.2f; // Jar_Active_0 클립의 OnHitEvent 시점
 
     private TrapAnimationEventRelay _relay;
+    private EntitySoundSet _sounds; // 같은 오브젝트의 사운드 세트(소리는 제작실 > 사운드 > 오브젝트)
     private bool _hitEventFired = false;
 
     private bool _isDead = false;
@@ -72,6 +70,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
     private void Awake()
     {
         _colliders = GetComponentsInChildren<Collider2D>(true);
+        _sounds = GetComponent<EntitySoundSet>();
         foreach (var col in _colliders) PotColliders[col] = this;
     }
 
@@ -168,11 +167,7 @@ public class TrapBombBarrel : MonoBehaviour, IDamageable
         }
 
         PolishFeedback.Play(FeedbackCue.PropBreak, transform.position, Vector2.up);
-        // 폭발 사운드 재생
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySFX(explosionSound, explosionVolume);
-        }
+        if (_sounds != null) _sounds.PlayNamed(ExplosionSound);
 
         // 폭발 시 카메라 흔들림
         if (CameraManager.Instance != null)
