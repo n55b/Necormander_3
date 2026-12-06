@@ -67,12 +67,13 @@ public sealed class ProjectDataBakeWindow : EditorWindow
     }
 }
 
-// 굽기 검사가 만든 DATA 문서와 에셋을 지우고 바꾼 에셋 파일을 되돌린다. 같은 실행의 다음 검사가 원래 상태를 본다.
+// 굽기 검사가 만든 에셋을 지우고 바꾼 에셋 파일을 되돌린다. 쓴 DATA 문서 폴더는 처음 쓰기 전 파일로 되살린다(제작실이 저장해 둔 문서도
+// 덮어쓰거나 굽기가 지우므로). 같은 실행의 다음 검사(Save·Workshop·검증 빌드)가 원래 에셋과 DATA를 본다.
 internal sealed class ProjectDataBakeFixture : IDisposable
 {
     internal const string Variants = "CATALOG/VARIANTS";
     private readonly Dictionary<string, byte[]> files = new();
-    private readonly List<string> folders = new();
+    private readonly Dictionary<string, Dictionary<string, byte[]>> folders = new();   // 문서 폴더 → 처음 쓰기 전 파일(폴더 기준 상대 경로 → 내용)
     private readonly HashSet<string> before = Assets();
 
     private static HashSet<string> Assets() => new(AssetDatabase.FindAssets("t:ScriptableObject", new[] { "Assets/SOData", "Assets/Resources" }));
@@ -98,21 +99,36 @@ internal sealed class ProjectDataBakeFixture : IDisposable
     {
         string folder = Path.Combine(ProjectContentStore.Root, document);
         string path = Path.Combine(folder, name);
+        if (!folders.ContainsKey(folder))
+            folders[folder] = Directory.Exists(folder)
+                ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath(folder, f), f => File.ReadAllBytes(f))
+                : new Dictionary<string, byte[]>();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        if (!folders.Contains(folder)) folders.Add(folder);
         File.WriteAllText(path, json.ToString().Replace("\r\n", "\n") + "\n");
         return document;
     }
     public void Dispose()
     {
-        foreach (string guid in Assets().Except(before)) AssetDatabase.DeleteAsset(AssetDatabase.GUIDToAssetPath(guid));
-        foreach (var file in files) { File.WriteAllBytes(file.Key, file.Value); AssetDatabase.ImportAsset(file.Key, ImportAssetOptions.ForceUpdate); }
-        string root = Path.GetFullPath(ProjectContentStore.Root);
-        foreach (string folder in folders)
+        try
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
-            for (var up = Directory.GetParent(folder); up != null && up.FullName.Length > root.Length && up.Exists && !up.EnumerateFileSystemInfos().Any(); up = up.Parent)
-                up.Delete();
+            foreach (string guid in Assets().Except(before)) AssetDatabase.DeleteAsset(AssetDatabase.GUIDToAssetPath(guid));
+            foreach (var file in files) { File.WriteAllBytes(file.Key, file.Value); AssetDatabase.ImportAsset(file.Key, ImportAssetOptions.ForceUpdate); }
+        }
+        finally
+        {
+            string root = Path.GetFullPath(ProjectContentStore.Root);
+            foreach (var (folder, saved) in folders)
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                foreach (var file in saved)
+                {
+                    string path = Path.Combine(folder, file.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllBytes(path, file.Value);
+                }
+                for (var up = Directory.GetParent(folder); up != null && up.FullName.Length > root.Length && up.Exists && !up.EnumerateFileSystemInfos().Any(); up = up.Parent)
+                    up.Delete();
+            }
         }
     }
 }
@@ -124,6 +140,7 @@ public static class ProjectDataBakeCheck
     {
         Require(Application.isBatchMode && Application.companyName == "NecromanderVerification", "Run in the isolated verification project.");
         GitGuard();
+        var data = DataFiles();
         using (var fixture = new ProjectDataBakeFixture())
         {
             var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
@@ -176,8 +193,16 @@ public static class ProjectDataBakeCheck
         Equipment();
         Presentation();
         Sounds();
+        var after = DataFiles();
+        var changed = data.Keys.Union(after.Keys).Where(k => !data.TryGetValue(k, out var was) || !after.TryGetValue(k, out var now) || was != now)
+            .OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        Require(changed.Length == 0, "the fixtures restore every DATA file they wrote or the bake removed: " + string.Join(", ", changed.Take(10)));
         Debug.Log("[ProjectDataBakeCheck] PASS");
     }
+
+    // DATA 폴더의 모든 파일(DATA 기준 상대 경로 → 내용). 검사 전후를 비교해 픽스처가 제작실이 저장한 문서까지 되살렸는지 본다.
+    private static Dictionary<string, string> DataFiles() => Directory.EnumerateFiles(ProjectContentStore.Root, "*", SearchOption.AllDirectories)
+        .ToDictionary(f => Path.GetRelativePath(ProjectContentStore.Root, f).Replace('\\', '/'), f => File.ReadAllText(f), StringComparer.Ordinal);
 
     // 소리 프로필 굽기(P6 명세 11장 (b)): 전사 그림의 프로필을 복제한 변형에 새 소리(맞았을 때, 음원 A)를 LISTS로 더하고, 전사 소환수가
     // soundProfile로 그 변형을 가리키며, UI 소리 설정에 창 원소(uiName "QA")를 더한다. 소환수만 굽기는 거부, 함께 구우면 프로필 폴더에 새 에셋이 생긴다.
@@ -343,14 +368,17 @@ public static class ProjectDataBakeCheck
         fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand, ["comboMultipliers/z"] = "2" });
         var marionetteItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == marionetteDoc);
         var changes = marionetteItem?.changes ?? new List<string>();
-        Require(marionetteItem != null && marionetteItem.error == null && changes.Contains("패시브 추가 1개 · " + nameof(EquipmentTriggerBuffPassive)) &&
+        // 제작실이 저장해 둔 마리오네트 문서에 새 행이 있으면 추가 줄은 '패시브 추가 N개 · …' 한 줄로 묶인다.
+        Require(marionetteItem != null && marionetteItem.error == null &&
+            changes.Any(c => c.StartsWith("패시브 추가 ", StringComparison.Ordinal) && c.Contains(nameof(EquipmentTriggerBuffPassive))) &&
             changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): ViperHand → " + hand)) &&
             changes.Any(c => c.Contains("(comboMultipliers/z): 1.5 → 2")),
             "(b) preview shows the passive rows, the hand and the third-hit multiplier: " + (marionetteItem?.error ?? string.Join(" | ", changes)));
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { marionetteDoc }, requireCleanGit: false));
-        Require(marionette.passives.Count == 2 && marionette.passives[0] is EquipmentStatPassive && marionette.passives[0].id == keep &&
-            marionette.passives[1] is EquipmentTriggerBuffPassive trigger && trigger.id == row && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
-            File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row), "(b) the .asset passives are the kept stat row and the new trigger buff (+30%)");
+        Require(marionette.passives.Any(p => p is EquipmentStatPassive && p.id == keep) && marionette.passives.All(p => p?.id != gone) &&
+            marionette.passives.FirstOrDefault(p => p?.id == row) is EquipmentTriggerBuffPassive trigger && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
+            File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row),
+            "(b) the .asset passives keep the stat row, drop " + gone + " and add the new trigger buff (+30%): " + string.Join(", ", marionette.passives.Select(p => p?.GetType().Name + " " + p?.id)));
         Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, 2f) && Mathf.Approximately(marionette.comboMultipliers.x, 1f),
             "(b) the .asset hand is the ViperSC override and the third-hit multiplier is 2");
         string marionetteFolder = Path.Combine(ProjectContentStore.Root, marionetteDoc);

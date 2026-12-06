@@ -628,7 +628,7 @@ public class DialogueUI : Singleton<DialogueUI>
     private void SetPlayerInputBlocked(bool blocked)
     {
         var pc = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (pc != null) pc.SetInputBlocked(blocked);
+        if (pc != null) pc.SetInputBlocked(blocked, PlayerController.InputBlockOwner.Dialogue);
     }
 
 #if UNITY_EDITOR

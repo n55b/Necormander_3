@@ -37,6 +37,9 @@ public sealed partial class RoomWorkshopWindow
     internal void CheckLayer(int value) => SetLayer(value);
     internal void CheckTurn(int mode) => TransformStamp(mode);
     internal void CheckPlay() { playWarned = true; Play(); }
+    // 시험 관문 점검: 복구 파일이 없는 Title 페이지 하나(번역 새 키 입력 중)를 DATA에 쓰지 않고 미저장으로 만든다.
+    internal void CheckDirtyTitle(bool on) => creatingTranslation = on;
+    internal bool CheckTitleDirty => pages.Any(p => p.Title != null && p.Dirty());
 
     internal void CheckScatter(bool on, IEnumerable<int> chosen, int density, int spacing)
     {
@@ -94,6 +97,14 @@ public sealed partial class RoomWorkshopWindow
     }
 
     internal void CheckShowList() => Draw(Page.Desk);
+    // 실패한 콘텐츠 검사 단계 뒤(WorkshopSelfCheck.Recover): 떠 있는 확인 모달·고르기 창, Title 페이지(플레이어 수치 등), 콘텐츠 초안과 그 복구 파일을 비운다.
+    // 남겨 두면 다음 단계의 F6이 시험 관문 모달에 막히거나 Esc가 모달을 닫는다.
+    internal void CheckResetContent()
+    {
+        WorkshopUI.CloseOverlay();
+        pendingConfirm = null; trialGate = false; armedRevert = null;
+        ResetPages(); DraftStore.Discard();
+    }
 
     internal RawImage CheckViewport => viewport != null ? viewport.GetComponent<RawImage>() : null;
     internal TMPro.TMP_InputField CheckNameField => nameField;
@@ -311,6 +322,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return LinkChecks();
         yield return ComparisonChecks();
         yield return PassageChecks();
+        yield return TrialGateChecks();
         yield return TrialChecks();
         yield return HintChecks();
         yield return HelpChecks();
@@ -1258,6 +1270,42 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         yield return Pause(1.5f);
     }
 
+    // 시험 관문: 복구 파일이 없는 Title 페이지(번역 새 키 입력 중)가 미저장이면 F6이 씬을 바꾸지 않고 묻는다. [취소]는 시험하지 않고 편집을 남기고,
+    // [버리고 시험]은 그 페이지만 비운 뒤 시험한다. 시험이 시작되면(관문이 없던 옛 동작 포함) 편집기로 돌아와 TrialChecks를 잇는다.
+    private IEnumerator TrialGateChecks()
+    {
+        WorkshopTrial.WalkMode = true;
+        Window.CheckDirtyTitle(true);
+        Window.CheckPlay();
+        bool asked = !WorkshopTrial.Active;
+        Run("시험 관문 · Title 미저장 + F6이 묻고 [취소]는 시험하지 않음", () =>
+        {
+            if (!asked) return "묻지 않고 시험을 시작했습니다(저장하지 않은 UI·보상 번역 편집이 창과 함께 사라집니다).";
+            if (Window.CheckButton("확인/버리고 시험") == null || ProjectContentStore.Authoring && Window.CheckButton("확인/저장 후 시험") == null)
+                return "관문에 [저장 후 시험]·[버리고 시험]이 없습니다.";
+            Window.CheckButton("확인/취소")?.onClick.Invoke();
+            if (WorkshopTrial.Active) return "[취소]했는데 시험이 시작됐습니다.";
+            return Window.CheckTitleDirty ? null : "[취소]했는데 편집이 사라졌습니다.";
+        });
+        if (asked)
+        {
+            Window.CheckPlay();
+            Window.CheckButton("확인/버리고 시험")?.onClick.Invoke();
+            Run("시험 관문 · [버리고 시험]은 그 편집만 버리고 시험", () =>
+                !WorkshopTrial.Active ? "[버리고 시험]을 눌렀는데 시험이 시작되지 않았습니다 · " + Window.CheckNotice :
+                Window.CheckTitleDirty ? "시험을 시작했는데 편집이 남았습니다." : null);
+        }
+        var window = Window;
+        if (window != null) window.CheckDirtyTitle(false);   // 시험 씬으로 바뀌는 중이면 창이 이미 없을 수 있다
+        if (!WorkshopTrial.Active) yield break;
+        yield return Until(InTrial, 40);
+        var marker = new GameObject("Self check scene marker");
+        WorkshopTrial.Open();
+        yield return Until(() => marker == null, 30);
+        yield return Until(() => Window != null && Window.CheckPreview != null, 30);
+        yield return Pause(.5f);
+    }
+
     private IEnumerator TrialChecks()
     {
         WorkshopTrial.WalkMode = true;
@@ -1563,6 +1611,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         stack.Push(body);
         float end = Time.realtimeSinceStartup + seconds;
         string failure = null;
+        var data = DataFiles();
         while (stack.Count > 0)
         {
             object current;
@@ -1576,7 +1625,64 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (current is IEnumerator nested) stack.Push(nested); else yield return current;
         }
         foreach (var open in stack) (open as IDisposable)?.Dispose();
-        if (failure == null) Pass(name, ""); else Fail(name, failure);
+        if (failure == null) { Pass(name, ""); yield break; }
+        Fail(name, failure);
+        yield return Recover(data);
+    }
+    // A content check that throws skips its own cleanup and can stop anywhere: in a trial, under the trial gate modal, with unsaved
+    // Title pages and drafts, or between the files of one save (a journal left in Library/ProjectContent). Each stage must start from the
+    // same state as the first one, so a failed stage is undone here: back to the workshop, window and drafts cleared, DATA as before the stage
+    // (new content in CATALOG/VARIANTS included, which -Suite ProjectContent would otherwise refuse to bake) and no pending journal.
+    private IEnumerator Recover((Dictionary<string, byte[]> files, HashSet<string> folders) before)
+    {
+        if (WorkshopTrial.Active || SceneManager.GetActiveScene().name != WorkshopTrial.SceneName)
+        {
+            yield return Until(() => !UnityNote.SceneLoader.IsLoading, 60);
+            WorkshopTrial.Open();
+        }
+        yield return Until(() => SceneManager.GetActiveScene().name == WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading && Window != null, 60);
+        yield return null; yield return null;
+        var window = Window;
+        if (window == null) { Fail("콘텐츠 · 복구", "실패한 단계 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
+        window.CheckResetContent();
+        var restored = RestoreData(before);
+        string journals = Path.Combine(ProjectDataConnection.Checkout, "Library", "ProjectContent");
+        var pending = Directory.Exists(journals) ? Directory.GetFiles(journals, "pending.json", SearchOption.AllDirectories) : Array.Empty<string>();
+        foreach (string journal in pending) File.Delete(journal);
+        ProjectParameterBindings.ReloadCheckout();
+        window.CheckFinish();
+        window.CheckShowList();
+        yield return null; yield return null;
+        if (restored.Length + pending.Length > 0)
+            Debug.LogWarning("[자동 점검] 실패한 단계 전으로 DATA를 되돌렸습니다: " + string.Join(", ", restored.Concat(pending.Select(p => Path.GetRelativePath(journals, p)))));
+    }
+    // DATA의 파일(DATA 기준 상대 경로 → 내용)과 폴더. 단계마다 시작 전에 찍는다.
+    private static (Dictionary<string, byte[]> files, HashSet<string> folders) DataFiles()
+    {
+        string root = ProjectContentStore.Root;
+        if (!Directory.Exists(root)) return (new Dictionary<string, byte[]>(), new HashSet<string>());
+        return (Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath(root, f), File.ReadAllBytes),
+            Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).Select(d => Path.GetRelativePath(root, d)).ToHashSet());
+    }
+    // 바뀐 파일은 쓰고, 새 파일과 단계가 만든 폴더는 지운다. 되돌린 파일 목록을 돌려준다.
+    private static string[] RestoreData((Dictionary<string, byte[]> files, HashSet<string> folders) before)
+    {
+        string root = ProjectContentStore.Root;
+        var now = DataFiles();
+        var changed = now.files.Keys.Union(before.files.Keys)
+            .Where(k => !before.files.TryGetValue(k, out var was) || !now.files.TryGetValue(k, out var is_) || !was.SequenceEqual(is_)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        foreach (string file in changed)
+        {
+            string path = Path.Combine(root, file);
+            if (before.files.TryGetValue(file, out var bytes)) { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, bytes); }
+            else File.Delete(path);
+        }
+        foreach (string folder in now.folders.Except(before.folders).OrderByDescending(f => f.Length))
+        {
+            string path = Path.Combine(root, folder);
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path);
+        }
+        return changed;
     }
 
     // ---------- finish ----------

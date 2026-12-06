@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using Object = UnityEngine.Object;
 
 /// <summary>실제 코루틴 중단을 검사한다. 씬/프리팹/저장 데이터는 저장하지 않는다.</summary>
@@ -93,7 +95,18 @@ public static class EliteTelegraphCleanupCheck
             var pending = (GameObject)Call(brain, "CreateFallbackRing", Color.red);
             brain.Init(entity);
             Check(!pending.activeSelf, "reinitialization cleans remaining markers");
+
+            // 끊긴 RunSpecialPattern 은 finally 를 실행하지 않는다. 특수 간격은 취소 경로가 다시 세야 한다.
+            var scheduler = (BossActionScheduler)typeof(EliteChargerAIPatternSO).GetField("_scheduler", Private).GetValue(brain);
+            SetField(scheduler, "_basicPhaseStart", Time.time - 100f);
+            var special = entity.StartCoroutine((IEnumerator)Call(brain, "RunSpecialPattern", entity, 1));
+            typeof(EliteChargerAIPatternSO).GetField("_specialPatternCoroutine", Private).SetValue(brain, special);
+            entity.CancelAttack();
+            Check(!entity.IsAttacking && !scheduler.ShouldTriggerSpecial(Time.time, 1f),
+                "a cancelled special pattern restarts the special interval");
+
             VerifySpecialPriority(entity);
+            VerifyEnemyRecovery();
             var last = (GameObject)Call(brain, "CreateFallbackRing", Color.red);
             Object.DestroyImmediate(brain);
             brain = null;
@@ -151,6 +164,113 @@ public static class EliteTelegraphCleanupCheck
             Object.DestroyImmediate(brain);
         }
     }
+
+    /// <summary>
+    /// 공격이 끊긴 일반 적이 다시 움직이고, 얼린 적이 때리지 않고, 원거리 적이 사격 뒤 물러나는지
+    /// 실제 NavMesh(2D 평면, 10x10)와 에이전트로 본다. 검사가 Update·OnFollow 를 직접 부르고 프레임은 진행하지 않는다.
+    /// </summary>
+    private static void VerifyEnemyRecovery()
+    {
+        var origin = new Vector3(5000f, 5000f, 0f);
+        var sources = new List<NavMeshBuildSource> {
+            new NavMeshBuildSource { shape = NavMeshBuildSourceShape.Box, size = new Vector3(10f, .1f, 10f),
+                transform = Matrix4x4.TRS(new Vector3(0f, -.05f, 0f), Quaternion.identity, Vector3.one), area = 0 } };
+        var data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByIndex(0), sources,
+            new Bounds(Vector3.zero, new Vector3(20f, 20f, 20f)), Vector3.zero, Quaternion.identity);
+        Check(data != null, "test NavMesh builds");
+        var navMesh = NavMesh.AddNavMeshData(data, origin, Quaternion.Euler(-90f, 0f, 0f));
+        var spawned = new List<Object>();
+        try
+        {
+            // 돌진 중 피격: 돌진이 끈 에이전트를 취소 경로가 다시 켠다.
+            var charger = ScriptableObject.CreateInstance<ChargerAIPatternSO>();
+            spawned.Add(charger);
+            SetField(charger, "windupTime", 0f); // 조준 없이 첫 프레임에 돌진한다
+            SetField(charger, "showHeadIndicator", false);
+            var dasher = SpawnEnemy("Charger cancel test", origin + Vector3.left * 2f, charger, spawned);
+            var dashAgent = dasher.GetComponent<NavMeshAgent>();
+            Check(dashAgent.isOnNavMesh, "test agent stands on the NavMesh");
+            dasher.ActiveAttackCoroutine = dasher.StartCoroutine((IEnumerator)Call(charger, "AttackRoutine", dasher));
+            Check(dasher.IsAttacking && !dashAgent.enabled, "a charge turns its agent off");
+            dasher.CancelAttack();
+            Check(dashAgent.enabled && dashAgent.isOnNavMesh && !dashAgent.isStopped
+                && dasher.GetComponent<Rigidbody2D>().linearVelocity == Vector2.zero,
+                "a charge cancelled by a hit re-enables the agent and stops the slide");
+            dasher.ApplyKnockback(Vector2.right);
+            Check(!dashAgent.enabled, "knockback keeps the agent off until it ends");
+            dasher.CancelAttack();
+            Check(!dashAgent.enabled, "a cancel during knockback leaves the agent to the knockback timer");
+
+            // 경직 없이 건 빙결: 선딜 중인 공격이 끊겨 타격이 나가지 않는다.
+            var melee = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+            spawned.Add(melee);
+            var frozen = SpawnEnemy("Freeze cancel test", origin + Vector3.up * 2f, melee, spawned);
+            frozen.IsAttacking = true;
+            frozen.ActiveAttackCoroutine = frozen.StartCoroutine((IEnumerator)Call(melee, "AttackRoutine", frozen));
+            frozen.Stats.Status.ApplyStatus(StatusType.Freeze, 1f);
+            Check(frozen.IsAttacking && frozen.Stats.Status.IsActionBlocked, "freeze lands during the windup");
+            Call(frozen, "Update");
+            Check(!frozen.IsAttacking && frozen.ActiveAttackCoroutine == null,
+                "freezing an enemy during its windup cancels the attack so it deals no damage");
+
+            // 원거리 적: 추격 경로가 남은 채 사격하면 그 경로를 후퇴로 읽지 않고 물러난다.
+            var ranged = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+            spawned.Add(ranged);
+            SetField(ranged, "rangedFleeThreshold", 0f); // 사거리와 무관하게 원거리 규칙을 쓴다
+            var archer = SpawnEnemy("Ranged retreat test", origin, ranged, spawned);
+            var archerAgent = archer.GetComponent<NavMeshAgent>();
+            var target = new GameObject("Ranged retreat target");
+            spawned.Add(target);
+            target.transform.position = origin + Vector3.right * 2f;
+            archer.Target = target.transform;
+            archer.AtkTimer = archer.Stats.AttackInterval;
+            Call(ranged, "OnFollow", archer);
+            Check(Vector2.Distance(archerAgent.destination, target.transform.position) < .1f, "a loaded ranged enemy chases the player");
+            archer.AtkTimer = 0f; // 방금 쐈다
+            Call(ranged, "OnFollow", archer);
+            // 판정은 브레인 상태로 본다: 후퇴를 시작하면 추격 경로 표시(_chasePathTarget)를 지운다. 옛 코드는 남은 추격 경로를
+            // 후퇴 진행으로 읽어(ContinueRetreat) 표시가 남는다. agent.destination 은 같은 프레임의 경로 요청 처리 시점에 따라 달라 쓰지 않는다.
+            Check(ranged.GetType().GetField("_chasePathTarget", Private).GetValue(ranged) == null,
+                "a ranged enemy that just fired retreats instead of finishing its chase path (destination " + archerAgent.destination + ")");
+
+            // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
+            SetField(archer.Stats.Health, "isDead", true);
+            archer.enabled = true;
+            bool runs = (bool)Call(archer, "CanExecuteAI");
+            archer.enabled = false;
+            Check(!runs, "a dead enemy never runs its brain");
+            archerAgent.enabled = false;
+            archer.CancelAttack();
+            Check(!archerAgent.enabled, "a dead enemy's agent stays off when its attack is cancelled");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+            navMesh.Remove();
+            Object.DestroyImmediate(data);
+        }
+    }
+
+    private static EnemyController SpawnEnemy(string name, Vector3 position, AIPatternSO brain, List<Object> spawned)
+    {
+        var go = new GameObject(name);
+        spawned.Add(go);
+        go.transform.position = position;
+        go.AddComponent<Rigidbody2D>().gravityScale = 0f;
+        go.AddComponent<NavMeshAgent>(); // BaseEntity.Awake 가 찾도록 먼저 붙인다
+        // 프리팹은 setDoneActions 를 직렬화해 두지만 AddComponent 는 null 로 둔다. BaseEntity.Awake 의 Setup 이 이것을 부른다.
+        SetField(go.AddComponent<CharacterStat>(), "setDoneActions", new UnityEngine.Events.UnityEvent());
+        var entity = go.AddComponent<EnemyController>();
+        entity.enabled = false; // 검사가 Update 를 직접 부른다
+        typeof(BaseEntity).GetField("_runtimeBrain", Private).SetValue(entity, brain);
+        // Awake 예외는 AddComponent 가 삼킨다. 반쯤 초기화된 적(_agent 없음)으로 검사가 이어지지 않게 여기서 멈춘다.
+        Check(entity.NavAgent != null && entity.Stats.Status != null && entity.Stats.Health != null, name + " initializes like a spawned enemy");
+        return entity;
+    }
+
+    private static void SetField(object target, string name, object value)
+        => target.GetType().GetField(name, Private).SetValue(target, value);
 
     private static object Call(object target, string method, params object[] args)
         => target.GetType().GetMethod(method, Private).Invoke(target, args);

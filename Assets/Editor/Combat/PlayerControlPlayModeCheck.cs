@@ -180,6 +180,9 @@ public static class PlayerControlPlayModeCheck
             while (Time.unscaledTime < releaseDeadline) yield return null;
             Require(swings.Count == afterRelease, "released attack does not repeat");
 
+            var overlap = VerifyHitDashOverlap(player, dodge, Keys);
+            while (overlap.MoveNext()) yield return overlap.Current;
+
             var target = GameObject.Find("Enemy Scarecrow");
             Require(target != null, "village scarecrow exists");
             var health = target.GetComponentInChildren<CharacterHealth>();
@@ -258,6 +261,59 @@ public static class PlayerControlPlayModeCheck
             Require(Vector2.Distance(aim,raw)<.0001f && step==Vector2.zero,"aim does not pull through a wall");
         }
         finally { UnityEngine.Object.Destroy(target); UnityEngine.Object.Destroy(wall); }
+    }
+
+    // 피격 무적(깜빡임)과 대쉬 무적은 서로를 끄지 않는다. 둘 중 늦게 끝나는 쪽까지 무적이 이어진다.
+    private static IEnumerator VerifyHitDashOverlap(PlayerController player, MeleeDodgeController dodge, Action<Key[]> keys)
+    {
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hitFrames = typeof(PlayerController).GetField("_invincibilityCoroutine", Private);
+        var hitStart = typeof(PlayerController).GetMethod("HandleDamageTaken", Private);
+        var duration = typeof(PlayerController).GetField("invincibilityDuration", Private);
+        var charges = typeof(MeleeDodgeController).GetField("_currentCharges", Private);
+        var health = player.Stat.Health;
+        float hp = health.CurHP;
+        object savedDuration = duration.GetValue(player);
+        void Dash()
+        {
+            charges.SetValue(dodge, dodge.MaxCharges);
+            keys(new[] { Key.LeftShift });
+            keys(Array.Empty<Key>());
+        }
+        try
+        {
+            var wait = Until(() => !player.IsDashing && !health.Invincible, "player is vulnerable before the hit/dash overlap");
+            while (wait.MoveNext()) yield return wait.Current;
+
+            // 피격 → 대쉬: 대쉬가 먼저 끝나도 남은 피격 무적은 유지된다.
+            health.TakeDamage(new DamageInfo(1f, DamageType.Fixed));
+            Require(hitFrames.GetValue(player) != null && health.Invincible, "a hit starts the i-frame blink");
+            Dash();
+            Require(player.IsDashing, "Shift dashes during the hit i-frames");
+            wait = Until(() => !player.IsDashing, "dash during the hit i-frames ends");
+            while (wait.MoveNext()) yield return wait.Current;
+            Require(hitFrames.GetValue(player) != null && health.Invincible,
+                $"dash ending keeps the remaining hit i-frames: invincible={health.Invincible}");
+            wait = Until(() => hitFrames.GetValue(player) == null, "hit i-frames end");
+            while (wait.MoveNext()) yield return wait.Current;
+            Require(!health.Invincible, "invulnerability ends with the later owner (hit)");
+
+            // 대쉬 → 피격 무적 종료: 지속 0의 피격 무적은 즉시 끝난다. 대쉬 무적은 남아야 한다.
+            duration.SetValue(player, 0f);
+            Dash();
+            Require(player.IsDashing, "Shift starts the dash");
+            hitStart.Invoke(player, new object[] { 1f });
+            Require(player.IsDashing && health.Invincible,
+                $"hit i-frames ending mid-dash keep the dash invulnerability: invincible={health.Invincible}");
+            wait = Until(() => !player.IsDashing, "dash ends");
+            while (wait.MoveNext()) yield return wait.Current;
+            Require(!health.Invincible, "invulnerability ends with the later owner (dash)");
+        }
+        finally
+        {
+            duration.SetValue(player, savedDuration);
+            if (health.CurHP < hp) health.Heal(hp - health.CurHP);
+        }
     }
 
     private static IEnumerator Until(Func<bool> condition, string label)

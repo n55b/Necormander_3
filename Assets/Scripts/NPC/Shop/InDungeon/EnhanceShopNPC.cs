@@ -25,7 +25,8 @@ public class EnhanceShopNPC : NPCBase
     private Tooltip _tooltip;
     private EquipmentInventoryManager observedInventory;
 
-    private bool UnlimitedEnhancements => GameManager.Instance != null && GameManager.Instance.testMode_UnlimitedShopEnhancements;
+    // 배포판(비개발 빌드)은 씬 값과 무관하게 상점당 1회다.
+    private bool UnlimitedEnhancements => Debug.isDebugBuild && GameManager.Instance != null && GameManager.Instance.testMode_UnlimitedShopEnhancements;
     private bool UpgradeLimitReached => _used && !UnlimitedEnhancements;
 
     public override string InteractionPrompt => EquippedOrNull()?.baseData == null ? "장비 없음" :

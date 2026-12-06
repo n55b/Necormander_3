@@ -54,7 +54,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
         var player = GameManager.Instance?.PLAYERCONTROLLER;
         if (player == null || player.IsInputBlocked || UnityNote.SceneLoader.IsLoading ||
             DialogueUI.Instance != null && DialogueUI.Instance.IsPlaying) return;
-        player.SetInputBlocked(true);
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Workshop);
         heldInput = true;
         Draw();
     }
@@ -167,7 +167,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
     {
         placing=false;
         if (panel!=null) { panel.gameObject.SetActive(false); Destroy(panel.gameObject); panel=null; }
-        if (heldInput) GameManager.Instance?.PLAYERCONTROLLER?.SetInputBlocked(false);
+        if (heldInput) GameManager.Instance?.PLAYERCONTROLLER?.SetInputBlocked(false, PlayerController.InputBlockOwner.Workshop);
         heldInput=false;
     }
 

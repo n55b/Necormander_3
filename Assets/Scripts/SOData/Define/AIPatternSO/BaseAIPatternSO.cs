@@ -74,7 +74,9 @@ public class BaseAIPatternSO : AIPatternSO
             && entity.AtkTimer < stats.AttackInterval;
         bool withinRetreatRange = rangedCooldown
             && Vector2.Distance(entity.transform.position, target.position) <= fleeTriggerDistance;
-        bool retreatPathFinished = withinRetreatRange && !agent.pathPending && agent.remainingDistance < fleeArrivalDistance;
+        // 사격 직후 남은 경로는 추격 경로다(_chasePathTarget). 그 남은 거리를 후퇴 진행으로 읽지 않고 곧바로 후퇴를 시작한다.
+        bool retreatPathFinished = withinRetreatRange
+            && (_chasePathTarget != null || (!agent.pathPending && agent.remainingDistance < fleeArrivalDistance));
 
         EnemyFollowAction action = EnemyAIDecisions.Follow(rangedCooldown, withinRetreatRange, retreatPathFinished);
         if (action == EnemyFollowAction.Wait)
@@ -161,7 +163,7 @@ public class BaseAIPatternSO : AIPatternSO
         entity.HasFiredAttackEndEvent = false;
 
         bool hasAnimator = entity.Animator != null && entity.Animator.runtimeAnimatorController != null;
-        float windupTime = fallbackAttackWindup; // 기본 선딜레이 fallback (0.6f -> 1.0f 증가)
+        float windupTime = fallbackAttackWindup; // 초. 예고 히트박스 startDelay 와 실제 타격 대기가 함께 쓴다.
 
         if (hasAnimator) 
         {
@@ -169,7 +171,8 @@ public class BaseAIPatternSO : AIPatternSO
             ReadAttackClip(entity.Animator.runtimeAnimatorController);
             float animLength = attackLength;
 
-            // 여유를 위해 공격 간격의 90% 시간 안에 애니메이션이 끝나도록 배속을 조절합니다.
+            // 공격 간격(AttackInterval)의 attackAnimationIntervalRatio 안에 모션이 끝나도록 배속을 올린다.
+            // AtkTimer 는 공격 중 멈추므로 실제 주기는 모션 길이 + AttackInterval 이다(AIPatternSO.Execute 주석).
             float targetDuration = entity.Stats.AttackInterval * Mathf.Clamp(attackAnimationIntervalRatio, 0.01f, 1f);
             if (animLength > targetDuration && targetDuration > 0)
             {
@@ -198,8 +201,8 @@ public class BaseAIPatternSO : AIPatternSO
         // [1] Windup (선딜레이)
         if (hasHitEvent)
         {
-            // 애니메이션 이벤트(OnHitEvent)가 올 때까지 대기 (최대 2초 타임아웃 방어코드)
-            float timeout = 2.0f;
+            // 애니메이션 이벤트(OnHitEvent)를 기다린다. 이벤트가 끝내 안 오면 예고가 다 찬 뒤 0.5초에 타격한다.
+            float timeout = windupTime + 0.5f;
             while (!entity.HasFiredHitEvent && timeout > 0f)
             {
                 timeout -= Time.deltaTime;
@@ -209,8 +212,8 @@ public class BaseAIPatternSO : AIPatternSO
         }
         else
         {
-            // Fallback: 이벤트가 없거나 애니메이터가 없을 경우 임시 시간 대기
-            float timeout = 1.0f; // 0.6f -> 1.0f 증가
+            // 이벤트가 없거나 애니메이터가 없으면 예고가 다 차는 시각(windupTime)에 타격한다.
+            float timeout = windupTime;
             while (timeout > 0f)
             {
                 timeout -= Time.deltaTime;

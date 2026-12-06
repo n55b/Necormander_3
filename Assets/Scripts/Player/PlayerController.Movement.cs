@@ -23,7 +23,7 @@ public partial class PlayerController
     {
         if (stat != null && stat.IsDead) return;
         if (!canChangeState) return; // 공격/대시의 모션과 재생 속도는 해당 행동이 소유한다.
-        bool blocked = _inputBlocked || IsGameplayPaused || IsCCed;
+        bool blocked = IsInputBlocked || IsGameplayPaused || IsCCed;
         Vector2 input = blocked ? Vector2.zero : moveInput;
         bool moving = !blocked && (input.sqrMagnitude > PlayerLocomotion.InputDeadZoneSquared || _locomotion.Direction.sqrMagnitude >= PlayerLocomotion.StopThresholdSquared);
         if (visualSquash != null)
@@ -52,7 +52,7 @@ public partial class PlayerController
     {
         StopAttackDash();
         StopLocomotion();
-        if (_inputBlocked || IsGameplayPaused || IsCCed || (stat != null && stat.IsDead)) return;
+        if (IsInputBlocked || IsGameplayPaused || IsCCed || (stat != null && stat.IsDead)) return;
         visualSquash?.PlayLand();
         ResetLocomotion(Vector2.ClampMagnitude(moveInput, 1f));
         if (_rb != null && stat != null) _rb.linearVelocity = _locomotion.Direction * stat.MOVESPEED * SpeedMultiplier * roomWalkScale;
@@ -105,7 +105,7 @@ public partial class PlayerController
 
     internal bool ReactToHit(Vector2 direction)
     {
-        if (_rb == null || IsDashing || _inputBlocked) return false;
+        if (_rb == null || IsDashing || IsInputBlocked) return false;
         if (_melee != null && _melee.IsAttacking) _melee.CancelPlayerAttack();
         hurtDirection = direction.normalized;
         hurtTime = HurtTravelTime;
@@ -118,7 +118,7 @@ public partial class PlayerController
     {
         // 걷기 밖의 분기(피격 밀림·공격 한 걸음·대시)에서도 흘러야 그 뒤 걷기에 남지 않는다.
         if (cornerStepTime > 0f) cornerStepTime -= Time.fixedDeltaTime;
-        if (_inputBlocked || stat == null || stat.Health == null || stat.Health.IsDead)
+        if (IsInputBlocked || stat == null || stat.Health == null || stat.Health.IsDead)
         {
             StopLocomotion();
             return;
@@ -314,7 +314,7 @@ public partial class PlayerController
 
     public bool ApplyAttackDash(Vector2 direction, float forceMultiplier = 1.0f)
     {
-        if (_rb == null || _inputBlocked || (stat != null && stat.IsDead) || IsDashing ||
+        if (_rb == null || IsInputBlocked || (stat != null && stat.IsDead) || IsDashing ||
             direction.sqrMagnitude <= .001f || attackDashDuration <= 0f ||
             attackDashSpeed <= 0f || forceMultiplier <= 0f) return false;
 

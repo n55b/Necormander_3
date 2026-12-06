@@ -61,7 +61,8 @@ public partial class MeleeCombatController
 
     private void ExecuteMeleeAttack()
     {
-        if (PlayerController.IsCombatPointerBlocked)
+        // 일시정지·모달 중의 누름은 남기지 않는다. 버튼을 누른 채 창을 닫아도 다시 눌러야 공격한다.
+        if (PlayerController.IsCombatPointerBlocked || PlayerController.IsGameplayPaused)
         {
             ReleaseAttackInput();
             return;

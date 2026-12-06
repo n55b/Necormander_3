@@ -29,7 +29,9 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
         var output = new GameObject("640 × 360 Presentation", typeof(RectTransform));
         output.AddComponent<PixelArtUpscaleRig>();
         output.AddComponent<WorldSparkField>();
-        output.AddComponent<LightingDebugPanel>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || LEVEL_WORKSHOP
+        output.AddComponent<LightingDebugPanel>(); // F8 조명 조정 패널은 개발·제작판에만 붙는다.
+#endif
     }
 
     private void Awake()

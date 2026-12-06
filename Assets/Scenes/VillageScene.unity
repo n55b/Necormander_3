@@ -32846,7 +32846,7 @@ PrefabInstance:
       objectReference: {fileID: 320471397}
     - target: {fileID: 3438047193681337848, guid: 2852a750e56539d4486ab281aded78e6, type: 3}
       propertyPath: useDebugStartingInventory
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3438047193681337848, guid: 2852a750e56539d4486ab281aded78e6, type: 3}
       propertyPath: debugStartingMinions.Array.size

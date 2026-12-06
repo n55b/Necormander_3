@@ -32,6 +32,7 @@ public class MapUIManager : MonoBehaviour
 
     private void OnMapTogglePressed(InputAction.CallbackContext context)
     {
+        if (UnityNote.SceneLoader.IsLoading) return;
         ToggleFullMap(!IsMapOpen);
     }
     public void ToggleFullMap(bool isOpen)

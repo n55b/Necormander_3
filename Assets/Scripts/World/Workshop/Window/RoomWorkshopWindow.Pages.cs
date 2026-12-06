@@ -64,7 +64,15 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Sound]       =new PageEntry{Draw=DrawSound,Save=SaveSound,Draft=()=>SoundDraft,Trial=StartContentTrial,Keys=SoundKeys,Reset=ResetSound,
             Area=Area.Content,Tab=("사운드",44,"탭/사운드"),Open=()=>OpenSound(null)};
     }
-    private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
+    // 편집 중인 튜토리얼 방 순서는 [순서 적용]·[모두 저장]과 같이 적용한 뒤 저장한다(출구가 맞지 않으면 예외로 순서 편집이 남는다).
+    private void SaveFloorShortcut()
+    {
+        bool route=routeDraft!=null;
+        if(route) floorSettings.ApplyTutorialOrder(routeDraft,catalog);
+        floorSettings.Save(); routeDraft=null;
+        if(route) Draw(page);
+        Say(route ? "출구 연결을 확인하고 순서를 저장했습니다." : "층 설정을 저장했습니다.");
+    }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }
     private void ResetPages(){ foreach(var entry in pages) entry.Reset?.Invoke(); ForgetHistory(); }
 }

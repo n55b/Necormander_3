@@ -34,6 +34,7 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
     private List<EnemyMinionDataSO> _eliteEnemyPool = new List<EnemyMinionDataSO>(); 
     private bool _isBattleActive = false;
     private bool _isSpawnPending = false; // 2.5초 지연 소환 대기 플래그
+    private bool _spawnFailed = false;    // 엘리트 소환 실패 — 재진입해도 다시 시도하지 않는다
     private RoomInstance _cachedRoom;
     private EnemyMinionDataSO _hpBarTargetData; // 상단 체력바에 이름을 띄울 엘리트
 
@@ -114,13 +115,15 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnPlayerEnter(RoomInstance room)
     {
-        if (_isBattleActive || room == null || room.isCleared) return;
+        // 소환이 실패한 방은 클리어되지 않는다. 다시 불려도 문을 닫고 소환을 재시도하지 않는다.
+        if (_isBattleActive || _spawnFailed || room == null || room.isCleared) return;
 
         _cachedRoom = room;
 
         if (SkipEncounterForCurrentFloor)
         {
-            room.MarkCleared();
+            // 보상 상자·포탈은 그대로 나온다. 전투가 없었으므로 클리어 알림(회복·연출)만 뺀다.
+            room.MarkCleared(notify: false);
             Debug.Log($"<color=green>[EliteRoom]</color> Floor {GameManager.Instance.currentFloor}: 전투 없이 즉시 클리어.");
             return;
         }
@@ -146,8 +149,26 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
     private IEnumerator DelayedSpawnElite(RoomInstance room)
     {
         yield return new WaitForSeconds(Mathf.Max(0f, spawnStartDelay)); // 카메라 워프가 안착하는 약 0.5초 동안만 대기 후 스폰
+        // 소환 도중 예외(초주체·보스 체력바 연결 등)가 나도 아래 판정까지는 와야 대기 플래그가 풀린다.
+        try { SpawnEliteOnly(room); }
+        catch (System.Exception e) { Debug.LogException(e, this); }
+
+        // 소환 결과를 확인한 뒤에 클리어 감지를 연다. 0마리로 열면 다음 Update가 클리어로 판정해
+        // 싸우지도 않고 보상 상자와 다음 층 포탈을 내준다. 실패하면 클리어하지 않고 문만 열어 갇히지 않게 한다.
+        if (_activeEnemies.Count == 0)
+        {
+            Debug.LogError("[EliteRoom] 엘리트 소환에 실패해 전투를 시작하지 않습니다. " +
+                           "엘리트 후보(엘리트 목록·이 방의 Forced Elite)와 방 중앙의 NavMesh를 확인하세요.");
+            _isBattleActive = false;
+            _isSpawnPending = false;
+            _spawnFailed = true;
+            room.SetDoorsOpen(true);
+            if (GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
+                GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
+            yield break;
+        }
+
         _isSpawnPending = false; // 지연 해제, 이제부터 Update 감지 가능
-        SpawnEliteOnly(room);
     }
 
     public void OnRoomCleared(RoomInstance room)

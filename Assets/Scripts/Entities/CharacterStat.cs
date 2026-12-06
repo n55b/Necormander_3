@@ -15,7 +15,7 @@ public class CharacterStat : MonoBehaviour
     [SerializeField] private float baseAtk = 10f;
     [Tooltip("마법 공격력. 마법 스킬이 이 값에 계수를 곱한다. 무투파라 기본은 0.")]
     [SerializeField] private float baseMagic = 0f;
-    [Tooltip("공격 속도(회/초). 높을수록 빠르다. 실제 공격 간격이 필요하면 AttackInterval 을 쓸 것.")]
+    [Tooltip("공격 속도(회/초). 높을수록 빠르다. 적은 AttackInterval(1/값 초)을 공격 시작 주기가 아니라 공격이 끝난 뒤 다음 공격까지의 대기로 쓴다.")]
     [SerializeField] private float baseAtkSpd = 1f;
     [Tooltip("방어력(%). 그 자체가 감소율이다. 20 = 20% 감소. 게터에서 75% 로 잘린다.")]
     [SerializeField] private float baseDef = 0f;
@@ -109,7 +109,7 @@ public class CharacterStat : MonoBehaviour
     public float CURHP => (Health != null) ? Health.CurHP : MAXHP;
 
     /// <summary>
-    /// 초당 공격 횟수. 타이머에는 AttackInterval을 사용한다.
+    /// 초당 공격 횟수. 적의 타이머는 AttackInterval(1/ATKSPD)을 공격 시작 주기가 아니라 공격이 끝난 뒤의 대기로 쓴다.
     /// </summary>
     public float ATKSPD
     {

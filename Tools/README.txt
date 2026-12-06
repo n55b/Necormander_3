@@ -2,6 +2,7 @@
 
 Invoke-UnityVerification.ps1
   Assets, Packages, ProjectSettings, ARTIST, DATA를 임시 폴더의 격리 복사본 NecromanderVerification-<RunId>에 미러링한다. 복사본의 Library는 다음 실행이 재사용한다.
+  복사본이 %TEMP% 아래라 저장소 센스가 패키지 파일을 지울 수 있다. 실행 전에 .meta 짝이 빠진 Library/PackageCache 패키지 폴더를 지워 Unity가 다시 풀게 한다.
   검증용 회사명·제품명으로 저장 데이터와 PlayerPrefs를 분리하고 콘솔에 복사본 경로를 출력한다. 모든 스위트 시작 전에 루트 Legacy의 실행 확장자와 .claude/settings.json의 폴더별 읽기 거부를 검사한다.
   예시  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Baseline
   성능  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite Performance

@@ -115,6 +115,8 @@ public partial class GameManager : MonoBehaviour
     // 게임오버 처리 메서드
     public void Gameover()
     {
+        // 메뉴 이탈·층 이동 로딩 중의 사망은 무시한다. 이미 쓴 체크포인트를 지우면 다음 씬이 빈 런으로 열린다.
+        if (UnityNote.SceneLoader.IsLoading) return;
         if (WorkshopTrial.Active && WorkshopTrial.Open()) return;
         StopAllCoroutines(); // 모든 코루틴 정지
         HitStopManager.SetPaused(true, HitStopManager.PauseOwner.GameOver);
@@ -129,12 +131,12 @@ public partial class GameManager : MonoBehaviour
 
     [Header("테스트 옵션")]
     [SerializeField] public bool testMode_DisableAutoBattle = false;
-    [Tooltip("디버그: 같은 상점에서도 장비를 여러 번 강화할 수 있다. 골드 비용, 강화 분기, 최종 단계 제한은 유지한다. 배포 시 꺼둘 것.")]
+    [Tooltip("디버그: 같은 상점에서도 장비를 여러 번 강화할 수 있다. 골드 비용, 강화 분기, 최종 단계 제한은 유지한다. 에디터·개발 빌드에서만 적용되고, 켠 채로는 검증 빌드가 실패한다.")]
     [SerializeField] public bool testMode_UnlimitedShopEnhancements = false;
 
     [Header("층 정보")]
     [SerializeField] public int currentFloor = 1;
-    [Tooltip("0이면 꺼짐. 1 이상이면 던전 첫 진입 시 세이브의 층수를 무시하고 그 층에서 시작한다. " +
+    [Tooltip("0이면 꺼짐. 1 이상이면 에디터·개발 빌드의 던전 첫 진입 시 세이브의 층수를 무시하고 그 층에서 시작한다(켠 채로는 검증 빌드가 실패한다). " +
              "다음 층 포탈로 이동할 때는 이 값을 다시 적용하지 않고 현재 층 + 1로 진행한다. " +
              "MapGenerationData의 Floor Bosses에 등록된 층에서는 보스 방이 포함된 던전을 생성한다.")]
     [SerializeField] public int debugStartFloor = 0;
@@ -205,7 +207,8 @@ public partial class GameManager : MonoBehaviour
             Debug.Log($"<color=green>[GameManager]</color> 층 이동 — Debug Start Floor를 재적용하지 않고 {nextFloor}층으로 진행합니다.");
             return nextFloor;
         }
-        if (debugStartFloor > 0)
+        // 배포판(비개발 빌드)은 프리팹 값과 무관하게 저장 층에서 이어한다.
+        if (Debug.isDebugBuild && debugStartFloor > 0)
         {
             Debug.Log($"<color=yellow>[GameManager]</color> Debug Start Floor — 첫 진입은 {debugStartFloor}층에서 시작합니다.");
             return debugStartFloor;
@@ -336,7 +339,7 @@ public partial class GameManager : MonoBehaviour
         yield return null;
         _loadingProgress = 1f;
         IsPlayerReady = true;
-        if (!UnityNote.SceneLoader.IsLoading) playerController.SetInputBlocked(false);
+        playerController.SetInputBlocked(false);
         Debug.Log("<color=green>[GameManager]</color> All Systems Ready!");
     }
 
@@ -366,6 +369,8 @@ public partial class GameManager : MonoBehaviour
         {
             PixelActorMotion.Attach(playerObj, PixelActorMotion.Actor.Player);
             playerController.SetInputBlocked(true);
+            // 로딩 화면 아래에서 스폰되면 SceneLoader 가 페이드를 걷을 때까지 SceneLoad 차단도 건다.
+            if (UnityNote.SceneLoader.IsLoading) playerController.SetInputBlocked(true, PlayerController.InputBlockOwner.SceneLoad);
 
             // [장비] 로드 시엔 플레이어가 아직 없어서 장비 스탯 패시브가 스킵됐다. 이제 스폰됐으니 재적용.
             if (playerSkillInventoryManager != null)

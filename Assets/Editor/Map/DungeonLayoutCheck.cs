@@ -265,6 +265,9 @@ public static class DungeonLayoutCheck
         PresentationRegressionCheck.SaveFrame(camera.targetTexture,"BossBeforeFinish");
         var info=new DamageInfo(health.MaxHP*8,DamageType.Fixed,player.gameObject,category:DamageCategory.BasicAttack,bypassGuard:true);
         info.feedbackComboFinish=true;
+        // 최종 보스 층의 체크포인트(층 포탈이 쓰는 것과 같은 저장)를 두고, 클리어가 런을 끝내는지 본다.
+        Require(GameManager.Instance.SaveCurrentState() && SaveSystem.SaveExists(),"boss floor checkpoint is written before the finish");
+        int portalsBefore=Object.FindObjectsByType<FloorProceedPortal>(FindObjectsSortMode.None).Length;
         bool confirmed=false;
         void Defeated() => confirmed=true;
         encounter.OnBossCombatClear.AddListener(Defeated);
@@ -287,7 +290,10 @@ public static class DungeonLayoutCheck
                 { PresentationRegressionCheck.SaveFrame(camera.targetTexture,"BossFinisher"); captured=true; }
             }
             Debug.Log($"[DungeonLayoutCheck] Boss encounter took {strikes} finishing strikes across its phases.");
-            Require(confirmed && room.isCleared,"boss finisher reaches encounter clear and reward");
+            Require(confirmed && room.isCleared,"boss finisher reaches encounter clear");
+            Require(!SaveSystem.SaveExists(),"game clear retires the run checkpoint");
+            Require(Object.FindObjectsByType<FloorProceedPortal>(FindObjectsSortMode.None).Length==portalsBefore && HitStopManager.IsPaused,
+                "final boss ends the run with the clear panel only: no next-floor portal, time paused");
         }
         finally {if(encounter!=null) encounter.OnBossCombatClear.RemoveListener(Defeated);}
     }

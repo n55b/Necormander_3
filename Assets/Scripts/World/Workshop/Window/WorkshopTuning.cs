@@ -28,7 +28,10 @@ internal sealed class WorkshopTuning : MonoBehaviour
     private TMP_Text result, live;
     private int tab, playerGroup, logShown=-1;
     private ImpactKind impact;
-    private ProjectPlayerTuning player;
+    // F7 플레이어 값. 다시 시작·사망·다음 층의 새 플레이어(Awake가 디스크 값을 읽는다)에도 다시 쓰도록 시험 동안 정적으로 둔다. 제작실 창이 시작하면(시험 끝) 버린다.
+    private static ProjectPlayerTuning player;
+    internal static void ForgetPlayer()=>player=null;
+    private PlayerController tuned;                  // 이 장면에서 F7 값을 쓴 플레이어
     private float refreshAt;
     private readonly List<Action> refreshers=new();
     internal bool IsOpen=>frame!=null;
@@ -329,8 +332,10 @@ internal sealed class WorkshopTuning : MonoBehaviour
             if(IsOpen && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Save();
         }
         if(IsOpen && Time.unscaledTime>=refreshAt){ refreshAt=Time.unscaledTime+.25f; RefreshLive(); }
+        var body=Player();
+        if(body!=tuned){ tuned=body; if(body!=null && player?.Dirty==true) Safe(()=>player.ApplyTo(body.gameObject)); }   // 새 플레이어에 저장하지 않은 F7 값을 다시 쓴다
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetPreview(){ PreviewCue=null; PreviewStyle=null; }
+    private static void ResetPreview(){ PreviewCue=null; PreviewStyle=null; player=null; }
 }
 #endif

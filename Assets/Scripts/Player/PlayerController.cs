@@ -23,7 +23,7 @@ public partial class PlayerController : MonoBehaviour
 
     [Header("무적 (i-Frame) 설정")]
     [SerializeField] private float invincibilityDuration = 1.0f;
-    [SerializeField] private float invincibilityBlinkInterval = 0.1f;
+    [SerializeField, Min(0.01f)] private float invincibilityBlinkInterval = 0.1f;
 
     [Header("플레이어 상태")]
     [SerializeField] PlayerStates P_State = PlayerStates.Idle;
@@ -62,8 +62,11 @@ public partial class PlayerController : MonoBehaviour
     public void PlayVisualPulse(string pulseName) => visualSquash?.Play(pulseName);
     [SerializeField] PlayerAnimationState currentAnimState;
 
-    private bool _inputBlocked = false; // 맵 생성 중 입력 차단용
-    public bool IsInputBlocked => _inputBlocked;
+    /// <summary>입력을 막는 쪽. 각 소유자는 SetInputBlocked 로 자기 비트만 켜고 끈다.</summary>
+    [Flags]
+    public enum InputBlockOwner { Spawn = 1, SceneLoad = 2, Door = 4, Dialogue = 8, Workshop = 16 }
+    private InputBlockOwner _inputBlockOwners;
+    public bool IsInputBlocked => _inputBlockOwners != 0;
 
     /// <summary>시간 정지와 모달 창의 입력 차단 상태. 정보 오버레이는 포인터 입력에서 별도로 처리한다.</summary>
     public static bool IsGameplayPaused =>
@@ -198,6 +201,7 @@ public partial class PlayerController : MonoBehaviour
             if (stat.Health != null)
             {
                 stat.Health.OnDamageTaken += HandleDamageTaken;
+                stat.Health.OnDeath += HandleDeath;
             }
         }
     }
@@ -209,6 +213,7 @@ public partial class PlayerController : MonoBehaviour
         if (stat != null && stat.Health != null)
         {
             stat.Health.OnDamageTaken -= HandleDamageTaken;
+            stat.Health.OnDeath -= HandleDeath;
         }
     }
 
@@ -228,52 +233,57 @@ public partial class PlayerController : MonoBehaviour
         }
     }
 
+    // 사망 색은 CharacterVisualFeedback.PlayDeathVisual 이 몸통(HitBody)에 칠하므로 몸통 알파는 되돌리지 않는다.
+    private void HandleDeath()
+    {
+        if (_invincibilityCoroutine != null) EndInvincibility(stat.Health.HitBody);
+    }
+
     private System.Collections.IEnumerator InvincibilitySequence()
     {
         if (stat == null || stat.Health == null) yield break;
 
-        stat.Health.Invincible = true;
+        stat.Health.AddInvulnerable(this);
 
         GetComponentsInChildren(false, _invincibilityRenderers);
-        var srs = _invincibilityRenderers;
-        float elapsed = 0f;
-        float duration = invincibilityDuration;
-        float blinkInterval = invincibilityBlinkInterval;
+        float end = Time.time + invincibilityDuration;
         bool isVisible = true;
-        var wait = new WaitForSeconds(blinkInterval);
+        var wait = new WaitForSeconds(invincibilityBlinkInterval);
 
-        while (elapsed < duration)
+        while (Time.time < end)
         {
-            elapsed += blinkInterval;
             isVisible = !isVisible;
-
-            foreach (var sr in srs)
-            {
-                if (sr == null) continue;
-                Color c = sr.color;
-                c.a = isVisible ? 1.0f : 0.2f;
-                sr.color = c;
-            }
+            SetBlinkAlpha(isVisible ? 1.0f : 0.2f);
             yield return wait;
         }
 
-        foreach (var sr in srs)
-        {
-            if (sr == null) continue;
-            Color finalC = sr.color;
-            finalC.a = 1.0f;
-            sr.color = finalC;
-        }
-
-        stat.Health.Invincible = false;
         _invincibilityCoroutine = null;
+        EndInvincibility();
+    }
+
+    private void EndInvincibility(SpriteRenderer keepAlpha = null)
+    {
+        if (_invincibilityCoroutine != null) { StopCoroutine(_invincibilityCoroutine); _invincibilityCoroutine = null; }
+        SetBlinkAlpha(1.0f, keepAlpha);
+        if (stat != null && stat.Health != null) stat.Health.RemoveInvulnerable(this);
+    }
+
+    private void SetBlinkAlpha(float alpha, SpriteRenderer skip = null)
+    {
+        foreach (var sr in _invincibilityRenderers)
+        {
+            if (sr == null || sr == skip) continue;
+            Color c = sr.color;
+            c.a = alpha;
+            sr.color = c;
+        }
     }
 
     private void Update()
     {
         if (stat != null && stat.Health != null && stat.Health.IsDead) { visualSquash?.ResetVisual(); StopLocomotion(); return; }
 
-        if (_inputBlocked) return;
+        if (IsInputBlocked) return;
 
         // 입력 보간만 비운다. 넉백/대시가 소유한 물리 속도를 렌더 Update에서 덮어쓰지 않는다.
         if (IsGameplayPaused || IsCCed) StopLocomotion(false);

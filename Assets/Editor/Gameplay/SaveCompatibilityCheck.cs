@@ -432,8 +432,10 @@ public static class SaveCompatibilityCheck
             yield return null;
 
         var manager = GameManager.Instance;
-        int expectedFloor = manager.debugStartFloor > 0 ? manager.debugStartFloor : (afterRestart ? 2 : 1);
-        Require(manager.IsPlayerReady && manager.currentFloor == expectedFloor, "BattleScene reached the configured start floor");
+        // 이어하기는 디스크 체크포인트의 층에서 열린다. 배포 프리팹의 debugStartFloor가 켜져 있으면 여기서 실패한다.
+        int expectedFloor = afterRestart ? 2 : 1;
+        Require(manager.IsPlayerReady && manager.currentFloor == expectedFloor,
+            $"Continue opens the checkpoint floor {expectedFloor} (got {manager.currentFloor}, debugStartFloor {manager.debugStartFloor})");
         VerifyGrowth(manager, afterRestart);
 
         if (afterRestart)

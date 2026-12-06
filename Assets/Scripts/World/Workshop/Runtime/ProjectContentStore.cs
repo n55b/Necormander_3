@@ -59,7 +59,17 @@ public static class ProjectContentStore
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
             { writer.Write(value); writer.Flush(); stream.Flush(true); }
-            if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+            // 백신·색인기가 방금 읽은 파일을 잠깐 잡고 있으면 Replace가 "바꿀 파일을 제거할 수 없습니다"로 실패한다. 잠깐 기다려 다시 한다.
+            for (int attempt = 1; ; attempt++)
+            {
+                try { if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); break; }
+                catch (Exception error) when (attempt < 40 && error is IOException or UnauthorizedAccessException && !(error is FileNotFoundException or DirectoryNotFoundException))
+                {
+                    // 재시도가 실제로 일어나는지 로그로 남긴다(잠금이 아니라 저장 경로의 회귀라면 같은 파일에서 매번 보인다).
+                    Debug.LogWarning($"[Workshop] {Path.GetFileName(path)} 바꾸기 재시도 {attempt}: {error.Message}");
+                    System.Threading.Thread.Sleep(50);
+                }
+            }
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

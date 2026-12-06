@@ -71,7 +71,7 @@ public sealed partial class RoomWorkshopWindow
             conversation.order.Insert(lineIndex,key);
             conversation.lines.Add(key,new DialogueLine{id=conversation.id,text=""});dialogueDirty=true;Draw(page);
         });
-        Btn("변경 취소",89,299,99,23,()=>{conversation=null;dialogueDirty=false;Draw(page);});
+        Btn("변경 취소",89,299,99,23,()=>RevertTitle(()=>{conversation=null;dialogueDirty=false;Draw(page);}));
         Btn("프로젝트에 저장",460,299,160,23,SaveDialogue,true);
     }
 

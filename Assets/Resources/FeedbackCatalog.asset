@@ -206,7 +206,7 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 8300000, guid: bfc8eb06cb2dafd49b0328f7f17a235a, type: 3}
+    sound: {fileID: 8300000, guid: 0489d18face941d479620277f5dcfc33, type: 3}
     volume: 0.12
     pitchVariation: 0.05
     audio:

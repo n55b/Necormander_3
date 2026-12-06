@@ -343,7 +343,7 @@ public static class CombatMovementCheck
             Set(player, "moveInput", Vector2.right);
             player.ResumeLocomotionAfterDash();
             Check(rb.linearVelocity == Vector2.zero, "방 이동 입력 차단 우선");
-            Set(player, "_inputBlocked", false);
+            Set(player, "_inputBlockOwners", default(PlayerController.InputBlockOwner));
             rb.linearVelocity = Vector2.left * 20f;
             Call(player, "FixedUpdate");
             Check(rb.linearVelocity == Vector2.left * 20f, "기존 고속 넉백 보호 유지");
@@ -378,6 +378,10 @@ public static class CombatMovementCheck
             var rb = host.AddComponent<Rigidbody2D>();
             var stat = host.AddComponent<CharacterStat>();
             typeof(CharacterStat).GetProperty("Health").SetValue(stat, host.GetComponent<CharacterHealth>());
+            // 실제 프리팹처럼 상태이상을 연결해 IsCCed(경직)가 입력 경로에 닿게 한다. 아이콘 표시는 이 검사 밖이다.
+            var status = host.GetComponent<CharacterStatus>();
+            Set(status, "debuffTerminal", null);
+            typeof(CharacterStat).GetProperty("Status").SetValue(stat, status);
             var player = host.AddComponent<PlayerController>();
             Set(player, "stat", stat);
             Set(player, "_rb", rb);
@@ -432,6 +436,22 @@ public static class CombatMovementCheck
                 Check(player.MoveInput == Vector2.zero, "복구 후 키 해제 콜백 유지");
             }
 
+            // Move는 키가 바뀔 때만 콜백이 온다. 경직 중 바꾼 방향을 버리면 CC가 풀려도 누른 채로 서 있게 된다.
+            Press(Key.D);
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Check(player.IsCCed, "경직 픽스처가 CC 상태");
+            Press(Key.D, Key.W);
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(!player.IsCCed && (player.MoveInput - new Vector2(1f, 1f).normalized).sqrMagnitude < .000001f,
+                $"경직 중 바꾼 방향으로 CC가 풀리자마자 이동: action={move.ReadValue<Vector2>()}, player={player.MoveInput}");
+            player.SetInputBlocked(true);
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Press(Key.A);
+            player.SetInputBlocked(false);
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(player.MoveInput == Vector2.left, $"경직 중 입력 차단이 풀려도 누른 키 복구: player={player.MoveInput}");
+            Press();
+
             Press(Key.D);
             player.SetInputBlocked(true);
             move.Disable();
@@ -465,7 +485,13 @@ public static class CombatMovementCheck
             Press(Key.F);
             Press();
             Check(interaction.Taps == 1 && interaction.Completed == 0, "a normal short F press still interacts once");
-            Debug.Log("[RoomInputCheck] PASS: held/released/changed direction, reset smoothing, animation lock, disabled action and F hold cancellation.");
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Press(Key.F);
+            Check(Get(player, "_holdTarget") == null, "경직 중 F는 상호작용 홀드를 시작하지 않음");
+            Press();
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(interaction.Taps == 1 && interaction.Completed == 0, $"경직 중 F를 떼도 상호작용 안 함: taps={interaction.Taps}");
+            Debug.Log("[RoomInputCheck] PASS: held/released/changed direction, direction changed during hitstun, reset smoothing, animation lock, disabled action, F hold cancellation and F blocked by CC.");
         }
         finally
         {

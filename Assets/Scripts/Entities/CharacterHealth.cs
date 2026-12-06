@@ -53,7 +53,17 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         Encounter?.Leave();
         Encounter = null;
     }
-    public bool Invincible { get { return invincible; } set { invincible = value; } }
+    /// <summary>무적 여부. 대입은 기본 칸(invincible)만 바꾸고, AddInvulnerable 로 건 소유자 잠금은 풀지 않는다.</summary>
+    public bool Invincible
+    {
+        get => invincible || (_invulnerableOwners != null && _invulnerableOwners.Count > 0);
+        set => invincible = value;
+    }
+
+    // 피격 깜빡임과 대쉬처럼 구간이 겹치는 무적은 소유자별로 건다. 같은 소유자를 다시 걸어도 한 번만 센다.
+    private System.Collections.Generic.HashSet<object> _invulnerableOwners;
+    public void AddInvulnerable(object owner) => (_invulnerableOwners ??= new System.Collections.Generic.HashSet<object>()).Add(owner);
+    public void RemoveInvulnerable(object owner) => _invulnerableOwners?.Remove(owner);
 
     public event Action<int, DamageType, string, bool> TakeDamageEvent;
     public event Action<float> TakeHealEvent;
@@ -145,7 +155,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
 
         OnDamageReceived?.Invoke(info); // AI 측에서 피격 상세 정보를 파악하기 위함
 
-        if (isDead || invincible) return false;
+        if (isDead || Invincible) return false;
 
         // 회피 / 명중 판정 (평타인 경우에만 적용)
         // 기본값(적중률 1, 회피 0)이면 명중률 1.0 이라 Random.value(<1.0)가 절대 못 넘는다 = 무조건 명중.

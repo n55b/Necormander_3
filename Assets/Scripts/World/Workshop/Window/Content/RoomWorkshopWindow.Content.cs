@@ -33,6 +33,8 @@ public sealed partial class RoomWorkshopWindow
         var sources=ProjectParameterBindings.CreatorCatalog ?? Array.Empty<Entry>();
 #endif
         ProjectParameterBindings.Bind(sources);
+        // ReloadCheckout이 변형 SO를 새로 만들었으면 남은 초안을 새 SO에 다시 묶는다(DraftStore.Open). 화면이 든 초안·목록의 ●·[모두 저장]·시험 미리 적용이 파괴된 SO를 쓰지 않게.
+        foreach(var e in ProjectContentVariants.Entries) if(DraftStore.Find(e.Document) is DraftStore.Draft d && d.entry.source==null) DraftStore.Open(e);
         return dataCatalog=sources.Concat(ProjectContentVariants.Entries).ToArray();
     }
     // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적·소환수는 게임에 보이는 이름(MonsterName),

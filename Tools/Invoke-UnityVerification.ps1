@@ -45,6 +45,23 @@ $lock = try { [IO.File]::Open("$sandbox.lock", 'OpenOrCreate', 'ReadWrite', 'Non
     catch { throw "Another verification run is using $sandbox." }
 Write-Host "Verification workspace: $sandbox"
 
+# 복사본은 %TEMP% 아래라 Windows 저장소 센스의 임시 파일 정리가 오래된 수정 시각의 패키지 파일(.meta 포함)을 지울 수 있다.
+# 반쯤 지워진 패키지는 Unity가 다시 풀지 않아 컴파일 실패나 'Could not read file Packages/...' 크래시가 난다.
+# .meta 짝이 빠진 파일이 있는 패키지 폴더만 지우면 다음 실행이 전역 UPM 캐시에서 다시 푼다.
+$packageCache = Join-Path $sandbox 'Library/PackageCache'
+if (Test-Path -LiteralPath $packageCache) {
+    foreach ($package in Get-ChildItem -LiteralPath $packageCache -Directory) {
+        $broken = [IO.Directory]::EnumerateFiles($package.FullName, '*', 'AllDirectories') | Where-Object {
+            $relative = $_.Substring($package.FullName.Length + 1)
+            -not $relative.EndsWith('.meta') -and $relative -notmatch '(^|\\)[.]|~(\\|$)' -and -not [IO.File]::Exists("$_.meta")
+        } | Select-Object -First 1
+        if ($broken) {
+            Write-Host "Removing damaged package cache $($package.Name) (no .meta for $broken)"
+            Remove-Item -LiteralPath $package.FullName -Recurse -Force
+        }
+    }
+}
+
 foreach ($name in @('Assets', 'Packages', 'ProjectSettings', 'ARTIST', 'DATA')) {
     & robocopy.exe (Join-Path $source $name) (Join-Path $sandbox $name) /MIR /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "Failed to copy $name (robocopy $LASTEXITCODE)." }
@@ -70,7 +87,11 @@ foreach ($item in @{ companyName = 'NecromanderVerification'; productName = "Ver
 # Reset per-run state so a reused workspace behaves like a fresh one.
 $product = "Verification-$runId"
 foreach ($stale in @((Join-Path ([Environment]::GetFolderPath('UserProfile')) "AppData/LocalLow/NecromanderVerification/$product"),
-    "HKCU:/Software/NecromanderVerification/$product", "HKCU:/Software/Unity/UnityEditor/NecromanderVerification/$product")) {
+    "HKCU:/Software/NecromanderVerification/$product", "HKCU:/Software/Unity/UnityEditor/NecromanderVerification/$product",
+    # DATA 쓰기 일지·잠금·초안 복구 파일(ProjectContentStore). 지난 실행이 남긴 일지가 새로 복사한 DATA 위에 다시 적용되지 않게.
+    (Join-Path $sandbox 'Library/ProjectContent'),
+    # ARTIST 반영 도장(ArtistSourceSync). 끊긴 왕복 검사가 남긴 도장은 다시 복사한 원본·출력과 어긋나 다음 왕복의 내보내기를 막는다.
+    (Join-Path $sandbox 'Library/ArtistSync'))) {
     if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
 }
 $logs = Join-Path $sandbox 'Logs/Verification'
@@ -79,7 +100,7 @@ New-Item -ItemType Directory -Path $logs -Force | Out-Null
 $results = [Collections.Generic.List[string]]::new()
 
 function Invoke-EditorCheck {
-    param([string] $Method, [switch] $PlayMode, [switch] $Build, [string[]] $ExtraArgs = @(), [string] $LogName = $Method)
+    param([string] $Method, [switch] $PlayMode, [switch] $Build, [string[]] $ExtraArgs = @(), [string] $LogName = $Method, [int] $TimeoutSeconds = 900)
 
     $log = Join-Path $logs "$LogName.log"
     $arguments = @('-batchmode', '-projectPath', ('"' + $sandbox + '"'), '-executeMethod', $Method, '-logFile', ('"' + $log + '"'))
@@ -88,7 +109,7 @@ function Invoke-EditorCheck {
     if ($Build) { $arguments += @('-activeBuildProfile', '"Assets/Settings/Build Profiles/New Windows Profile.asset"') }
     $process = Start-Process -FilePath $UnityEditor -ArgumentList $arguments -WindowStyle Hidden -PassThru
     Write-Host "Running $Method (PID $($process.Id))"
-    if (-not $process.WaitForExit(900000)) {
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $process.Kill()
         $process.WaitForExit()
         $result = "FAIL $LogName (timed out)"
@@ -142,6 +163,7 @@ if ((Want @('Baseline', 'Assets'))) {
 }
 if ((Want @('Baseline', 'World'))) { Invoke-EditorCheck 'ProjectVerification.CheckWorldAssets' }
 if ((Want @('Baseline', 'World', 'Dungeon'))) { Invoke-EditorCheck 'DungeonLayoutCheck.Run' -PlayMode }
+if ((Want @('Baseline', 'Dungeon'))) { Invoke-EditorCheck 'RoomEventRuleCheck.Run' }
 if ((Want @('UIResolution'))) {
     Invoke-EditorCheck 'UiResolutionCheck.Run' -PlayMode
     Invoke-EditorCheck 'UiResolutionCheck.RunInventory' -PlayMode
@@ -198,7 +220,9 @@ if ((Want @('RenderBudget','CombatPolish'))) {
     }
 }
 # 제작실 자동 점검(Tools > 제작실 > 자동 점검)의 방 묶음 뒤에 상태이상·아이템 화면 검사를 잇는다. 이 둘은 격리 복사본의 DATA에만 쓴다.
-if ((Want @('Workshop'))) { Invoke-EditorCheck 'WorkshopSelfCheckMenu.RunBatch' -PlayMode }
+# 콘텐츠 단계 예산(RoomWorkshopWindow.SelfCheck.cs Stage, 300~600초)만 합쳐 3600초다. 방·화면 점검과 실패 단계마다의 복구(Recover, 최대 약 120초)를
+# 더해도 결과 파일을 쓰기 전에 끊기지 않게 90분을 준다. 단계 예산을 늘리면 이 값도 늘린다.
+if ((Want @('Workshop'))) { Invoke-EditorCheck 'WorkshopSelfCheckMenu.RunBatch' -PlayMode -TimeoutSeconds 5400 }
 if ((Want @('ProjectContent'))) { Invoke-EditorCheck 'ProjectDataBakeCheck.Run' }
 if ((Want @('Windows')) -or $IncludeWindowsBuild) { Invoke-EditorCheck 'ProjectVerification.BuildWindows' -Build }
 $results | Set-Content -LiteralPath (Join-Path $logs 'verification-summary.txt') -Encoding utf8

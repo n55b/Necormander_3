@@ -403,17 +403,17 @@ public class RoomInstance : MonoBehaviour
     /// </summary>
     public static event System.Action<RoomInstance> OnAnyRoomCleared;
 
-    public void MarkCleared()
+    /// <param name="notify">false = 문만 열고 방 이벤트의 클리어 처리까지 한다. OnAnyRoomCleared(클리어 회복 아이템·클리어 연출)는
+    /// 내지 않는다. 상점·보상방·전투 없는 엘리트 방처럼 전투 없이 들어가자마자 여는 방이 쓴다.</param>
+    public void MarkCleared(bool notify = true)
     {
         if (isCleared) return;
         isCleared = true;
         SetDoorsOpen(true);
         _roomEvent?.OnRoomCleared(this);
 
-        // 방 클리어 회복은 여기서 빼냈다.
-        // 예전엔 무조건 10 회복이었는데, 이제는 ItemRoomClearHealEffect 를 가진 아이템을
-        // 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
-        OnAnyRoomCleared?.Invoke(this);
+        // 방 클리어 회복은 ItemRoomClearHealEffect 를 가진 아이템을 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
+        if (notify) OnAnyRoomCleared?.Invoke(this);
     }
 
     public void MergeTilesToGlobal(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow, Tilemap globalUnsteppable = null)

@@ -152,11 +152,11 @@ public sealed partial class RoomWorkshopWindow
             while(enemy.undo.Count>undo) enemy.undo.Pop();                     // Ctrl+Z가 지운 id를 되살리지 않게 Set·Revert의 실행 취소 칸도 뺀다
             DraftStore.Forget(created.Document); ProjectContentVariants.Purge(created,fresh:true);   // 방금 만든 폴더만(Git 검사 없음)
             dataCatalog=null;                                                  // ReloadCheckout이 변형 SO를 새로 만든다. 적이 변형이면 옛 source는 파괴됐다
-            SelectMonster(EnsureCatalog().First(e=>e.Document==enemy.entry.Document));   // 새 엔트리로 다시 연다(source가 다르면 디스크에서 새 초안)
+            SelectMonster(EnsureCatalog().First(e=>e.Document==enemy.entry.Document));   // 새 엔트리로 다시 연다(적이 변형이면 EnsureCatalog가 초안을 새 SO에 다시 묶었다)
             Draw(page);
             throw;
         }
-        patternDraft=DraftStore.Open(created); Draw(page);
+        patternDraft=DraftStore.Open(created); monsterRows=null; Draw(page);   // Create의 ReloadCheckout이 변형 적의 엔트리를 새로 만들었다
         Say("이 적 전용 패턴을 만들었습니다 · 다른 적은 그대로입니다");
     }
 }

@@ -3,11 +3,12 @@ using UnityEngine.InputSystem;
 
 public partial class PlayerController
 {
-    public void SetInputBlocked(bool blocked)
+    /// <summary>owner 의 차단만 켜고 끈다. 다른 소유자가 막고 있으면 해제해도 계속 막힌다.</summary>
+    public void SetInputBlocked(bool blocked, InputBlockOwner owner = InputBlockOwner.Spawn)
     {
-        _inputBlocked = blocked;
+        _inputBlockOwners = blocked ? _inputBlockOwners | owner : _inputBlockOwners & ~owner;
         moveInput = Vector2.zero;
-        if (blocked)
+        if (IsInputBlocked)
         {
             hurtTime = 0;
             roomWalkScale = 1f;
@@ -28,19 +29,20 @@ public partial class PlayerController
                 TransitionToState(idleState);
             }
         }
-        else if (stat != null && !stat.IsDead && !IsCCed)
+        else if (stat != null && !stat.IsDead)
         {
             // 계속 누른 키는 performed가 다시 오지 않는다. 차단 전 값을 복원하지 말고
             // 현재 액션 값을 읽어 암전 중 키 해제/방향 변경까지 반영한다.
+            // CC 중이어도 읽어 둔다. CC 중 정지는 Movement 가 IsCCed 로 맡는다.
             moveInput = ReadCurrentMoveInput();
         }
 
         // 이전 방의 보간값/속도가 남으면 손을 뗀 뒤에도 새 방에서 미끄러진다.
         ResetLocomotion(moveInput);
-        Debug.Log($"<color=yellow>[Player]</color> Input Blocked: {blocked}");
+        Debug.Log($"<color=yellow>[Player]</color> Input Blocked: {blocked} ({owner}) → {_inputBlockOwners}");
     }
 
-    private bool HasLivingInputTarget => !_inputBlocked && stat != null && stat.Health != null && !stat.Health.IsDead;
+    private bool HasLivingInputTarget => !IsInputBlocked && stat != null && stat.Health != null && !stat.Health.IsDead;
     internal bool CanStartGameplayAction => HasLivingInputTarget && !IsGameplayPaused && !IsCCed;
     internal static bool IsCombatPointerBlocked =>
 #if UNITY_EDITOR || LEVEL_WORKSHOP
@@ -55,9 +57,10 @@ public partial class PlayerController
     }
 
     // These signatures are serialized on the PlayerInput component of Player Melee.
+    // Move 는 Value 액션이라 키가 바뀔 때만 콜백이 온다. CC 중에도 값을 받아 두어야 CC 가 풀린 순간 누른 방향으로 움직인다.
     public void OnMove(InputAction.CallbackContext context)
     {
-        if (!HasLivingInputTarget || IsCCed) { moveInput = Vector2.zero; return; }
+        if (!HasLivingInputTarget) { moveInput = Vector2.zero; return; }
         if (context.performed || context.canceled) moveInput = context.ReadValue<Vector2>();
     }
 

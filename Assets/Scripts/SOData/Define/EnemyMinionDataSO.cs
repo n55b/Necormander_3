@@ -32,7 +32,7 @@ public class EnemyMinionDataSO : MinionDataSO
     [Tooltip("공격력. 소환수와 달리 적은 이 값을 CharacterStat 이 그대로 쓴다.")]
     public float attack = 10f;
     public float maxHP = 100f;
-    [Tooltip("공격 속도(회/초). 높을수록 빠르다. [26/07/17] 예전엔 '간격(초)'이라 낮을수록 빨랐다 — 뒤집혔으니 주의.")]
+    [Tooltip("공격 속도. 공격이 끝난 뒤 다음 공격까지 1/값 초를 기다린다. 실제 주기는 공격 모션 + 1/값 초다. 높을수록 빠르다.")]
     public float attackSpeed = 1f;
     public float attackRange = 2f;
     public float detectRange = 10f;

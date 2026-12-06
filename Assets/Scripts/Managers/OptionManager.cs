@@ -182,7 +182,7 @@ public class OptionManager : MonoBehaviour
 
 public void LoadMainMenu()
     {
-        HitStopManager.ResetForScene(); // 정지 상태(ESC 메뉴)에서 나갈 경우를 대비해 반드시 복구
+        // 정지는 SceneLoader가 새 씬을 활성화하기 직전에 푼다. 여기서 풀면 페이드 동안 전투가 다시 돈다.
         UnityNote.SceneLoader.Load("StartScene");
     }
 }

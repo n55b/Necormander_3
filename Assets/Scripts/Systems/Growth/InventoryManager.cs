@@ -275,7 +275,7 @@ public class InventoryManager : MonoBehaviour
 
         Debug.Log("<color=cyan>[InventoryManager]</color> Initialized.");
 
-        if (useDebugStartingInventory && !hasSave)
+        if (Debug.isDebugBuild && useDebugStartingInventory && !hasSave)
         {
             Debug_InitializeInventory();
         }
@@ -554,7 +554,7 @@ public class InventoryManager : MonoBehaviour
         }
 
         // 세이브 데이터를 복원한 후 디버그 아이템들을 추가 주입 (중복 항목은 제외)
-        if (useDebugStartingInventory)
+        if (Debug.isDebugBuild && useDebugStartingInventory)
         {
             Debug_InitializeInventory();
         }

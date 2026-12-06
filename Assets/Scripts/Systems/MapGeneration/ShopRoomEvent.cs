@@ -28,8 +28,8 @@ public class ShopRoomEvent : MonoBehaviour, IRoomEvent
 
         TryInitializeShop();
 
-        // 상점 진입 시 클리어 처리 (문이 닫히지 않도록)
-        if (room != null) room.MarkCleared();
+        // 상점 진입 시 클리어 처리 (문이 닫히지 않도록). 전투 클리어가 아니므로 클리어 알림(회복·연출)은 내지 않는다.
+        if (room != null) room.MarkCleared(notify: false);
     }
 
     private void TryInitializeShop()

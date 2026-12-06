@@ -44,6 +44,7 @@ public sealed partial class RoomWorkshopWindow
             box.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
         }
         field.textComponent=label;field.richText=false;field.SetTextWithoutNotify(initial);
+        field.onValueChanged.AddListener(_=>armedRevert=null);   // 글자 입력은 다시 그리지 않으므로 [변경 취소] 확인을 여기서 푼다
         WorkshopUI.StyleInput(field);
         return field;
     }

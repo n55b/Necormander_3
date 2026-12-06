@@ -301,7 +301,7 @@ ItemDashChargeEffect.copiesPerCharge|몇 개마다 +1|대시 횟수가 1 늘어�
 MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
 EnemyMinionDataSO.maxHP|최대 체력||체력
 EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해
-EnemyMinionDataSO.attackSpeed|공격 속도|1초에 공격하는 횟수입니다. 1 = 1초에 1번.|회/초
+EnemyMinionDataSO.attackSpeed|공격 속도|공격이 끝난 뒤 다음 공격까지 1/값 초를 기다립니다. 실제 주기는 공격 모션 + 1/값 초입니다.|회/초
 EnemyMinionDataSO.defense|방어력|그 자체가 피해 감소율입니다. 75%에서 잘립니다.|%
 EnemyMinionDataSO.moveSpeed|이동 속도|1초에 움직이는 거리(유닛)입니다.
 EnemyMinionDataSO.attackRange|공격 사거리|이 거리 안이면 공격합니다.|유닛

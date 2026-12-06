@@ -57,7 +57,7 @@ public sealed partial class RoomWorkshopWindow
             translationInput=Input("번역 본문",translationDraft,12,88,608,85,true);
             WorkshopUI.TextPreview(translationInput,content,179,56);
             translationInput.onValueChanged.AddListener(value=>translationDraft=value);
-            Btn("변경 취소",12,246,100,25,()=>{translation=null;Draw(page);});
+            Btn("변경 취소",12,246,100,25,()=>RevertTitle(()=>{translation=null;Draw(page);}));
             Btn("프로젝트에 저장",460,246,160,25,SaveTranslation,true);
             return;
         }

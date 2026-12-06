@@ -38,7 +38,7 @@ public class RewardRoomEvent : MonoBehaviour, IRoomEvent
         else
         {
             Debug.LogWarning($"[RewardRoomEvent] {gameObject.name}: 보상 상자가 연결되지 않았습니다!");
-            room.MarkCleared(); // 상자가 없으면 그냥 문 열어줌
+            room.MarkCleared(notify: false); // 상자가 없으면 그냥 문 열어줌. 전투 클리어가 아니라 클리어 알림은 내지 않는다
         }
     }
 

@@ -24,10 +24,13 @@ public sealed partial class RoomWorkshopWindow
         EndStroke();
         string warning=RoomWarnings();
         if(warning!=null && !playWarned) { playWarned=true; Say("확인 · "+warning+" · 한 번 더 누르면 그대로 시험합니다."); return; }
-        playWarned=false; RememberMap();
-        WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
-        WorkshopTrial.TrialFoe=TrialFoe();
-        WorkshopTrial.Play(start);
+        playWarned=false;
+        ConfirmTrial(()=>{
+            RememberMap();
+            WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
+            WorkshopTrial.TrialFoe=TrialFoe();
+            WorkshopTrial.Play(start);
+        });
     }
     private void History(bool redo)
     {

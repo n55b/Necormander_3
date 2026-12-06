@@ -92,6 +92,9 @@ internal static class ProjectContentVariants
         files["definition.json"]=ProjectContentStore.Json(new JObject{["template"]=template,["title"]=title,["autoJoin"]=false});
         string created=Guid.NewGuid().ToString("N");
         ProjectContentStore.Save(Folder+"/"+created,new(),files,_=>{});
+        // 재시작과 같은 순서로 묶는다: 변형은 DATA를 적용하기 전의 원본에서 복제하고 그 위에 자기 문서를 적용한다(원본값 = 원본 .asset 값).
+        // 다른 변형 SO도 새로 만들어지므로 호출한 화면은 카탈로그를 다시 읽는다(EnsureCatalog가 남은 초안을 새 SO에 다시 묶는다).
+        ProjectParameterBindings.ReloadCheckout();
         return created;
     }
     internal static void Retitle(Entry entry,string title){ entry.title=title; Name(entry.source,title); }
@@ -115,7 +118,7 @@ internal static class ProjectContentVariants
             return "Git에 올린 적 있는 새 콘텐츠는 동료의 세이브가 들고 있을 수 있어 삭제 표시만 합니다.";
         return null;
     }
-    // 폴더를 지우고 체크아웃을 다시 묶는다. 호출한 화면이 DraftStore.Forget과 카탈로그 다시 읽기를 한다(R21).
+    // 폴더를 지우고 체크아웃을 다시 묶는다. 호출한 화면이 DraftStore.Forget과 카탈로그 다시 읽기를 한다(R21). 다른 변형의 초안은 카탈로그 다시 읽기가 새 SO에 다시 묶는다.
     // fresh: 같은 동작이 방금 만든 폴더를 되돌린다(몬스터 화면의 전용 복제 실패). Git 검사(PurgeBlocker)를 건너뛴다.
     internal static void Purge(Entry entry,bool fresh=false)
     {

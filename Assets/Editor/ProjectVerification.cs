@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build.Profile;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 public static class ProjectVerification
@@ -149,6 +150,7 @@ public static class ProjectVerification
 
     public static void BuildWindows()
     {
+        CheckReleaseConfig();
         var profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(WindowsProfile);
         if (profile == null) throw new FileNotFoundException(WindowsProfile);
         var result = BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions
@@ -159,6 +161,43 @@ public static class ProjectVerification
         if (result == null || result.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException("The Windows profile build failed.");
         Debug.Log($"[ProjectVerification] Windows build passed ({result.summary.totalSize} bytes).");
+    }
+
+    /// <summary>
+    /// 배포 빌드 전에 디버그·테스트 값이 꺼져 있는지 본다. 프리팹과, 씬 덮어쓰기까지 적용된 빌드 씬의 실제 컴포넌트를 읽는다.
+    /// 개발 중에는 켜 둘 수 있도록 빌드 때만 부른다.
+    /// </summary>
+    internal static void CheckReleaseConfig()
+    {
+        var problems = new List<string>();
+        void Inspect(string source, GameObject root)
+        {
+            foreach (var game in root.GetComponentsInChildren<GameManager>(true))
+            {
+                if (game.debugStartFloor != 0) problems.Add($"{source}: GameManager.debugStartFloor = {game.debugStartFloor}");
+                if (game.debugEliteArena) problems.Add($"{source}: GameManager.debugEliteArena");
+                if (game.testMode_UnlimitedShopEnhancements) problems.Add($"{source}: GameManager.testMode_UnlimitedShopEnhancements");
+                if (game.testMode_DisableAutoBattle) problems.Add($"{source}: GameManager.testMode_DisableAutoBattle");
+            }
+            foreach (var inventory in root.GetComponentsInChildren<InventoryManager>(true))
+                if (new SerializedObject(inventory).FindProperty("useDebugStartingInventory").boolValue)
+                    problems.Add($"{source}: InventoryManager.useDebugStartingInventory");
+            foreach (var menu in root.GetComponentsInChildren<MainMenuManager>(true))
+                if (new SerializedObject(menu).FindProperty("debugForceTutorial").boolValue)
+                    problems.Add($"{source}: MainMenuManager.debugForceTutorial");
+        }
+
+        const string gameManager = "Assets/Prefabs/GameManager.prefab";
+        Inspect(gameManager, AssetDatabase.LoadAssetAtPath<GameObject>(gameManager));
+        foreach (var entry in EditorBuildSettings.scenes.Where(scene => scene.enabled))
+        {
+            var scene = EditorSceneManager.OpenPreviewScene(entry.path);
+            try { foreach (var root in scene.GetRootGameObjects()) Inspect(entry.path, root); }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+        if (problems.Count > 0)
+            throw new InvalidOperationException("Release configuration still has debug values:\n" + string.Join("\n", problems));
+        Debug.Log("[ProjectVerification] Release configuration PASS: debug start floor, arena, shop and starting-inventory flags are off.");
     }
 
     private static bool IsGameAsset(string path) => path.StartsWith("Assets/", StringComparison.Ordinal) &&

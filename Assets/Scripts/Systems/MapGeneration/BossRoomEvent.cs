@@ -112,7 +112,8 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         // 풀고 스폰했다. 스폰이 실패하면(층에 배정된 보스가 없음 등) _activeBoss 가 null 인 채로
         // 감지가 열려서, 바로 다음 Update 가 "보스도 잡몹도 없음 = 클리어"로 판정하고 보상 상자와
         // 다음 층 포탈을 그냥 내줬다. 스폰 결과를 확인한 뒤에 감지를 연다.
-        SpawnBoss(room);
+        try { SpawnBoss(room); }
+        catch (System.Exception e) { Debug.LogException(e, this); }
 
         if (_activeBoss == null)
         {
@@ -138,39 +139,54 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
-
-        // 인스펙터에 할당된 상자를 방 정중앙에 생성
-        SpawnRoomRewardBox(room);
-
-        // 보스 방 클리어 시 포탈 활성화 또는 생성
-        if (portalObject != null)
+        // 최종 보스는 런을 끝낸다. 상자·다음 층 포탈 없이 클리어 창 하나만 연다.
+        bool finalBoss = IsFinalBoss();
+        if (!finalBoss)
         {
-            if (portalObject.scene.IsValid())
+            // 인스펙터에 할당된 상자를 rewardSpawnPoint(없으면 방 중앙 아래)에 생성
+            SpawnRoomRewardBox(room);
+
+            // 보스 방 클리어 시 포탈 활성화 또는 생성
+            if (portalObject != null)
             {
-                portalObject.SetActive(true);
+                if (portalObject.scene.IsValid())
+                {
+                    portalObject.SetActive(true);
+                }
+                else
+                {
+                    Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
+                    Instantiate(portalObject, portalPos, Quaternion.identity);
+                }
             }
             else
             {
                 Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-                Instantiate(portalObject, portalPos, Quaternion.identity);
+                GameObject portalObj = new GameObject("FloorProceedPortal");
+                portalObj.transform.position = portalPos;
+                portalObj.AddComponent<FloorProceedPortal>();
             }
-        }
-        else
-        {
-            Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-            GameObject portalObj = new GameObject("FloorProceedPortal");
-            portalObj.transform.position = portalPos;
-            portalObj.AddComponent<FloorProceedPortal>();
         }
 
         // 플레이어 상태 업데이트 (대기)
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnBossCombatClear?.Invoke();
-        Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated!");
+        Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated! (final: {finalBoss})");
 
-        // 보스를 잡으면 게임 클리어로 처리한다 (엘리트가 아닌 보스 처치가 클리어 조건)
-        GameOverManager.Instance?.TriggerGameClear();
+        if (finalBoss) GameOverManager.Instance?.TriggerGameClear();
+    }
+
+    /// <summary>floorBosses에서 보스가 있는 가장 높은 층 이상이면 최종 보스다. 층 정보가 없으면 예전처럼 클리어로 본다.</summary>
+    private static bool IsFinalBoss()
+    {
+        var gm = GameManager.Instance;
+        var bosses = gm != null && gm.CurrentStageMapData != null ? gm.CurrentStageMapData.floorBosses : null;
+        if (bosses == null) return true;
+        int lastBossFloor = 0;
+        foreach (var entry in bosses)
+            if (entry != null && entry.boss != null) lastBossFloor = Mathf.Max(lastBossFloor, entry.floor);
+        return gm.currentFloor >= lastBossFloor;
     }
 
     /// <summary>
@@ -247,10 +263,10 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
             return;
         }
 
-        // 자리를 안 잡아뒀으면 방 정중앙
+        // 자리를 안 잡아뒀으면 방 중앙에서 2 유닛 아래. 다음 층 포탈이 방 중앙에 선다.
         Vector3 spawnPos = rewardSpawnPoint != null
             ? rewardSpawnPoint.position
-            : room.transform.position + (Vector3)room.centerOffset;
+            : room.transform.position + (Vector3)room.centerOffset + Vector3.down * 2f;
         GameObject boxObj = Instantiate(rewardBoxPrefab, spawnPos, Quaternion.identity);
         boxObj.name = $"RoomRewardBox_{room.roomType}_{room.name}";
 

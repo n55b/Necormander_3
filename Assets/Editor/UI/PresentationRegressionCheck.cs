@@ -538,7 +538,7 @@ public static class PresentationRegressionCheck
                 camera.transform.position = start + new Vector3(Mathf.Sin(frame * .051f) * 6, Mathf.Sin(frame * .069f) * 3);
                 yield return null;
                 var edge = ScreenPoint(map, map.rect.max);
-                // UI 키트(UIKitApply.ApplyMiniMap)가 미니맵을 오른쪽 위에서 9px 안쪽에 둔다.
+                // UI 키트(68334e74) 뒤 MiniMap.prefab의 Image_MiniMap은 오른쪽 위에서 9px 안쪽이다.
                 mapError = Mathf.Max(mapError, Vector2.Distance(edge, new Vector2(631, 351)));
                 foreach (var icon in icons)
                 {
@@ -720,7 +720,7 @@ public static class PresentationRegressionCheck
 
         var hud = Object.FindFirstObjectByType<PlayerStateUI>();
         var fill = (Image)new SerializedObject(hud).FindProperty("hpSprite").objectReferenceValue;
-        // UI 키트(68334e74, UIKitApply.ApplyPlayerState)가 채움을 9분할 판 UIKit_HpFill로 바꾸고 액체 재질을 뺐다.
+        // UI 키트(68334e74) 뒤 PlayerStateUI.prefab의 채움은 9분할 판 UIKit_HpFill이고 액체 재질을 쓰지 않는다.
         Require(fill != null && fill.isActiveAndEnabled && fill.sprite != null && fill.sprite.name == "UIKit_HpFill",
             "player health fill uses the UI kit plate");
         var corners=new Vector3[4];

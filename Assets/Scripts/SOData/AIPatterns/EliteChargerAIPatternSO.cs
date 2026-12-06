@@ -1279,6 +1279,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             {
                 entity.StopCoroutine(_specialPatternCoroutine);
                 _specialPatternCoroutine = null;
+                // 끊긴 RunSpecialPattern 의 finally 가 하던 일: 기본 공격 페이즈(특수 간격)를 지금부터 다시 센다.
+                _scheduler?.ResetBasicPhase(Time.time);
             }
             StopPursuitBurst(entity);
 

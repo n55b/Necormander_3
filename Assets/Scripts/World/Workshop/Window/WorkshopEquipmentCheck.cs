@@ -285,7 +285,7 @@ public static class WorkshopEquipmentCheck
         Debug.Log("[Workshop equipment] PASS starting equipment round trip");
 
         // 14. 마리오네트 [새 장비] → 'QA 빈 장비'(빈 장비·첫 패시브 스탯형이 기본) → 만들기: 폴더 하나(바탕 마리오네트, autoJoin false), parameters에 JSON null 없음·단계 "0"·
-        //     선택지·손·아이콘 "", LISTS = 바탕 두 패시브 삭제 표시 + 새 스탯형, 저장됨, 살아 있는 사본 패시브 1개·이름, 목록 끝 행 ⚠·주황 막대·첫 경고 '얻을 수 없음'
+        //     선택지·손·아이콘 "", LISTS = 바탕의 지금 패시브 전부 삭제 표시 + 새 스탯형, 저장됨, 살아 있는 사본 패시브 1개·이름, 목록 끝 행 ⚠·주황 막대·첫 경고 '얻을 수 없음'
         //     → 경고/0이 '강화 전' 줄을 상세 맨 위로, 바인딩된 성장 목록에 있음, 세이브 키 Note, 빈 아이콘 후보 = 장비 아이콘 시트(D15)
         var known=ProjectContentVariants.Entries.Select(e=>e.id).ToHashSet();
         ProjectParameterBindings.Entry Made()=>ProjectContentVariants.Entries.Single(e=>!known.Contains(e.id));
@@ -308,9 +308,11 @@ public static class WorkshopEquipmentCheck
         Require(!values.Descendants().Any(t=>t.Type==JTokenType.Null) && (string)values["upgradeStage"]=="0" && (string)values["upgradeOptions"]=="" &&
             (string)values["handAnimationOverride"]=="" && (string)values["icon"]=="" && !values.ContainsKey("equipmentName"),
             "the blank values start from the defaults without null: "+values.ToString(Newtonsoft.Json.Formatting.None));
-        var rowFiles=Directory.GetFiles(Path.Combine(blankFolder,"LISTS","passives")).Select(f=>JObject.Parse(File.ReadAllText(f))).ToArray();
-        Require(rowFiles.Length==3 && rowFiles.Count(j=>j["removed"]?.Type==JTokenType.Boolean && (bool)j["removed"])==2 && rowFiles.Count(j=>(string)j["type"]==nameof(EquipmentStatPassive))==1,
-            "LISTS marks the marionette's two passives removed and adds one stat passive");
+        // 삭제 표시 = 바탕의 지금 패시브 전부(원본 두 행 + DATA가 더한 행, DATA가 이미 지운 원본 행이 있으면 그것도). 그 밖의 행은 새 스탯형 하나다.
+        var rowFiles=Directory.GetFiles(Path.Combine(blankFolder,"LISTS","passives")).ToDictionary(f=>Path.GetFileNameWithoutExtension(f),f=>JObject.Parse(File.ReadAllText(f)));
+        var marked=rowFiles.Where(p=>p.Value["removed"]?.Type==JTokenType.Boolean && (bool)p.Value["removed"]).Select(p=>p.Key).ToHashSet();
+        Require(marked.IsSupersetOf(marionette.passives.Select(p=>p.id)) && rowFiles.Count==marked.Count+1 && rowFiles.Values.Count(j=>(string)j["type"]==nameof(EquipmentStatPassive))==1,
+            "LISTS marks every marionette passive removed ("+string.Join(",",marionette.passives.Select(p=>p.id))+") and adds one stat passive: "+string.Join(",",rowFiles.Keys));
         Require(!DraftStore.Unsaved.Any() && Live()==copy && copy.passives.Count==1 && copy.passives[0] is EquipmentStatPassive && copy.equipmentName=="QA 빈 장비" && Listed(blank.id),
             "the blank is saved, live with one stat passive, named by its title and in the bound growth list");
         var last=ListRows().Last();
@@ -327,7 +329,7 @@ public static class WorkshopEquipmentCheck
         WorkshopUI.CloseOverlay(); yield return Frames();
         Debug.Log("[Workshop equipment] PASS new blank equipment: definition, values, first passive, unobtainable warning and icon sheet");
 
-        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': parameters에 이름 키 없음·LISTS 없음, 사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
+        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': parameters에 이름 키 없음·LISTS는 바이퍼 문서 것뿐, 사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
         yield return Select(Id(viper));
         Click("새 장비"); yield return Frames();
         Click("시작/복사"); yield return Frames();
@@ -338,7 +340,12 @@ public static class WorkshopEquipmentCheck
         var twin=(EquipmentSO)copied.source;
         string copiedFolder=Path.Combine(ProjectContentStore.Root,copied.Document), copiedFile=Path.Combine(copiedFolder,"parameters.json");
         var copiedValues=File.Exists(copiedFile) ? JObject.Parse(File.ReadAllText(copiedFile)) : new JObject();
-        Require(!copiedValues.ContainsKey("equipmentName") && !Directory.Exists(Path.Combine(copiedFolder,"LISTS")),"the copy writes no name key and no LISTS: "+copiedValues.ToString(Newtonsoft.Json.Formatting.None));
+        // 복사는 바이퍼 문서의 LISTS(DATA가 더한 행)만 그대로 가져온다. 빈 장비처럼 삭제 표시를 쓰지 않는다.
+        string[] Rows(string folder)=>Directory.Exists(Path.Combine(folder,"LISTS")) ? Directory.GetFiles(Path.Combine(folder,"LISTS"),"*",SearchOption.AllDirectories)
+            .Select(f=>Path.GetRelativePath(folder,f)).OrderBy(f=>f,StringComparer.Ordinal).ToArray() : Array.Empty<string>();
+        string viperFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(viper)).Document);
+        Require(!copiedValues.ContainsKey("equipmentName") && Rows(copiedFolder).SequenceEqual(Rows(viperFolder)),
+            "the copy writes no name key and only the viper's own LISTS ("+string.Join(",",Rows(copiedFolder))+"): "+copiedValues.ToString(Newtonsoft.Json.Formatting.None));
         Require(twin.equipmentName=="QA 복사 장비" && twin.upgradeOptions.SequenceEqual(viper.upgradeOptions) && twin.handAnimationOverride==viper.handAnimationOverride &&
             twin.passives.Select(p=>p.id).SequenceEqual(viper.passives.Select(p=>p.id)),"the copy inherits the viper's upgrade options, hand and passives");
         capture?.Invoke("15");
@@ -346,6 +353,7 @@ public static class WorkshopEquipmentCheck
 
         // 16. 마리오네트 선택지에 'QA 빈 장비'를 넣으면 '얻을 수 없음'이 풀리고(막대 민트) Ctrl+Z로 다시 생긴다
         yield return Select(Id(marionette));
+        copy=(EquipmentSO)ProjectContentVariants.Entries.Single(e=>e.id==blank.id).source;   // 새 장비를 만들면(15) 체크아웃을 다시 묶어 변형 SO가 새로 만들어진다
         string blankBrief=RowOf(blank.id).brief;
         Child<Button>("upgradeOptions","추가").onClick.Invoke(); yield return Frames();
         Click("추가/QA 빈 장비"); yield return Frames();

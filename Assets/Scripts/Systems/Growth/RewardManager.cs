@@ -83,7 +83,7 @@ public class RewardManager : MonoBehaviour
     {
         Debug.Log("<color=green>[Reward]</color> All reward sequences completed.");
 
-        if (pendingRewardRoom != null && !pendingRewardRoom.isCleared) pendingRewardRoom.MarkCleared();
+        if (pendingRewardRoom != null && !pendingRewardRoom.isCleared) pendingRewardRoom.MarkCleared(notify: false);
         pendingRewardRoom = null;
         // 모든 보상이 완료되면 시간 재개
         HitStopManager.SetPaused(false, HitStopManager.PauseOwner.Reward);

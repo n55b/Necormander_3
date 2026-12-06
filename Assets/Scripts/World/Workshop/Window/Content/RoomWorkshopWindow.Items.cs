@@ -406,14 +406,17 @@ public sealed partial class RoomWorkshopWindow
         }
     }
     // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다. 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
+    // 저장이 실패하면 초안을 바꾸기 전으로 되돌린다([군집에 넣기]와 같다). 숨은 미저장 초안이 다음 [시작 아이템으로]를 막지 않게.
     private void SaveGrowthStart(string path,Entry e)
     {
         var growth=ItemGrowth;
         var entry=EnsureCatalog().FirstOrDefault(x=>x.source==growth) ?? throw new InvalidOperationException("성장 레지스트리를 찾을 수 없습니다.");
         var g=DraftStore.Open(entry);
         if(g.Dirty) throw new InvalidOperationException("성장 레지스트리에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
+        int undo=g.undo.Count;
         DraftStore.Set(g,g.byPath[path],e.id);
-        DraftStore.Save(g);
+        try{ DraftStore.Save(g); }
+        catch{ DraftStore.Revert(g); while(g.undo.Count>undo) g.undo.Pop(); throw; }
     }
     private void MakeStartingItem(Entry e)
     {

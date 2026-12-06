@@ -325,8 +325,10 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             {
                 if (sr != null && sr.gameObject.activeSelf)
                 {
-                    string nameLower = sr.gameObject.name.ToLower();
-                    if (nameLower.Contains("minimapicon") || nameLower.Contains("minimap_icon"))
+                    // 문화권 독립 비교: tr-TR의 ToLower는 'I'를 'ı'로 바꿔 'MiniMapIcon'을 놓친다.
+                    string objName = sr.gameObject.name;
+                    if (objName.IndexOf("minimapicon", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || objName.IndexOf("minimap_icon", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         roomIconSprite = sr.sprite;
                         iconColor = sr.color;

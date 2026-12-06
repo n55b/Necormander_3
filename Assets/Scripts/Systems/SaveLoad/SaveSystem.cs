@@ -70,17 +70,27 @@ public static class SaveSystem
     {
         lock (FileLock)
         {
-            try
+            string path = SavePath;
+            for (int attempt = 1; ; attempt++)
             {
-                string path = SavePath;
-                File.Delete(path + ".bak");
-                File.Delete(path);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[SaveSystem] Checkpoint deletion failed: {ex.Message}");
-                return false;
+                try
+                {
+                    File.Delete(path + ".bak");
+                    File.Delete(path);
+                    return true;
+                }
+                catch (DirectoryNotFoundException) { return true; } // 폴더가 없으면 지울 체크포인트도 없다.
+                catch (Exception ex) when (attempt == 1 && (ex is IOException || ex is UnauthorizedAccessException))
+                {
+                    // 백신·클라우드 동기화의 짧은 잠금은 잠시 뒤 다시 지우면 풀린다.
+                    System.Threading.Thread.Sleep(100);
+                }
+                catch (Exception ex)
+                {
+                    // 남은 체크포인트는 사망·클리어 뒤에도 이어하기로 되살아난다.
+                    Debug.LogError($"[SaveSystem] Checkpoint deletion failed: {ex.Message}");
+                    return false;
+                }
             }
         }
     }
@@ -137,5 +147,5 @@ public static class SaveSystem
     private static bool PreventsOverwrite(FileState state) => state == FileState.Unsupported || state == FileState.Unreadable;
 
     private static bool HasValidCheckpoint(SaveData data)
-        => data.currentFloor > 0 && data.playerHP >= 0f && !float.IsInfinity(data.playerHP);
+        => data.currentFloor > 0 && data.playerHP > 0f && !float.IsInfinity(data.playerHP); // HP 0이면 죽은 채 생성된다.
 }

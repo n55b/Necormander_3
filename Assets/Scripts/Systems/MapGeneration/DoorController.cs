@@ -58,14 +58,24 @@ public class DoorController : MonoBehaviour
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (!_isEnabled || _isTeleporting) return;
-
         if (!other.CompareTag("Player")) return;
+        // 씬 준비 중(GameManager.Start가 IsPlayerReady를 켜기 전)에는 문을 열지 않는다. 제작실 시험장(원점 = Spawn 원본의 서쪽 문 트리거)에서
+        // 첫 물리 단계에 플레이어가 이 문에 닿아 로딩 아래에서 옆 방으로 순간이동했다.
+        // ponytail: 증상 막기. 몸을 배치 위치로 옮겨도(body.position) 문이 열렸으므로 왜 겹치는지는 아직 모른다. 경고의 좌표로 원인을 찾으면
+        // 그 자리(예: 플레이어를 원점 대신 배치 위치에 생성)에서 고치고 이 줄을 뺀다. 준비가 켜질 때 이미 문 안에 서 있으면 Enter가 다시 오지 않아
+        // 나갔다 들어와야 문이 열린다.
+        if (GameManager.Instance != null && !GameManager.Instance.IsPlayerReady)
+        {
+            Debug.LogWarning($"[Door] 준비 전 문 진입을 무시했다 · 문 {name} 판정 {_teleportTrigger.bounds.center} · {other.name} 판정 {other.bounds.center}" +
+                $" 몸 {(other.attachedRigidbody != null ? other.attachedRigidbody.position.ToString() : "-")} transform {other.transform.position}");
+            return;
+        }
 
         PlayerController player = other.GetComponentInParent<PlayerController>() ?? other.GetComponent<PlayerController>();
         if (player == null || _destinationDoor == null) return;
 
         _isTeleporting = true;
-        player.SetInputBlocked(true);
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Door);
         player.GetComponent<VisualSquashStretch>()?.Dematerialize();
         PolishFeedback.PlaySound(FeedbackCue.PortalArrive, player.transform.position);
 
@@ -120,7 +130,7 @@ public class DoorController : MonoBehaviour
     {
         if (player != null) player.GetComponent<VisualSquashStretch>()?.Materialize();
         if (player != null && arrived) PolishFeedback.PlaySound(FeedbackCue.DoorEmerge, player.transform.position);
-        if (player != null) player.SetInputBlocked(false);
+        if (player != null) player.SetInputBlocked(false, PlayerController.InputBlockOwner.Door);
         _isTeleporting = false;
     }
 }

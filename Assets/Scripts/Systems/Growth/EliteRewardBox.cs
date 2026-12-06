@@ -118,7 +118,7 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
 
         if (InventoryManager.Instance != null) InventoryManager.Instance.GainGold(amount);
         var room = OwnerRoom ?? GetComponentInParent<RoomInstance>();
-        if (room != null && room.roomType == RoomType.Reward && !room.isCleared) room.MarkCleared();
+        if (room != null && room.roomType == RoomType.Reward && !room.isCleared) room.MarkCleared(notify: false);
         Debug.Log($"<color=magenta>[EliteRewardBox]</color> 소환수가 최대 강화라 {amount}G 로 대체 지급.");
         SpriteVisibility.RetireInteractable(gameObject, .16f);
     }

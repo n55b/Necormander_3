@@ -24,7 +24,8 @@ public abstract class AIPatternSO : ScriptableObject
     // 매 프레임 실행: AI의 핵심 루프
     public virtual void Execute(BaseEntity entity)
     {
-        // 상태와 무관하게 타이머는 무조건 매 프레임 돕니다.
+        // Execute 가 불리는 프레임에만 돈다. 공격 중·행동불가 중에는 BaseEntity.CanExecuteAI 가 Execute 를 막아 멈추므로,
+        // AttackInterval(1/ATKSPD)은 공격 시작 간격이 아니라 공격이 끝난 뒤 다음 공격까지의 대기 시간이다.
         entity.AtkTimer += Time.deltaTime;
 
         // 현재 상태 Entity에게 전달하여 애니메이션 재생

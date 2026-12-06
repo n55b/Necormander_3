@@ -121,7 +121,7 @@ public static class MiniMapCheck
                 if (field == "hudMapBackground")
                 {
                     // UI 키트(68334e74) 뒤 HUD 바탕은 불투명 9분할 판(UIKit_MiniMap)이라 방과의 대비는 그림이 정한다.
-                    // 프레임은 80×67 아트 픽셀(1.5 단위, UIKitApply.ApplyMiniMap)이다.
+                    // 프레임은 80×67 아트 픽셀(1.5 단위, MiniMap.prefab Image_MiniMap 120×100.5)이다.
                     Check(image != null && image.sprite != null && image.type == Image.Type.Sliced && !image.raycastTarget,
                         field + " UI 키트 판/클릭 통과");
                     Check(container.sizeDelta == new Vector2(80, 67) * 1.5f && background.sizeDelta == Vector2.zero, "HUD 고정 프레임");

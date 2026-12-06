@@ -34,11 +34,11 @@ public static class WorkshopItemCheck
         Require(rows.Length==Math.Min(10,AssetDatabase.FindAssets("t:ItemSO",new[]{"Assets/SOData/Items"}).Length) && rows.Length>=10,"first page lists ten item rows ("+rows.Length+")");
         foreach(var row in rows)
         {
-            var item=Load(AssetDatabase.GUIDToAssetPath(row.name.Substring("아이템/".Length)),true);
-            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art"
+            var item=Item(row.name.Substring("아이템/".Length));
+            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art". 아이콘을 비운 새 아이템(DATA icon "")은 칸이 없다.
             var icon=row.transform.Find("Icon") as RectTransform;
-            Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && item.icon!=null,"row "+item.name+" shows its icon");
-            Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
+            Require(icon?.Find("Art")?.GetComponent<Image>()?.sprite==item.icon && (item.icon!=null || ProjectContentVariants.IsVariant(item)),"row "+item.name+" shows its icon");
+            Require(icon==null || icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }
         WorkshopStatusCheck.VerifyText("items");
@@ -163,6 +163,23 @@ public static class WorkshopItemCheck
         Require(made.effects.Count==0 && Cards().Length==0 && !made.availableAsReward,"blank item has no effect cards and appearance off");
         Require(!shop.itemPool.Contains(made) && growth.items.Contains(made),"blank item joins only the save-resolving list");
         capture?.Invoke("9");
+        // 9b. 체크아웃을 다시 묶어도(새 콘텐츠 생성·파일까지 지우기·전용 복제 롤백의 ReloadCheckout = 변형 SO를 새로 만든다) 새 아이템의 미저장 초안은
+        //     같은 초안(값·●)으로 남고, 화면을 다시 열면 새 SO에 다시 묶여 적용된다 → 변경 취소
+        var blankDraft=Draft(made);
+        var stackField=blankDraft.byPath["maxStack"];
+        string raisedStack=(made.maxStack+1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        DraftStore.Set(blankDraft,stackField,raisedStack);
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+        ProjectParameterBindings.ReloadCheckout();   // 실제 흐름처럼 바로 카탈로그를 다시 읽는다(허브 타일)
+        Click("아이템"); yield return Frames();
+        blank=ProjectContentVariants.Entries.Single(e=>e.id==blank.id); made=(ItemSO)blank.source;
+        Require(DraftStore.Find(blank.Document)==blankDraft && blankDraft.Dirty && blankDraft.Value(stackField)==raisedStack,
+            "a rebind keeps the new item's unsaved draft ("+(DraftStore.Find(blank.Document)==blankDraft ? "same draft, dirty "+blankDraft.Dirty : "replaced by a fresh draft")+")");
+        Require(blankDraft.entry.source==made && blankDraft.live && made.maxStack.ToString(System.Globalization.CultureInfo.InvariantCulture)==raisedStack,
+            "reopening reconnects the draft to the new copy and applies it ("+made.maxStack+")");
+        Click("변경 취소"); yield return Frames();
+        Require(!DraftStore.Unsaved.Any() && made.maxStack.ToString(System.Globalization.CultureInfo.InvariantCulture)!=raisedStack,"discarding leaves nothing unsaved");
+        Debug.Log("[Workshop items] PASS a checkout rebind keeps another new item's unsaved draft");
         // 10. 이름 변경 → 저장: definition.json title, 표시 이름, 최근 칩
         Child<TMP_InputField>("title","이름").text="QA 빈 주머니 2"; yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
@@ -225,14 +242,14 @@ public static class WorkshopItemCheck
         Click("표 보기"); yield return Frames();   // 고른 항목의 쪽으로 열린다. 정렬은 첫 쪽으로 돌아간다
         Click("정렬/등급"); yield return Frames();
         Require(TableRows().Length==9,"table shows nine rows ("+TableRows().Length+")");
-        var ascending=TableRows().Select(b=>Load(AssetDatabase.GUIDToAssetPath(b.name.Substring(2)),true)).ToArray();
+        var ascending=TableRows().Select(b=>Item(b.name.Substring(2))).ToArray();
         Require(ascending.Zip(ascending.Skip(1),(a,b)=>a.tier<b.tier || a.tier==b.tier && string.CompareOrdinal(a.DisplayName,b.DisplayName)<=0).All(x=>x),"tier sort is ascending, then by name");
         Click("정렬/등급"); yield return Frames();
-        var descending=TableRows().Select(b=>Load(AssetDatabase.GUIDToAssetPath(b.name.Substring(2)),true)).ToArray();
+        var descending=TableRows().Select(b=>Item(b.name.Substring(2))).ToArray();
         Require(descending.Zip(descending.Skip(1),(a,b)=>a.tier>=b.tier).All(x=>x),"the same header again sorts descending");
         WorkshopStatusCheck.VerifyText("item table");
         string first=TableRows()[0].name.Substring(2);
-        var firstItem=Load(AssetDatabase.GUIDToAssetPath(first),true);
+        var firstItem=Item(first);
         Child<Button>("표/"+first+"/maxStack","+").onClick.Invoke(); yield return Frames();
         Require(TableRows()[0].transform.Find("●").gameObject.activeSelf && Draft(firstItem).Dirty,"a table edit marks that row unsaved");
         capture?.Invoke("13");
@@ -354,10 +371,17 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
 
-    private static ItemSO Load(string name,bool path=false)
+    private static ItemSO Load(string name)
     {
-        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(path ? name : Items+name+".asset");
+        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(Items+name+".asset");
         Require(item!=null,"item asset "+name);
+        return item;
+    }
+    // 목록·표 행의 id: 원본은 에셋 GUID, 새 아이템(DATA CATALOG/VARIANTS)은 콘텐츠 id다.
+    private static ItemSO Item(string id)
+    {
+        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(AssetDatabase.GUIDToAssetPath(id)) ?? ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO;
+        Require(item!=null,"item row "+id);
         return item;
     }
     private static Transform Detail()=>GameObject.Find("Item detail").transform.Find("Content");
@@ -367,9 +391,10 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="아이템 목록").ToArray();
     private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
-    // 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다.
+    // 첫 쪽부터 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다(앞에서 연 아이템이 뒤 쪽이면 목록이 그 쪽에 머문다).
     private static IEnumerator Select(string id)
     {
+        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 이전 쪽")?.interactable==true;n++){ Click("아이템 이전 쪽"); yield return Frames(); }
         for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id);n++){ Click("아이템 다음 쪽"); yield return Frames(); }
         Click("아이템/"+id); yield return Frames();
     }

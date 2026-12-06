@@ -273,7 +273,7 @@ MonoBehaviour:
   testMode_DisableAutoBattle: 0
   testMode_UnlimitedShopEnhancements: 0
   currentFloor: 1
-  debugStartFloor: 1
+  debugStartFloor: 0
   debugEliteArena: 0
   debugForcedElite: {fileID: 0}
 --- !u!114 &1051151079312591265

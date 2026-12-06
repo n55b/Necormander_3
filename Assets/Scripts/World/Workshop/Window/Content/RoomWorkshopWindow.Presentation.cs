@@ -41,8 +41,8 @@ public sealed partial class RoomWorkshopWindow
         var p=f.path.Split('/');
         return f.path=="soundsPerFrame" || p.Length>2 && p[0]=="effects" && p[2] is "audio" or "sound" or "volume" or "pitchVariation";
     }
-    // UI 스킨 역할을 쓰는 프리팹·씬(UI 키트 68334e74 뒤 범위 재조사, 명세 0.5). 개수는 적지 않는다(붙이기 메뉴로 부품이 늘어도 낡지 않게).
-    // 화면·연출 검사 9가 실제 프리팹·씬의 UISkinPart role과 '쓰는 곳 없음 / 있음'을 대조한다. 쓰는 곳 없는 역할도 붙이기 메뉴가 다시 붙일 수 있어 지우지 않는다.
+    // UI 스킨 역할을 쓰는 프리팹·씬(UI 키트 68334e74 뒤 범위 재조사, 명세 0.5). 개수는 적지 않는다(프리팹에 UISkinPart를 새로 붙여도 낡지 않게).
+    // 화면·연출 검사 9가 실제 프리팹·씬의 UISkinPart role과 '쓰는 곳 없음 / 있음'을 대조한다. 쓰는 곳 없는 역할도 프리팹에 UISkinPart('UI 스킨/스킨 이미지')로 다시 붙일 수 있어 지우지 않는다.
     internal const string SkinUnused="쓰는 곳 없음 · UI 키트 뒤";
     internal static readonly Dictionary<UISkinRole,string> SkinUses=new()
     {

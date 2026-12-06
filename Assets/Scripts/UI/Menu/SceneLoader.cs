@@ -103,7 +103,7 @@ namespace UnityNote
             _loadingScene = true;
             Show(); // LoadSceneAsync보다 먼저 가리고 클릭/플레이어 입력도 막는다.
             if (GameManager.Instance != null)
-                GameManager.Instance.PLAYERCONTROLLER?.SetInputBlocked(true);
+                GameManager.Instance.PLAYERCONTROLLER?.SetInputBlocked(true, PlayerController.InputBlockOwner.SceneLoad);
             Signal.Fire(signal);
             // 씬이 바뀌면 지난 씬 BGM(예: 보스방)을 끈다. 새 씬은 방 입장 시 자기 BGM을 다시 튼다.
             if (SoundManager.Instance != null) SoundManager.Instance.StopBGM();
@@ -283,16 +283,17 @@ namespace UnityNote
                     SetProgress(0.3f + 0.7f * manager.LoadingProgress);
                     if (!string.IsNullOrEmpty(manager.InitializationError))
                     {
-                        SetFade(0);
-                        loadingScreen.GetComponent<Image>().color = Color.black;
-                        loadingText.gameObject.SetActive(true);
-                        loadingText.text = "씬 준비 실패 · 게임을 다시 시작해 주세요.";
-                        Debug.LogError("[SceneLoader] " + manager.InitializationError);
-                        yield break; // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.
+                        // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.
+                        yield return ReturnAfterFailure(manager.InitializationError);
+                        yield break;
                     }
                     yield return null;
                 }
-                if (manager == null) yield break;
+                if (manager == null)
+                {
+                    yield return ReturnAfterFailure("씬 준비 중에 GameManager가 사라졌습니다.");
+                    yield break;
+                }
             }
 
             if (releaseUnusedAssets)
@@ -311,7 +312,29 @@ namespace UnityNote
             loadingScreen.SetActive(false);
             _isLoading = false;
             _loadingScene = false;
-            manager?.PLAYERCONTROLLER?.SetInputBlocked(false);
+            manager?.PLAYERCONTROLLER?.SetInputBlocked(false, PlayerController.InputBlockOwner.SceneLoad);
+        }
+
+        private const float FailureNoticeSeconds = 3f; // 실시간 초
+
+        // 씬 준비 실패의 출구: 안내를 잠시 보인 뒤 로딩 잠금을 풀고 타이틀(제작실 시험 중이면 제작실)로 간다.
+        private IEnumerator ReturnAfterFailure(string reason)
+        {
+            Debug.LogError("[SceneLoader] " + reason);
+            var cover = loadingScreen.GetComponent<Image>();
+            SetFade(0);
+            cover.color = Color.black;
+            loadingText.gameObject.SetActive(true);
+            loadingText.text = "씬 준비 실패 · 잠시 후 돌아갑니다.";
+            yield return new WaitForSecondsRealtime(FailureNoticeSeconds);
+            _isLoading = _loadingScene = false;
+            string exit = WorkshopTrial.Active && WorkshopTrial.Available ? WorkshopTrial.SceneName : nameof(SceneNames.StartScene);
+            if (BeginLoad(exit, FadeSignal.씬전환))
+            {
+                // Show()가 덮개를 투명·페이드 0으로 되돌린다. 실패한 씬을 다시 드러내지 않도록 곧바로 덮는다.
+                SetFade(1f);
+                cover.color = Color.black;
+            }
         }
     }
 }

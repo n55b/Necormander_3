@@ -251,12 +251,9 @@ public class BoneMasterController : EnemyController
         CounterGauge?.CloseWindow();
         CleanupDanglingTelegraphs();
 
-        // ★ 죽었을 때는 절대 풀지 않는다.
-        // MonsterDeathHandler.Die() 도 CancelAttack() 을 부르는데, 여기서 Skill 잠금을 풀어 버리면
-        // 시체가 파괴되기까지의 fallbackDelay(프리팹 값 1초) 동안 브레인이 다시 돌면서
-        // '새' 패턴과 기본 공격을 시작한다. 이 프리팹은 사망 시 스크립트를 하나도 비활성화하지 못하고
-        // (behavioursToDisable 의 유일한 항목이 제거된 EnemyController 를 가리켜 null 이다),
-        // BaseEntity.CanExecuteAI() 도 IsDead 를 보지 않기 때문에 막아 주는 게 아무것도 없다.
+        // ★ 죽었을 때는 풀지 않는다.
+        // MonsterDeathHandler.Die() 도 CancelAttack() 을 부른다. 사망 후 브레인은 BaseEntity.CanExecuteAI() 가 멈추지만,
+        // 시체가 파괴되기까지의 fallbackDelay(프리팹 값 1초) 동안 상태를 Skill 로 묶어 두어 다른 경로도 새 패턴을 열지 않게 한다.
         // 잠금 해제는 '살아 있는데 패턴만 끊긴' 경우(슈퍼아머가 사라져 피격 경직이 들어오는 등)에만 필요하다.
         if (hadPattern && CurrentState == AIState.Skill && (Health == null || !Health.IsDead))
         {
@@ -264,22 +261,6 @@ public class BoneMasterController : EnemyController
             // (페이즈 전환 경로에서는 곧바로 Phase2TransitionRoutine 이 다시 Skill 로 잠그므로 무해하다.)
             CurrentState = AIState.Idle;
         }
-    }
-
-    /// <summary>
-    /// [버그 수정 — 죽은 보스가 계속 행동하던 문제]
-    /// BaseEntity.CanExecuteAI() 는 enabled / IsAttacking / 행동불가 상태만 보고 <b>IsDead 는 안 본다</b>.
-    /// 보스 프리팹은 사망 시 스크립트를 비활성화하지 못하고(MonsterDeathHandler.behavioursToDisable 의
-    /// 유일한 항목이 이 프리팹에서 제거된 EnemyController 라 null 이다), 콜라이더를 꺼도 보스 피해는
-    /// BossCombat 의 Physics2D.Overlap* 로 나가므로 소용이 없다. 결과적으로 사망 후 시체가 파괴되기까지
-    /// 1초 동안 브레인이 계속 돌며 텔레그래프를 띄우고 실제 피해까지 줬다
-    /// (BossCombat.TryDamage 는 대상의 생사만 검사하고 공격자의 생사는 보지 않는다).
-    /// 브레인 자체를 여기서 끊는 것이 가장 근본적인 차단이다.
-    /// </summary>
-    protected override bool CanExecuteAI()
-    {
-        if (Health != null && Health.IsDead) return false;
-        return base.CanExecuteAI();
     }
 
     protected override void Start()

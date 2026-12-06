@@ -409,8 +409,21 @@ public static class ArtistSourceSync
         File.WriteAllBytes(temp, bytes);
         try
         {
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            // 막 쓴 출력은 백신·색인기가 잠깐 열어 두어 교체가 '바꿀 파일을 제거할 수 없습니다'로 실패할 수 있다.
+            // 실패한 반영은 다시 대기열에 오르지 않으므로(원본이 또 저장될 때까지) 짧게 재시도한다.
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(temp, path, null);
+                    else File.Move(temp, path);
+                    break;
+                }
+                catch (IOException error) when (attempt < 10 && !(error is FileNotFoundException || error is DirectoryNotFoundException))
+                {
+                    System.Threading.Thread.Sleep(50);
+                }
+            }
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

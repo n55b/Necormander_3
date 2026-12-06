@@ -15,7 +15,7 @@ internal static class DraftStore
 {
     internal sealed class Draft
     {
-        internal readonly Entry entry;
+        internal Entry entry;                            // ReloadCheckout이 변형 SO를 새로 만들면 Open이 새 엔트리로 바꾼다
         internal Dictionary<string,string> basis;        // 마지막으로 읽거나 저장한 문서 파일들
         internal JObject published;                      // basis의 parameters.json
         internal JObject values;                         // 초안 = 저장할 parameters.json 전체
@@ -94,9 +94,14 @@ internal static class DraftStore
 
     internal static Draft Open(Entry entry)
     {
-        if(drafts.TryGetValue(entry.Document,out var d) && d.entry.source==entry.source)
+        // ReloadCheckout(새 콘텐츠 생성·파일까지 지우기·전용 복제 롤백)은 변형 SO를 새로 만든다. 같은 문서의 초안(값·실행 취소·●·복구 파일)은 버리지 않는다:
+        // 옛 SO가 파괴됐으면 새 엔트리에 다시 묶고(화면이 연 초안이면 새 SO에 다시 적용), 화면이 든 옛 엔트리(파괴된 SO)로 열면 지금 묶인 초안을 그대로 준다.
+        if(drafts.TryGetValue(entry.Document,out var d) && (d.entry.source==entry.source || d.entry.source==null || entry.source==null))
         {   // 깨끗하면 팀원이 pull한 최신을 다시 읽는다. 화면이 연 초안이면 그 최신을 바로 적용한다.
+            bool moved=d.entry.source==null && entry.source!=null;
+            if(moved){ d.entry=entry; Refields(d); }
             if(!d.Dirty){ d.Rebase(ProjectParameters.Snapshot(entry.Document)); if(d.live) Apply(d); }
+            else if(moved && d.live) Apply(d);
             return d;
         }
         return drafts[entry.Document]=new Draft(entry,ProjectParameters.Snapshot(entry.Document));

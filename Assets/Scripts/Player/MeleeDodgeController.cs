@@ -187,7 +187,7 @@ public class MeleeDodgeController : MonoBehaviour
 
         if (_player.Stat != null && _player.Stat.Health != null)
         {
-            _player.Stat.Health.Invincible = true; // 대쉬 무적
+            _player.Stat.Health.AddInvulnerable(this); // 대쉬 무적. 피격 깜빡임 무적과 따로 건다.
         }
 
         _player.SetDashLayer(true); // set dash layer
@@ -415,7 +415,7 @@ public class MeleeDodgeController : MonoBehaviour
 
         if (_player.Stat != null && _player.Stat.Health != null)
         {
-            _player.Stat.Health.Invincible = false;
+            _player.Stat.Health.RemoveInvulnerable(this);
         }
 
         _player.SetDashLayer(false); // restore original layer

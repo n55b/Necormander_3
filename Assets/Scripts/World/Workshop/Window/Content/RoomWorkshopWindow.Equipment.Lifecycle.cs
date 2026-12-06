@@ -46,7 +46,8 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Button(box,"만들기",8,DetailH-30,80,22,()=>Safe(CreateEquipment),true,"장비 만들기");
         WorkshopUI.Button(box,"취소",92,DetailH-30,60,22,()=>{ creatingEquipment=false; Draw(page); },false,"새 장비 취소");
     }
-    // 만들기 = 폴더 생성(Create) → 빈 장비면 그 새 초안에 첫 패시브 원소를 더해 바로 저장(쓰기 두 번째. 실패하면 미저장 초안이 남고 저장하면 된다).
+    // 만들기 = 폴더 생성(Create) → 빈 장비면 그 새 초안에 첫 패시브 원소를 더해 바로 저장(쓰기 두 번째).
+    // 두 번째가 실패하면 패시브 없는 장비를 남기지 않게 방금 만든 폴더만 지운다(전용 복제 실패와 같다).
     private void CreateEquipment()
     {
         var source=newEquipSource;
@@ -57,8 +58,18 @@ public sealed partial class RoomWorkshopWindow
         if(newEquipBlank && newEquipPassive>0)
         {
             var d=equipDraft; var kind=AddablePassiveKinds[newEquipPassive-1].type;
-            DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,d.entry.source,"passives",kind));
-            DraftStore.Save(d);
+            try
+            {
+                DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,d.entry.source,"passives",kind));
+                DraftStore.Save(d);
+            }
+            catch
+            {
+                DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
+                ProjectContentVariants.Purge(d.entry,fresh:true);   // Git 검사 없이 방금 만든 폴더만
+                equipDraft=null; OpenEquipment(null);
+                throw;
+            }
             equipRows=null; Draw(page);
         }
         Say("새 장비 "+newEquipTitle.Trim()+" · 세이브 키 content_"+id+" · 강화 트리에 연결하면 얻을 수 있습니다");

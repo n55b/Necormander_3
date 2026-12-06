@@ -35,7 +35,9 @@ public sealed class PlayerFeedback : MonoBehaviour
     private void Damage(CharacterHealth target,DamageInfo info)
     {
         if(target!=health) return;
-        if(info.attacker!=null) FeedbackOverlay.Instance?.Hurt(info.attacker.transform.position-transform.position);
+        // 투사체·유도탄은 공격자가 아니라 맞은 방향(hitFrom)에서 온다. CharacterHealth 피격 반응과 같은 규칙이다.
+        Vector2? from=info.hitFrom??(info.attacker!=null?(Vector2?)info.attacker.transform.position:null);
+        if(from.HasValue) FeedbackOverlay.Instance?.Hurt(from.Value-(Vector2)transform.position);
     }
     private void Cleared(RoomInstance room)
     {

@@ -133,7 +133,7 @@ public abstract class BaseEntity : MonoBehaviour
     // 향후 유니티 창에서 유닛의 공격(Attack) 애니메이션을 만들 때, 아래 두 개의 이벤트를 타임라인에 꼭 추가해 주세요!
     // 1. 공격 판정(Hit)이 들어가야 하는 프레임에 Add Event -> Function Name: OnHitEvent
     // 2. 무기를 다 휘두르고 원래 자세로 돌아가는(후딜레이 끝) 프레임에 Add Event -> Function Name: OnAttackEndEvent
-    // 만약 이벤트를 깜빡 잊고 안 넣으셔도 스크립트가 자동으로 감지해서 임시 타이머(0.3초/0.5초)로 Fallback 되니 에러가 나진 않습니다.
+    // OnHitEvent 가 없으면 BaseAIPatternSO 의 fallbackAttackWindup(공격 배속 반영) 뒤에 타격하고, OnAttackEndEvent 가 없으면 후딜 없이 끝납니다.
     // =======================================================================
 
     public virtual void OnHitEvent()
@@ -260,6 +260,9 @@ public abstract class BaseEntity : MonoBehaviour
             // [경직/기절/빙결 제동] 관성으로 인해 스르륵 미끄러지는 현상을 방지하기 위해 정지 처리
             if (_stats != null && _stats.Status != null && _stats.Status.IsActionBlocked)
             {
+                // 경직 없이 걸린 빙결·기절도 진행 중인 공격을 끊는다. CancelAttack 이 Idle 을 재생하므로 Stun 재생보다 앞에 둔다.
+                if (IsAttacking) CancelAttack();
+
                 var blockedAgent = NavAgent;
                 if (blockedAgent != null)
                 {
@@ -324,7 +327,9 @@ public abstract class BaseEntity : MonoBehaviour
     protected virtual bool CanExecuteAI()
     {
         if (!enabled) return false;
-        
+        // 사망 후 시체 파괴까지 브레인을 멈춘다. 프리팹의 behavioursToDisable 배선과 무관하게 막는다.
+        if (_stats != null && _stats.IsDead) return false;
+
         // 공격 중(Telegraph 차오르는 중)일 때는 다른 행동 불가
         if (IsAttacking) return false;
 
@@ -595,6 +600,16 @@ public abstract class BaseEntity : MonoBehaviour
         // StopCoroutine 으로 끊긴 루틴은 자체 정리 코드가 실행되지 않는다.
         if (_runtimeBrain != null) _runtimeBrain.OnAttackCancelled(this);
 
+        // 돌진처럼 공격 루틴이 꺼 둔 에이전트는 끊긴 루틴이 되살리지 못하므로 여기서 켠다.
+        // 넉백 중에는 ReenableAgentAfterKnockback 이, 사망 뒤에는 아무도 켜지 않는다.
+        // 공격 중이 아니면 에이전트를 끈 쪽이 따로 있다. ApplyKnockback 도 이 메서드를 부르므로, 여기서 켜면
+        // 넉백 직전에 몸을 NavMesh 위 Transform 자리로 되돌려 이번 타격의 위치(접촉 넉백 보너스)가 사라진다.
+        if (IsAttacking && _agent != null && !_agent.enabled && Time.time >= _knockbackExpiry && (_stats == null || !_stats.IsDead))
+        {
+            RestoreAgent();
+            if (_rb != null) _rb.linearVelocity = Vector2.zero; // 끊긴 돌진 속도로 미끄러지지 않게
+        }
+
         IsAttacking = false;
 
         if (_activeHitbox != null)
@@ -639,33 +654,37 @@ public abstract class BaseEntity : MonoBehaviour
 
         if (_rb != null)
         {
-            // NavMeshAgent가 켜져 있으면 넉백을 방해하므로 임시 비활성화 처리
+            // 넉백 중에는 DirectionIndicator가 밀려나는 방향을 진행 방향으로 오인하지 않도록 방지. 연타로 이어져도 높은 만료 시각으로 덮여쓰이도록 Max 사용.
+            // 재활성 코루틴이 시작 즉시 이 값을 읽으므로 코루틴보다 먼저 갱신한다.
+            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + 0.25f);
+
+            // NavMeshAgent가 켜져 있으면 넉백을 방해하므로 임시 비활성화 처리. 이미 꺼져 있으면 앞선 넉백의 코루틴이 늘어난 만료 시각까지 기다린다.
             if (_agent != null && _agent.enabled)
             {
                 _agent.enabled = false;
-                StartCoroutine(ReenableAgentAfterKnockback(0.25f));
+                StartCoroutine(ReenableAgentAfterKnockback());
             }
 
             _rb.linearVelocity = Vector2.zero; // 기존 속도 및 돌진 속도 리셋
             _rb.AddForce(force, ForceMode2D.Impulse);
-
-            // 넉백 중에는 DirectionIndicator가 밀려나는 방향을 진행 방향으로 오인하지 않도록 방지. 연타로 이어져도 높은 만료 시각으로 덮여쓰이도록 Max 사용
-            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + 0.25f);
         }
     }
 
-    private System.Collections.IEnumerator ReenableAgentAfterKnockback(float delay)
+    private System.Collections.IEnumerator ReenableAgentAfterKnockback()
     {
-        yield return new WaitForSeconds(delay);
-        if (_agent != null && !_agent.enabled)
+        while (Time.time < _knockbackExpiry) yield return null;
+        if (_agent != null && !_agent.enabled) RestoreAgent();
+    }
+
+    /// <summary>꺼 둔 에이전트를 이 에이전트가 밟을 수 있는 가장 가까운 NavMesh 위(2유닛 안)로 옮겨 다시 켠다.</summary>
+    private void RestoreAgent()
+    {
+        if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 2.0f, _agent.areaMask))
         {
-            // NavMesh 영역 이탈로 인한 끼임(Stuck) 방지를 위해 재샘플링 보정
-            if (UnityEngine.AI.NavMesh.SamplePosition(transform.position, out UnityEngine.AI.NavMeshHit navHit, 2.0f, UnityEngine.AI.NavMesh.AllAreas))
-            {
-                transform.position = navHit.position;
-            }
-            _agent.enabled = true;
-            _agent.isStopped = false;
+            transform.position = navHit.position;
         }
+        _agent.enabled = true;
+        // 2유닛 밖으로 밀려났으면 에이전트가 NavMesh 에 올라가지 못한다. 그때 정지 명령은 경고만 낸다.
+        if (_agent.isOnNavMesh) _agent.isStopped = false;
     }
 }

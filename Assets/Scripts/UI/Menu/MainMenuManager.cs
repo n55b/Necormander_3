@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -86,9 +87,19 @@ private void Start()
         startButton.onClick.AddListener(OnNewGameButtonClicked);
     }
 
+    private bool newGameConfirmed;
+
     private void OnNewGameButtonClicked()
     {
         if (UnityNote.SceneLoader.IsLoading) return;
+        // 이어할 체크포인트가 있으면 첫 클릭은 버튼 문구로 확인만 묻고, 같은 버튼을 다시 눌러야 세이브와 백업을 지운다.
+        if (!newGameConfirmed && SaveSystem.SaveExists())
+        {
+            newGameConfirmed = true;
+            var label = startButton.GetComponentInChildren<TMP_Text>();
+            if (label != null) label.text = "기존 기록 삭제?";
+            return;
+        }
         Debug.Log("<color=cyan>[MainMenuManager]</color> New Game 시작! 기존 세이브 파일을 삭제합니다.");
         
         // 기존 세이브 데이터 안전 삭제.

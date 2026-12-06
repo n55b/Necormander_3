@@ -203,13 +203,13 @@ public static class WorkshopStatusCheck
     internal static IEnumerator Battle()
     {
         yield return Until(()=>SceneManager.GetActiveScene().name=="BattleScene" && !UnityNote.SceneLoader.IsLoading &&
-            GameManager.Instance!=null && GameManager.Instance.IsPlayerReady);
+            GameManager.Instance!=null && GameManager.Instance.IsPlayerReady,"the trial to reach a ready BattleScene");
         yield return Frames(30);   // 허수아비·도구막대가 켜질 때까지
     }
     internal static IEnumerator Workshop()
     {
         yield return Until(()=>SceneManager.GetActiveScene().name==WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading &&
-            Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null);
+            Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null,"the return to the workshop window");
         yield return Frames();
     }
     // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다. 문제를 모두 모아 한 번에 실패한다.
@@ -253,9 +253,15 @@ public static class WorkshopStatusCheck
         int end=Time.frameCount+count;
         while(Time.frameCount<end) yield return null;
     }
-    private static IEnumerator Until(Func<bool> done)
+    // 씬 전환 대기. 시험이 시작되지 않으면(시험 관문 모달 등) 단계 예산까지 멈추지 않고 무엇을 기다렸는지 남기고 실패한다.
+    private static IEnumerator Until(Func<bool> done,string what,float seconds=90)
     {
-        while(!done()) yield return null;
+        float end=Time.realtimeSinceStartup+seconds;
+        while(!done())
+        {
+            if(Time.realtimeSinceStartup>end) throw new TimeoutException("[Workshop status] waited "+seconds+"s for "+what+" (scene "+SceneManager.GetActiveScene().name+")");
+            yield return null;
+        }
     }
     private static void Require(bool condition,string message)
     {

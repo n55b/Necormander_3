@@ -599,6 +599,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 });
             for (int i = 0; i < targets.Length && section != "area-repeat-hit"; i++)
             {
+                // 앞 구간에서 죽어 파괴된 적은 건너뛴다(아래 affected 집계도 null을 처리한다).
+                if (targets[i] == null) continue;
                 var actor = targets[i].GetComponentInParent<BaseEntity>();
                 var pt = center + new Vector3(Mathf.Cos(i*2.4f), Mathf.Sin(i*2.4f)) * (1 + i%4 * .35f);
                 if (actor.TryGetComponent<UnityEngine.AI.NavMeshAgent>(out var nav) && nav.isActiveAndEnabled && nav.isOnNavMesh)
