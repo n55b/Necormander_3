@@ -172,16 +172,16 @@ public static class WorkshopMonsterCheck
         var patternRows=Detail().Cast<Transform>().Select(t=>t.name).Where(patternPaths.Contains).ToHashSet();
         Require(editable.Count>0 && patternRows.SetEquals(editable),"pattern rows are its editable fields; missing: "+string.Join(",",editable.Except(patternRows))+" extra: "+string.Join(",",patternRows.Except(editable)));
         // 물려받았지만 그 패턴이 읽지 않는 칸은 AI 탭에 없다(T21, ProjectParameters.HiddenFor): 선딜 장판(spawnTelegraph)은 OnWindupStart를 그대로 쓰는 패턴만,
-        // Execute를 덮어쓰는 돌진 엘리트·궁수에는 사거리 여유·후퇴·대체 선딜·모션 배율 칸이 없고, 경로 갱신 간격은 돌진 엘리트만 읽는다
+        // Execute를 덮어쓰는 돌진 엘리트에는 사거리 여유·후퇴·대체 선딜·모션 배율 칸이 없다. 경로 갱신 간격은 모든 패턴이 읽는다
         foreach(var p in AssetDatabase.FindAssets("t:BaseAIPatternSO",new[]{"Assets/SOData"}).Select(g=>AssetDatabase.LoadAssetAtPath<BaseAIPatternSO>(AssetDatabase.GUIDToAssetPath(g))))
         {
             var paths=ProjectParameters.Fields(p).Select(f=>f.path).ToHashSet();
             bool windup=p.GetType()==typeof(BaseAIPatternSO) || p is DualSplitAIPatternSO;
             Require(paths.Contains("spawnTelegraph")==windup,p.name+" shows the windup telegraph only when it reads it ("+p.GetType().Name+")");
-            bool ownExecute=p is EliteChargerAIPatternSO or ArcherBossAIPatternSO;
+            bool ownExecute=p is EliteChargerAIPatternSO;
             Require(ProjectParameters.ExecuteOverrideUnread.All(f=>paths.Contains(f)!=ownExecute),
                 p.name+" shows the inherited retreat/windup rows only when it runs the base Execute ("+p.GetType().Name+")");
-            Require(paths.Contains("chasePathRefreshInterval")==!(p is ArcherBossAIPatternSO),p.name+" shows the chase path interval only when it reads it");
+            Require(paths.Contains("chasePathRefreshInterval"),p.name+" shows the chase path interval");
         }
         WorkshopStatusCheck.VerifyText("monster ai");
         capture?.Invoke("9");
@@ -429,8 +429,8 @@ public static class WorkshopMonsterCheck
         Click("몬스터 필터/전체"); yield return Frames();
         Debug.Log("[Workshop monsters] PASS enemy copy, add to cluster, reference block, delete and purge");
 
-        // 21. 층 보스는 맵 생성 설정의 참조가 막고, 2페이즈 데이터는 늘 막는다. 2페이즈 사용처는 프리팹 컴포넌트와 패턴이다
-        var boneMaster=Load("Boss/Bone Master Data"); var bonePhase=Load("Boss/Bone Master Phase 2 Data"); var archerPhase=Load("Elites/Archer/Archer Elite Phase 2 Data");
+        // 21. 층 보스는 맵 생성 설정의 참조가 막고, 2페이즈 데이터는 늘 막는다. 2페이즈 사용처는 프리팹 컴포넌트다(패턴 사용처였던 궁수 엘리트는 2026-12-07 퇴역)
+        var boneMaster=Load("Boss/Bone Master Data"); var bonePhase=Load("Boss/Bone Master Phase 2 Data");
         const string MapPath="Assets/SOData/Map/MapGenerationData.asset";
         var map=AssetDatabase.LoadAssetAtPath<MapGenerationDataSO>(MapPath);
         string bossId=map.floorBosses.First(b=>b.boss==boneMaster).id;
@@ -444,8 +444,6 @@ public static class WorkshopMonsterCheck
         Require(Texts().Any(t=>t.text.Contains("BoneMasterController")),"the phase-two uses list the boss prefab controller");
         Click("몬스터 삭제"); yield return Frames();
         Require(Texts().Any(t=>t.text.Contains("2페이즈 데이터는 삭제하지 않습니다")) && !ProjectStructure.IsRemoved(Draft(bonePhase).files),"phase-two data is never deleted");
-        yield return Select(Id(archerPhase));
-        Require(Texts().Any(t=>t.text.Contains("Archer Elite Pattern · 2페이즈 데이터")),"the archer phase-two uses list its pattern");
         Require(!DraftStore.Unsaved.Any(),"blocked deletes leave nothing unsaved");
         Debug.Log("[Workshop monsters] PASS floor boss and phase-two delete blocks");
 

@@ -29,7 +29,7 @@ Assets/Prefabs/Player Melee.prefab
 
 몬스터/보스 공격
 Assets/SOData/Enemy/Enemy AI Patterns
-- 준비 시간, 사거리, 후딜 같은 수치는 제작실 > 게임 콘텐츠 > 몬스터의 AI 탭이나 패턴 보기에서 조절한다(인스펙터에서는 회색). 마법사 장판 판정 유지 시간(EnemyMagicianAIPatternSO)과 궁수 엘리트 포격 예고 시간·반경·판정 유지 시간(ArcherBossAIPatternSO)도 같다. 이동 곡선과 프리팹은 각 패턴 SO에서 고친다.
+- 준비 시간, 사거리, 후딜 같은 수치는 제작실 > 게임 콘텐츠 > 몬스터의 AI 탭이나 패턴 보기에서 조절한다(인스펙터에서는 회색). 마법사 장판 판정 유지 시간(EnemyMagicianAIPatternSO)도 같다. 이동 곡선과 프리팹은 각 패턴 SO에서 고친다.
 - Bone Master의 1/2페이즈 설정은 서로 다른 SO다.
 - 휩쓸기 반각 90도는 전체 180도 반원이다.
 - 휩쓸기 회전 속도 0은 무제한. 전진 거리 0은 제자리 공격이다.

@@ -233,6 +233,8 @@ public class InventoryManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    // 보물은 옛 세이브에서만 들어오고 능력치에 영향이 없다(사용자 결정 2026-12-07, 감사 6.3 #2).
+    // 세이브 무손실을 위해 스택을 읽어 그대로 다시 쓴다.
     [Header("보물 인벤토리 (중첩)")]
     public Dictionary<TreasureSO, int> TreasureStacks = new Dictionary<TreasureSO, int>();
 
@@ -395,16 +397,6 @@ public class InventoryManager : MonoBehaviour
     {
         if (TreasureStacks.ContainsKey(treasure)) TreasureStacks[treasure]++;
         else TreasureStacks[treasure] = 1;
-    }
-
-    public float GetTreasureBonus(TreasureEffectType type)
-    {
-        float totalBonus = 0f;
-        foreach (var kvp in TreasureStacks)
-        {
-            if (kvp.Key.effectType == type) totalBonus += kvp.Key.valuePerStack * kvp.Value;
-        }
-        return totalBonus;
     }
 
     #region Save / Load Serialization

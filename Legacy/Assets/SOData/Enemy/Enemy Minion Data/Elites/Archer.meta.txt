@@ -1,0 +1,9 @@
+# 원래 위치: Assets/SOData/Enemy/Enemy Minion Data/Elites/Archer.meta · 퇴역 2026-12-07 · 궁수 엘리트(감사 6.3 #1, 사용자 결정 2: 되살림 전제 철회)
+fileFormatVersion: 2
+guid: 08b5c715561c7eb48ba785dfc23b8f35
+folderAsset: yes
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

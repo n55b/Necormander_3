@@ -234,9 +234,8 @@ MinionActionSkillSO.teleportTargetDistance|근접 스킬의 대상과 간격 (�
 EliteChargerAIPatternSO.leapImpactDelay|착지 후 타격 예고 (초)|착지 공격 히트박스의 마지막 예고 시간입니다. 실제 타격 대기도 같은 값을 사용합니다.
 EliteChargerAIPatternSO.impactHitActiveDuration|휩쓸기·착지 판정 유지 (초)|휩쓸기와 착지 타격 히트박스가 활성 상태로 남아 있는 시간입니다.
 EliteChargerAIPatternSO.wallChargeMaxDuration|벽 돌진 최대 시간 (초)|벽을 향한 특수 돌진의 최대 진행 시간입니다. 먼저 벽을 만나면 기존 벽 충돌 처리가 적용됩니다.
-ArcherBossAIPatternSO.phaseTwoMoveSpeed|2페이즈 데이터가 없을 때 이동속도|2페이즈 전용 데이터가 없을 때만 사용하는 기본 이동속도입니다. 데이터가 연결되어 있으면 그 스탯을 따릅니다.
-ArcherBossAIPatternSO.centerReturnSpeedMultiplier|중앙 복귀 이동속도 배율|방 중앙으로 복귀할 때 기본 이동속도에 곱하는 배율입니다.
-ArcherBossAIPatternSO.arrowLifetime|화살 최대 생존 시간 (초)|보스가 발사하는 화살이 명중하지 않았을 때 유지되는 최대 시간입니다.
+TitleCrystalBallSettingsSO.layer1|어둠 원 1 (뒤쪽)|원 바깥을 어둡게 덮는 뒤쪽 원. 2겹이 겹친 안쪽이 가장 밝습니다.
+TitleCrystalBallSettingsSO.layer2|어둠 원 2 (앞쪽)|원 바깥을 어둡게 덮는 앞쪽 원. 마우스에 따라 더 많이 움직입니다.
 DashCooldownUI.usedPipAlpha|충전 중 대시 칸 불투명도|사용한 대시 칸의 밝기입니다. 0이면 보이지 않고 1이면 완전히 표시됩니다.
 PlayerController.uiIconGap|툴팁과 F 표시 간격 (유닛)|툴팁 위쪽 끝에서 F 아이콘 아래쪽 끝까지의 간격입니다. 상호작용 대상 선택에는 영향이 없습니다.
 PlayerStateUI.unavailableSkillAlpha|사용 불가 스킬 불투명도|사용할 수 없는 스킬 아이콘의 불투명도입니다. 0이면 숨기고 1이면 원래 밝기로 표시합니다.

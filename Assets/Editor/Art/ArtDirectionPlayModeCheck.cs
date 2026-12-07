@@ -799,7 +799,7 @@ public static class ArtDirectionPlayModeCheck
         light.pointLightOuterRadius=3.2f; light.intensity=1.8f; light.color=new Color(1,.67f,.38f);
         lamp.transform.position = target.transform.position + new Vector3(1.2f,1.3f);
         lamp.AddComponent<GroundShadowLight>();
-        var paths = new[]{"Assets/Prefabs/Enemy/Monster Melee_Doll.prefab","Assets/Prefabs/Enemy/Elite/Archer Elite.prefab"};
+        var paths = new[]{"Assets/Prefabs/Enemy/Monster Melee_Doll.prefab","Assets/Prefabs/Enemy/Monster Range_Doll.prefab"};
         var cast = new GameObject[paths.Length];
         var hud = Object.FindFirstObjectByType<PlayerStateUI>();
         var testLabel = new GameObject("Glyph playback check",typeof(RectTransform),typeof(CanvasRenderer),typeof(TextMeshProUGUI));

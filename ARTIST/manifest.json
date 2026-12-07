@@ -185,18 +185,6 @@
       "assetSha256": "04e5a89f82baa4d8ece2e274fa44ab16b071abcdc9351ee13f5f3c92207030e6"
     },
     {
-      "source": "ENEMY/ArcherElite.aseprite",
-      "asset": "Assets/Resources/Sprites/Enemy/ArcherElite.png",
-      "kind": "png",
-      "width": 68,
-      "height": 60,
-      "frames": 1,
-      "ppu": 64.0,
-      "sprite": true,
-      "sourceSha256": "7ab3400c5b578dcb0691c3a54a2c9d776c9cef42a8c73da2a99b3442b5854b56",
-      "assetSha256": "d83f9bdc93354f7791a66a5387903ee4e45c35d48d1b71fc1392ec4c6f7924d8"
-    },
-    {
       "source": "ENEMY/Enemy_01_MeleeDoll_48px.aseprite",
       "asset": "Assets/Resources/Sprites/Enemy/Enemy_01_MeleeDoll_48px.png",
       "kind": "png",

@@ -52,9 +52,8 @@ public class EnemyMinionDataSO : MinionDataSO
     public EnemyTier tier = EnemyTier.Normal;
 
     [Tooltip("페이즈 전환 전용 데이터인가. 켜면 등급은 그대로 유지되지만 스폰 풀에서만 빠진다. "
-             + "체력이 바닥났을 때 스탯/AI 를 통째로 갈아끼우는 용도라(ArcherBossAIPatternSO.phase2Data, "
-             + "BoneMasterController.phase2Data), 이게 층 엘리트로 뽑히면 2페이즈 몸으로 1페이즈를 시작한다.")]
-    [WorkshopReadOnly] public bool isPhaseVariant = false;   // 2페이즈 연결은 프리팹·패턴 배선이라 Unity에서만 바꾼다
+             + "체력이 바닥났을 때 스탯/AI 를 통째로 갈아끼우는 용도라(BoneMasterController.phase2Data), 이게 층 엘리트로 뽑히면 2페이즈 몸으로 1페이즈를 시작한다.")]
+    [WorkshopReadOnly] public bool isPhaseVariant = false;   // 2페이즈 연결은 프리팹 배선이라 Unity에서만 바꾼다
 
     /// <summary>층 엘리트/엘리트 방에 실제로 뽑혀도 되는가. 등급이 Elite 이고 페이즈 전용이 아니어야 한다.
     /// 풀을 만드는 곳이 두 군데(EliteRoomEvent, MapGenerator)라 조건을 여기 한 곳에만 둔다.</summary>

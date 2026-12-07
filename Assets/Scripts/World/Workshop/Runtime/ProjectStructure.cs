@@ -172,7 +172,7 @@ internal static class ProjectStructure
                 if(data.Count!=1 || data["removed"]?.Type!=JTokenType.Boolean || !(bool)data["removed"])
                     throw new InvalidDataException(where+" · 삭제 표시는 {\"removed\":true}입니다");
                 if(source is not (ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO or EquipmentSO or EntitySoundProfile)) throw new InvalidDataException(where+" · 이 판은 아이템·소환수·몬스터·군집·패턴·소환수 스킬·장비·소리 프로필 삭제만 지원합니다");
-                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹·패턴이 직접 씁니다)");
+                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹이 직접 씁니다)");
                 if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템·장비는 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템·장비를 먼저 바꾸세요");
                 continue;
             }

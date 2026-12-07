@@ -26,7 +26,7 @@ public static class MinionSelectNPCSetup
         => AssetDatabase.LoadAssetAtPath<MainMinionDataSO>($"{MainDir}/{form} Minion.asset");
 
     // 소환수 선택 NPC·보상 카드가 실제로 띄우는 아이콘(MinionSelectNPC / RewardProcessor 와 같은 규칙).
-    // 근접 5종은 일부러 rewardItemData.icon = 각자 .aseprite 의 Idle 첫 프레임이고, minionIcon(HUD·마을 디버그 목록)은 아이콘 시트라 둘은 다르다.
+    // 근접 5종은 일부러 rewardItemData.icon = 각자 .aseprite 의 Idle 첫 프레임이고, minionIcon(HUD)은 아이콘 시트라 둘은 다르다.
     private static Sprite CardIcon(MainMinionDataSO m)
         => m.rewardItemData != null && m.rewardItemData.icon != null ? m.rewardItemData.icon : m.minionIcon;
 
@@ -77,7 +77,6 @@ public static class MinionSelectNPCSetup
         }
 
         VerifyEvolutionTree();
-        VerifyVillageChoices();
         Debug.Log("[MinionLine] PASS: 전사/기사/용사/무사/장수 데이터·외형·능력·진화·저장 키 검증 완료.");
     }
 
@@ -149,56 +148,6 @@ public static class MinionSelectNPCSetup
             Require(animator.GetCurrentAnimatorStateInfo(0).IsName("Complete"), prefab.name + "/" + clip.name + " 종료");
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
-    }
-
-    private static void VerifyVillageChoices()
-    {
-        Require(!EditorApplication.isPlayingOrWillChangePlaymode && MainMinionSelectionUI.Instance == null,
-            "마을 검사는 플레이를 끈 상태에서 실행하세요.");
-        var previousManager = GameManager.Instance;
-        var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/VillageScene.unity");
-        try
-        {
-            var roots = scene.GetRootGameObjects();
-            var ui = roots.SelectMany(r => r.GetComponentsInChildren<VillageDebugLoadout>(true)).Single();
-            var manager = roots.SelectMany(r => r.GetComponentsInChildren<GameManager>(true)).Single();
-            manager.dataManager = manager.GetComponentInChildren<DataManager>(true);
-            manager.inventoryManager = manager.GetComponentInChildren<InventoryManager>(true);
-            GameManager.Instance = manager;
-            var inventory = manager.inventoryManager;
-            inventory.Slots.Clear();
-            for (int i = 0; i < InventoryManager.SLOT_COUNT; i++) inventory.Slots.Add(new InventoryManager.CoreSlot());
-            var settings = new SerializedObject(ui);
-            Require(settings.FindProperty("includeMinions").boolValue, "마을 NPC 미니언 목록 활성화");
-            foreach (string field in new[] { "includeItems", "includeEquipments" })
-                settings.FindProperty(field).boolValue = false;
-            settings.ApplyModifiedPropertiesWithoutUndo();
-            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            typeof(VillageDebugLoadout).GetMethod("Populate", flags).Invoke(ui, null);
-            var buttons = (System.Collections.Generic.List<GameObject>)typeof(VillageDebugLoadout).GetField("_spawned", flags).GetValue(ui);
-            foreach (string form in LineForms)
-            {
-                var data = Form(form);
-                string label = "[미니언] " + data.minionName;
-                var button = buttons.Single(b => new SerializedObject(b.GetComponent<SkillTooltipTrigger>())
-                    .FindProperty("title").stringValue == label);
-                Require(button.GetComponentsInChildren<UnityEngine.UI.Image>(true).Any(i => i.sprite == data.minionIcon),
-                    form + " 마을 선택 아이콘");
-                // 버튼은 빈 칸에 장착하고 같은 계열이 있으면 거절한다. 다섯 형태가 한 계열이라 고를 때마다 칸을 비운다.
-                for (int i = 0; i < InventoryManager.SLOT_COUNT; i++) inventory.EquipMinion(i, null);
-                button.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
-                Require(inventory.MainSummon == data, form + " NPC 선택 버튼 → 장착");
-                var saved = new SaveData();
-                inventory.SaveToData(saved);
-                Require(saved.slots[InventoryManager.SLOT_MAIN].equippedMinionName == data.name, form + " 실제 저장 키");
-            }
-            Debug.Log("[MinionLine] PASS: 마을 NPC 선택 버튼 5종 → 장착/저장, 씬 원본 변경 없음.");
-        }
-        finally
-        {
-            GameManager.Instance = previousManager;
-            EditorSceneManager.ClosePreviewScene(scene);
-        }
     }
 
     private static void Require(bool condition, string message)

@@ -1,0 +1,12 @@
+// 원본: Assets/Scripts/Systems/Growth/InventoryManager.cs — 감사 6.3 #2 보물 보너스(A-071·B-130, W3-growth-decisions). 사용자 결정 2026-12-07로 퇴역.
+// CharacterStat.ATK·MAXHP가 읽던 보물 보너스 합계. TreasureStacks와 세이브 왕복은 남겼다.
+
+    public float GetTreasureBonus(TreasureEffectType type)
+    {
+        float totalBonus = 0f;
+        foreach (var kvp in TreasureStacks)
+        {
+            if (kvp.Key.effectType == type) totalBonus += kvp.Key.valuePerStack * kvp.Value;
+        }
+        return totalBonus;
+    }

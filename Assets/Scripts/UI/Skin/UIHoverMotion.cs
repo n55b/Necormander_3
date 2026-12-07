@@ -65,8 +65,20 @@ public sealed class UIHoverMotion : MonoBehaviour, IPointerEnterHandler, IPointe
         }
     }
 
-    public void OnPointerEnter(PointerEventData e) { hovered = true; Refresh(); }
-    public void OnPointerExit(PointerEventData e) { hovered = false; Refresh(); }
+    // 고르기 창(ChoiceFocus) 안에서는 마우스 올림이 곧 선택이라 호버를 따로 그리지 않는다. 마우스가 머문 카드와
+    // 방향키로 고른 카드가 함께 강조되지 않는다.
+    public void OnPointerEnter(PointerEventData e)
+    {
+        var choice = GetComponentInParent<ChoiceFocus>();
+        if (choice != null) { choice.Hover(control); return; }
+        hovered = true; Refresh();
+    }
+    public void OnPointerExit(PointerEventData e)
+    {
+        var choice = GetComponentInParent<ChoiceFocus>();
+        if (choice != null) choice.Leave(gameObject);
+        hovered = false; Refresh();
+    }
     public void OnSelect(BaseEventData e) { selected = true; Refresh(); }
     public void OnDeselect(BaseEventData e) { selected = false; Refresh(); }
     public void OnPointerDown(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) { pressed = true; Refresh(); } }

@@ -9,9 +9,12 @@ using Debug = UnityEngine.Debug;
 // Exercises the artist's file watcher, including restoration, in a disposable project.
 public static class ArtistWorkflowCheck
 {
-    private const string Source="ARTIST/ENEMY/ArcherElite.aseprite";
-    private const string Asset="Assets/Resources/Sprites/Enemy/ArcherElite.png";
-    private const string Prefab="Assets/Prefabs/Enemy/Elite/Archer Elite.prefab";
+    // 한 장(1프레임·1레이어) 원본이고 그림 한가운데가 불투명해야 한다: 아래 왕복이 캔버스 중앙 한 점을 칠해 본다.
+    // 궁수 엘리트가 퇴역해(2026-12-07) 같은 조건의 허수아비로 옮겼다.
+    private const string Source="ARTIST/ENEMY/scarecrow.aseprite";
+    private const string Asset="Assets/Resources/Sprites/Enemy/scarecrow.png";
+    private const string Prefab="Assets/Prefabs/Enemy/Enemy Scarecrow.prefab";
+    private static readonly Vector2 SpriteSize=new Vector2(59,60);   // scarecrow.png.meta의 scarecrow_0 rect
     private const string Manifest="ARTIST/manifest.json";
     private static byte[] original,output,manifest;
     private static bool restoring;
@@ -73,7 +76,7 @@ public static class ArtistWorkflowCheck
             if(!pixel.Equals(expected)) return;
             var sprite=Body();
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite,out string _,out long currentID);
-            if(spriteID!=currentID || sprite.rect.size!=new Vector2(68,60)) throw new InvalidDataException("Prefab sprite identity changed.");
+            if(spriteID!=currentID || sprite.rect.size!=SpriteSize) throw new InvalidDataException("Prefab sprite identity changed.");
             var rt=RenderTexture.GetTemporary(sprite.texture.width,sprite.texture.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
             var previous=RenderTexture.active;
             var sample=new Texture2D(1,1,TextureFormat.RGBA32,false);

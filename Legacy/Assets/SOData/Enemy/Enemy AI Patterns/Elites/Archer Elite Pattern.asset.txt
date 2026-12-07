@@ -1,3 +1,4 @@
+# 원래 위치: Assets/SOData/Enemy/Enemy AI Patterns/Elites/Archer Elite Pattern.asset · 퇴역 2026-12-07 · 궁수 엘리트(감사 6.3 #1, 사용자 결정 2: 되살림 전제 철회)
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &11400000

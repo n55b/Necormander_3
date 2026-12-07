@@ -219,6 +219,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-163 · low · plausible — 출시 VillageScene에 가드 없는 치트 로드아웃(VillageDebugLoadout)과 디버그 시작 인벤토리 설정이 남아 있다
+- **처리(사용자 결정 3, 2026-12-07)**: 퇴역. `VillageDebugLoadout`(`Legacy/Runtime/NPC`)과 검사 `VillageLoadoutCheck`(`Legacy/Editor/Gameplay`)를 옮기고 `MinionSelectNPCSetup.VerifyVillageChoices`를 지웠다. VillageScene `ShopUI`의 컴포넌트를 지우고 템플릿 버튼 `Button_SkillSelect`를 껐다(B-167 해소). 디버그 시작 인벤토리는 `CheckReleaseConfig`가 계속 본다.
 - **함께 보고됨**: B-167(활성 컴포넌트가 붙은 ShopUI가 NPC로 열릴 수 있다는 지적)
 - **위치**: `Assets/Scripts/NPC/VillageDebugLoadout.cs:7-17` (+ `Assets/Scenes/VillageScene.unity:134379-134386·32848-32849`, `Assets/Scripts/Systems/Growth/InventoryManager.cs:247·278·557`)
 - **문제(왜)**: 씬 체크박스 하나만 바뀌어도 출시판에 모든 장비·소환수·아이템을 공짜로 주는 창이 열린다. `useDebugStartingInventory`의 기본값도 true다.
@@ -1465,6 +1466,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-108 · low · confirmed — RoomType·RewardCategory enum이 RewardProcessor.cs에 있고, 은퇴한 값과 case가 남아 있다
+- **처리(사용자 결정 5, 2026-12-07)**: `RewardCategory`에 번호를 명시(Minion = 0, Treasure = 2, Equipment = 5, Item = 6, MinionEnhance = 7, MinionEvolve = 8)하고 Metamorphosis(1)·Gold(3)를 지웠다(옛 선언 `Legacy/Runtime/Systems/Growth/RewardProcessor.RewardCategory.cs.txt`). `RoomType` 이동은 하지 않았다.
 - **위치**: `Assets/Scripts/Systems/Growth/RewardProcessor.cs:6·8` (+ `RewardManager.cs:117·174`)
 - **문제(왜)**: `RoomType`을 찾으려면 보상 처리기를 열어야 한다. 죽은 값 때문에 switch마다 빈 case가 생긴다.
 - **근거**: [검증기 보정] `Treasure`는 보물 시스템이 세이브에 남아 있어 살아 있다(7단계 결정 전까지).
@@ -1499,6 +1501,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-130 · low · plausible — 은퇴한 보물 시스템이 옛 세이브에서 공격력·최대 체력을 보물 1중첩마다 +100%씩 되살린다
+- **처리(사용자 결정 4, 2026-12-07)**: 일부. 보너스만 퇴역하고 세이브 무손실 왕복은 남겼다(A-071 처리 줄). 제작실 생성 경로·에셋은 그대로다.
 - **위치**: `Assets/Scripts/Systems/Growth/InventoryManager.cs:551-552` (+ `Entities/CharacterStat.cs:77·103·239-243`, `RewardManager.cs:180·240`, `GrowthRegistrySO.cs`, `Assets/Editor/Gameplay/SaveCompatibilityCheck.cs`, `Systems/Growth/Data/TreasureSO.cs`)
 - **문제(왜)**: 지금 게임에서는 얻을 수 없는 보상이 옛 세이브 이어하기로 복원되고, 다음 저장으로 영구화된다. ATK·MAXHP 게터가 불릴 때마다 Dictionary를 순회한다.
 - **근거**: `Minion Stat Treasure.asset`은 `effectType 0`, `valuePerStack 1`이다. 보물 후보 생성은 baa106e20에서 Legacy로 옮겨졌다. [검증기 보정] '폭주'는 과장이다. 보물이 들어 있는 세이브(검사 픽스처 등)에서만 복원된다.

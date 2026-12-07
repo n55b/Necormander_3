@@ -110,8 +110,8 @@ public class RewardSelectionUI : MonoBehaviour
         }
         if (skipButton != null)
             skipButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = previous };
-        if (first != null) first.Select();
-        else if (skipButton != null) skipButton.Select();
+        // 열 때 카드를 고르지 않는다. 첫 방향키가 첫 카드를, 마우스 올림이 그 카드를 고른다(강조는 선택 하나).
+        ChoiceFocus.Open(panel, first != null ? first : skipButton);
     }
 
     private void SetHeading(string value) { if (heading != null) heading.text = $"<type=1.5>{value}</type>"; }

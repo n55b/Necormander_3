@@ -421,15 +421,6 @@ public abstract class BaseEntity : MonoBehaviour
     protected BaseHitBox _activeHitbox;
     public BaseHitBox ActiveHitbox => _activeHitbox;
 
-    public virtual void SetActiveHitbox(BaseHitBox hitbox)
-    {
-        if (_activeHitbox != null && _activeHitbox != hitbox)
-        {
-            Destroy(_activeHitbox.gameObject);
-        }
-        _activeHitbox = hitbox;
-    }
-
     public virtual void StartTelegraph(Transform target, float windupTime = 0.5f)
     {
         if (target == null) return;

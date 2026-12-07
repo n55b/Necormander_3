@@ -1,3 +1,4 @@
+// 원래 위치: Assets/Editor/Gameplay/VillageLoadoutCheck.cs — 감사 5.3 VillageDebugLoadout 퇴역(2026-12-07)과 함께. 메뉴 'Tools/Items/Verify Village Item Drops' 전용 검사였다.
 using System;
 using System.Collections.Generic;
 using System.Linq;

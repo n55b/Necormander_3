@@ -2098,6 +2098,7 @@
 - **작업량**: S
 
 #### A-071 · low · 확인됨(confirmed) — 보물(Treasure) 시스템이 획득 경로 없이 남아 있고, 아군 ATK/MAXHP getter가 매번 이를 조회함
+- **처리(사용자 결정 4, 2026-12-07)**: 일부. 옛 세이브 전용 스택당 +100% 공격력·최대 체력 보너스(`CharacterStat` ATK·MAXHP 항과 `GetTreasureBonus`, `InventoryManager.GetTreasureBonus`)를 퇴역했다(`Legacy/Runtime/Entities/CharacterStat.TreasureBonus.cs.txt`, `Legacy/Runtime/Systems/Growth/InventoryManager.TreasureBonus.cs.txt`). 세이브 무손실 왕복(`TreasureStacks`·`SaveData.treasures`·`ResolveSavedTreasure`·`TreasureSO`·에셋)은 남겨 위 '고치는 법'의 전체 삭제는 하지 않는다. `SaveCompatibilityCheck`가 복원·되쓰기·능력치 무영향을 본다.
 
 - **위치**: `Assets/Scripts/Entities/CharacterStat.cs:77` (+관련: `Assets/Scripts/Systems/Growth/InventoryManager.cs`, `Assets/Scripts/Systems/Growth/RewardManager.cs`, `Assets/Scripts/UI/Menu/PortalItemStream.cs`)
 - **분류**: dead-code (출처 스윕: `sweep-overeng:sweep`)
@@ -2148,6 +2149,7 @@
 
 <a id="t28"></a>
 ### T28. 적 AI 죽은 코드와 궁수 엘리트 퇴역
+- **처리(2026-12-07)**: 궁수 엘리트 퇴역 완료(사용자 결정 2). 스크립트·패턴·데이터 2종·프리팹·그림·ARTIST 원본을 Legacy로 옮겼다. 나머지 항목은 Phase 3 wave 1·2에서 처리했다.
 
 - **우선순위** 28 · **최고 심각도** low · **작업량** M · **포함** 대표 11건 + 함께 보고됨 8건 = 19건 (high 0 · medium 0 · low 19 / 확인됨 18 · 개연 1)
 - **무엇을 바꾸나**: 다음을 정리한다. 도달할 수 없는 궁수 엘리트(ArcherBossAIPatternSO 519줄, 에셋 3종)와 그것만 쓰는 BossAIPatternSO의 페이즈·전술 이동 헬퍼. MonsterDeathHandler의 좌표 추적 계측과 고장 난 풀링 옵션. BaseEntity·AIPatternSO의 미사용 멤버, Army testMode, Team.Ally 호위 분기. 꺼진 조준선·돌진 레인, ExecutionLane 펄스, ExecuteLegacyDamage 폴백, StationaryPatternSO의 빈 override. 낡은 주석도 고치고, 런타임 상태에 붙은 [SerializeField]를 뺀다.
@@ -2248,6 +2250,7 @@
   - **A-197** · low · 개연(plausible) — DualSplit 패턴이 해제할 수 없는 람다로 OnDeath를 구독하고, 근거 주석('SO 공유')은 이미 사실이 아니다. 위치 `Assets/Scripts/SOData/AIPatterns/DualSplitAIPatternSO.cs:40`. 더한 관점: public `BaseEntity.Initialize`를 같은 엔티티에 다시 호출하면(:357이 대비하는 재초기화), 이전 클론은 Destroy되지만 람다는 health.OnDeath에 남는다. 그러면 사망 시 HandleDeath가 두 번 실행되어 분열체가 4마리 생기고 방 클리어 등록도 중복된다. 람다라서 나중에 해제할 수단도 없다. 지금 코드 경로(DataManager.CreateUnit→Start 건너뜀)에서는 재현되지 않지만, 재초기화 대비 코드와 서로 모순된다.
 
 #### A-108 · low · 확인됨(confirmed) — 데이터에서 꺼져 있는 조준선(0 피해 더미 히트박스)·돌진 레인 기능이 코드 약 100줄을 차지한다
+- **처리**: Phase 3 사용자 결정 1(2026-12-07) 퇴역. 차저·원거리의 조준선과 차저 돌진 레인, `BaseEntity.SetActiveHitbox`를 지웠다(`Legacy/Runtime/SOData/AIPatterns/ChargerAimLane.cs.txt`). 에셋의 aimLinePrefab 참조는 고아 키로 남았다가 다음 저장에서 빠진다(프리팹은 본마스터가 계속 쓴다).
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/ChargerAIPatternSO.cs:170` (+관련: `Assets/Scripts/SOData/AIPatterns/RangedAIPatternSO.cs`, `Assets/SOData/Enemy/Enemy AI Patterns/Enemy Charger Pattern.asset`)
 - **분류**: over-engineering (출처 스윕: `enemy-ai:design`)
@@ -2259,6 +2262,7 @@
 - **작업량**: S
 
 #### A-117 · low · 확인됨(confirmed) — 궁수 엘리트(ArcherBossAIPatternSO 519줄)는 2026-07 등록부에서 빠진 도달 불가 콘텐츠이며 보스 기반 클래스의 페이즈·전술 이동 헬퍼도 이것만 쓴다
+- **처리(2026-12-07)**: 궁수 엘리트 퇴역 완료(사용자 결정 2). 함께 보고된 A-061(자초 기절)도 코드가 사라져 해소됐다. `Archer Projectile.prefab`·연출 89는 원거리 인형·화살 함정이 써서 남겼다.
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/ArcherBossAIPatternSO.cs:7` (+관련: `Assets/Scripts/SOData/Define/AIPatternSO/BossAIPatternSO.cs`, `Assets/SOData/Registry/Minion Registry.asset`, `Assets/Scripts/Core/DesignerInspectorLabels.cs`)
 - **분류**: dead-code (출처 스윕: `enemy-ai:design`)
@@ -2303,14 +2307,14 @@
 
 | 무엇 | 파일 | 약 줄 수 | 근거 |
 |---|---|---:|---|
-| 궁수 엘리트(ArcherBossAIPatternSO)와 그것만 쓰는 BossAIPatternSO 페이즈·전술 이동 헬퍼, 패턴·데이터 에셋 3종 | Assets/Scripts/SOData/AIPatterns/ArcherBossAIPatternSO.cs; Assets/Scripts/SOData/Define/AIPatternSO/BossAIPatternSO.cs(phase2Threshold·currentPhase·UpdatePhase·OnPhaseChanged·GetTacticalPosition); Archer Elite Data/Pattern/Phase 2 에셋; DesignerInspectorLabels.cs:225-227 | 580 | A-117·A-061: Archer Elite Data(guid 8779a9d8…)를 참조하는 파일은 자기 .meta뿐이다. Minion Registry.asset의 eliteMinionData에는 차저 1개만 있다(커밋 910edc3a1). BossAIPatternSO의 해당 멤버를 쓰는 곳은 Archer뿐이다. 보관 규칙에 따라 Legacy에 .txt로 옮긴다. |
+| **퇴역(2026-12-07, 사용자 결정 2)** 궁수 엘리트(ArcherBossAIPatternSO)와 그것만 쓰는 BossAIPatternSO 페이즈·전술 이동 헬퍼, 패턴·데이터 에셋 3종 | Assets/Scripts/SOData/AIPatterns/ArcherBossAIPatternSO.cs; Assets/Scripts/SOData/Define/AIPatternSO/BossAIPatternSO.cs(phase2Threshold·currentPhase·UpdatePhase·OnPhaseChanged·GetTacticalPosition); Archer Elite Data/Pattern/Phase 2 에셋; DesignerInspectorLabels.cs:225-227 | 580 | A-117·A-061: Archer Elite Data(guid 8779a9d8…)를 참조하는 파일은 자기 .meta뿐이다. Minion Registry.asset의 eliteMinionData에는 차저 1개만 있다(커밋 910edc3a1). BossAIPatternSO의 해당 멤버를 쓰는 곳은 Archer뿐이다. 보관 규칙에 따라 Legacy에 .txt로 옮긴다. |
 | MonsterDeathHandler의 좌표 추적 계측과 고장 난 오브젝트 풀링 분기 | Assets/Scripts/Entities/Enemy/MonsterDeathHandler.cs; CharacterHealth.cs:336; DualSplitAIPatternSO.cs:125 | 120 | A-118·A-074·A-076·A-109: 이미 해결된 버그를 추적하던 계측이다. useObjectPooling을 켜면 _isDead와 _hasFinished가 초기화되지 않아 재사용된 적이 죽은 상태로 나온다. 현재 켠 프리팹은 없다. |
 | MinionSkillCaster의 미사용 모드(damageState 태그 모드, effectState 오버레이, AnimPhase 이동, AttachVisual/PlayStateFitted)와 MinionAnimSet 필드 3~4개 | Assets/Scripts/Entities/Minion/MinionSkillCaster.cs; MinionAnimSet | 130 | A-151: 소환수 데이터 14개 중 어느 것도 이 모드를 쓰지 않고, AttachVisual 호출은 0회다. 필드는 [WorkshopReadOnly]라 제작실 표시만 확인하면 된다. |
 | ArcMovement 컴포넌트 전체(차지 투척 잔재) | Assets/Scripts/Combat/ArcMovement.cs; Player Melee.prefab의 컴포넌트 | 132 | A-084: 차지 투척은 은퇴한 기능이다. 그런데 플레이어 프리팹에 붙어 매 프레임 Update가 돌고, SendMessage에는 수신자가 없다. |
 | 보물(Treasure) 시스템 | TreasureSO, GrowthItemSO(abstract), TreasureEffectType, InventoryManager.AddTreasure/GetTreasureBonus/TreasureStacks, CharacterStat.GetTreasureBonus 항, RewardManager의 Treasure 분기, Minion Stat Treasure.asset | 100 | A-071: 얻을 경로가 없다. 다만 아군 ATK/MAXHP getter는 매번 이를 조회한다. -Suite Save 호환을 위해 옛 세이브의 treasures 필드는 읽고 무시하도록 남긴다. |
 | PlayerController의 옛 대쉬 경로(필드, StartDash/EndDash, FixedUpdate 분기, DashCooldownUI basic 모드) | Assets/Scripts/Player/PlayerController.Movement.cs(283·352·384·399 부근); DashCooldownUI | 80 | A-058·A-162: 실제 대쉬는 MeleeDodgeController가 맡는다. 옛 경로는 죽은 코드인데도 무적·레이어·쿨다운을 따로 쓰고, 대쉬 수치를 두 벌(15와 20)로 남긴다. dashMovementCurve는 옮긴 뒤에 지운다. |
 | BaseEntity·AIPatternSO의 미사용 가상·추상 멤버(IsTargetInvalid, SetState, 팀 Ally 분기, 미사용 헬퍼) | Assets/Scripts/Entities/BaseEntity.cs; Assets/Scripts/SOData/Define/AIPatternSO/AIPatternSO.cs | 100 | A-081·A-069·A-102: 호출처가 0이다. IsTargetInvalid는 AIPatternSO의 판정과 무적 규칙도 다르다. |
-| Charger·Ranged 패턴의 꺼진 조준선(0 피해 더미 히트박스)과 돌진 레인 | Assets/Scripts/SOData/AIPatterns/ChargerAIPatternSO.cs(170 부근) 외; 에셋의 aimLinePrefab 참조 | 90 | A-108: 데이터에서 showAimLine이 꺼져 있고, 돌진 레인은 BossAttackIndicator로 대체됐다. |
+| **퇴역(2026-12-07, 사용자 결정 1)** Charger·Ranged 패턴의 꺼진 조준선(0 피해 더미 히트박스)과 돌진 레인 | Assets/Scripts/SOData/AIPatterns/ChargerAIPatternSO.cs(170 부근) 외; 에셋의 aimLinePrefab 참조 | 90 | A-108: 데이터에서 showAimLine이 꺼져 있고, 돌진 레인은 BossAttackIndicator로 대체됐다. |
 | PlayerAnimationState/IdleState/WalkState 상태 패턴 | Assets/Scripts/Player/Animation/PlayerAnimationState.cs, IdleState.cs, WalkState.cs (+PlayerController 사용부, CombatMovementCheck 리플렉션) | 56 | A-064·A-163: 세 파일은 합쳐서 56줄이고, 하는 일은 문자열 두 개를 재생하는 것뿐이다. `bool? _walking` 하나로 대체할 수 있다. |
 | Team.Ally와 호위(escort) 분기 | Assets/Scripts/Entities/BaseEntity.cs:312 부근; 히트박스 Init 4곳의 isAlly 인자 | 40 | A-085: 옛 아군 군대의 잔재로, 런타임에는 한 번도 성립하지 않는다. BoneMasterCombatCheck가 team에 대입하므로 필드는 유지한다. |
 | BoneMaster의 항상 0인 부위 파괴 보너스(필드 3개, AttackRangeBonus/PatternCastSpeedBonus, 항등 수식) | Assets/Scripts/Entities/Enemy/BoneMasterController.cs:39 부근; BoneMaster 브레인 | 40 | A-138: 값이 항상 0이라 약 12곳의 수식이 항등이고, 로그에는 거짓 정보가 찍힌다. |

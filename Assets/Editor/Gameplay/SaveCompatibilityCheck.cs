@@ -551,6 +551,17 @@ public static class SaveCompatibilityCheck
         var treasure = registry.ResolveSavedTreasure("Minion Stat Treasure");
         Require(treasure != null && inventory.TreasureStacks.TryGetValue(treasure, out int stacks) && stacks == 2,
             "treasure stacks are restored");
+        var written = new SaveData();
+        inventory.SaveToData(written);
+        Require(written.treasures.Any(t => t != null && t.treasureSOAddress == treasure.name && t.stackCount == 2),
+            "restored treasure stacks are written back");
+        // 보물은 능력치에 영향이 없다(사용자 결정 2026-12-07, 감사 6.3 #2). 스택을 잠시 비워도 ATK·MAXHP가 같아야 한다.
+        var stat = manager.PLAYERCONTROLLER.GetComponentInChildren<CharacterStat>();
+        float atk = stat.ATK, maxHp = stat.MAXHP;
+        inventory.TreasureStacks.Remove(treasure);
+        bool noEffect = Mathf.Approximately(atk, stat.ATK) && Mathf.Approximately(maxHp, stat.MAXHP);
+        inventory.TreasureStacks[treasure] = 2; // 위에서 2스택으로 확인했다
+        Require(noEffect, "restored treasure stacks do not change ATK or max HP");
         var pouch = manager.itemPouch;
         Require(pouch.Get(0)?.name == "Whetstone" && pouch.Get(1)?.name == "CrackedWhetstone"
             && pouch.Get(2)?.name == "Whetstone", "pouch keeps acquisition order and duplicate copies");

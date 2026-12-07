@@ -73,8 +73,7 @@ public sealed partial class RoomWorkshopWindow
         foreach(var f in d.fields.Where(f=>!f.readOnly).ToArray())
         {
             if(first || f.group!=group){ Section(detail,ref y,f.group ?? "패턴"); group=f.group; first=false; }
-            // 적 참조 칸(2페이즈 데이터, 궁수 phase2Data)은 2페이즈 표시가 켜진 적만 고른다. 다른 타입의 참조 칸은 거르지 않는다.
-            y=FieldRow(detail,y,d,f.path,refFilter:f.IsReference && f.type==typeof(EnemyMinionDataSO) ? (Func<Entry,bool>)(x=>x.source is EnemyMinionDataSO m && m.isPhaseVariant) : null);
+            y=FieldRow(detail,y,d,f.path);
         }
         return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹·곡선은 Unity 인스펙터에서 고칩니다")+4;
     }

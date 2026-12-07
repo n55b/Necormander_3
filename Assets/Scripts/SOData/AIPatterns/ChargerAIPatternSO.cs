@@ -2,30 +2,19 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// 플레이어를 포착하면 궁수의 조준선 프리팹을 띄워 락온을 한 뒤 고속 돌진하는 몬스터 AI 패턴입니다.
+/// 플레이어를 포착하면 머리 위 예고 게이지를 채우며 실시간으로 조준한 뒤 고속 돌진하는 몬스터 AI 패턴입니다.
 /// 벽이나 플레이어에 충돌하면 자신은 1.5초간 기절(Stun)하고, 플레이어 충돌 시 피해를 입힙니다.
+/// 꺼져 있던 조준선과 바닥 돌진 레인은 게이지가 대신해 퇴역했다(A12, Legacy/Runtime/SOData/AIPatterns/ChargerAimLane.cs.txt).
 /// </summary>
 [CreateAssetMenu(fileName = "ChargerAIPattern", menuName = "Necromancer/AI/ChargerPattern")]
 public class ChargerAIPatternSO : BaseAIPatternSO
 {
     [Header("돌진 설정")]
-    [SerializeField] private GameObject aimLinePrefab; // 궁수용 aimLinePrefab 재사용
-    [Tooltip("기존 조준선(락온 연출). 예고 레인이 같은 역할을 더 잘 하므로 기본 꺼짐. 0 데미지 더미 히트박스라 꺼도 판정에는 영향 없다.")]
-    [SerializeField] private bool showAimLine = false;
-
+    [Tooltip("조준 기준점의 높이(월드 단위). 돌진 방향은 이 지점에서 대상으로 잰다.")]
     [SerializeField] private float launchOffset = 0.5f;
     [SerializeField] private float windupTime = 1.0f; // 돌진 준비 시간 (락온 유지 시간)
     [SerializeField] private float telegraphFlashLeadTime = 0.35f;
-    [Header("돌진 예고 레인")]
-    [Tooltip("돌진 경로를 바닥에 깔고, 두께가 차오르며 개시 타이밍을 알린다. 머리 위 예고 게이지(보스와 동일)로 대체해서 기본 꺼짐.")]
-    [SerializeField] private bool showChargeTelegraph = false;
-    [Tooltip("배경 레인 색. '어디로 올지'를 알린다.")]
-    [SerializeField] private Color chargeTelegraphColor = new Color(1f, 0f, 0f, 0.22f);
-    [Tooltip("두께로 차오르는 게이지 색. '언제 올지'를 알린다. 배경보다 진해야 읽힌다.")]
-    [SerializeField] private Color chargeTelegraphFillColor = new Color(1f, 0.3f, 0.1f, 0.7f);
-    [Tooltip("레인 두께(월드 단위). 돌진 히트 판정 폭에 맞추면 예고가 정직해진다.")]
-    [SerializeField] private float chargeTelegraphWidth = 0.9f;
-    [Tooltip("돌진 안전 타임아웃. 최대 돌진 거리(= 돌진속도 x 이 시간) 계산에도 쓰인다.")]
+    [Tooltip("돌진 안전 타임아웃. 최대 돌진 거리(= 돌진속도 x 이 시간)를 정한다.")]
     [SerializeField] private float maxChargeDuration = 3.0f;
     [Header("머리 위 예고 게이지 (보스와 동일)")]
     [Tooltip("보스와 같은 머리 위 인디케이터(Enemy 프리팹 Canvas/CounterPanel)를 돌진 준비 시간 동안 채운다. 가득 차는 순간 = 돌진 개시.")]
@@ -33,30 +22,11 @@ public class ChargerAIPatternSO : BaseAIPatternSO
     [Tooltip("게이지 색. 보스 규칙상 무채색 = '카운터 불가'. 보스의 도약(counterNoneColor)과 같은 값.")]
     [SerializeField] private Color headIndicatorColor = new Color(0.75f, 0.75f, 0.78f);
 
-    private GameObject _chargeTelegraph;
-
-    /// <summary>돌진 예고 레인 제거. 정상 종료/취소 양쪽에서 호출된다.</summary>
-    private void ClearChargeTelegraph()
-    {
-        if (_chargeTelegraph != null)
-        {
-            Destroy(_chargeTelegraph);
-            _chargeTelegraph = null;
-        }
-    }
-
     // 피격/스턴으로 공격이 끊길 때. StopCoroutine 은 루틴 뒷정리를 실행하지 않는다.
     public override void OnAttackCancelled(BaseEntity entity)
     {
         base.OnAttackCancelled(entity);
-        ClearChargeTelegraph();
         BossAttackIndicator.Stop(entity);
-    }
-
-    // 엔티티 사망/씬 언로드로 브레인 클론이 파괴될 때.
-    private void OnDisable()
-    {
-        ClearChargeTelegraph();
     }
 
  // [예고 문법] 돌진 개시 몇 초 전에 예고 플래시를 터뜨릴지 (전 몬스터 공통 반응 시간)
@@ -110,38 +80,14 @@ public class ChargerAIPatternSO : BaseAIPatternSO
             entity.Animator.Play("Attack", -1, 0f);
         }
 
-        GameObject aimLine = null;
-        BaseHitBox aimHitbox = null;
-
-        // [1] 돌진 방향 조준선 생성 (락온 연출)
-        if (showAimLine && aimLinePrefab != null && entity.Target != null)
-        {
-            // 월드가 아닌 시전자(entity) 자식으로 매달아 몬스터가 이동/넉백되어도 오프셋 지점에 조준선이 따라붙도록 처리
-            aimLine = Instantiate(aimLinePrefab, entity.transform.position, Quaternion.identity, entity.transform);
-            aimLine.transform.localPosition = Vector3.up * launchOffset;
-            
-            aimHitbox = aimLine.GetComponent<BaseHitBox>();
-            if (aimHitbox != null)
-            {
-                DamageInfo dummyInfo = new DamageInfo(0f, DamageType.Physical, entity.gameObject, 0f);
-                aimHitbox.Init(dummyInfo, 0, 0.1f, windupTime);
-                entity.SetActiveHitbox(aimHitbox);
-            }
-        }
-
-        // [2] 선딜레이 대기 (플레이어를 실시간으로 조준 록온)
+        // [1] 선딜레이 대기 (플레이어를 실시간으로 조준 록온)
         float timeout = windupTime;
         Vector2 chargeDir = Vector2.right;
         var telegraphVfb = entity.GetComponentInChildren<CharacterVisualFeedback>();
         bool telegraphFlashFired = false;
-        // 스턴 등으로 코루틴이 끊겨도 OnAttackCancelled 에서 치울 수 있도록 인스턴스 필드에 보관.
-        // (엔티티별 클론이라 몹끼리 섞이지 않는다 — BaseEntity._runtimeBrain)
-        ClearChargeTelegraph(); // 이전 시도가 남긴 게 있으면 먼저 정리
-
 
         // 방향 인디케이터: 돌진 충전 중엔 멈춰 있어도(이동 velocity≈0) 실시간 재조준 방향을 가리키게 오버라이드.
         var dirIndicator = entity.GetComponentInChildren<EntityDirectionIndicator>();
-        LayerMask telegraphWallMask = Layers.WallObjectMask;
 
         // [보스와 동일한 인디케이터] 돌진 준비 시간을 그대로 넘겨 게이지가 가득 차는 순간 = 돌진 개시.
         if (showHeadIndicator)
@@ -165,7 +111,7 @@ public class ChargerAIPatternSO : BaseAIPatternSO
             }
 
 
-            Vector2 spawnPos = aimHitbox != null ? (Vector2)aimHitbox.transform.position : (Vector2)entity.transform.position + (Vector2.up * launchOffset);
+            Vector2 spawnPos = (Vector2)entity.transform.position + (Vector2.up * launchOffset);
             chargeDir = ((Vector2)entity.Target.position - spawnPos).normalized;
 
             // 차지 준비 중 실시간 플립: 본래의 LookAtTarget 공통 메서드를 사용하여 SpriteRenderer.flipX를 실시간 제어
@@ -173,52 +119,12 @@ public class ChargerAIPatternSO : BaseAIPatternSO
             if (showHeadIndicator) BossAttackIndicator.Aim(entity, chargeDir); // 보스 해태 조준 돌진과 같은 방식: 매 프레임 재조준
             dirIndicator?.SetAimOverride(chargeDir); // 인디케이터도 실시간 조준 방향으로 (돌진 개시 후엔 자동 만료 → 이동 방향 복귀)
 
-            // 돌진 예고 레인: 경로는 배경으로 계속 보여주고, 개시 타이밍은 두께 게이지로 알린다.
-            // 조준선(aimHitbox)은 길이가 대상과의 거리라 타이밍을 읽을 수 없었다.
-            // 폭은 상수라 게이지가 항상 같은 속도로 차오르므로 회피 타이밍이 학습된다.
-            if (showChargeTelegraph)
-            {
-                if (_chargeTelegraph == null)
-                    _chargeTelegraph = BossTelegraph.SpawnRect(chargeTelegraphColor);
-
-                // 레인은 플레이어에서 끊지 않고 통과시킨다.
-                // 어디까지 위험한지 다 보여야 '어느 쪽으로 피할지'를 판단할 수 있다.
-                // 벽/장애물에 막히는 지점까지, 막는 게 없으면 최대 돌진 거리까지.
-                // (돌진 루프와 동일한 마스크·반지름이라 예고와 실제 정지 지점이 항상 일치한다)
-                float laneLength = entity.Stats.MOVESPEED * chargeSpeedMultiplier * maxChargeDuration;
-                RaycastHit2D laneBlock = Physics2D.CircleCast(
-                    entity.transform.position,
-                    wallStopRadiusRatio,
-                    chargeDir,
-                    laneLength,
-                    telegraphWallMask);
-                if (laneBlock.collider != null)
-                    laneLength = laneBlock.distance;
-                float chargeProgress = windupTime > 0f ? 1f - Mathf.Clamp01(timeout / windupTime) : 1f;
-                BossTelegraph.UpdateRectWithFill(_chargeTelegraph, spawnPos, chargeDir, laneLength, chargeTelegraphWidth, chargeProgress, chargeTelegraphFillColor, windupTime);
-            }
-
-            if (aimHitbox != null)
-            {
-                // 1. 회전 업데이트 (타겟 추적 회전)
-                float angle = Mathf.Atan2(chargeDir.y, chargeDir.x) * Mathf.Rad2Deg;
-                aimHitbox.transform.localRotation = Quaternion.Euler(0, 0, angle);
-
-                // 2. 박스 크기(길이) 업데이트 (현재 타겟 위치까지 조준선 신장)
-                float currentDist = Vector2.Distance(spawnPos, entity.Target.position);
-                aimHitbox.transform.localScale = new Vector3(currentDist, 1f, 1f);
-            }
-
             yield return null;
         }
 
-        // 조준 종료 후 조준선 정리
-        if (aimLine != null) Destroy(aimLine);
-        ClearChargeTelegraph();
         if (showHeadIndicator) BossAttackIndicator.Stop(entity);
-        entity.SetActiveHitbox(null);
 
-        // [3] 돌진 돌입
+        // [2] 돌진 돌입
         PolishFeedback.PlaySound(FeedbackCue.ChargeStart, entity.transform.position);
         var agent = entity.GetComponent<NavMeshAgent>();
         bool wasAgentEnabled = agent != null && agent.enabled;
@@ -232,7 +138,6 @@ public class ChargerAIPatternSO : BaseAIPatternSO
         // 물리 충돌은 계속 필요하다 (제거: 벽 뚫기를 물리적으로 막기 위해 isTrigger=false 고수, Collider2D 자체는 안 건드림)
         var rb = entity.GetComponent<Rigidbody2D>();
         float chargeSpeed = entity.Stats.MOVESPEED * chargeSpeedMultiplier;
-        // maxChargeDuration 은 예고 레인 길이 계산과 공유하기 위해 필드로 올렸다.
 
         // [잔상] 돌진 구간에서만 잔상 방출 윈도우를 엽니다 (평타 넉백 등에는 잔상이 안 나오도록 명시적 제어).
         // 코루틴이 스턴/사망으로 끊겨도 윈도우가 자동 만료되므로 잔상이 켜진 채 남지 않습니다.

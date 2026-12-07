@@ -1,3 +1,4 @@
+# 원래 위치: Assets/Resources/Sprites/Enemy/ArcherElite.png.meta · 퇴역 2026-12-07 · 궁수 엘리트(감사 6.3 #1, 사용자 결정 2: 되살림 전제 철회)
 fileFormatVersion: 2
 guid: b461313f4f0144b7a5d8bcb1aadba0a1
 TextureImporter:

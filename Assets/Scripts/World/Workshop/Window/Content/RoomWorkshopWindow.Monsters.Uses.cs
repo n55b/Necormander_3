@@ -28,7 +28,7 @@ public sealed partial class RoomWorkshopWindow
     // 이 적이 한 마리 이상 든 군집(삭제 표시 뺌).
     private Entry[] MonsterClusters(EnemyMinionDataSO e)=>Clusters().Where(c=>!Removed(c) && ((EnemyClusterSO)c.source).enemies?.Any(r=>r.enemyData==e && r.count>0)==true).ToArray();
     private string EnemyName(EnemyMinionDataSO m)=>m==null ? "(빈 칸)" : Enemies().FirstOrDefault(x=>x.source==m) is Entry e ? DisplayName(e) : m.name;
-    // 프리팹 배선 색인(카탈로그 배열이 바뀔 때까지 캐시): 패턴의 프리팹 칸 → 분열로 나오는 적, 패턴·적 프리팹 컴포넌트의 적 데이터 칸 → 2페이즈 사용처
+    // 프리팹 배선 색인(카탈로그 배열이 바뀔 때까지 캐시): 패턴의 프리팹 칸 → 분열로 나오는 적, 적 프리팹 컴포넌트의 적 데이터 칸 → 2페이즈 사용처
     // (BaseEntity.minionData는 그 프리팹의 1페이즈 데이터라 뺀다), 방 프리팹의 적 → 직접 배치, 방의 NormalRoomEvent 고정 웨이브 → 군집을 쓰는 방.
     private sealed class Wiring { internal Entry[] catalog; internal readonly Dictionary<ScriptableObject,List<string>> spawned=new(), phase=new(), rooms=new(), waves=new(); }
     private Wiring monsterWiring;
@@ -45,8 +45,7 @@ public sealed partial class RoomWorkshopWindow
         }
         foreach(var p in entries.Where(x=>x.source is AIPatternSO))
             foreach(var (_,value) in Serialized(p.source))
-                if(value is GameObject prefab && prefab!=null){ foreach(var b in prefab.GetComponentsInChildren<BaseEntity>(true)) Add(w.spawned,b.MinionData,ContentTitle(p)); }
-                else if(value is EnemyMinionDataSO data) Add(w.phase,data,ContentTitle(p)+" · 2페이즈 데이터");
+                if(value is GameObject prefab && prefab!=null) foreach(var b in prefab.GetComponentsInChildren<BaseEntity>(true)) Add(w.spawned,b.MinionData,ContentTitle(p));
         foreach(var prefab in entries.Select(x=>(x.source as EnemyMinionDataSO)?.minionPrefab).Where(x=>x!=null).Distinct())
             foreach(var c in prefab.GetComponentsInChildren<MonoBehaviour>(true))
                 if(c!=null) foreach(var (field,value) in Serialized(c))
@@ -88,7 +87,7 @@ public sealed partial class RoomWorkshopWindow
         {
             Section(detail,ref y,"2페이즈로 쓰는 곳");
             y=Note(detail,y,uses.phaseOf.Length>0 ? string.Join("\n",uses.phaseOf) : "이 데이터를 2페이즈로 쓰는 곳을 찾지 못했습니다 · Unity에서 연결");
-            return Note(detail,y+4,"문서 "+e.Document+" · 2페이즈 연결(패턴·프리팹의 phase2Data)은 Unity에서 고칩니다")+4;
+            return Note(detail,y+4,"문서 "+e.Document+" · 2페이즈 연결(프리팹의 phase2Data)은 Unity에서 고칩니다")+4;
         }
         if(m.tier==EnemyTier.Elite && minions!=null)
         {

@@ -74,9 +74,7 @@ public class CharacterStat : MonoBehaviour
     {
         get
         {
-            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
-                        + Mods.Percent(StatType.Attack);
-            return (baseAtk + Mods.Flat(StatType.Attack)) * (1f + bonus);
+            return (baseAtk + Mods.Flat(StatType.Attack)) * (1f + Mods.Percent(StatType.Attack));
         }
     }
 
@@ -95,14 +93,12 @@ public class CharacterStat : MonoBehaviour
         get
         {
             // 증강 보상(최대 체력 +N)은 InventoryManager 가 런 내내 들고 있고 여기서 매번 읽어 간다.
-            // 보물 보너스와 같은 방식이라, 층을 넘어 플레이어가 새로 스폰돼도 재적용이 필요 없다.
+            // 매번 읽으므로 층을 넘어 플레이어가 새로 스폰돼도 재적용이 필요 없다.
             float augment = (_isPlayer && InventoryManager.Instance != null)
                 ? InventoryManager.Instance.AugmentMaxHpBonus : 0f;
             // 서브 소환수 항 제거. 같은 보너스는 아이템이 Mods(StatType.Health) 로 넣는다.
             float flat = Mods.Flat(StatType.Health) + augment;
-            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
-                        + Mods.Percent(StatType.Health);
-            return (baseMaxHP + flat) * (1f + bonus);
+            return (baseMaxHP + flat) * (1f + Mods.Percent(StatType.Health));
         }
     }
 
@@ -236,13 +232,6 @@ public class CharacterStat : MonoBehaviour
         }
     }
 
-    // 플레이어와 소환수가 공유하는 기본 공격력에 아군 보물 효과를 적용한다.
-    private float GetTreasureBonus(TreasureEffectType type)
-    {
-        if (InventoryManager.Instance == null || !_isAlly) return 0f;
-        return InventoryManager.Instance.GetTreasureBonus(type);
-    }
-
     private void UpdateTeamStatus()
     {
         // 1. BaseEntity가 있다면 팀 확인 (미니언인 경우)
@@ -331,14 +320,6 @@ public class CharacterStat : MonoBehaviour
         if (Health != null) Health.ResetHP();
         if (Status != null) Status.ClearStatus();
         if (Visual != null) Visual.ResetVisuals();
-    }
-
-    /// <summary>
-    /// AI 패턴 등에서 동적으로 기본 이동 속도를 변경할 때 사용합니다.
-    /// </summary>
-    public void SetBaseMoveSpeed(float speed)
-    {
-        baseMoveSpeed = speed;
     }
 
     /// <summary>

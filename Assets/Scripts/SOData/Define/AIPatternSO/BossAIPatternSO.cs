@@ -1,13 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// 보스·엘리트 브레인(본마스터 1·2페이즈, 돌진 엘리트, 궁수 엘리트)의 공통 기반.
+/// 보스·엘리트 브레인(본마스터 1·2페이즈, 돌진 엘리트)의 공통 기반.
 /// 조준 고정, 방향·이동(Warp), 현재 방, 애니메이션 스테이트 재생 헬퍼를 한 벌로 둔다.
-/// 페이즈 전환은 브레인마다 다르다(본마스터는 BoneMasterController 가 브레인을 갈아 끼우고, 궁수는 isPhase2).
+/// 페이즈 전환은 BoneMasterController 가 브레인을 갈아 끼운다(궁수 엘리트의 자체 isPhase2 는 2026-12-07 퇴역).
 ///
 /// BaseAIPatternSO 를 상속한다 — 본마스터는 그 훅(UpdateTargeting/UpdateStateTransitions/OnAttack)만 덮어쓰고
-/// 추격(OnFollow)은 그대로 쓴다. 돌진 엘리트와 궁수는 Execute() 를 통째로 덮어써 그 훅이 호출되지 않는다
-/// (그래서 둘이 읽지 않는 상속 칸은 ProjectParameters.HiddenFor 가 제작실에서 뺀다).
+/// 추격(OnFollow)은 그대로 쓴다. 돌진 엘리트는 Execute() 를 통째로 덮어써 그 훅이 호출되지 않는다
+/// (그래서 돌진 엘리트가 읽지 않는 상속 칸은 ProjectParameters.HiddenFor 가 제작실에서 뺀다).
 /// </summary>
 public abstract class BossAIPatternSO : BaseAIPatternSO
 {

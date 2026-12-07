@@ -1447,7 +1447,7 @@ public static class PresentationRegressionCheck
     }
 
     // 창 수명(X24-9·7·19): 열림/닫힘 소리 이벤트는 창이 실제로 열리고 닫힐 때만 나가고, 꺼지는 대화 UI는 남은 콜백(NPC 창 열기)을 버리며,
-    // 흔들리다 꺼진 상점 카드는 다시 켜질 때 제자리다. 마을 안내 NPC의 창은 VillageDebugLoadout 패널과 같은 오브젝트다.
+    // 흔들리다 꺼진 상점 카드는 다시 켜질 때 제자리다. 마을 안내 NPC의 창은 VillageScene의 ShopUI 패널이다.
     private static IEnumerator VerifyUiLifetime()
     {
         var mgr = UIPopUpManager.Instance;
@@ -1551,6 +1551,8 @@ public static class PresentationRegressionCheck
         Require(npc != null && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject), "village companion selector opens");
         Require(rewardOpens == 1 && rewardCloses == 0, $"opening the picker (and its first Awake) sends one open and no close ({rewardOpens}/{rewardCloses})");
         var picker = Object.FindFirstObjectByType<RewardSelectionUI>();
+        var choiceFocus = VerifyChoiceFocus(picker);
+        while (choiceFocus.MoveNext()) yield return choiceFocus.Current;
         var before = LocalizationSettings.SelectedLocale;
         // 이 검사는 카드 선택·교체로 소환수 두 칸을 바꾼다. 뒤 검사가 바뀐 장착에 기대지 않게 finally에서 되돌린다.
         var inventory = InventoryManager.Instance;
@@ -1604,7 +1606,7 @@ public static class PresentationRegressionCheck
                 var sizes = UiResolutionCheck.Verify("Companions", picker.GetComponent<RectTransform>(), skip);
                 while (sizes.MoveNext()) yield return sizes.Current;
             }
-            var focus = EventSystem.current.currentSelectedGameObject.GetComponent<Button>();
+            var focus = ChoiceButtons(picker)[0];
             Require(focus.FindSelectableOnRight() != null && focus.FindSelectableOnDown() == skip && skip.FindSelectableOnUp() != null,
                 "card navigation stays inside the choice panel");
             var pointer = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(camera, skip.transform.position) };
@@ -1708,6 +1710,34 @@ public static class PresentationRegressionCheck
         }
     }
 
+    // 고르기 창의 강조는 EventSystem 선택 하나다(ChoiceFocus). 열자마자는 창이 선택을 쥐어 카드가 강조되지 않고,
+    // 가상 키보드의 첫 방향키가 실제 입력 모듈(InputSystemUIInputModule의 Navigate)을 거쳐 첫 카드를 고르며,
+    // 둘째 카드에 마우스를 올리면 그 카드가 선택이 되고 떠나면 창으로 돌아간다. 열린 직후 같은 프레임에 불러야 한다.
+    private static IEnumerator VerifyChoiceFocus(RewardSelectionUI picker)
+    {
+        var events = EventSystem.current;
+        var buttons = ChoiceButtons(picker);
+        Require(buttons.Length >= 2, $"the picker shows at least two cards ({buttons.Length})");
+        bool Resting() => events.currentSelectedGameObject != null && events.currentSelectedGameObject.GetComponent<ChoiceFocus>() != null;
+        Require(Resting(), $"opening the picker highlights no card (selected '{(events.currentSelectedGameObject != null ? events.currentSelectedGameObject.name : "none")}')");
+        using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+        {
+            // 한 프레임만 누른다. 누른 채 두면 반복 지연 뒤 다음 카드로 넘어간다.
+            pad.Keys(UnityEngine.InputSystem.Key.RightArrow);
+            yield return null;
+            pad.Keys();
+            yield return null;
+        }
+        Require(events.currentSelectedGameObject == buttons[0].gameObject,
+            $"the first arrow press selects the first card (selected '{(events.currentSelectedGameObject != null ? events.currentSelectedGameObject.name : "none")}')");
+        var pointer = new PointerEventData(events);
+        ExecuteEvents.Execute(buttons[1].gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        Require(events.currentSelectedGameObject == buttons[1].gameObject, "hovering the second card makes it the only selection");
+        ExecuteEvents.Execute(buttons[1].gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        Require(Resting(), "leaving the card returns the selection to the picker, leaving no stale highlight");
+        Debug.Log("[Presentation] PASS reward choice focus: none on open, arrow selects the first card, hover moves the one selection");
+    }
+
     // X24-13: 보상 카드 설명의 키워드 호버는 설명 글자의 KeywordTooltipController 한 길이다. 가상 마우스로 실제 입력 모듈
     // (InputSystemUIInputModule → ViewportPointProcessor → 레이캐스트)을 거쳐 링크 위에서 툴팁이 뜨고, 스크롤로 뷰포트 밖에
     // 나간 링크는 RectMask2D가 레이캐스트에서 빼며, 설명 글자 위 클릭·휠은 여전히 카드 버튼·스크롤로 올라가는지 본다.
@@ -1783,6 +1813,11 @@ public static class PresentationRegressionCheck
             card.Setup(Candidates(picker)[index], index);
         }
     }
+
+    // 창의 카드 칸 순서(RewardSelectionUI.cards) 그대로의 보이는 카드 버튼. 첫 방향키가 고르는 첫 카드가 [0]이다.
+    private static Button[] ChoiceButtons(RewardSelectionUI picker) =>
+        ((RewardCard[])VerifyKit.Field(typeof(RewardSelectionUI), "cards").GetValue(picker))
+            .Where(card => card != null && card.gameObject.activeSelf).Select(card => card.GetComponent<Button>()).ToArray();
 
     private static System.Collections.Generic.List<RewardCandidate> Candidates(RewardSelectionUI picker)
     {
