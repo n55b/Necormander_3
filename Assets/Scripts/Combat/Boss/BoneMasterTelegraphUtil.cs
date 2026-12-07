@@ -1,9 +1,41 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Creates visual-only attack previews from the same dimensions as BossCombat.</summary>
 public static class BoneMasterTelegraphUtil
 {
     private const string ConeFillName = "Fill";
+
+    // 만든 전조는 전부 여기 등록된다(만드는 곳은 아래 Spawn 셋뿐). 패턴 코루틴이 강제로 끊기면 자기 전조를
+    // 못 지우므로 CleanupAll 이 이 목록으로 치운다 — 예전처럼 씬 전체 Transform 을 이름 접두사로 훑지 않는다.
+    private static readonly HashSet<GameObject> Live = new HashSet<GameObject>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetLive() => Live.Clear();
+
+    private static GameObject Register(GameObject telegraph)
+    {
+        // 패턴이 정상 종료로 Destroy 한 것은 다음 등록 때 걸러 목록이 판 내내 자라지 않게 한다.
+        Live.RemoveWhere(g => g == null);
+        Live.Add(telegraph);
+        return telegraph;
+    }
+
+    /// <summary>살아 있는 전조를 모두 지운다. 끊긴 패턴(취소·부위 파괴·페이즈 전환·사망)의 정리 지점.</summary>
+    public static void CleanupAll()
+    {
+        foreach (var go in Live)
+        {
+            if (go == null) continue;
+            if (Application.isPlaying)
+            {
+                go.SetActive(false); // Destroy 는 프레임 끝에 일어난다. 그 사이에도 보이지 않게.
+                Object.Destroy(go);
+            }
+            else Object.DestroyImmediate(go); // 편집 모드 검사(BoneMasterCombatCheck)에서는 Destroy 가 금지다.
+        }
+        Live.Clear();
+    }
 
     public static GameObject SpawnLane(BaseEntity entity, Vector2 origin, Vector2 dir, float length, float width,
         Color color, BaseHitBox prefab, float windup, float life = 0.1f)
@@ -19,7 +51,7 @@ public static class BoneMasterTelegraphUtil
         box.name = "BoneMaster_Telegraph_Lane";
         box.transform.localScale = new Vector3(length, width, 1f);
         InitAsVisualOnly(box, entity, windup, life, color);
-        return box.gameObject;
+        return Register(box.gameObject);
     }
 
     public static GameObject SpawnEllipse(BaseEntity entity, Vector2 pos, float radiusX, float radiusY,
@@ -35,7 +67,7 @@ public static class BoneMasterTelegraphUtil
         box.name = "BoneMaster_Telegraph_Ellipse";
         box.transform.localScale = new Vector3(radiusX * 2f, radiusY * 2f, 1f);
         InitAsVisualOnly(box, entity, windup, life, color);
-        return box.gameObject;
+        return Register(box.gameObject);
     }
 
     private static void InitAsVisualOnly(BaseHitBox box, BaseEntity entity, float windup, float life, Color color)
@@ -62,7 +94,7 @@ public static class BoneMasterTelegraphUtil
             PixelVectorShape.Stroke.None, angleThreshold, layer);
         fill.transform.SetParent(boundary.transform, false);
         UpdateCone(boundary.gameObject, pos, facingDir, 0f);
-        return boundary.gameObject;
+        return Register(boundary.gameObject);
     }
 
     public static void UpdateCone(GameObject cone, Vector2 pos, Vector2 dir, float progress01 = -1f, float windup = 1f)

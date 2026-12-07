@@ -36,11 +36,11 @@ public static class ItemReactionDriver
         => go != null && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null && go == GameManager.Instance.PLAYERCONTROLLER.gameObject;
     private static float PlayerPower() { var s = PlayerStat(); return s != null ? s.ATK * (1f + s.PHYS_AMP) : 0f; }
     private static CharacterStatus StatusOf(CharacterHealth h)
-        => h == null ? null : h.GetComponent<CharacterStatus>() ?? h.GetComponentInParent<CharacterStatus>();
+        => SkillCombatUtil.Find<CharacterStatus>(h);
     private static bool Alive(CharacterStatus s)
     {
         if (s == null || !s.isActiveAndEnabled) return false;
-        var h = s.GetComponent<CharacterHealth>() ?? s.GetComponentInChildren<CharacterHealth>();
+        var h = s.Health;
         return h == null || !h.IsDead;
     }
 
@@ -61,8 +61,8 @@ public static class ItemReactionDriver
                     if (status.HasStatus(type)) status.ApplyStatus(type, 0f, add, power: PlayerPower(), actionId: DamageInfo.NewStatusAction());
         }
 
-        // 역병 운반자: 소환수 타격(대쉬·자동 공격·우클릭 스킬·진입 일격은 minionSource 가 있다)
-        if (info.minionSource != null)
+        // 역병 운반자: 소환수 타격. 대쉬·자동 공격·우클릭 스킬은 minionSource, 교대 진입 일격은 시전자가 없어 triggersReaction 으로 안다.
+        if (info.minionSource != null || info.triggersReaction)
         {
             pouch.CollectEffects(spreads);
             if (spreads.Count == 0) return;

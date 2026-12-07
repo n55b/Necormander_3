@@ -17,7 +17,7 @@ public class EquipmentSO : ScriptableObject
     public AnimatorOverrideController handAnimationOverride;
 
     [Header("패시브 (공격 관련. 유틸은 주머니 아이템 담당)")]
-    [Tooltip("장비가 주는 패시브들(1개 이상). 스탯형/상태이상형을 원하는 만큼 담을 수 있다.\n" +
+    [Tooltip("장비가 주는 패시브들(1개 이상). 스탯형·조건형·이벤트 버프(교대 템포·반응 추격)를 원하는 만큼 담을 수 있다.\n" +
              "인스펙터에서 + 로 종류를 골라 추가한다([SerializeReference]).")]
     [SerializeReference] public List<EquipmentPassive> passives = new List<EquipmentPassive>();
 
@@ -45,7 +45,7 @@ public class EquipmentSO : ScriptableObject
     public float ComboMultiplier(int index) => comboMultipliers[Mathf.Clamp(index, 0, 2)];
     public float ResetChance(float luckPercent) => Mathf.Clamp01(resetChance + luckPercent / 100f);
     // 강화당 패시브 수치는 각 패시브가 자기 파라미터별로 관리한다
-    // (StatEffect.valuePerLevel / EquipmentStatusPassive.*PerLevel / EquipmentBuffPassive.reapplyDelayPerLevel).
+    // (StatEffect.valuePerLevel / EquipmentConditionBuffPassive.reapplyDelayPerLevel / EquipmentTriggerBuffPassive.damageBonusPerLevel).
     // 예전의 전역 passiveGrowthPerLevel 은 '특정 파라미터만 강화'를 못 해서 제거했다.
 
     private void OnValidate() => ProjectParameters.IssueKeys(this, passives);

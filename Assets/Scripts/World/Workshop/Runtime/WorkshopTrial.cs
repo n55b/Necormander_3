@@ -19,7 +19,7 @@ public static class WorkshopTrial
     internal static bool Active { get; private set; }
     internal static string SaveFolder { get; private set; }
     private static UnityEngine.Random.State previousRandom;
-    private static LightingPreview previousLook;
+    private static LightingPreview previousLook, previousBase;   // 마을 시험의 편집기가 Base를 바꾸므로 Active와 함께 되돌린다
     internal static WorkshopVillage Village { get; private set; }
     internal static WorkshopFloor FloorTest { get; private set; }
     internal static bool RoomTest => Active && FloorTest == null;
@@ -52,6 +52,19 @@ public static class WorkshopTrial
     internal static EnemyMinionDataSO PlannedElite { get; private set; }
     private static bool previousTutorial;
     internal static readonly Stack<string> Undo = new(), Redo = new();
+    // 실행 취소 깊이. 스냅샷 하나가 방 문서 전체(압축 JSON)라 끝없이 쌓지 않는다. 깊이가 느는 곳은 편집 끝(EndStroke) 하나다.
+    internal const int UndoLimit = 200;
+    internal static void PushUndo(string snapshot)
+    {
+        if (Undo.Count >= UndoLimit)
+        {
+            // Stack은 위(최근)부터 열거한다: 최근 UndoLimit-1개를 남기고 가장 오래된 것을 버린다.
+            var kept = Undo.Take(UndoLimit - 1).Reverse().ToArray();
+            Undo.Clear();
+            foreach (var entry in kept) Undo.Push(entry);
+        }
+        Undo.Push(snapshot);
+    }
     // 콘텐츠 시험이 넣는 (문서 id, 개수): 아이템은 주머니에 넣고, 적은 시험장에 소환한다. 소환수는 개수 자리에 칸 번호(1 활성·2 대기)다.
     // 장비는 개수 1(단계는 장비의 upgradeStage, EquipmentInstance.Roll)이다.
     // WorkshopReturn이 플레이어 준비 뒤 처리한다. 방·층·적 방 시험은 비운다.
@@ -119,6 +132,9 @@ public static class WorkshopTrial
         TrialFoe=foe; Loadout.Clear();
         return Begin(null,null);
     }
+    // F6 시험의 방 조립(MapGenerator가 시험 방 칸에 부른다). 자동 점검 '방 · 조립 일치'가 같은 길로 저장 쪽과 비교한다.
+    internal static void Assemble(WorkshopRoom doc, Transform room) =>
+        WorkshopGeometry.Assemble(doc, room, Library, Library.FindRoom(doc.template).tutorialOrder > 0, true);
     internal static bool PlayFloor(WorkshopFloor settings){ Loadout.Clear(); return Begin(null,settings); }
     private static bool Begin(Vector3? cursor, WorkshopFloor floor)
     {
@@ -133,9 +149,16 @@ public static class WorkshopTrial
         previousTutorial=TutorialFlow.IsRunning;
         TutorialFlow.IsRunning=floor?.scenario==WorkshopFloor.Scenario.Tutorial;
         Cursor=cursor;
-        previousLook=LightingPreview.Active; previousRandom=UnityEngine.Random.state;
-        SaveFolder=Path.Combine(Application.temporaryCachePath,"WorkshopTrial",Guid.NewGuid().ToString("N"));
+        previousLook=LightingPreview.Active; previousBase=LightingPreview.Base; previousRandom=UnityEngine.Random.state;
+        // 시험 세이브 폴더 하나를 시작마다 비운다: 다시 하기(End+Begin)도 빈 세이브로 시작하고, 이전 실행·충돌이 남긴 폴더도 여기서 치운다.
+        // 검증 격리 복사본은 제품 이름이 달라(Invoke-UnityVerification.ps1) temporaryCachePath를 공유하지 않는다. SaveSystem.Save가 폴더를 다시 만든다.
+        SaveFolder=Path.Combine(Application.temporaryCachePath,"WorkshopTrial");
+        try { if (Directory.Exists(SaveFolder)) Directory.Delete(SaveFolder,true); }
+        catch (IOException e) { Debug.LogWarning($"[WorkshopTrial] 시험 세이브 폴더를 비우지 못했습니다: {e.Message}"); }
+        catch (UnauthorizedAccessException e) { Debug.LogWarning($"[WorkshopTrial] 시험 세이브 폴더를 비우지 못했습니다: {e.Message}"); }
+#if UNITY_EDITOR || LEVEL_WORKSHOP
         if (ProjectContentStore.Authoring) DraftStore.Preview(true);   // 미저장 초안으로 시험한다. End가 저장값으로 되돌린다
+#endif
         Active=true;
         SceneManager.sceneLoaded+=Loaded;
         UnityEngine.Random.InitState(Seed);
@@ -148,7 +171,7 @@ public static class WorkshopTrial
         if (mode!=LoadSceneMode.Single) return;
         if (scene.name!=SceneName && scene.name!="StartScene")
         {
-            if (Village!=null && scene.name!="VillageScene") LightingPreview.Active=previousLook;
+            if (Village!=null && scene.name!="VillageScene") { LightingPreview.Active=previousLook; LightingPreview.Base=previousBase; }
 #if UNITY_EDITOR || LEVEL_WORKSHOP
             var hud=new GameObject("Workshop test controls");
             hud.AddComponent<WorkshopReturn>();
@@ -159,10 +182,12 @@ public static class WorkshopTrial
     private static void End()
     {
         SceneManager.sceneLoaded-=Loaded;
-        UnityEngine.Random.state=previousRandom; LightingPreview.Active=previousLook;
+        UnityEngine.Random.state=previousRandom; LightingPreview.Active=previousLook; LightingPreview.Base=previousBase;
         TutorialFlow.IsRunning=previousTutorial;
         Village=null; PlannedFloor=null; PlannedElite=null; Active=false; FloorTest=null;
+#if UNITY_EDITOR || LEVEL_WORKSHOP
         DraftStore.Preview(false);
+#endif
     }
 
     internal static DungeonLayout Layout()
@@ -188,19 +213,17 @@ public static class WorkshopTrial
         Vector3 pos=room.transform.position+(Vector3)room.centerOffset;
         if (Cursor.HasValue) pos=room.transform.TransformPoint(Cursor.Value);
         else if (anchor!=null) pos=anchor.transform.position-(Vector3)(Vector2)anchor.direction*2;
-        if (NavMesh.SamplePosition(pos,out var hit,4,NavMesh.AllAreas)) pos=hit.position;
-        player.transform.position=pos;
+        if (NavMesh.SamplePosition(pos,out var hit,4,Layers.GroundAreas)) pos=hit.position;
+        player.TeleportTo(pos);
         generator.SetCurrentRoom(room);
         if (Walking)
         {
             // Walk mode: the room counts as cleared, so neither the start nor the centre trigger begins combat.
             room.isCleared = true; room.hasBeenVisited = true;
-            generator.DrawRoomOnMinimap(room);
             return;
         }
         if (room.roomType is RoomType.Elite or RoomType.Boss) PrepareFoe(room);
-        if (room.roomType is RoomType.Normal or RoomType.Elite or RoomType.Boss or RoomType.Augment)
-            room.StartCombatEvent();
+        if (RoomConnectivity.IsCombat(room.roomType)) room.StartCombatEvent();
         else room.ForceEnter();
     }
 

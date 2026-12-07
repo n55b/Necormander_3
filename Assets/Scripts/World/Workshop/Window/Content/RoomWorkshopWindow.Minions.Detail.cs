@@ -9,7 +9,7 @@ using Entry = ProjectParameterBindings.Entry;
 
 // 소환수 화면의 하위 탭 기본·자동 공격·대쉬, 진화, 미리보기 열 요약·경고. 현현 효과 탭(카드·일괄)은 .Standby.cs다.
 // 네 탭의 줄을 합치면 소환수 문서의 편집 칸 전부다(WorkshopMinionCheck 8). 연출 배선·프리팹은 Unity 인스펙터에 남는다(소리는 프로필 참조 soundProfile만 이 문서).
-// 진화 판정은 살아 있는 SO다(고른 소환수는 초안이 live라 미저장 진화 편집도 반영된다).
+// 진화 판정(진화 형태·진화로만 얻음)은 초안 먼저다(Evolutions·Evolved, X25-1): 고르지 않은 소환수의 미저장 초안도 진화 전·경고에 반영된다.
 public sealed partial class RoomWorkshopWindow
 {
     private static readonly string[] Elements={"물리","마법"}, Swings={"모든 타","3타만"};   // DamageType·SwingFilter 앞 칸 이름 순서
@@ -26,7 +26,7 @@ public sealed partial class RoomWorkshopWindow
     // 기본 탭: (삭제됨) · 기본 · 진화 · 강화 · 소리 · 보상 카드 · 스킬 연출 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawMinionBasics(RectTransform detail,DraftStore.Draft d)
     {
-        var e=d.entry; var m=Main(e); bool variant=IsItemVariant(e);
+        var e=d.entry; var m=Main(e); bool variant=IsVariant(e);
         int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
         y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,MinionTitleHelp) : MinionRow(detail,y,d,"minionName");
@@ -37,16 +37,25 @@ public sealed partial class RoomWorkshopWindow
         y=MinionRow(detail,y,d,"feedbackTier");
         y=MinionRow(detail,y,d,"feedbackColor");
         Section(detail,ref y,"진화");
-        y=FieldRow(detail,y,d,"evolutions",refFilter:x=>EvolutionCandidate(m,x));
+        // 진화 형태 후보: 진화형이고 자기·조상(순환)이 아니며 다른 소환수의 진화 형태가 아닌 것. 진화 전이 둘이면 계열 판정(InventoryManager.FamilyRoot)이 첫 진화 전만 본다.
+        // 기본형을 진화 형태로 쓰려면 그 소환수의 '진화로만 얻음'을 먼저 켜고, 다른 소환수의 형태를 옮기려면 원래 진화 전에서 ×하고 저장한다.
+        // 조상·이미 든 형태는 저장된 evolutions(초안 아님)로 한 번만 센다. RefListRow가 카탈로그 항목마다 refFilter를 부른다.
+        var ancestors=Ancestors(m,Minions().Select(p=>(Main(p),(IEnumerable<MainMinionDataSO>)Main(p).evolutions ?? Array.Empty<MainMinionDataSO>())).ToArray());
+        var taken=Minions().Where(p=>p.source!=m && !Removed(p)).SelectMany(p=>Main(p).evolutions ?? Array.Empty<MainMinionDataSO>()).ToHashSet();
+        y=FieldRow(detail,y,d,"evolutions",refFilter:x=>x.source is MainMinionDataSO c && c!=m && c.isEvolvedForm && !ancestors.Contains(c) && !taken.Contains(c));
         var parents=Parents(e);
-        string result=!m.isEvolvedForm ? "마을 소환수 선택·보상 카드에 나옵니다" :
-            parents.Length>0 ? "진화로만 얻습니다(진화 전: "+string.Join(", ",parents.Select(MonsterName))+")" : "진화 전이 없어 얻을 수 없습니다";
+        // 마을 소환수 선택은 MinionSelectNPC.VillagePool(성장 목록의 기본형 앞 CardCount개)만 본다. VillageScene의 choices 덮어쓰기는 제작실이 읽지 않는다(지금 비어 있다).
+        string result=!m.isEvolvedForm ? (MinionSelectNPC.VillagePool(Growth).Contains(m) ? "마을 소환수 선택·보상 카드에 나옵니다" :
+                "보상 카드에만 나옵니다 · 마을은 기본형 앞 "+RewardSelectionUI.CardCount+"개만") :
+            parents.Length>0 ? "진화로만 얻습니다(진화 전: "+string.Join(", ",parents.Select(DisplayName))+")" : "진화 전이 없어 얻을 수 없습니다";
         y=MinionRow(detail,y,d,"isEvolvedForm",note:result,redraw:true);
         y=MinionRow(detail,y,d,"evolveRequiredLevelOverride",note:"-1이면 공통값(InventoryManager)");
         y=ParentsRow(detail,y,parents);
         Section(detail,ref y,"강화");
-        foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path);
-        y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2);
+        // 카드 줄(Note "강화 카드")은 게임의 강화 카드 문구 그대로(MinionEnhance.DescribeNext)라 칸을 고치면 다시 그린다.
+        foreach(string path in new[]{"basicAttackMultiplier","dashDamageMultiplier","skillDamageMultiplier"}) y=MinionRow(detail,y,d,"enhanceSteps/0/"+path,redraw:true);
+        y=MinionRow(detail,y,d,"enhanceSteps/0/description",lines:2,redraw:true);
+        y=Note(detail,y,"강화 카드: "+MinionEnhance.DescribeNext(m,0),"강화 카드");
         Section(detail,ref y,"소리");
         y=MinionRow(detail,y,d,"soundProfile",note:"(없음) = 그림 프리팹의 프로필 · 소리는 사운드 › 오브젝트");
         Section(detail,ref y,"보상 카드");
@@ -67,7 +76,7 @@ public sealed partial class RoomWorkshopWindow
         for(int i=0;i<parents.Length;i++)
         {
             var parent=parents[i];
-            WorkshopTip.Clipped(WorkshopUI.Button(row.transform,MonsterName(parent)+" 열기",120,18*i,176,16,()=>Safe(()=>OpenMinions(parent.Document)),false,"진화 전/"+parent.Document));
+            WorkshopTip.Clipped(WorkshopUI.Button(row.transform,DisplayName(parent)+" 열기",120,18*i,176,16,()=>Safe(()=>OpenMinions(parent.Document)),false,"진화 전/"+parent.Document));
         }
         return y+height;
     }
@@ -171,30 +180,21 @@ public sealed partial class RoomWorkshopWindow
             false,"플레이어 규칙 열기"),"플레이어 규칙  ·  자동 공격 주기·발견 범위·공통 배율, 스왑·대쉬 공격 규칙");
         return y+22;
     }
-    // 이 소환수를 진화 형태로 가진 소환수(삭제 표시 제외, 살아 있는 SO).
-    private Entry[] Parents(Entry e)=>Minions().Where(p=>p.source!=e.source && !Removed(p) && Main(p).evolutions?.Contains(Main(e))==true).ToArray();
-    private HashSet<MainMinionDataSO> Ancestors(MainMinionDataSO m)
-    {
-        var all=Minions().Select(Main).ToArray();
-        var found=new HashSet<MainMinionDataSO>(); var queue=new Queue<MainMinionDataSO>(); queue.Enqueue(m);
-        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var p in all) if(p.evolutions?.Contains(x)==true && found.Add(p)) queue.Enqueue(p); }
-        return found;
-    }
-    // 진화 형태 후보: 진화형이고 자기·조상(순환)이 아니며 다른 소환수의 진화 형태가 아닌 것. 진화 전이 둘이면 계열 판정(InventoryManager.FamilyRoot)이 첫 진화 전만 본다.
-    // 기본형을 진화 형태로 쓰려면 그 소환수의 '진화로만 얻음'을 먼저 켜고, 다른 소환수의 형태를 옮기려면 원래 진화 전에서 ×하고 저장한다.
-    private bool EvolutionCandidate(MainMinionDataSO m,Entry x)=>x.source is MainMinionDataSO c && c!=m && c.isEvolvedForm && !Ancestors(m).Contains(c) &&
-        !Minions().Any(p=>p.source!=m && !Removed(p) && Main(p).evolutions?.Contains(c)==true);
+    // 진화 형태·진화로만 얻음(초안 먼저). 다른 소환수를 고르면 그 초안은 live가 아니어서 SO는 저장값이다.
+    private static MainMinionDataSO[] Evolutions(Entry e)=>Refs(e,"evolutions",Main(e).evolutions);
+    private static bool Evolved(Entry e)=>PendingOn(e,"isEvolvedForm",Main(e).isEvolvedForm);
+    private bool EvolvedForm(MainMinionDataSO c)=>Minions().FirstOrDefault(x=>x.source==c) is Entry x ? Evolved(x) : c.isEvolvedForm;
+    // 이 소환수를 진화 형태로 가진 소환수(삭제 표시 제외, 초안 먼저).
+    private Entry[] Parents(Entry e)=>Minions().Where(p=>p.source!=e.source && !Removed(p) && Evolutions(p).Contains(Main(e))).ToArray();
 
     // 확인 필요. 제목은 Micro 8로 경고 줄 버튼(122px)에 들어간다. field는 누르면 그 탭(MinionTabOf)으로 가서 스크롤할 줄이다.
     // 얻을 수 없음(진화형인데 진화 전이 없음)은 경고가 아니라 목록 요약 '꺼짐'과 경고 줄의 쉬는 문구다.
-    private List<(string field,string title,string text)> MinionWarnings(Entry e)
+    internal List<(string field,string title,string text)> MinionWarnings(Entry e)
     {
         var m=Main(e); var list=new List<(string field,string title,string text)>();
-        bool variant=IsItemVariant(e);
+        bool variant=IsVariant(e);
         if(!variant && string.IsNullOrWhiteSpace(m.minionName)) list.Add(("minionName","이름이 비어 있음","선택·카드 화면의 이름이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
-        string missing=PixelText.MissingGlyphs(MonsterName(e));
-        if(missing.Length>0) list.Add((variant ? "title" : "minionName","글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
+        if(GlyphWarning(DisplayName(e)) is var (glyphTitle,glyphText)) list.Add((variant ? "title" : "minionName",glyphTitle,glyphText));
         if(!string.IsNullOrEmpty(m.rewardItemData?.itemName) && m.rewardItemData.itemName!=m.minionName)
             list.Add(("minionName","카드 이름이 이름과 다름 · Unity","보상·마을 카드는 rewardItemData.itemName("+m.rewardItemData.itemName+")을 보입니다. Unity 인스펙터에서 비우면 이 이름을 따릅니다."));
         if(m.minionIcon==null) list.Add(("minionIcon","아이콘 없음","목록·슬롯·카드의 그림이 비어 보입니다."));
@@ -207,15 +207,20 @@ public sealed partial class RoomWorkshopWindow
         if(DashBadge(e)=="히트박스 없음")
             list.Add(("dashModifier/hitCount","대쉬 히트박스 없음","대쉬 공격에 피해 설정은 있지만 전용 히트박스(dashModifier.hitBoxPrefab)와 플레이어 프리팹의 기본 히트박스가 "+
                 "모두 비어 판정이 나지 않습니다. Unity 인스펙터에서 연결합니다."));
-        var forms=(m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).ToArray();
+        var forms=Evolutions(e).Where(c=>c!=null).ToArray();
         if(forms.Contains(m)) list.Add(("evolutions","진화 형태에 자기 자신","진화 형태에 이 소환수 자신이 들어 있습니다."));
-        var basic=forms.Where(c=>c!=m && !c.isEvolvedForm).Select(c=>c.minionName).ToArray();
+        int cards=RewardSelectionUI.CardCount;   // 진화 보상도 보상창 프리팹 한 장에 형태 하나다
+        if(forms.Count(c=>c!=m)>cards) list.Add(("evolutions","진화 형태 "+(cards+1)+"개 이상","진화 보상 카드는 "+cards+"장이라 "+(cards+1)+"번째 형태부터 나오지 않습니다."));
+        var basic=forms.Where(c=>c!=m && !EvolvedForm(c)).Select(c=>c.minionName).ToArray();
         if(basic.Length>0) list.Add(("evolutions","진화 형태가 기본형",string.Join(", ",basic)+"은(는) 기본형이라 마을·보상 카드에도 나옵니다. 그 소환수의 '진화로만 얻음'을 켜세요."));
-        var twice=forms.Where(c=>c!=m && Minions().Any(p=>p.source!=m && p.source!=c && !Removed(p) && Main(p).evolutions?.Contains(c)==true)).Select(c=>c.minionName).ToArray();
+        var twice=forms.Where(c=>c!=m && Minions().Any(p=>p.source!=m && p.source!=c && !Removed(p) && Evolutions(p).Contains(c))).Select(c=>c.minionName).ToArray();
         if(twice.Length>0) list.Add(("evolutions","다른 소환수와 같은 진화 형태",string.Join(", ",twice)+"의 진화 전이 둘입니다. 계열 판정이 첫 진화 전만 보아 같은 계열이 두 칸에 들어갈 수 있습니다."));
         var parents=Parents(e);
-        if(!m.isEvolvedForm && parents.Length>0)
-            list.Add(("isEvolvedForm","기본형인데 진화로도 나옴","진화 전("+string.Join(", ",parents.Select(MonsterName))+")이 있는데 기본형이라 마을·보상 카드에도 나옵니다. '진화로만 얻음'을 켜세요."));
+        bool evolved=Evolved(e);
+        if(!evolved && parents.Length>0)
+            list.Add(("isEvolvedForm","기본형인데 진화로도 나옴","진화 전("+string.Join(", ",parents.Select(DisplayName))+")이 있는데 기본형이라 마을·보상 카드에도 나옵니다. '진화로만 얻음'을 켜세요."));
+        if(!evolved && !Removed(e) && Growth is GrowthRegistrySO growth && growth.minionDatas.Contains(m) && !MinionSelectNPC.VillagePool(growth).Contains(m))
+            list.Add(("isEvolvedForm","마을 소환수 선택에 안 나옴","마을 소환수 선택은 성장 목록의 기본형 앞 "+cards+"개만 보입니다. 이 소환수는 보상 카드에만 나옵니다."));
         var standby=m.standbyInfusions ?? new List<MinionStandbyInfusion>();
         for(int i=0;i<standby.Count;i++)
             if(standby[i]!=null && !standby[i].IsActive)
@@ -229,12 +234,12 @@ public sealed partial class RoomWorkshopWindow
         field.StartsWith("finisher/",StringComparison.Ordinal) || field.StartsWith("basicAnim/",StringComparison.Ordinal) ? "자동 공격" :
         field.StartsWith("dashModifier/",StringComparison.Ordinal) || field.StartsWith("dashAnim/",StringComparison.Ordinal) ? "대쉬" :
         field.StartsWith("standbyInfusions/",StringComparison.Ordinal) ? "현현 효과" : "기본");
-    private bool MinionUnreachable(Entry e)=>Main(e).isEvolvedForm && Parents(e).Length==0;
+    private bool MinionUnreachable(Entry e)=>Evolved(e) && Parents(e).Length==0;
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 꺼짐(진화형인데 진화 전이 없어 얻을 수 없음) > 새(새 콘텐츠).
     private string MinionSummary(Entry e)
     {
         int warnings=MinionWarnings(e).Count;
-        return warnings>0 ? "⚠"+warnings : MinionUnreachable(e) ? "꺼짐" : IsItemVariant(e) ? "새" : "";
+        return warnings>0 ? "⚠"+warnings : MinionUnreachable(e) ? "꺼짐" : IsVariant(e) ? "새" : "";
     }
 
     // 플레이어 공통 규칙 값(플레이어 화면의 초안, 없으면 프리팹 값). 요약·표의 파생 값이 쓴다.
@@ -290,8 +295,8 @@ public sealed partial class RoomWorkshopWindow
                 var card=m.rewardItemData?.localizedItemName is {IsEmpty:false} ? "번역 표" : !string.IsNullOrEmpty(m.rewardItemData?.itemName) ? m.rewardItemData.itemName : m.minionName;
                 var skill=SkillEntryOf(m); var step=m.GetEnhanceStep(1); var first=TrialFirst(); var partner=TrialSecond(first);
                 return "카드 제목: "+card+"\n우클릭 스킬: "+(skill!=null ? ContentTitle(skill) : m.minionSkill!=null ? m.minionSkill.name : "없음")+
-                    "\n진화 전: "+Names(Parents(e).Select(MonsterName))+"\n진화: "+Names((m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).Select(c=>c.minionName))+
-                    "\n시험 짝: "+(first!=null ? MonsterName(first) : "없음")+" · "+(partner!=null ? MonsterName(partner) : "없음")+"([시험 짝]에서 바꿈)"+
+                    "\n진화 전: "+Names(Parents(e).Select(DisplayName))+"\n진화: "+Names((m.evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null).Select(c=>c.minionName))+
+                    "\n시험 짝: "+(first!=null ? DisplayName(first) : "없음")+" · "+(partner!=null ? DisplayName(partner) : "없음")+"([시험 짝]에서 바꿈)"+
                     (step!=null ? "\n강화 1단계: 자동 ×"+N(step.basicAttackMultiplier)+" · 대쉬 ×"+N(step.dashDamageMultiplier)+" · 스킬 ×"+N(step.skillDamageMultiplier) : "");
             }
         }

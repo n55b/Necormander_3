@@ -72,7 +72,7 @@ public sealed class GroundShadowField : MonoBehaviour
         visible = new Rect(center - halfSize - Vector2.one * 4, 2 * halfSize + Vector2.one * 8);
         batchBounds = new Bounds((Vector3)center, new Vector3(visible.width + 12, visible.height + 12, 20));
         BindLights(center, settings);
-        if ((LightingPreview.Active?.shadows ?? settings.groundShadowStrength) > 0)
+        if ((LightingPreview.Current?.shadows ?? settings.groundShadowStrength) > 0)
         {
             var actors = WorldDepthOrder.Entries;
             for (int i = 0; i < actors.Count; ++i)
@@ -137,7 +137,7 @@ public sealed class GroundShadowField : MonoBehaviour
             cones[slot] = new Vector4(forward.x, forward.y, outer,
                 lamp.pointLightOuterAngle >= 359.99f ? 0 : 1 / Mathf.Max(.001f, inner - outer));
         }
-        var preview = LightingPreview.Active;
+        var preview = LightingPreview.Current;
         float angle = (preview != null ? preview.azimuth + 180 : settings.groundShadowAngle) * Mathf.Deg2Rad;
         float length = preview != null ? 1f / Mathf.Tan(preview.elevation * Mathf.Deg2Rad) : settings.groundShadowLength;
         Shader.SetGlobalFloat("_GroundSunWeight",preview?.intensity ?? settings.sunIntensity);

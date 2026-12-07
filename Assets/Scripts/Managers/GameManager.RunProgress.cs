@@ -1,13 +1,20 @@
+using UnityEngine;
+
 public partial class GameManager
 {
     private const float DefaultCheckpointHP = 10f;
     private SaveData _loadedSaveData;
     private CharacterHealth _runPlayerHealth;
+    // 세이브를 레지스트리 없이 불러왔으면 성장 상태가 비어 있다. 이 상태로 저장하면 원본 체크포인트를 덮으므로 막는다.
+    private bool _saveBlocked;
 
     private void InitializeRunGrowth()
     {
         bool hasSave = _loadedSaveData != null;
         var registry = dataManager != null ? dataManager.GET_GROWTH_REGISTRY() : null;
+        _saveBlocked = hasSave && registry == null;
+        if (_saveBlocked)
+            Debug.LogError("[GameManager] GrowthRegistry가 없어 세이브를 복원하지 못했습니다. 원본을 덮지 않도록 저장을 막습니다.");
 
         inventoryManager?.Initialize(hasSave);
         playerSkillInventoryManager?.Initialize();
@@ -45,6 +52,12 @@ public partial class GameManager
         playerSkillInventoryManager?.SaveToData(data);
         itemPouch?.SaveToData(data);
         RestaurantRun.SaveToData(data);
-        return SaveSystem.Save(data);
+        // 두 포털(DungeonTeleporter·FloorProceedPortal)이 모두 여기를 지나므로 실패 안내는 한 곳에서 낸다. 포털은 남아 다시 시도할 수 있다.
+        if (_saveBlocked || !SaveSystem.Save(data))
+        {
+            FloatingTextManager.ShowOnPlayer("저장하지 못했습니다. 잠시 후 다시 시도하세요", Color.yellow);
+            return false;
+        }
+        return true;
     }
 }

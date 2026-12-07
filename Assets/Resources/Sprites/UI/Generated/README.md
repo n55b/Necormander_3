@@ -33,8 +33,8 @@ guid 와 Resources 경로로 물기 때문에 `.meta` 의 guid 와 파일 이름
 (Filled 이미지에 필수), 압축 없음, 9-slice border (5, 0, 5, 0).
 
 **용도**: 본마스터 머리 위 카운터 게이지(`CounterGaugeBarUI`)가 Image 에 스프라이트가 없을 때 Resources 경로
-`Sprites/UI/Generated/UI_HpbarWhite` 로 불러 쓴다. 로딩 화면(`SceneLoader.prefab`)의 진행 바 `Fill` 에도 연결돼 있지만 `SceneLoader` 가 진행 바를 숨긴다.
-두 Image 는 `VectorUiImage` 라 실제로는 벡터 판 `ARTIST/UI/Vector/HUD/UI_HpbarWhite.svg` 를 그린다. HUD 보호막 바(`PlayerStateUI` 의 `Field_ShieldBar`)는 이 그림이 아니라 `UI_Kit` 의 `UIKit_SwapFill` 을 쓴다.
+`Sprites/UI/Generated/UI_HpbarWhite` 로 불러 쓴다.
+이 Image 는 `VectorUiImage` 라 실제로는 벡터 판 `ARTIST/UI/Vector/HUD/UI_HpbarWhite.svg` 를 그린다. HUD 보호막 바(`PlayerStateUI` 의 `Field_ShieldBar`)는 이 그림이 아니라 `UI_Kit` 의 `UIKit_SwapFill` 을 쓴다.
 
 **수정**: `ARTIST/UI/Generated/UI_HpbarWhite.aseprite` 를 고치면 Unity가 이 PNG를 다시 만든다. 변환 스크립트는 남아 있지 않다.
 `../UI.png` 의 `UI_Hpbar` 가 바뀌면 위 변환을 원본에 직접 반영하고, 벡터 판 SVG 도 따로 고친다.

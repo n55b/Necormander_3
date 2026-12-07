@@ -46,12 +46,11 @@ public class EquipmentSaveData
 [System.Serializable]
 public class CoreSlotSaveData
 {
-    public bool isShattered;
     // Asset names distinguish variants that share a CommandData value.
     public string equippedMinionName;
-    // Kept in the existing v2 payload for compatibility with older files.
-    public string equippedThrowAbilityName;
-    public int evolutionIndex;
+    // 퇴역: 읽고 무시. 옛 v2 세이브에 들어 있고 세이브 호환 검사 픽스처가 quantity = 1을 쓰므로 선언만 남긴다.
+    // (칸 파괴·마리 수는 없어졌다. 퇴역한 equippedThrowAbilityName·evolutionIndex 키는 JsonUtility가 무시한다.)
+    public bool isShattered;
     public int quantity;
 }
 

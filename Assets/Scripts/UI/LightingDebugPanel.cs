@@ -75,7 +75,7 @@ public sealed class LightingDebugPanel : MonoBehaviour
         if (overlay == null) Create();
         overlay.gameObject.SetActive(true);
         PixelArtUpscaleRig.BindCanvas(overlay);
-        draft = LightingPreview.Active ?? LightingPreview.From(CameraSettingsSO.Instance);
+        draft = LightingPreview.Active ?? Fallback();
         ShowPage(page);
     }
 
@@ -104,17 +104,22 @@ public sealed class LightingDebugPanel : MonoBehaviour
         Label(window,"F8  닫기",146,240,65,18);
     }
 
+    // 복원은 조정(Active)만 지운다. 장면 기본 모습(Base, 마을 조명)이 있으면 그 복사본이 새 초안이다.
+    // 조정이 없을 때 한 번 더 누르면 이 판의 마을 조명도 내려 프로젝트 장면 기본값으로 간다(마을 편집에서 그 상태로 저장하면 마을 조명을 지운다).
     private void ResetLook()
     {
+        if (LightingPreview.Active == null) LightingPreview.Base = null;
         LightingPreview.Active = null;
-        draft = LightingPreview.From(CameraSettingsSO.Instance);
+        draft = Fallback();
         ShowPage(page);
     }
+    private static LightingPreview Fallback() =>
+        LightingPreview.Base != null ? LightingPreview.Base.Copy() : LightingPreview.From(CameraSettingsSO.Instance);
 
     private void RefreshStatus()
     {
         if (status != null) status.text = (context ?? "월드") + "  /  " +
-            (LightingPreview.Active == null ? "장면 기본값" : "조정 중");
+            (LightingPreview.Active != null ? "조정 중" : LightingPreview.Base != null ? "마을 기본값" : "장면 기본값");
         if (swatch != null) swatch.color = draft.sun;
     }
 

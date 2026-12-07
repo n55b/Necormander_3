@@ -1,0 +1,3 @@
+# 원래 위치: Assets/Scripts/UI/Skin/UIKeepOnTop.cs.meta (C-070, 리팩토링 Phase 3 웨이브 1, 2026-12-07 퇴역)
+fileFormatVersion: 2
+guid: da30ff6c6c2692742b8baf5fa5988976

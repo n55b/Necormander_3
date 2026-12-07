@@ -11,7 +11,10 @@ public class RewardSelectionUI : MonoBehaviour
 {
     [Header("UI 컨테이너")]
     [SerializeField] private GameObject panel;
-    [SerializeField] private RewardCard[] cards; // 3개 고정
+    // 프리팹(Reward Selection/RewardSelectionUI.prefab)의 카드 수. 보상·마을 소환수 선택·강화 상점이 같은 프리팹이라 후보는 앞 CardCount개만 보인다.
+    // 프리팹 카드 수와 같은지는 WorkshopMinionCheck가 본다. 마을 후보·제작실 경고(진화 형태·강화 선택지 개수)가 이 값을 읽는다.
+    public const int CardCount = 3;
+    [SerializeField] private RewardCard[] cards; // CardCount개
     [SerializeField] private Button skipButton;
     [SerializeField] private TextMeshProUGUI heading;
     private readonly LocalizedString titleString = new();
@@ -19,6 +22,7 @@ public class RewardSelectionUI : MonoBehaviour
     private TextMeshProUGUI skipLabel;
 
     private List<RewardCandidate> _currentCandidates;
+    private bool _open;   // 'Reward' 열림/닫힘 이벤트를 한 번씩만 내려고 든다(MainMinionSelectionUI와 같은 방식)
 
     // 콜백 모드: RewardManager 를 거치지 않고 호출자가 직접 결과를 받는다(마을 소환수 선택 NPC 등).
     // null 이면 기존처럼 RewardManager 로 보낸다.
@@ -64,7 +68,11 @@ public class RewardSelectionUI : MonoBehaviour
         // Modal: 맵·주머니·장착 정보는 매니저가 닫고, 보상창은 항상 뜬다. (SetActive 도 매니저가 한다)
         if (UIPopUpManager.Instance != null) UIPopUpManager.Instance.Open(panel, UIPopUpManager.Layer.Modal);
         else if (panel != null) panel.SetActive(true);
-        UIEventBus.NotifyOpen("Reward");
+        if (!_open)
+        {
+            _open = true;
+            UIEventBus.NotifyOpen("Reward");
+        }
 
         for (int i = 0; i < cards.Length; i++)
         {
@@ -102,8 +110,8 @@ public class RewardSelectionUI : MonoBehaviour
         }
         if (skipButton != null)
             skipButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = previous };
-        if (first != null) first.Select();
-        else if (skipButton != null) skipButton.Select();
+        // 열 때 카드를 고르지 않는다. 첫 방향키가 첫 카드를, 마우스 올림이 그 카드를 고른다(강조는 선택 하나).
+        ChoiceFocus.Open(panel, first != null ? first : skipButton);
     }
 
     private void SetHeading(string value) { if (heading != null) heading.text = $"<type=1.5>{value}</type>"; }
@@ -122,7 +130,10 @@ public class RewardSelectionUI : MonoBehaviour
         // 내 창만 닫는다 (Awake 에서 불려도 다른 창에 영향 없음)
         if (UIPopUpManager.Instance != null && UIPopUpManager.Instance.IsOpen(panel)) UIPopUpManager.Instance.Close(panel);
         else if (panel != null) panel.SetActive(false);
-        UIEventBus.NotifyClose("Reward"); // 팝업 상태 해제
+        // 닫힘 이벤트(UI 소리·재생 기록)는 열려 있던 창에만 낸다. Awake의 Hide와 RewardManager의 겹친 Hide는 조용하다.
+        if (!_open) return;
+        _open = false;
+        UIEventBus.NotifyClose("Reward");
     }
 
     public void OnCardClicked(int index)

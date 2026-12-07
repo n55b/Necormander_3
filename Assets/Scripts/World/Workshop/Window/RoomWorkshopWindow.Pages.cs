@@ -3,7 +3,9 @@ using System;
 
 public sealed partial class RoomWorkshopWindow
 {
-    // 페이지 하나 = 한 줄. 새 페이지는 Page에 값을 더하고 RegisterPages에 한 줄을 넣는다. 상태는 자기 partial 파일에 둔다.
+    // 새 페이지는 Page에 값을 더하고 RegisterPages에 한 줄을 넣는다. 상태는 자기 partial 파일에 둔다.
+    // 한 줄로 끝나지 않는다: 뒤로가기·시험 왕복이 같은 항목으로 돌아오려면 Session.cs의 위치 기억(Here의 item·listPage, Restore·Location의 case Page.)에,
+    // 시험 전에 경고를 보이려면 StartContentTrial의 경고 줄에도 각각 한 줄씩 더한다. 빠뜨리면 그 페이지는 목록 첫 화면으로 돌아오고 헤더 위치 표시는 영역 이름만 보이며 F6이 경고 없이 시작한다.
     private struct PageEntry
     {
         public Action Draw;      // content를 처음부터 만든다
@@ -67,7 +69,15 @@ public sealed partial class RoomWorkshopWindow
         pages[(int)Page.Restaurant]  =new PageEntry{Draw=DrawRestaurant,Save=()=>SaveGroup(restaurant),Draft=()=>restaurant.draft,Trial=StartContentTrial,
             Keys=()=>GroupKeys(restaurant),Reset=()=>ResetGroups(restaurant),Area=Area.Content,Tab=("식당",32,"탭/식당"),Open=()=>OpenRestaurant(null)};
     }
-    private void SaveFloorShortcut(){ if(routeDraft!=null) return; floorSettings.Save(); Say("층 설정을 저장했습니다."); }
+    // 편집 중인 튜토리얼 방 순서는 [순서 적용]·[모두 저장]과 같이 적용한 뒤 저장한다(출구가 맞지 않으면 예외로 순서 편집이 남는다).
+    private void SaveFloorShortcut()
+    {
+        bool route=routeDraft!=null;
+        if(route) floorSettings.ApplyTutorialOrder(routeDraft,catalog);
+        floorSettings.Save(); routeDraft=null;
+        if(route) Draw(page);
+        Say(route ? "출구 연결을 확인하고 순서를 저장했습니다." : "층 설정을 저장했습니다.");
+    }
     private void ResetParameters(){ dataEntry=null; dataField=null; dataCatalog=null; paramDraft=null; }
     private void ResetPages(){ foreach(var entry in pages) entry.Reset?.Invoke(); ForgetHistory(); }
 }

@@ -48,37 +48,37 @@ public sealed partial class RoomWorkshopWindow
         minionDepth.Clear();
         if(minionView==1) return SkillRows();
         string q=minionSearch.Trim();
-        bool Match(Entry e)=>q.Length==0 || new[]{MonsterName(e),e.Title,Main(e).minionSkill!=null ? Main(e).minionSkill.skillName : null}
+        bool Match(Entry e)=>q.Length==0 || new[]{DisplayName(e),e.Title,Main(e).minionSkill!=null ? Main(e).minionSkill.skillName : null}
             .Any(t=>t!=null && t.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
         bool Pass(Entry e)=>minionFilter=="삭제됨" ? Removed(e) : !Removed(e) && minionFilter switch
         {
             "기본형"=>!Main(e).isEvolvedForm, "진화형"=>Main(e).isEvolvedForm, "⚠"=>MinionWarnings(e).Count>0, _=>true,
         };
         var rows=Minions().Where(e=>Match(e) && Pass(e)).ToArray();
-        static IOrderedEnumerable<Entry> ByName(IEnumerable<Entry> list)=>list.OrderBy(MonsterName,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal);
+        static IOrderedEnumerable<Entry> ByName(IEnumerable<Entry> list)=>list.OrderBy(DisplayName,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal);
         string sort=minionTable ? minionSort : null;
         if(sort!=null)
         {
             var ordered=minionSortDesc ? rows.OrderByDescending(e=>MinionColumn(e,sort)) : rows.OrderBy(e=>MinionColumn(e,sort));
-            return (sort=="이름" && minionSortDesc ? ordered.ThenByDescending(MonsterName,StringComparer.Ordinal) : ordered.ThenBy(MonsterName,StringComparer.Ordinal))
+            return (sort=="이름" && minionSortDesc ? ordered.ThenByDescending(DisplayName,StringComparer.Ordinal) : ordered.ThenBy(DisplayName,StringComparer.Ordinal))
                 .ThenBy(e=>e.Title,StringComparer.Ordinal).ToArray();
         }
         if(q.Length>0 || minionFilter!="전체") return ByName(rows).ToArray();
         var bySource=rows.ToDictionary(e=>(ScriptableObject)e.source);
-        var children=new HashSet<ScriptableObject>(rows.SelectMany(e=>(Main(e).evolutions ?? Array.Empty<MainMinionDataSO>()).Where(c=>c!=null && c!=e.source)));
+        var children=new HashSet<ScriptableObject>(rows.SelectMany(e=>Evolutions(e).Where(c=>c!=null && c!=e.source)));
         var tree=new List<Entry>();
         void Add(Entry e,int depth)
         {
             if(minionDepth.ContainsKey(e)) return;
             tree.Add(e); minionDepth[e]=depth;
-            foreach(var c in Main(e).evolutions ?? Array.Empty<MainMinionDataSO>()) if(c!=null && bySource.TryGetValue(c,out var child)) Add(child,depth+1);
+            foreach(var c in Evolutions(e)) if(c!=null && bySource.TryGetValue(c,out var child)) Add(child,depth+1);
         }
         foreach(var root in ByName(rows.Where(e=>!children.Contains(e.source)))) Add(root,0);
         foreach(var rest in ByName(rows.Where(e=>!minionDepth.ContainsKey(e)))) Add(rest,0);
         return tree.ToArray();
     }
     // 트리 행 제목: 깊이 1 "└ 이름", 깊이 2 "  └ 이름"(옛 창과 같은 들여쓰기).
-    private string MinionRowTitle(Entry e)=>minionDepth.TryGetValue(e,out int depth) && depth>0 ? new string(' ',2*(depth-1))+"└ "+MonsterName(e) : MonsterName(e);
+    private string MinionRowTitle(Entry e)=>minionDepth.TryGetValue(e,out int depth) && depth>0 ? new string(' ',2*(depth-1))+"└ "+DisplayName(e) : DisplayName(e);
 
     // 문서 종류가 보기를 정한다(스킬 문서 → 스킬 보기). document가 없으면 지금 보기의 직전 항목, 그것도 없으면 첫 행. listPage는 뒤로가기가 넘긴다.
     private void OpenMinions(string document,int? listPage=null)
@@ -107,8 +107,7 @@ public sealed partial class RoomWorkshopWindow
     private void SelectMinionRow(Entry e){ if(minionView==1) SelectSkill(e); else SelectMinion(e); }
     private void OpenedMinionRow(Entry e)
     {
-        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,e.Document,ContentTitle(e));
+        RecordOpened(e);
         minionFocus=null; minionBlockers=null; pendingMinionPurge=null; standbyBulk=null; creatingMinion=false;
     }
     private void SelectMinion(Entry e)
@@ -166,8 +165,7 @@ public sealed partial class RoomWorkshopWindow
         var filters=skills ? SkillFilters : MinionFilters;
         WorkshopUI.Choice(content,"소환수 필터",278,33,240,18,filters,()=>Array.IndexOf(filters,minionFilter),
             i=>Safe(()=>{ minionFilter=filters[i]; minionPage=0; minionRows=null; Draw(page); }));
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"소환수/고정");
+        PinButton(d.entry.Document,"소환수/고정");
 
         int pages=Math.Max(1,(minionRows.Length+MinionsPerPage-1)/MinionsPerPage);
         minionPage=Mathf.Clamp(minionPage,0,pages-1);
@@ -186,9 +184,9 @@ public sealed partial class RoomWorkshopWindow
                 }
                 // 소환수 막대: 기본형 민트, 진화형 흰색. 스킬 막대: 쓰는 소환수가 있으면 회색, 없으면 주황
                 if(skills) ListRow(minionList,n%MinionsPerPage,"스킬/"+e.id,ContentTitle(e),()=>SkillSummary(e),
-                    SkillUsers(e.source).Length>0 ? MonsterColor(EnemyTier.Normal) : Warn,()=>ItemBadge(e),e.Document==d.entry.Document,Pick,((SkillSO)e.source).icon);
+                    SkillUsers(e.source).Length>0 ? MonsterColor(EnemyTier.Normal) : Warn,()=>DraftBadge(e),e.Document==d.entry.Document,Pick,((SkillSO)e.source).icon);
                 else ListRow(minionList,n%MinionsPerPage,"소환수/"+e.id,MinionRowTitle(e),()=>MinionSummary(e),Main(e).isEvolvedForm ? WorkshopUI.Paper : WorkshopUI.Mint,
-                    ()=>ItemBadge(e),e.Document==d.entry.Document,Pick,Main(e).minionIcon);
+                    ()=>DraftBadge(e),e.Document==d.entry.Document,Pick,Main(e).minionIcon);
             }
         }
         if(minionRows.Length==0) WorkshopUI.Label(content,skills ? "맞는 스킬이 없습니다" : "맞는 소환수가 없습니다",ListX+4,BodyY+(minionTable ? 20 : 4),ListW-8,16,8);
@@ -249,17 +247,7 @@ public sealed partial class RoomWorkshopWindow
         if(minionBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
         else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
         if(trialPairOpen && !skills) DrawTrialPair();
-        if(minionFocus.HasValue)
-        {
-            var (path,text)=minionFocus.Value;
-            if(ChildNamed(detail,path) is RectTransform target)
-            {   // 그 줄이 상세 맨 위에 오게 스크롤한다(정수 y)
-                detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-(DetailH-detailTop)));
-                detail.anchoredPosition=new Vector2(0,detailScrollY);
-            }
-            ShowHelp(text ?? (MinionDraft.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
-        }
-        minionFocus=null;
+        ScrollToFocus(detail,ref minionFocus,MinionDraft,minionBlockers==null);
 
         var doc=MinionDraft;   // 스킬 보기·스킬 탭은 스킬 문서
         HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(doc);minionBlockers=null;Draw(page);}),RevertHint);
@@ -295,8 +283,7 @@ public sealed partial class RoomWorkshopWindow
             ("폭·반지름",248,56,null),("상태이상",306,58,null),("밀침",366,34,null),("상태",402,70,null),("강화",490,48,"enhanceSteps/0/dashDamageMultiplier"),("⚠",604,22,"⚠")},
     };
     // 칸의 글: 초안이 있으면 그 값(표에서 고친 값이 파생 열·정렬에 반영된다), 없으면 SO 값(= 저장값).
-    private static string Raw(Entry e,string path)=>DraftStore.Find(e.Document) is DraftStore.Draft d && d.byPath.TryGetValue(path,out var f) ? d.Value(f) :
-        ProjectParameters.Fields(e.source).FirstOrDefault(x=>x.path==path)?.Text();
+    private static string Raw(Entry e,string path)=>DraftStore.Pending(e.Document,path) ?? ProjectParameters.Fields(e.source).FirstOrDefault(x=>x.path==path)?.Text();
     // 구역 충격파: 런타임 MinionActionSkillSO.UsesZones와 같은 조건(판정 프리팹·박스 크기는 Unity 값).
     private static bool SkillZones(Entry skill)=>skill?.source is MinionActionSkillSO a && On(Raw(skill,"useHitBox")) && a.hitBoxPrefab!=null &&
         Number(Raw(skill,"zoneCount"))>1 && Number(Raw(skill,"hitBoxSize/x"))>0 && Number(Raw(skill,"hitBoxSize/y"))>0;
@@ -326,30 +313,16 @@ public sealed partial class RoomWorkshopWindow
     }
     private void DrawMinionTable(DraftStore.Draft selected)
     {
-        foreach(var (head,x,w,sort) in MinionColumns[minionGroup])
-        {
-            if(sort==null){ if(head.Length>0) WorkshopUI.Label(content,head,x+2,BodyY,w-4,14,8); continue; }
-            string column=sort;
-            var b=Btn(head+(minionSort==sort ? minionSortDesc ? " ▼" : " ▲" : ""),x,BodyY,w-2,14,()=>{
-                minionSortDesc=minionSort==column && !minionSortDesc; minionSort=column; minionRows=null; minionPage=0; Draw(page);
-            },minionSort==sort,"정렬/"+sort);
-            PixelText.Configure(b.GetComponentInChildren<TMP_Text>(),8);
-            if(sort=="total") HintOn(b,"총배율  ·  배율 × 타수, 구역 충격파는 대상당 배율 그대로(*)");
-            if(sort=="basic") HintOn(b,"1타 피해  ·  공격력 배수 = 소환수 배율 × 자동 공격 공통 배율(플레이어 화면)");
-        }
+        TableHead(MinionColumns[minionGroup],minionSort,minionSortDesc,column=>{ minionSortDesc=minionSort==column && !minionSortDesc; minionSort=column; minionRows=null; minionPage=0; Draw(page); },
+            (_,sort)=>sort=="total" ? "총배율  ·  배율 × 타수, 구역 충격파는 대상당 배율 그대로(*)" : sort=="basic" ? "1타 피해  ·  공격력 배수 = 소환수 배율 × 자동 공격 공통 배율(플레이어 화면)" : null);
         for(int n=minionPage*MinionsPerPage;n<Math.Min(minionRows.Length,(minionPage+1)*MinionsPerPage);n++)
         {
             var e=minionRows[n]; var m=Main(e); int y=BodyY+16+n%MinionsPerPage*RowH;
             var d=e.Document==selected.entry.Document ? selected : DraftStore.Find(e.Document) ?? DraftStore.Open(e);
-            WorkshopUI.FitPicture(content,"Icon",m.minionIcon,8,y+2,16);
-            var name=Btn(MonsterName(e),26,y,84,20,()=>{
+            TableName(e,y,DisplayName(e),m.minionIcon,84,d==selected,d.Dirty,()=>{
                 minionTable=false; SelectMinion(e); minionRows=MinionRows();
                 minionPage=Math.Max(0,Array.FindIndex(minionRows,r=>r.Document==e.Document))/MinionsPerPage; Draw(page);
-            },d==selected,"표/"+e.id);
-            var caption=name.GetComponentInChildren<TMP_Text>();
-            PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft; caption.overflowMode=TextOverflowModes.Truncate;
-            caption.rectTransform.sizeDelta=new Vector2(70,20);
-            var dot=WorkshopUI.Label(name.transform,"●",74,0,8,20,8); dot.name="●"; dot.gameObject.SetActive(d.Dirty);
+            });
             string Cell(string key)=>"표/"+e.id+"/"+key;
             void TextCell(string key,string text,int x,int w,Color? color=null)
             {
@@ -360,9 +333,7 @@ public sealed partial class RoomWorkshopWindow
             void NumberCell(DraftStore.Draft dd,string path,string key,int x,int w,bool shared=false)
             {
                 if(dd==null || !dd.byPath.TryGetValue(path,out var f)){ TextCell(key,"—",x,w); return; }
-                WorkshopUI.Stepper(content,Cell(key),x,y+1,w-2,()=>Number(dd.Value(f)),v=>Safe(()=>{ DraftStore.Set(dd,f,Format(f,v)); Draw(page); }),
-                    Step(f,f.unit),f.min,f.max,f.scale,buttons:false);
-                var shown=content.GetChild(content.childCount-1).Find("값").GetComponentInChildren<TMP_Text>();
+                var shown=TableStepper(Cell(key),x,y,w,dd,f,v=>Safe(()=>{ DraftStore.Set(dd,f,Format(f,v)); Draw(page); }));
                 if(shared) shown.color=Warn; else if(dd.Changed(f)) shown.color=WorkshopUI.Mint;
             }
             string EnumText(DraftStore.Draft dd,string path)=>dd!=null && dd.byPath.TryGetValue(path,out var f) && f.type.IsEnum ? DesignerInspectorLabels.EnumLabel(f.type,dd.Value(f)) : "—";
@@ -403,8 +374,7 @@ public sealed partial class RoomWorkshopWindow
                 TextCell("상태",state,402,70,DashColor(state));
                 NumberCell(d,"enhanceSteps/0/dashDamageMultiplier","enhanceSteps/0/dashDamageMultiplier",490,48);
             }
-            int warnings=MinionWarnings(e).Count;
-            WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",606,y,18,20,8).alignment=TextAlignmentOptions.Center;
+            TableWarnings(e,606,y,18,MinionWarnings(e).Count);
         }
     }
 }

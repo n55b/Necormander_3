@@ -44,6 +44,7 @@ public sealed partial class RoomWorkshopWindow
             box.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
         }
         field.textComponent=label;field.richText=false;field.SetTextWithoutNotify(initial);
+        field.onValueChanged.AddListener(_=>armedRevert=null);   // 글자 입력은 다시 그리지 않으므로 [변경 취소] 확인을 여기서 푼다
         WorkshopUI.StyleInput(field);
         return field;
     }
@@ -142,7 +143,7 @@ public sealed partial class RoomWorkshopWindow
                         if(!WorkshopMath.IsFormula(typed)) {helpLabel.text=helpLine;helpLabel.color=WorkshopUI.Paper;return;}
                         bool ok=WorkshopMath.TryEvaluate(typed,out double value);
                         helpLabel.text=ok ? "= "+FormatNumber(value,field.type)+" · Enter 계산 → 한 번 더 Enter 적용" : "식 입력 중";
-                        helpLabel.color=ok ? (Color)WorkshopUI.Mint : new Color32(252,203,103,255);
+                        helpLabel.color=ok ? WorkshopUI.Mint : WorkshopUI.Caution;
                     }
                     dataInput.onValueChanged.AddListener(ShowResult);
                     var numberField=dataInput;
@@ -218,8 +219,7 @@ public sealed partial class RoomWorkshopWindow
     private void SelectContent(ProjectParameterBindings.Entry item)
     {
         dataEntry=item;paramDraft=DraftStore.Open(item);dataFields=paramDraft.fields;
-        PlayerPrefs.SetString("Workshop.Opened."+item.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,item.Document,ContentTitle(item));
+        RecordOpened(item);
         dataField=null;dataPage=0;dataSearch="";Draw(page);
         if(paramDraft.Blocked!=null) Say(paramDraft.Blocked+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
     }

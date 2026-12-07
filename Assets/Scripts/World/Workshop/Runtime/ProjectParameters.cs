@@ -24,7 +24,19 @@ public static class ProjectParameters
         (typeof(MainMinionDataSO),"minionName"),(typeof(EnemyClusterSO),"clusterName")};
     internal static string DisplayNameField(ScriptableObject target)=>target==null ? null : Array.Find(DisplayNames,n=>n.owner.IsInstanceOfType(target)).field;
     // 기반 클래스에서 물려받았지만 이 타입에는 쓰이지 않는 칸. 판정은 실제 타입(DisplayNames와 같다). DATA 키가 생기지 않게 화면·저장·검증에서 뺀다.
-    private static readonly (Type owner,string field)[] HiddenFor={(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData")};
+    // AI 패턴(T21): spawnTelegraph(선딜 장판)는 BaseAIPatternSO.OnWindupStart만 읽는다. 원거리·추적 마법사·마법사는 OnWindupStart를 덮어쓰고, 차저는 AttackRoutine을,
+    // 본마스터 1·2페이즈는 OnAttack을, 돌진 엘리트는 Execute를 통째로 덮어써 그 경로에 닿지 않는다.
+    // Execute를 덮어쓰는 돌진 엘리트는 BaseAIPatternSO의 사거리 여유·후퇴·대체 선딜·모션 배율 칸(ExecuteOverrideUnread)도 읽지 않는다.
+    // 경로 갱신 간격(chasePathRefreshInterval)은 돌진 엘리트도 ThrottledSetDestination으로 읽으므로 숨기지 않는다.
+    // 본마스터는 OnFollow를 그대로 써 후퇴·경로 칸을 읽으므로 숨기지 않는다.
+    // 새 하위 패턴이 그 칸을 읽게 되면 여기서 뺀다(WorkshopMonsterCheck 9가 이 표대로 AI 탭 칸을 기대한다).
+    internal static readonly string[] ExecuteOverrideUnread={"attackRangeInset","rangedFleeThreshold","fleeTriggerDistance","fleeStepDistance","fleeArrivalDistance",
+        "fleeSpreadAngle","fallbackAttackWindup","attackAnimationIntervalRatio"};
+    private static readonly (Type owner,string field)[] HiddenFor=new (Type,string)[]{(typeof(EnemyMinionDataSO),"minionType"),(typeof(EnemyMinionDataSO),"minionIcon"),(typeof(EnemyMinionDataSO),"rewardItemData"),
+        (typeof(RangedAIPatternSO),"spawnTelegraph"),(typeof(HomingMageAIPatternSO),"spawnTelegraph"),(typeof(EnemyMagicianAIPatternSO),"spawnTelegraph"),
+        (typeof(ChargerAIPatternSO),"spawnTelegraph"),(typeof(BoneMasterAIPatternSO),"spawnTelegraph"),(typeof(BoneMasterPhase2AIPatternSO),"spawnTelegraph"),
+        (typeof(EliteChargerAIPatternSO),"spawnTelegraph")}
+        .Concat(ExecuteOverrideUnread.Select(f=>(typeof(EliteChargerAIPatternSO),f))).ToArray();
     // 참조 목록 칸(계획 4.1-6, 소환수 evolutions·장비 upgradeOptions): 짧고 순서 있는 SO 참조 배열을 값 하나("<id>,<id>", 빈 값 = 빈 배열)로 연다. 원소를 따로 펼치지 않는다. 판정은 실제 타입.
     private static readonly (Type owner,string field)[] ReferenceLists={(typeof(MainMinionDataSO),"evolutions"),(typeof(EquipmentSO),"upgradeOptions")};
     // 참조 목록 값의 id들. 빈 칸은 버린다. 같은 id가 두 번이면 틀린 값이다(바인딩 의존성·Parse·굽기가 같이 쓴다).
@@ -96,8 +108,11 @@ public static class ProjectParameters
     internal static List<Field> Fields(ScriptableObject target,bool labels=false)=>Fields(target,out _,labels);
     private static readonly HashSet<string> warnedKeys=new(StringComparer.Ordinal);
     // keyProblems: [WorkshopKey] 원소의 키가 비었거나 중복된 목록 원소 경로. 그 원소는 인덱스 경로로 떨어진다.
+    // 칸 트리 재구성 횟수. 제작실 자동 점검이 다시 그리기·값 쓰기 한 번의 비용을 세는 데만 읽는다(배포판에도 컴파일되지만 증가뿐이다).
+    internal static int Traversals;
     internal static List<Field> Fields(ScriptableObject target,out List<string> keyProblems,bool labels=false)
     {
+        Traversals++;
         var fields=new List<Field>();
         keyProblems=new List<string>();
         Traverse(target.GetType(),()=>target,_=>{}, "",0,fields,false,keyProblems,labels,null,target);
@@ -207,9 +222,8 @@ public static class ProjectParameters
         }
         if(t.IsEnum || t==typeof(bool) || t==typeof(string) || t==typeof(int) || t==typeof(byte) || t==typeof(float) || t==typeof(double))
         {
-            var range=info.GetCustomAttribute<RangeAttribute>();
             var field=Make(t,path,info.GetCustomAttribute<InspectorNameAttribute>()?.displayName ?? path,read,write,readOnly,meta);
-            field.min=range?.min ?? info.GetCustomAttribute<MinAttribute>()?.min ?? float.NegativeInfinity; field.max=range?.max ?? float.PositiveInfinity;
+            (field.min,field.max)=Range(info);
             fields.Add(field);
             return;
         }
@@ -238,6 +252,14 @@ public static class ProjectParameters
         var concrete=read().GetType();
         if(concrete.IsSerializable && concrete.Assembly==typeof(ProjectParameters).Assembly)
             Traverse(concrete,read,write,path+"/",depth+1,fields,readOnly,keyProblems,meta!=null,meta);
+    }
+
+    // 칸의 값 범위: [Range] > [KoLabel(이름, 최소, 최대)](인스펙터 슬라이더와 같은 범위, X25-9) > [Min] > 무한. Field.Parse가 스테퍼·적용·빌드 검증에서 지킨다.
+    internal static (float min,float max) Range(FieldInfo info)
+    {
+        if(info.GetCustomAttribute<RangeAttribute>() is {} range) return (range.min,range.max);
+        if(info.GetCustomAttribute<KoLabelAttribute>() is {hasMax:true} ko) return (ko.min,ko.max);
+        return (info.GetCustomAttribute<MinAttribute>()?.min ?? float.NegativeInfinity,float.PositiveInfinity);
     }
 
     private static readonly Dictionary<ScriptableObject,Dictionary<string,object>> originals=new();
@@ -301,7 +323,7 @@ public static class ProjectParameters
         [typeof(HitBoxColorConfigSO)]=("다음 판정부터",null),
         [typeof(FeedbackCatalog)]=("다음 재생부터",null),
         [typeof(AtmosphereLibrary)]=("바로",null),
-        [typeof(TerrainReliefProfile)]=("다음 방부터",null),           // WallContactShadows가 방을 그릴 때 절벽 높이를 굽는다
+        [typeof(TerrainReliefProfile)]=("다음 층부터",null),           // WallContactShadows.BuildForFloor / BindScene에서만 굽는다(층 생성·씬 연결 때 한 번)
         [typeof(ParticleLibrary)]=("바로",null),                       // WorldSparkField가 방출할 때마다 예산을 읽는다
         [typeof(TextMotionLibrary)]=("다음 표시부터",null),
         [typeof(CombatTextLibrary)]=("다음 표시부터",null),
@@ -342,6 +364,10 @@ public static class ProjectParameters
                     if(!fields.TryGetValue(p.Key,out var f)) throw new InvalidDataException("이 판에 없는 항목 "+p.Key+" · 제작판을 갱신하세요");
                     f.Parse((string)p.Value);
                 }
+                // 저장 뒤 참조가 삭제 표시한 콘텐츠를 가리키면 안 된다(빌드 검증과 같은 규칙). 이 문서 자신의 삭제 표시는 뺀다.
+                var removed=ProjectStructure.RemovedIds(); removed.Remove(entry.id);
+                var saved=Values(merged);
+                ProjectStructure.RequireNoRemovedReference(document,fields.Values,f=>(string)saved[f.path] ?? Original(target,f),removed);
             });
         }
         catch{ ProjectStructure.Apply(entry,basis); Apply(target,Values(basis)); throw; }

@@ -1,0 +1,104 @@
+// 원래 위치: Assets/Scripts/SOData/Define/Equipment/EquipmentPassive.cs (클래스 EquipmentStatusPassive)
+//            Assets/Scripts/Systems/Growth/EquipmentInventoryManager.cs (TryProcEquipmentStatus·GetStatusApplyChanceBonus·GetStatusStrengthBonus·SumStatus)
+//            Assets/Scripts/Entities/CharacterHealth.cs (플레이어 Skill 타격의 장비 상태이상 발동 블록)
+// 퇴역: 리팩토링 Phase 3 X29 B21 (HEAD 54ecd2bc 기준). 장비는 적에게 상태이상을 걸지 않는다(26/12/04 회의)는 원칙에 어긋나고,
+// 발동 조건인 '플레이어 GameObject가 낸 DamageCategory.Skill 타격'을 지금 게임이 만들지 않아 한 번도 돌지 않았다.
+// 퇴역 시점에 이 타입을 담은 .asset SerializeReference와 DATA LISTS/passives 원소는 0개였다. 클래스 자체의 .meta는 없다(EquipmentPassive.cs 안의 타입).
+
+// ---- EquipmentPassive.cs ----
+
+/// <summary>
+/// 상태이상형: 특정 상태이상의 부여 확률/강도를 올린다. 질의형(착용 시 걸어둘 영구 상태 없음) —
+/// 플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 굴린다. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다.
+/// 확률만 / 강도만 / 둘 다 전부 가능 — 안 쓰는 건 0 으로 둔다.
+/// </summary>
+[System.Serializable]
+public class EquipmentStatusPassive : EquipmentPassive
+{
+    [Tooltip("어떤 상태이상에 대한 증폭인지. (예: Freeze)")]
+    public StatusType status = StatusType.None;
+
+    [Tooltip("플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 이 상태이상을 부여할 확률 보너스. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다. 0.2 = +20%p.")]
+    public float applyChanceBonus = 0f;
+    [Tooltip("확률 보너스의 강화 레벨당 증가분.")]
+    public float applyChancePerLevel = 0f;
+
+    [Tooltip("이 상태이상의 강도 보너스(지속·피해 등). 0.3 = +30%.")]
+    public float strengthBonus = 0f;
+    [Tooltip("강도 보너스의 강화 레벨당 증가분.")]
+    public float strengthPerLevel = 0f;
+
+    public float EffectiveChance(int level) => applyChanceBonus + applyChancePerLevel * Mathf.Max(0, level);
+    public float EffectiveStrength(int level) => strengthBonus + strengthPerLevel * Mathf.Max(0, level);
+
+    public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 질의형 — no-op
+
+    // "<상태> 부여 확률 +a%p · 강도 +b%"(0인 쪽은 뺀다)
+    public override string Describe(int level)
+    {
+        float chance = EffectiveChance(level) * 100f, strength = EffectiveStrength(level) * 100f;
+        var parts = new List<string>();
+        if (chance != 0f) parts.Add("부여 확률 " + (chance > 0f ? "+" : "") + Num(chance) + "%p");
+        if (strength != 0f) parts.Add("강도 " + (strength > 0f ? "+" : "") + Num(strength) + "%");
+        return DesignerInspectorLabels.EnumLabel(typeof(StatusType), status.ToString()) + " " + (parts.Count == 0 ? "(수치 없음)" : string.Join(" · ", parts));
+    }
+}
+
+// ---- EquipmentInventoryManager.cs ----
+
+    /// <summary>플레이어 Q/E 스킬 타격 시 착용 장비의 상태이상 확률을 굴려 target 에 부여(얼음 건틀릿 등).
+    /// CharacterHealth 가 '데미지 뒤'에 호출 → 빙결 자가붕괴 없음. 슈퍼아머/내성은 ApplyStatus 가 알아서 막는다.</summary>
+    public void TryProcEquipmentStatus(CharacterStatus targetStatus)
+    {
+        if (targetStatus == null || _equipped == null || _equipped.baseData == null
+            || _equipped.baseData.passives == null) return;
+        int level = _equipped.enhanceLevel;
+        foreach (var p in _equipped.baseData.passives)
+            if (p is EquipmentStatusPassive sp && sp.status != StatusType.None)
+            {
+                float chance = sp.EffectiveChance(level);
+                if (chance > 0f && Random.value < chance)
+                {
+                    // 출혈 틱 피해가 플레이어 공격력을 따르도록 power 를 넘긴다(다른 상태이상은 무시한다).
+                    var ps = GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null
+                        ? GameManager.Instance.PLAYERCONTROLLER.Stat : null;
+                    float power = ps != null ? ps.ATK * (1f + ps.PHYS_AMP) : 0f;
+                    targetStatus.ApplyStatus(sp.status, power: power);
+                }
+            }
+    }
+
+    /// <summary>Q/E 스킬 타격이 해당 상태이상을 부여할 확률 보너스 합(강화 반영). 스킬이 굴릴 때 질의.</summary>
+    public float GetStatusApplyChanceBonus(StatusType status) => SumStatus(status, true);
+
+    /// <summary>해당 상태이상의 강도 보너스 합(강화 반영). DoT/지속 계산이 질의.</summary>
+    public float GetStatusStrengthBonus(StatusType status) => SumStatus(status, false);
+
+    private float SumStatus(StatusType status, bool chance)
+    {
+        if (_equipped == null || _equipped.baseData == null || _equipped.baseData.passives == null) return 0f;
+        int level = _equipped.enhanceLevel;
+        float sum = 0f;
+        foreach (var p in _equipped.baseData.passives)
+            if (p is EquipmentStatusPassive sp && sp.status == status)
+                sum += chance ? sp.EffectiveChance(level) : sp.EffectiveStrength(level);
+        return sum;
+    }
+
+// ---- CharacterHealth.cs (피해 적용 뒤, 상태이상 부여 블록 다음) ----
+
+        // [장비 상태이상 발동] 플레이어 Q/E 스킬 타격이면 착용 장비의 상태이상 확률을 굴려 부여(얼음 건틀릿 등).
+        // 스킬만(category==Skill) + 플레이어 것만(attacker==플레이어; 미니언 R 은 attacker=caster 라 제외). 위 블록과 같은 '데미지 뒤' 위치라 빙결 자가붕괴 없음.
+        if (info.category == DamageCategory.Skill && _status != null && curHP > 0f
+            && info.attacker != null && GameManager.Instance != null
+            && GameManager.Instance.PLAYERCONTROLLER != null
+            && info.attacker == GameManager.Instance.PLAYERCONTROLLER.gameObject
+            && EquipmentInventoryManager.Instance != null)
+        {
+            EquipmentInventoryManager.Instance.TryProcEquipmentStatus(_status);
+        }
+
+// ---- 같은 파일에서 함께 지운 단일 값 열거형 (Phase 3 X29 B12) ----
+// EquipmentConditionBuffPassive.condition / EquipmentTriggerBuffPassive.trigger 칸과 함께 지웠다. 어떤 코드도 읽지 않았다.
+// public enum BuffCondition { [InspectorName("진입 전투 없음 최근 타격")] InCombatNoRecentHit }
+// public enum BuffTrigger   { [InspectorName("발생 시 밀기 또는 당기기")] OnPushOrPull }

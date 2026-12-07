@@ -30,7 +30,7 @@ public sealed partial class RoomWorkshopWindow
     private string SkillSummary(Entry e)
     {
         int users=SkillUsers(e.source).Length;
-        return users==0 ? "안 씀" : users>1 ? "공유"+users : IsItemVariant(e) ? "새" : users+"곳";
+        return users==0 ? "안 씀" : users>1 ? "공유"+users : IsVariant(e) ? "새" : users+"곳";
     }
     private void SelectSkill(Entry e)
     {
@@ -58,7 +58,7 @@ public sealed partial class RoomWorkshopWindow
     {
         var e=d.entry; int y=forMinion ? 2 : RemovedBlock(detail,2,d);
         Section(detail,ref y,ContentTitle(e));
-        if(IsItemVariant(e)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록에 보이는 이름입니다. 게임에 보이는 이름은 skillName 칸이고, 스킬은 세이브되지 않습니다.");
+        if(IsVariant(e)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록에 보이는 이름입니다. 게임에 보이는 이름은 skillName 칸이고, 스킬은 세이브되지 않습니다.");
         var users=SkillUsers(e.source);
         string kind=Regex.Replace(e.source.GetType().Name,"^Minion|SkillSO$","");   // MinionActionSkillSO → Action
         y=Note(detail,y,"종류 "+kind+" · "+(users.Length>1 ? "이 스킬을 "+users.Length+"곳이 함께 씁니다: "+string.Join(", ",MonsterLabels(users))+" · 고치면 모두 바뀝니다." :
@@ -107,25 +107,7 @@ public sealed partial class RoomWorkshopWindow
         if(minion.Dirty) throw new InvalidOperationException("소환수의 변경값을 저장한 뒤 분리하세요");
         if(skillDraft.Dirty) throw new InvalidOperationException("스킬 변경값을 저장하거나 변경 취소한 뒤 분리하세요");   // Create는 저장된 값을 복사한다
         if((minion.Blocked ?? skillDraft.Blocked) is string blocked) throw new InvalidOperationException(blocked);   // 소환수 저장이 막혀 폴더만 만들고 되돌리게 된다
-        string name=MonsterName(minion.entry); if(name.Length>58) name=name.Substring(0,58);   // title은 64자까지(" 전용 스킬" 6자)
-        string id=ProjectContentVariants.Create(source,name+" 전용 스킬");
-        dataCatalog=null; var created=EnsureCatalog().First(e=>e.id==id);   // 바인딩: 새 스킬 복사본이 생긴다
-        int undo=minion.undo.Count;
-        try
-        {
-            DraftStore.Set(minion,minion.byPath["minionSkill"],id);
-            DraftStore.Save(minion);
-        }
-        catch
-        {
-            DraftStore.Revert(minion);                                         // 지울 id를 든 미저장 초안을 남기지 않는다
-            while(minion.undo.Count>undo) minion.undo.Pop();                   // Ctrl+Z가 지운 id를 되살리지 않게 Set·Revert의 실행 취소 칸도 뺀다
-            DraftStore.Forget(created.Document); ProjectContentVariants.Purge(created,fresh:true);   // 방금 만든 폴더만(Git 검사 없음)
-            dataCatalog=null;                                                  // ReloadCheckout이 변형 SO를 새로 만든다. 소환수가 변형이면 옛 source는 파괴됐다
-            SelectMinion(EnsureCatalog().First(e=>e.Document==minion.entry.Document));
-            Draw(page);
-            throw;
-        }
+        var created=CloneForOwner(minion,source,"minionSkill"," 전용 스킬",SelectMinion);
         skillDraft=DraftStore.Open(created); minionRows=null; Draw(page);
         Say("이 소환수 전용 스킬을 만들었습니다 · 다른 소환수는 그대로입니다");
     }
@@ -156,16 +138,10 @@ public sealed partial class RoomWorkshopWindow
         Draw(page);
         Say("삭제 표시 · 저장하면 스킬 선택기와 스킬 목록에서 빠집니다(Ctrl+Z로 되돌림).");
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다(몬스터 PurgeMonster와 같다).
+    // [파일까지 지우기](PurgeContent). 지운 뒤 화면 상태를 비우고 카탈로그를 다시 만들어 연다.
     private void PurgeSkill(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingMinionPurge!=d.entry.Document){ pendingMinionPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        skillDraft=null; pendingMinionPurge=null; minionFilter="전체";
-        OpenMinions(null);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingMinionPurge,()=>{ skillDraft=null; minionFilter="전체"; OpenMinions(null); });
     }
 }
 #endif

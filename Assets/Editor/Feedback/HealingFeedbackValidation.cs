@@ -91,12 +91,18 @@ public static class HealingFeedbackValidation
         Expect(.5f, "연속 회복을 중복 합산하지 않음");
         wait = Wait(1.1f); while (wait.MoveNext()) yield return null;
         Expect(.75f, "연속 회복 완료");
+        // 회복 글자·섬광·소리는 TakeHealEvent·OnHeal을 듣는다: 실제 회복량만, 만피에서는 아무것도 내지 않는다.
+        int healEvents = 0, healPulses = 0; float shownHeal = 0;
+        health.TakeHealEvent += amount => { healEvents++; shownHeal = amount; };
+        health.OnHeal += () => healPulses++;
         health.SetHP(95); health.Heal(20);
+        Require(healEvents == 1 && healPulses == 1 && Mathf.Approximately(shownHeal, 5), $"초과 회복 글자는 실제 회복량 5 ({shownHeal})");
         Expect(.95f, "초과 회복은 실제 5만 보류");
         wait = Wait(1.1f); while (wait.MoveNext()) yield return null;
         Expect(1f, "최대 체력 제한");
-        int cursor = Get<int>(overlay, "cursor"); health.Heal(10);
+        int cursor = Get<int>(overlay, "cursor"); healEvents = healPulses = 0; health.Heal(10);
         Require(cursor == Get<int>(overlay, "cursor"), "만피에서 구슬 생성 없음");
+        Require(healEvents == 0 && healPulses == 0, $"만피 회복은 글자·섬광·소리 이벤트 없음 ({healEvents}/{healPulses})");
 
         health.SetHP(40); health.Heal(10); health.SetHP(35);
         Expect(.35f, "비행 중 피격은 즉시 반영");
@@ -117,15 +123,23 @@ public static class HealingFeedbackValidation
         Expect(.8f, "풀 슬롯 재사용 때 체력 대기 유실 없음");
 
         health.SetHP(80);
+        // 위 HUD 재활성화로 켜진 게이지 연출(UIBarMotion)의 준비 시간(0.5초)이 지나야 피격·회복 판정이 살아 있다.
+        wait = Wait(.6f); while (wait.MoveNext()) yield return null;
+        var motion = Array.Find(hud.GetComponentsInChildren<UIBarMotion>(true), m => m.fill == fill);
+        Require(motion != null, "체력바 게이지 연출 연결");
         var status = stat.GetComponent<CharacterStatus>();
         status.AddShield(60, 5);
         yield return null;
         Expect(80f/140f, "보호막 포함 140 눈금에서 체력 액체 폭");
+        // 눈금만 늘어난 것은 피해가 아니다: 잔상이 남지 않는다(보호막 생김 번쩍임은 그대로).
+        Require(Mathf.Abs(Get<float>(motion, "_trail") - fill.fillAmount) < .001f, $"보호막 눈금 변화는 피해 잔상 없음 ({Get<float>(motion, "_trail"):F3})");
         var shield = Get<Image>(hud, "shieldSprite");
         Require(shield.enabled && Mathf.Approximately(shield.fillAmount,1), "보호막은 뒤에서 끝까지 채움");
+        wait = Wait(.4f); while (wait.MoveNext()) yield return null; // 보호막 번쩍임이 끝나길 기다린다
         status.ConsumeShield(60);
         yield return null;
         Expect(.8f, "보호막 소진 후 원래 눈금 복귀");
+        Require(Get<float>(motion, "_flashT") < 0f, "보호막 소진 눈금 복귀는 회복 번쩍임 없음");
         Require(!shield.enabled, "보호막이 없을 때 잔여 픽셀 없음");
         health.SetHP(40); hud.Initialize(health); hud.Initialize(health); health.Heal(10);
         Expect(.4f, "재초기화 이벤트 중복 없음");

@@ -11,6 +11,7 @@ using UnityEngine.UI;
 // and the checks before testing. Painting and shortcuts live in their own files.
 public sealed partial class RoomWorkshopWindow
 {
+    // brushSize·newRoomSize·showGrid·hiddenLayers·snapMode는 보기 취향이라 플레이 세션 동안 남긴다(ResetSession이 비우지 않는다).
     private static int brushSize = 1, newRoomSize = 1;
     private const int MaxBrush = 5;
     private static bool showGrid;
@@ -261,11 +262,8 @@ public sealed partial class RoomWorkshopWindow
                 Btn("선택한 배치물 수치", 497, 225, 128, 18, SelectedObject);
                 break;
         }
-        undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
-        redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
+        DrawHistoryRow();
         removeButton = Btn("선택 삭제", 497, 269, 128, 20, Remove);
-        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
-        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
         HintOn(removeButton, "선택 삭제  " + KeysOf("delete") + " · Backspace");
         detail = WorkshopUI.Label(content, "", 497, 292, 130, 32);
 
@@ -282,6 +280,14 @@ public sealed partial class RoomWorkshopWindow
             button.name = "붓 크기";
             HintOn(button, "브러시 크기  " + KeysOf("brush") + "  ·  우클릭 작게");
         }
+    }
+    // 실행 취소·다시 실행 줄(y247). 도구 칸과 카메라 범위 칸(Camera.cs)이 같은 자리·단축키 안내로 쓴다.
+    private void DrawHistoryRow()
+    {
+        undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
+        redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
+        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
+        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
     }
 
     private void SetTool(Tool choice)
@@ -316,6 +322,13 @@ public sealed partial class RoomWorkshopWindow
 
     // ---------- Checks before testing and saving ----------
 
+    // 배치물 하나를 local(방 루트 기준, 놓일 자리)에 새로 놓을 수 없는 이유, 놓을 수 있으면 null. 클릭(Input)과 붙여넣기가 같은 규칙을 쓴다.
+    private string PlaceProblem(WorkshopCatalog.Piece entry, Vector3 local) =>
+        !WorkshopRoom.ValidPoint(local) ? "편집 범위(±512)를 벗어납니다." :
+        !entry.enemy ? null :
+        !WorkshopPrefabs.AllowsEnemies(catalog.FindRoom(Doc.template)) ? "고정 적은 일반 전투가 있는 방에 배치할 수 있습니다." :
+        preview.Walkable(preview.World(local)) ? null : "적을 배치할 바닥이 필요합니다.";
+
     internal string RoomWarnings()
     {
         var notes = new List<string>();
@@ -329,6 +342,12 @@ public sealed partial class RoomWorkshopWindow
                 notes.Add((i >= 0 ? compass[i] + "쪽 " : "") + "출구 통로 바닥 " + exit.missing.Length + "칸 비어 있음");
             }
         if (start.HasValue && !preview.Walkable(preview.World(start.Value))) notes.Add("시작점이 바닥 밖에 있습니다");
+        // 규칙 전에 만든 초안: 저장은 거부하므로(WorkshopPrefabs.Save) F6·저장 창에서 먼저 알린다.
+        if (!WorkshopPrefabs.AllowsEnemies(catalog.FindRoom(Doc.template)))
+        {
+            int stray = Doc.pieces.Count(p => string.IsNullOrEmpty(p.source) && !p.removed && catalog.FindPiece(p.catalog)?.enemy == true);
+            if (stray > 0) notes.Add("일반 전투가 없는 방에 고정 적 " + stray + "개");
+        }
         return notes.Count == 0 ? null : string.Join(" · ", notes.Take(2)) + (notes.Count > 2 ? " 외 " + (notes.Count - 2) + "건" : "");
     }
 }

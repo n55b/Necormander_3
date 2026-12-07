@@ -172,7 +172,7 @@ internal static class ProjectStructure
                 if(data.Count!=1 || data["removed"]?.Type!=JTokenType.Boolean || !(bool)data["removed"])
                     throw new InvalidDataException(where+" · 삭제 표시는 {\"removed\":true}입니다");
                 if(source is not (ItemSO or MainMinionDataSO or EnemyMinionDataSO or EnemyClusterSO or AIPatternSO or MinionSkillSO or EquipmentSO or EntitySoundProfile)) throw new InvalidDataException(where+" · 이 판은 아이템·소환수·몬스터·군집·패턴·소환수 스킬·장비·소리 프로필 삭제만 지원합니다");
-                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹·패턴이 직접 씁니다)");
+                if(source is EnemyMinionDataSO{isPhaseVariant:true}) throw new InvalidDataException(where+" · 2페이즈 데이터는 삭제하지 않습니다(프리팹이 직접 씁니다)");
                 if(startingItems.Contains(entry.id)) throw new InvalidDataException(where+" · 시작 아이템·장비는 삭제할 수 없습니다. 성장 레지스트리의 시작 아이템·장비를 먼저 바꾸세요");
                 continue;
             }
@@ -362,11 +362,56 @@ internal static class ProjectStructure
                 foreach(string id in items.Select(Key).Where(k=>!string.IsNullOrEmpty(k)).Distinct(StringComparer.Ordinal)) yield return (f.Name,id);
             }
     }
+#if UNITY_EDITOR || LEVEL_WORKSHOP
     // 바인딩된 엔트리의 참조 필드 중 asset을 가리키는 것. 살아 있는 SO라 에셋 배선과 DATA 덮어쓰기를 함께 잡는다.
-    internal static IEnumerable<(string owner,string label,string document,string path)> References(ScriptableObject asset,IEnumerable<Entry> catalog)=>
-        catalog.Where(e=>e.source!=null && e.source!=asset).SelectMany(e=>ProjectParameters.Fields(e.source,labels:true)
-            .Where(f=>f.IsReference && ReferenceEquals(f.read(),asset) || f.IsReferenceList && f.read() is Array a && Array.IndexOf(a,asset)>=0)
-            .Select(f=>(e.Title,f.label,e.Document,f.path)));
+    // 미저장 초안이 있는 문서는 초안 값으로 본다(live가 아닌 초안은 SO가 저장값이라 방금 넣은 참조를 놓친다). 초안 LISTS의 새 원소 값처럼
+    // 지금 칸 표에 없는 키도 쉼표 토큰으로 본다. id는 32자 GUID·변형 id라 숫자·enum 값과 겹치지 않는다(잘못 막아도 삭제만 막힌다).
+    internal static IEnumerable<(string owner,string label,string document,string path)> References(ScriptableObject asset,IEnumerable<Entry> catalog)
+    {
+        string id=ProjectParameterBindings.Reference(asset);
+        bool Holds(string value)=>value!=null && value.Split(',').Contains(id);
+        foreach(var e in catalog.Where(e=>e.source!=null && e.source!=asset))
+        {
+            var draft=DraftStore.Find(e.Document);
+            if(draft!=null && !draft.Dirty) draft=null;
+            var fields=ProjectParameters.Fields(e.source,labels:true);
+            foreach(var f in fields)
+                if(draft!=null ? (f.IsReference || f.IsReferenceList) && Holds(draft.Value(f)) :
+                    f.IsReference && ReferenceEquals(f.read(),asset) || f.IsReferenceList && f.read() is Array a && Array.IndexOf(a,asset)>=0)
+                    yield return (e.Title,f.label,e.Document,f.path);
+            if(draft==null) continue;
+            var known=new HashSet<string>(fields.Select(f=>f.path),StringComparer.Ordinal);
+            foreach(var p in draft.values.Properties())
+                if(!known.Contains(p.Name) && p.Value.Type==JTokenType.String && Holds((string)p.Value))
+                    yield return (e.Title,p.Name,e.Document,p.Name);
+        }
+    }
+#endif
+    // 삭제 표시(removed.json)가 있는 문서의 id(원본 GUID 또는 변형 id). WORLD/ 아래는 다른 저장소라 맵 생성(WORLD/GENERATION)만 본다(Documents()와 같다).
+    internal static HashSet<string> RemovedIds()
+    {
+        var ids=new HashSet<string>(StringComparer.Ordinal);
+        string root=ProjectContentStore.Root;
+        if(!Directory.Exists(root)) return ids;
+        foreach(string file in Directory.EnumerateFiles(root,RemovedFile,SearchOption.AllDirectories))
+        {
+            string path=Path.GetRelativePath(root,file).Replace('\\','/');
+            if(path.StartsWith("WORLD/",StringComparison.Ordinal) && !path.StartsWith("WORLD/GENERATION/",StringComparison.Ordinal)) continue;
+            ids.Add(Path.GetFileName(Path.GetDirectoryName(file)));
+        }
+        return ids;
+    }
+    // 참조·참조 목록 칸이 삭제 표시한 콘텐츠를 가리키면 거부한다(저장·빌드 검증). 레지스트리 목록은 칸이 아니라 보지 않는다(세이브 해석 목록).
+    internal static void RequireNoRemovedReference(string document,IEnumerable<ProjectParameters.Field> fields,Func<ProjectParameters.Field,string> value,ISet<string> removed)
+    {
+        if(removed.Count==0) return;
+        foreach(var f in fields)
+        {
+            if(!f.IsReference && !f.IsReferenceList) continue;
+            if((value(f) ?? "").Split(',').FirstOrDefault(removed.Contains) is string id)
+                throw new InvalidDataException(document+"/"+f.path+" · 삭제 표시한 콘텐츠를 가리킵니다("+id+"). 이 칸에서 먼저 빼세요");
+        }
+    }
     private static Type Element(Type element,string name,string where)
     {
         var type=element.Assembly.GetType(name);

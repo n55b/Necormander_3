@@ -41,7 +41,6 @@ public class StatEffect
 ///
 /// 종류(설계):
 ///   · 스탯형     (EquipmentStatPassive)          — 착용 중 상시, 플레이어 스탯 증가.
-///   · 상태이상형 (EquipmentStatusPassive)        — 특정 상태이상의 부여 확률/강도 증가. 질의형.
 ///   · 조건형버프 (EquipmentConditionBuffPassive) — 조건 성립 '중' 계속 유지되는 스탯 버프(전투 고양). 매니저가 매 프레임 토글.
 ///   · 발동형버프 (EquipmentTriggerBuffPassive)   — 이벤트로 발동해 '다음 타격'에 소비되는 1회성 버프(밀침/끌기→다음 1타 강화).
 ///
@@ -81,55 +80,16 @@ public class EquipmentStatPassive : EquipmentPassive
 }
 
 /// <summary>
-/// 상태이상형: 특정 상태이상의 부여 확률/강도를 올린다. 질의형(착용 시 걸어둘 영구 상태 없음) —
-/// 플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 굴린다. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다.
-/// 확률만 / 강도만 / 둘 다 전부 가능 — 안 쓰는 건 0 으로 둔다.
-/// </summary>
-[System.Serializable]
-public class EquipmentStatusPassive : EquipmentPassive
-{
-    [Tooltip("어떤 상태이상에 대한 증폭인지. (예: Freeze)")]
-    public StatusType status = StatusType.None;
-
-    [Tooltip("플레이어가 직접 낸 스킬 타격(지금 게임에는 없음)이 이 상태이상을 부여할 확률 보너스. 소환수 스킬은 소환수가 낸 타격이라 굴리지 않는다. 0.2 = +20%p.")]
-    public float applyChanceBonus = 0f;
-    [Tooltip("확률 보너스의 강화 레벨당 증가분.")]
-    public float applyChancePerLevel = 0f;
-
-    [Tooltip("이 상태이상의 강도 보너스(지속·피해 등). 0.3 = +30%.")]
-    public float strengthBonus = 0f;
-    [Tooltip("강도 보너스의 강화 레벨당 증가분.")]
-    public float strengthPerLevel = 0f;
-
-    public float EffectiveChance(int level) => applyChanceBonus + applyChancePerLevel * Mathf.Max(0, level);
-    public float EffectiveStrength(int level) => strengthBonus + strengthPerLevel * Mathf.Max(0, level);
-
-    public override void Apply(CharacterStat stat, object source, int enhanceLevel) { } // 질의형 — no-op
-
-    // "<상태> 부여 확률 +a%p · 강도 +b%"(0인 쪽은 뺀다)
-    public override string Describe(int level)
-    {
-        float chance = EffectiveChance(level) * 100f, strength = EffectiveStrength(level) * 100f;
-        var parts = new List<string>();
-        if (chance != 0f) parts.Add("부여 확률 " + (chance > 0f ? "+" : "") + Num(chance) + "%p");
-        if (strength != 0f) parts.Add("강도 " + (strength > 0f ? "+" : "") + Num(strength) + "%");
-        return DesignerInspectorLabels.EnumLabel(typeof(StatusType), status.ToString()) + " " + (parts.Count == 0 ? "(수치 없음)" : string.Join(" · ", parts));
-    }
-}
-
-/// <summary>
 /// 조건형 버프: 조건이 성립하는 '동안' effects 의 스탯을 부여한다(전투 고양 등).
 /// 매니저(EquipmentInventoryManager)가 매 프레임 조건을 굴려 on/off 토글한다 — Apply 는 no-op.
 ///
-/// InCombatNoRecentHit: 전투 중(방에 적 있음) + 마지막 피격 후 EffectiveDelay 초 경과 → ON.
-///                      피격 시 OFF + 타이머 리셋. (나중에 Always 등 조건을 enum 에 추가하면 항시 버프도 같은 타입으로.)
+/// 조건은 하나뿐이다: 전투 중(방에 적 있음) + 마지막 피격 후 EffectiveDelay 초 경과 → ON. 피격 시 OFF + 타이머 리셋.
+/// (값이 하나뿐이던 condition 열거 칸은 읽는 곳이 없어 Phase 3 B12에서 지웠다. 조건이 늘면 그때 칸을 다시 둔다.)
 /// </summary>
 [System.Serializable]
 public class EquipmentConditionBuffPassive : EquipmentPassive
 {
-    public BuffCondition condition = BuffCondition.InCombatNoRecentHit;
-
-    [Tooltip("조건 재성립까지 필요한 무피격 시간(초). InCombatNoRecentHit 에서 사용.")]
+    [Tooltip("조건 재성립까지 필요한 무피격 시간(초).")]
     public float reapplyDelay = 5f;
     [Tooltip("무피격 시간의 강화 레벨당 증가분(초). 예: -0.1 이면 레벨당 0.1초 단축(5→4.5).")]
     public float reapplyDelayPerLevel = 0f;
@@ -144,23 +104,16 @@ public class EquipmentConditionBuffPassive : EquipmentPassive
         (effects != null && effects.Any(e => e != null) ? string.Join(", ", effects.Where(e => e != null).Select(e => e.Describe(level))) : "(능력치 없음)");
 }
 
-/// <summary>조건형 버프 발동 조건. 확장 가능(예: 나중에 Always 추가 → 항시 버프).</summary>
-public enum BuffCondition
-{
-    [UnityEngine.InspectorName("진입 전투 없음 최근 타격")] InCombatNoRecentHit,   // 전투 중 + 최근 피격 없음
-}
-
 /// <summary>
 /// 발동형 버프: 특정 이벤트로 발동해 잠깐 유지되다 '다음 타격'에 소비되는 1회성 버프(투지 등).
 /// 매니저가 트리거 이벤트를 구독해 켜고, 다음 조건 타격의 데미지를 boost 한 뒤 소비한다. 비중첩(발동 시 지속만 갱신).
 ///
-/// OnPushOrPull: 플레이어 진영이 적을 밀치거나 끌어당기면 발동. 소비 대상 = 다음 플레이어 기본공격 or 스킬 타격.
+/// 계기는 하나뿐이다: 플레이어 진영이 적을 밀치거나 끌어당기면 발동. 소비 대상 = 다음 플레이어 기본공격 or 스킬 타격.
+/// (값이 하나뿐이던 trigger 열거 칸은 읽는 곳이 없어 Phase 3 B12에서 지웠다.)
 /// </summary>
 [System.Serializable]
 public class EquipmentTriggerBuffPassive : EquipmentPassive
 {
-    public BuffTrigger trigger = BuffTrigger.OnPushOrPull;
-
     [Tooltip("발동 후 유지 시간(초). 이 안에 조건 타격을 안 하면 사라진다.")]
     public float buffDuration = 3f;
 
@@ -231,10 +184,4 @@ public class EquipmentReactionChasePassive : EquipmentEventBuffPassive
     }
     public override EquipmentEvent Trigger => EquipmentEvent.ReactionBurst;
     protected override string When => "반응 터짐 후";
-}
-
-/// <summary>발동형 버프 트리거. 확장 가능.</summary>
-public enum BuffTrigger
-{
-    [UnityEngine.InspectorName("발생 시 밀기 또는 당기기")] OnPushOrPull,   // 적을 밀치거나 끌어당김
 }

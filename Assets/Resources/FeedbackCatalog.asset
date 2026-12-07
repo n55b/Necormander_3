@@ -150,9 +150,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -206,17 +203,15 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 8300000, guid: bfc8eb06cb2dafd49b0328f7f17a235a, type: 3}
-    volume: 0.12
-    pitchVariation: 0.05
     audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
+      clips:
+      - {fileID: 8300000, guid: 0489d18face941d479620277f5dcfc33, type: 3}
+      volume: 0.12
+      pitchMin: 0.95
+      pitchMax: 1.05
       enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
+      volumeVariation: 0.05
+      minPlaybackInterval: 0.06
       priority: 128
       audibleRange: 0
   - id: 12de87f5717f
@@ -262,9 +257,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -319,17 +311,15 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 8300000, guid: 1339cd58ce579f944804a24b7e7fd997, type: 3}
-    volume: 0.08
-    pitchVariation: 0.05
     audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
+      clips:
+      - {fileID: 8300000, guid: 1339cd58ce579f944804a24b7e7fd997, type: 3}
+      volume: 0.08
+      pitchMin: 0.95
+      pitchMax: 1.05
       enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
+      volumeVariation: 0.05
+      minPlaybackInterval: 0.06
       priority: 128
       audibleRange: 0
   - id: e01c38e92c8c
@@ -376,9 +366,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -432,9 +419,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -488,9 +472,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -544,9 +525,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -600,9 +578,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -656,9 +631,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -712,9 +684,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: ea4d83dff0880f745bb2d44bdb99cb48, type: 3}
@@ -769,9 +738,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: ea4d83dff0880f745bb2d44bdb99cb48, type: 3}
@@ -826,9 +792,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 91a3707a87d25af4f8cde1ee2e70b768, type: 3}
@@ -883,9 +846,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -939,9 +899,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -995,9 +952,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1051,65 +1005,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
-  - id: b68d8d0f9135
-    cue: 26
-    title: "\uB3D9\uC2DC \uD3C9\uD0C0 \uC900\uBE44 \uC2E0\uD638"
-    description: " \uB0B4\uBD80 \uCFE8\uC774 \uB05D\uB0AC\uC744 \uB54C \uBBF8\uB2C8\uC5B8
-      \uBB34\uAE30\uB098 \uBC1C\uBC11\uC5D0 \uC791\uC740 \uBE5B\uC774 \uB3C8\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 6
-    color: {r: 0.35, g: 0.85, b: 1, a: 1}
-    intensity: 1
-    duration: 0.24
-    delay: 0
-    count: 1
-    radius: 0.3
-    width: 0.03125
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 1
-    interval: 0.06
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1164,71 +1059,10 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: e2bf5722f79b4654abde6d0b1ec31de8, type: 3}
       volume: 0.02
-      pitchMin: 0.96
-      pitchMax: 1.04
-      enabled: 1
-      volumeVariation: 0.07
-      minPlaybackInterval: 0.14
-      priority: 160
-      audibleRange: 22
-  - id: ee43a7c65fb1
-    cue: 28
-    title: "\uADC0\uD658 \uD761\uC218"
-    description: " \uBBF8\uB2C8\uC5B8\uC774 \uC0AC\uB77C\uC9C8 \uB54C \uB0A8\uC740
-      \uC785\uC790\uAC00 \uD50C\uB808\uC774\uC5B4 \uCABD\uC73C\uB85C \uC9E7\uAC8C
-      \uD758\uB7EC\uAC04\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 4
-    color: {r: 0.35, g: 0.85, b: 1, a: 1}
-    intensity: 1
-    duration: 0.35
-    delay: 0
-    count: 1
-    radius: 0.45
-    width: 0.03125
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 1
-    interval: 0.06
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips:
-      - {fileID: 8300000, guid: e2bf5722f79b4654abde6d0b1ec31de8, type: 3}
-      volume: 0.065
       pitchMin: 0.96
       pitchMax: 1.04
       enabled: 1
@@ -1279,9 +1113,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1336,9 +1167,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1393,9 +1221,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1450,9 +1275,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 99213bce387fe994e9f03499300e80b3, type: 3}
@@ -1507,9 +1329,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 41bc9935dfb8709449948dceb9eb30dd, type: 3}
@@ -1565,9 +1384,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 815bc42d1bb52844b9ab829a2e673023, type: 3}
@@ -1622,9 +1438,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 720e404776f621e4a9d04b198075a700, type: 3}
@@ -1636,118 +1449,6 @@ MonoBehaviour:
       minPlaybackInterval: 0.08
       priority: 170
       audibleRange: 24
-  - id: 15e2587f4523
-    cue: 42
-    title: "\uC9E7\uC740 \uADA4\uC801 \uAF2C\uB9AC"
-    description: " \uD0C4 \uB4A4\uC5D0 \uC6D0\uBCF8 \uB3C4\uD2B8 \uBC30\uC728\uC744
-      \uC720\uC9C0\uD55C \uC810 \uB610\uB294 \uC120\uC774 \uB0A8\uB294\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 7
-    color: {r: 1, g: 0.65, b: 0.38, a: 1}
-    intensity: 1
-    duration: 0.16
-    delay: 0
-    count: 1
-    radius: 0.15
-    width: 0.02
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.025
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
-  - id: 5b9068417e6a
-    cue: 43
-    title: "\uC720\uB3C4 \uC911 \uC794\uAD11"
-    description: " \uC720\uB3C4 \uB2A5\uB825\uC774 \uC788\uB294 \uB3D9\uC548\uB9CC
-      \uAF2C\uB9AC\uC5D0 \uC605\uC740 \uBCF4\uC870 \uC120\uC744 \uB454\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 7
-    color: {r: 0.45, g: 0.85, b: 1, a: 0.75}
-    intensity: 1
-    duration: 0.16
-    delay: 0
-    count: 1
-    radius: 0.15
-    width: 0.02
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.025
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
   - id: dcc041ae54d1
     cue: 44
     title: "\uBCBD \uCDA9\uB3CC \uBC18\uC751"
@@ -1791,9 +1492,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 667772c88a4787b429abc217bcb8c6a4, type: 3}
@@ -1848,65 +1546,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
-  - id: 232a2e7b7ab2
-    cue: 46
-    title: "\uBC18\uC0AC \uC804\uD6C4 \uC0C9 \uAD6C\uBCC4"
-    description: " \uC801 \uD0C4\uACFC \uBC18\uC0AC\uB41C \uD0C4\uC758 \uAF2C\uB9AC
-      \uC0C9\xB7\uBC18\uC9DD\uC784\uC744 \uB2E4\uB974\uAC8C \uD55C\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 7
-    color: {r: 0.45, g: 0.85, b: 1, a: 0.75}
-    intensity: 1
-    duration: 0.16
-    delay: 0
-    count: 1
-    radius: 0.15
-    width: 0.02
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.025
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -1960,9 +1599,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2017,9 +1653,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2074,9 +1707,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2131,9 +1761,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2187,9 +1814,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: a16a5c1c1602e1048a866ec0409e2b5a, type: 3}
@@ -2245,9 +1869,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 3157ccb9872b51b4892d0de61d18c151, type: 3}
@@ -2302,9 +1923,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 8e37f0a9d3944134fa63545b9905b2ea, type: 3}
@@ -2360,9 +1978,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: c0e20a0e3f1ddc446b43244af1f5da6e, type: 3}
@@ -2417,9 +2032,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2473,9 +2085,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 8e37f0a9d3944134fa63545b9905b2ea, type: 3}
@@ -2530,9 +2139,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: b448e3330d85b9344a4e14ddc09f6d0c, type: 3}
@@ -2587,9 +2193,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2644,9 +2247,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2700,9 +2300,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 3902b039e6975de4b88e906968f20d1c, type: 3}
@@ -2757,9 +2354,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2813,9 +2407,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2869,9 +2460,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 99213bce387fe994e9f03499300e80b3, type: 3}
@@ -2926,9 +2514,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -2982,9 +2567,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3040,9 +2622,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 395c180954a7d6a42989292f6f64473e, type: 3}
@@ -3097,9 +2676,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3153,9 +2729,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 57629aa98bfa4674aab4bd13d2e5db81, type: 3}
@@ -3210,9 +2783,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3266,9 +2836,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3322,9 +2889,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3378,9 +2942,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3434,9 +2995,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3490,9 +3048,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3546,9 +3101,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3603,9 +3155,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3659,9 +3208,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3716,9 +3262,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -3773,74 +3316,18 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 8300000, guid: 9429bbf84d24a8c4aa53e080d48ff80d, type: 3}
-    volume: 0.16
-    pitchVariation: 0.05
     audio:
-      clips: []
-      volume: 0.8
+      clips:
+      - {fileID: 8300000, guid: 9429bbf84d24a8c4aa53e080d48ff80d, type: 3}
+      - {fileID: 8300000, guid: 1339cd58ce579f944804a24b7e7fd997, type: 3}
+      - {fileID: 8300000, guid: 0489d18face941d479620277f5dcfc33, type: 3}
+      - {fileID: 8300000, guid: b9c21f55bec0bfa46889833b4f2207ac, type: 3}
+      volume: 0.34
       pitchMin: 1
       pitchMax: 1
       enabled: 1
       volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
-  - id: 22a8404b0334
-    cue: 80
-    title: "\uC5F0\uD0C0 \uC18C\uB9AC \uBBF8\uC138 \uBCC0\uD654"
-    description: " \uC5F0\uC18D \uD0C0\uACA9\uC5D0\uC11C \uC74C\uB192\uC774\xB7\uC74C\uB7C9\uC744
-      \uC18C\uD3ED \uBC14\uAFB8\uACE0 \uB3D9\uC2DC \uC7AC\uC0DD \uAC1C\uC218\uB97C
-      \uC81C\uD55C\uD55C\uB2E4."
-    enabled: 1
-    prefab: {fileID: 0}
-    shape: 0
-    color: {r: 0.5, g: 0.88, b: 1, a: 1}
-    intensity: 1
-    duration: 0.24
-    delay: 0
-    count: 5
-    radius: 0.45
-    width: 0.03125
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.06
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
+      minPlaybackInterval: 0.03
       priority: 128
       audibleRange: 0
   - id: 0dfde1956720
@@ -3888,122 +3375,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips: []
-      volume: 0.8
-      pitchMin: 1
-      pitchMax: 1
-      enabled: 1
-      volumeVariation: 0
-      minPlaybackInterval: 0.05
-      priority: 128
-      audibleRange: 0
-  - id: 983154d30c5e
-    cue: 82
-    title: "\uD37C\uD399\uD2B8 \uAC00\uB4DC \uC12C\uAD11"
-    description: "\uD37C\uD399\uD2B8 \uAC00\uB4DC\uC5D0\uB9CC \uC811\uCD09 \uC9C0\uC810\uC5D0\uC11C
-      \uC9E7\uACE0 \uBC1D\uC740 \uC2ED\uC790 \uC12C\uAD11\uC744 \uD45C\uC2DC\uD569\uB2C8\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 3
-    color: {r: 1, g: 1, b: 1, a: 1}
-    intensity: 1
-    duration: 0.17
-    delay: 0
-    count: 2
-    radius: 1.35
-    width: 0.065
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips:
-      - {fileID: 8300000, guid: 5de6f8424f258b94ab53e3dc19c7c68a, type: 3}
-      volume: 0.14
-      pitchMin: 0.96
-      pitchMax: 1.02
-      enabled: 1
-      volumeVariation: 0.03
-      minPlaybackInterval: 0.06
-      priority: 24
-      audibleRange: 0
-  - id: bfc709e1b4fb
-    cue: 83
-    title: "\uD37C\uD399\uD2B8 \uAC00\uB4DC \uD30C\uB3D9"
-    description: "\uD37C\uD399\uD2B8 \uAC00\uB4DC \uC811\uCD09 \uC9C0\uC810\uC5D0\uC11C
-      \uD478\uB978 \uD30C\uB3D9\uC774 \uC9E7\uAC8C \uD37C\uC9D1\uB2C8\uB2E4."
-    enabled: 1
-    prefab: {fileID: 2244038830223515654, guid: 07d779c8d73d88c4aacc6aec24ce1ae9, type: 3}
-    shape: 1
-    color: {r: 0.35, g: 0.83, b: 1, a: 0.95}
-    intensity: 1
-    duration: 0.25
-    delay: 0
-    count: 1
-    radius: 0.8
-    width: 0.045
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -4058,9 +3429,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -4116,9 +3484,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips: []
       volume: 0.8
@@ -4173,9 +3538,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 3ecb12f6f88ebb341a57d73534490a31, type: 3}
@@ -4234,9 +3596,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: dbd9a1a08f1a27a4aa8ca2a9dbcc1160, type: 3}
@@ -4295,9 +3654,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 489c36a1d143dbe4483eba534db1e4f0, type: 3}
@@ -4354,9 +3710,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: a16a5c1c1602e1048a866ec0409e2b5a, type: 3}
@@ -4412,9 +3765,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 4f8d5c35cd6406e4cad137752532ef5c, type: 3}
@@ -4470,9 +3820,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 9c0c819398bc4994a86a2fc5c8ae2fb6, type: 3}
@@ -4528,9 +3875,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: a8e542565a8f2bc4b95eda66603cef17, type: 3}
@@ -4586,9 +3930,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 677082b13673e694ca7336ccbb23585c, type: 3}
@@ -4646,9 +3987,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 5e352b477954e4e42b647aaac9c7bf11, type: 3}
@@ -4704,9 +4042,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 31dcfd613e9a3084498def2eaf767b9b, type: 3}
@@ -4762,9 +4097,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 3157ccb9872b51b4892d0de61d18c151, type: 3}
@@ -4776,64 +4108,6 @@ MonoBehaviour:
       minPlaybackInterval: 0.1
       priority: 64
       audibleRange: 30
-  - id: 681fc89affd6
-    cue: 97
-    title: "97 \uD22C\uC0AC\uCCB4 \uBC18\uC0AC"
-    description: "\uD589\uB3D9 \uD6A8\uACFC\uC74C. \uD30C\uC77C\xB7\uBCFC\uB968\xB7\uC74C\uB192\uC774\xB7\uAC04\uACA9\xB7\uC6B0\uC120\uC21C\uC704\xB7\uAC70\uB9AC\uB97C
-      \uC870\uC808\uD569\uB2C8\uB2E4. \uBE44\uC5B4 \uC788\uC73C\uBA74 \uC7AC\uC0DD\uD558\uC9C0
-      \uC54A\uC2B5\uB2C8\uB2E4."
-    enabled: 1
-    prefab: {fileID: 0}
-    shape: 0
-    color: {r: 1, g: 1, b: 1, a: 1}
-    intensity: 1
-    duration: 0.24
-    delay: 0
-    count: 5
-    radius: 0.45
-    width: 0.03125
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.06
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips:
-      - {fileID: 8300000, guid: 667772c88a4787b429abc217bcb8c6a4, type: 3}
-      volume: 0.22
-      pitchMin: 0.96
-      pitchMax: 1.04
-      enabled: 1
-      volumeVariation: 0.07
-      minPlaybackInterval: 0.1
-      priority: 72
-      audibleRange: 0
   - id: 616da4bfcabb
     cue: 98
     title: "98 \uACE8\uB4DC \uD68D\uB4DD"
@@ -4878,9 +4152,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: b247cbbb920d35b4398e0037c02e65ff, type: 3}
@@ -4891,64 +4162,6 @@ MonoBehaviour:
       volumeVariation: 0.07
       minPlaybackInterval: 0.1
       priority: 112
-      audibleRange: 0
-  - id: b81bc737e173
-    cue: 99
-    title: "99 \uAC00\uB4DC \uC62C\uB9AC\uAE30"
-    description: "\uD589\uB3D9 \uD6A8\uACFC\uC74C. \uD30C\uC77C\xB7\uBCFC\uB968\xB7\uC74C\uB192\uC774\xB7\uAC04\uACA9\xB7\uC6B0\uC120\uC21C\uC704\xB7\uAC70\uB9AC\uB97C
-      \uC870\uC808\uD569\uB2C8\uB2E4. \uBE44\uC5B4 \uC788\uC73C\uBA74 \uC7AC\uC0DD\uD558\uC9C0
-      \uC54A\uC2B5\uB2C8\uB2E4."
-    enabled: 1
-    prefab: {fileID: 0}
-    shape: 0
-    color: {r: 1, g: 1, b: 1, a: 1}
-    intensity: 1
-    duration: 0.24
-    delay: 0
-    count: 5
-    radius: 0.45
-    width: 0.03125
-    drift: {x: 0, y: 0}
-    minimumTier: 0
-    scaleWithTier: 0
-    interval: 0.06
-    motion:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
-    audio:
-      clips:
-      - {fileID: 8300000, guid: a0c302d1416ac564c81072dd28fee178, type: 3}
-      volume: 0.13
-      pitchMin: 0.97
-      pitchMax: 1.03
-      enabled: 1
-      volumeVariation: 0.07
-      minPlaybackInterval: 0.12
-      priority: 96
       audibleRange: 0
   - id: 31aaba1624c5
     cue: 100
@@ -4995,9 +4208,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 6c3d24e5ffd49ce44941c237f0922b30, type: 3}
@@ -5054,9 +4264,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 036deaa60be269e45a337080fdc81517, type: 3}
@@ -5114,9 +4321,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 395c180954a7d6a42989292f6f64473e, type: 3}
@@ -5170,9 +4374,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: f2ac33bbc99a45546b70e8bb16096c0d, type: 3}
@@ -5226,9 +4427,6 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    sound: {fileID: 0}
-    volume: 0.3
-    pitchVariation: 0.05
     audio:
       clips:
       - {fileID: 8300000, guid: 667772c88a4787b429abc217bcb8c6a4, type: 3}
@@ -5279,7 +4477,6 @@ MonoBehaviour:
       \uC9C1\uC811 \uC218\uC815\uD569\uB2C8\uB2E4. \uCCB4\uD06C\uB97C \uB044\uBA74
       \uC774 \uC885\uB958\uC758 \uAE30\uC874 \uC5F0\uCD9C\uC744 \uC911\uB2E8\uD569\uB2C8\uB2E4."
     sources:
-    - {fileID: 1079714133486096319, guid: a443053a9f2c19047baea371f6e55ee5, type: 3}
     - {fileID: 2276678031604858880, guid: 5e2bb3c2b983f064e8085d46b105636a, type: 3}
     - {fileID: 1079714133486096319, guid: b069553ee12c38e4c9fc72a014ec6d6f, type: 3}
     - {fileID: 6778823845049967061, guid: 8107f7e40fd1da54f92690cea1694ff6, type: 3}
@@ -5314,7 +4511,6 @@ MonoBehaviour:
       \uC9C1\uC811 \uC218\uC815\uD569\uB2C8\uB2E4. \uCCB4\uD06C\uB97C \uB044\uBA74
       \uC774 \uC885\uB958\uC758 \uAE30\uC874 \uC5F0\uCD9C\uC744 \uC911\uB2E8\uD569\uB2C8\uB2E4."
     sources:
-    - {fileID: 4562920233509813775, guid: a443053a9f2c19047baea371f6e55ee5, type: 3}
     - {fileID: 3328502163945910704, guid: 5e2bb3c2b983f064e8085d46b105636a, type: 3}
     - {fileID: 4562920233509813775, guid: b069553ee12c38e4c9fc72a014ec6d6f, type: 3}
     - {fileID: 219072812567762920, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
@@ -5375,7 +4571,6 @@ MonoBehaviour:
       \uC774 \uC885\uB958\uC758 \uAE30\uC874 \uC5F0\uCD9C\uC744 \uC911\uB2E8\uD569\uB2C8\uB2E4."
     sources:
     - {fileID: 6666768342463534266, guid: a30e235aa3ef85c48bd0bce9f76be120, type: 3}
-    - {fileID: 3940698526423894861, guid: a30e235aa3ef85c48bd0bce9f76be120, type: 3}
   - id: 0dca254410d7
     cue: 8
     enabled: 1
@@ -5435,7 +4630,6 @@ MonoBehaviour:
       \uC9C1\uC811 \uC218\uC815\uD569\uB2C8\uB2E4. \uCCB4\uD06C\uB97C \uB044\uBA74
       \uC774 \uC885\uB958\uC758 \uAE30\uC874 \uC5F0\uCD9C\uC744 \uC911\uB2E8\uD569\uB2C8\uB2E4."
     sources:
-    - {fileID: 4562920233509813775, guid: a443053a9f2c19047baea371f6e55ee5, type: 3}
     - {fileID: 102900000, guid: cdf17f751d2446d4fbe669b2d11ec5e6, type: 3}
     - {fileID: 3328502163945910704, guid: 5e2bb3c2b983f064e8085d46b105636a, type: 3}
     - {fileID: 102900000, guid: f3414e576ecb222489fd4f909a3010c5, type: 3}

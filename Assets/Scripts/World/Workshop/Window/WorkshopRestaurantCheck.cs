@@ -3,12 +3,11 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
-using Newtonsoft.Json.Linq;
-using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 식당 화면 검사(야전식당 1단계). WorkshopSoundCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(BALANCE/RESTAURANT)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
@@ -19,7 +18,6 @@ public static class WorkshopRestaurantCheck
 {
     public static IEnumerator Run(Action<string> capture=null)
     {
-        if(WorkshopTrial.Active){ Click("편집으로"); yield return WorkshopStatusCheck.Workshop(); }
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
         var rules=RestaurantData.Rules;
         Require(rules!=null && rules.fixedFood!=null,"restaurant rules and the fixed food are linked");
@@ -52,7 +50,7 @@ public static class WorkshopRestaurantCheck
         yield return Select(Doc(grill)+"|");
         Require(window.CheckGroup==Doc(grill)+"|","the food row opens its document");
         var editable=ProjectParameters.EditablePaths(grill);
-        var missing=editable.Where(path=>Named(path)==null).ToArray();
+        var missing=editable.Where(path=>TryNamed(path)==null).ToArray();
         Require(missing.Length==0,"the food detail draws every editable field; missing: "+string.Join(",",missing));
         Require(grill.buffEffects.All(e=>Card("효과/"+e.id)!=null),"one effect card per buff");
         capture?.Invoke("2");
@@ -78,22 +76,23 @@ public static class WorkshopRestaurantCheck
         capture?.Invoke("4");
         Debug.Log("[Workshop restaurant] PASS room placement view");
 
-        // 5. 저장: 고정 요리 회복 + → 저장 → parameters.json 키 하나 → [원본으로] → 저장 → 키 없음
+        // 5. 저장: 고정 요리 회복 + → 저장 → 바뀐 키는 healRatio 하나 → [원본으로] → 저장 → 키 없음.
+        // DATA가 비어 있다고 가정하지 않고 시작 스냅숏과 비교한다(-DataOverlay 기획 값에서도 돈다).
         Click("식당 보기/요리"); yield return Frames();
         var rice=rules.fixedFood;
         yield return Select(Doc(rice)+"|");
         string file=Path.Combine(ProjectContentStore.Root,Doc(rice),"parameters.json");
-        Require(!File.Exists(file),"the fixed food document starts without values");
+        var start=Json(file);
+        bool authored=start.ContainsKey("healRatio");
         float before=rice.healRatio;
-        Child<Button>("healRatio","+").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("healRatio","+")); yield return Frames();
         Require(rice.healRatio>before,"the live draft applies to the food ("+before+" → "+rice.healRatio+")");
         Click("프로젝트에 저장"); yield return Frames();
-        var saved=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
-        Require(saved.Count==1 && saved["healRatio"]!=null,"saving writes one key ("+saved.ToString(Newtonsoft.Json.Formatting.None)+")");
-        Child<Button>("healRatio","원본").onClick.Invoke(); yield return Frames();
+        Require(Changed(start,file).SequenceEqual(new[]{"healRatio"}),"saving changes one key ("+Json(file).ToString(Newtonsoft.Json.Formatting.None)+")");
+        Press(Child<Button>("healRatio","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        Require(!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("healRatio"),"saving the original removes the key");
-        Require(Mathf.Approximately(rice.healRatio,before),"the food is back to its original heal");
+        Require(!Json(file).ContainsKey("healRatio") && Changed(start,file).All(k=>k=="healRatio"),"saving the original removes the key and leaves the others");
+        Require(authored || Mathf.Approximately(rice.healRatio,before),"the food is back to its original heal");
         capture?.Invoke("5");
         Debug.Log("[Workshop restaurant] PASS save and save back");
 
@@ -104,28 +103,13 @@ public static class WorkshopRestaurantCheck
     private static IEnumerator Select(string id)
     {
         id="식당/"+id;
-        bool Shown()=>Active(id)!=null;
-        for(int n=0;n<20 && !Shown() && Active("식당 이전 쪽")?.interactable==true;n++){ Click("식당 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<20 && !Shown() && Active("식당 다음 쪽")?.interactable==true;n++){ Click("식당 다음 쪽"); yield return Frames(); }
+        yield return Page("식당 이전 쪽","식당 다음 쪽",()=>Active(id)!=null);
         Click(id); yield return Frames();
     }
     private static RectTransform Card(string name)=>Object.FindObjectsByType<Image>(FindObjectsSortMode.None)
         .FirstOrDefault(i=>i.gameObject.activeInHierarchy && i.name==name && i.GetComponent<Button>()==null)?.rectTransform;
     private static string Doc(Object data)=>ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(data))+"/"+AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
-    private static RectTransform Named(string name)=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(t=>t.gameObject.activeInHierarchy && t.name==name);
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var host=Named(parent);
-        Require(host!=null,"no active '"+parent+"'");
-        var found=host.Cast<Transform>().Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop restaurant] "+message);

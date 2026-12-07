@@ -7,12 +7,6 @@ using UnityEngine;
 /// </summary>
 public class EliteRewardBox : MonoBehaviour, IInteractable
 {
-    private const string OpenAnimName = "Chest_Open";
-
-    [Header("보상 설정")]
-    [Tooltip("체크 시 던지기 능력/환골탈태/보석이 모두 나옵니다.")]
-    [SerializeField] private bool isSuperEliteBox = false;
-
     [Header("소환수 강화 (보상방)")]
     [Tooltip("메인 소환수가 최대 강화이고 더 진화할 갈래도 없어 카드를 못 줄 때 대신 지급할 골드.")]
     [SerializeField] private int maxedEnhanceGoldReward = 300;
@@ -26,8 +20,6 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
     private Animator _animator;
 
     private void OnEnable() => SpriteVisibility.Reveal(gameObject, .2f);
-
-    public string InteractionPrompt => "Open Elite Reward";
 
     private void Awake()
     {
@@ -63,8 +55,7 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
         }
         else
         {
-            int cardCount = isSuperEliteBox ? 2 : 1;
-            rewards = RewardProcessor.GenerateSummonRewards(inven, data, typeof(MainMinionDataSO), cardCount);
+            rewards = RewardProcessor.GenerateSummonRewards(inven, data, typeof(MainMinionDataSO), 1);
         }
 
         if (rewards.Count > 0)
@@ -78,63 +69,25 @@ public class EliteRewardBox : MonoBehaviour, IInteractable
         return false;
     }
 
-    /// <summary>Chest.aseprite의 Chest_Open 애니메이션을 재생한 뒤, 재생 길이만큼 기다렸다가 보상 선택창을 띄우고 파괴합니다.</summary>
+    /// <summary>상자를 연 뒤 보상 선택 창을 띄우고 사라진다.</summary>
     private IEnumerator PlayOpenThenShowRewards(List<RewardCandidate> rewards)
     {
-        float wait = 0f;
-        if (_animator != null)
-        {
-            // 열기 전까지는 인스펙터에 세팅된 정적 스프라이트를 그대로 유지하기 위해
-            // Animator는 평소 꺼둔 상태(m_Enabled: 0)다. 열 때만 켜서 재생한다.
-            _animator.enabled = true;
-            _animator.Play(OpenAnimName, 0, 0f);
-            wait = GetClipLength(_animator, OpenAnimName);
-        }
-
-        StartCoroutine(PolishFeedback.ChestOpening(transform, _animator));
-
-        if (wait > 0f) yield return new WaitForSeconds(wait);
-
-        // RewardSelectionUI를 통해 보상 선택 창 표시
-        RewardManager.Instance.ShowRewardSelection(rewards, OwnerRoom ?? GetComponentInParent<RoomInstance>());
-        Debug.Log($"<color=magenta>[EliteRewardBox]</color> Opened, presenting {rewards.Count} rewards.");
-
-        // 상호작용 후 자기 자신을 파괴
+        yield return RoomRewardBox.PlayOpen(this, _animator);
+        RewardManager.Instance.ShowRewardSelection(rewards, OwnerRoom != null ? OwnerRoom : GetComponentInParent<RoomInstance>());
         SpriteVisibility.RetireInteractable(gameObject, .16f);
     }
 
     /// <summary>강화가 이미 최대일 때: 상자를 열고 골드를 주고 사라진다(카드 없음).</summary>
     private IEnumerator PlayOpenThenGrantGold(int amount)
     {
-        float wait = 0f;
-        if (_animator != null)
-        {
-            _animator.enabled = true;
-            _animator.Play(OpenAnimName, 0, 0f);
-            wait = GetClipLength(_animator, OpenAnimName);
-        }
-        StartCoroutine(PolishFeedback.ChestOpening(transform, _animator));
-        if (wait > 0f) yield return new WaitForSeconds(wait);
+        yield return RoomRewardBox.PlayOpen(this, _animator);
 
         if (InventoryManager.Instance != null) InventoryManager.Instance.GainGold(amount);
-        var room = OwnerRoom ?? GetComponentInParent<RoomInstance>();
-        if (room != null && room.roomType == RoomType.Reward && !room.isCleared) room.MarkCleared();
+        // OwnerRoom은 코드가 넣는 방이라 파괴될 수 있다. ??는 파괴된 Unity 객체를 null로 보지 않는다.
+        var room = OwnerRoom != null ? OwnerRoom : GetComponentInParent<RoomInstance>();
+        if (room != null && room.roomType == RoomType.Reward && !room.isCleared) room.MarkCleared(notify: false);
         Debug.Log($"<color=magenta>[EliteRewardBox]</color> 소환수가 최대 강화라 {amount}G 로 대체 지급.");
         SpriteVisibility.RetireInteractable(gameObject, .16f);
-    }
-
-
-    private static float GetClipLength(Animator animator, string clipName)
-    {
-        var controller = animator.runtimeAnimatorController;
-        if (controller == null) return 0f;
-
-        foreach (var clip in controller.animationClips)
-        {
-            if (clip != null && clip.name == clipName) return clip.length;
-        }
-
-        return 0f;
     }
 
     public void OnFocused(GameObject interactor){}

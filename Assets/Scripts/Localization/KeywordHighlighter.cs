@@ -15,10 +15,35 @@ namespace AstroNuts.Localization
     {
         public static string ApplyTags(string rawText, KeywordDictionary dictionary)
         {
-            if (dictionary == null || string.IsNullOrEmpty(rawText))
+            if (string.IsNullOrEmpty(rawText) || !TryBuild(dictionary, out var terms, out var pattern))
                 return rawText;
+            return Regex.Replace(rawText, pattern, match => {
+                if (!terms.TryGetValue(match.Value, out var entry)) return match.Value;
+                string color = ColorUtility.ToHtmlStringRGB(entry.badgeColor);
+                // 공용 Sprite Asset에 없는 배지 대신 텍스트 링크만 사용한다.
+                string word = string.IsNullOrEmpty(entry.textMotion) ? match.Value : $"<fx={entry.textMotion}>{match.Value}</fx>";
+                return $"<link=\"{entry.id}\"><u><color=#{color}>{word}</color></u></link>";
+            }, RegexOptions.Singleline);
+        }
 
-            var terms = new Dictionary<string, KeywordEntry>();
+        /// <summary>
+        /// 문장에서 처음 나오는 키워드 하나(X24 D2). 하이라이터와 같은 규칙이라 '충격파' 속 '격파'는 찾지 않는다.
+        /// 공용 툴팁의 키워드 부록(CommonTooltipUI.Show)이 쓴다.
+        /// </summary>
+        public static KeywordEntry FirstKeyword(string text, KeywordDictionary dictionary)
+        {
+            if (string.IsNullOrEmpty(text) || !TryBuild(dictionary, out var terms, out var pattern)) return null;
+            for (var match = Regex.Match(text, pattern, RegexOptions.Singleline); match.Success; match = match.NextMatch())
+                if (terms.TryGetValue(match.Value, out var entry)) return entry;
+            return null;
+        }
+
+        // 지금 언어의 표시 이름 → 항목, 그리고 태그·단어 경계를 지키는 검색식. 두 공개 함수가 같은 규칙을 쓰게 한 곳에서 만든다.
+        private static bool TryBuild(KeywordDictionary dictionary, out Dictionary<string, KeywordEntry> terms, out string pattern)
+        {
+            terms = new Dictionary<string, KeywordEntry>();
+            pattern = null;
+            if (dictionary == null) return false;
             foreach (var entry in dictionary.entries)
             {
                 if (entry == null || string.IsNullOrEmpty(entry.id) || entry.displayName == null)
@@ -33,17 +58,11 @@ namespace AstroNuts.Localization
 
                 terms.TryAdd(surface, entry);
             }
-            if (terms.Count == 0) return rawText;
+            if (terms.Count == 0) return false;
             // '충격파' 속 '격파'나 기존 태그를 다시 감싸지 않는다. 한국어 조사는 뒤에 붙을 수 있다.
             string keywords = string.Join("|", terms.Keys.OrderByDescending(s => s.Length).Select(Regex.Escape));
-            string pattern = @"<link\b[^>]*>.*?</link>|<[^>]+>|(?<![\p{L}\p{N}_])(?:" + keywords + @")(?![A-Za-z0-9_])";
-            return Regex.Replace(rawText, pattern, match => {
-                if (!terms.TryGetValue(match.Value, out var entry)) return match.Value;
-                string color = ColorUtility.ToHtmlStringRGB(entry.badgeColor);
-                // 공용 Sprite Asset에 없는 배지 대신 텍스트 링크만 사용한다.
-                string word = string.IsNullOrEmpty(entry.textMotion) ? match.Value : $"<fx={entry.textMotion}>{match.Value}</fx>";
-                return $"<link=\"{entry.id}\"><u><color=#{color}>{word}</color></u></link>";
-            }, RegexOptions.Singleline);
+            pattern = @"<link\b[^>]*>.*?</link>|<[^>]+>|(?<![\p{L}\p{N}_])(?:" + keywords + @")(?![A-Za-z0-9_])";
+            return true;
         }
     }
 }

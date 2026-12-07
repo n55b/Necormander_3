@@ -1,5 +1,4 @@
 #if UNITY_EDITOR || LEVEL_WORKSHOP
-using System.Collections.Generic;
 using UnityEngine;
 
 // Camera bounds on the map (CameraRoomBounds): the room's own box or the default range it falls back to,
@@ -12,7 +11,7 @@ internal sealed partial class WorkshopPreview
     // Room-local rectangles. CameraBox: the box the room uses (null = it uses the default). CameraDefault: the default range.
     public Rect? CameraBox, CameraDefault;
     public bool CameraShown;
-    private readonly List<Transform> cameraLines = new();
+    private readonly MarkerPool cameraLines = new("Camera bounds");
 
     // The default range for this drawing's tiles (camera settings basis + margins), room-local.
     public Rect? DefaultCameraRect()
@@ -38,7 +37,7 @@ internal sealed partial class WorkshopPreview
     // Called with the other outlines on every zoom and pan (PositionGuide).
     private void PositionCamera(float pixel)
     {
-        int used = 0;
+        cameraLines.Begin(this);
         if (CameraShown)
         {
             var active = CameraBox ?? CameraDefault;
@@ -56,7 +55,7 @@ internal sealed partial class WorkshopPreview
                 }
             }
         }
-        for (int i = used; i < cameraLines.Count; i++) cameraLines[i].gameObject.SetActive(false);
+        cameraLines.End();
 
         // Lines drawn inside the rectangle, thick screen pixels wide.
         void Frame(Rect local, Color32 color, int thick, int order)
@@ -68,21 +67,7 @@ internal sealed partial class WorkshopPreview
             Block(new Vector3(a.x + t * .5f, (a.y + b.y) * .5f), t, h, color, order);
             Block(new Vector3(b.x - t * .5f, (a.y + b.y) * .5f), t, h, color, order);
         }
-        void Block(Vector3 center, float width, float height, Color32 color, int order)
-        {
-            if (used == cameraLines.Count)
-            {
-                var node = AddMarker(stage.transform, Color.white, 1);
-                node.name = "Camera bounds";
-                cameraLines.Add(node);
-            }
-            var line = cameraLines[used++];
-            line.gameObject.SetActive(true);
-            line.position = center;
-            line.localScale = new Vector3(Mathf.Abs(width), Mathf.Abs(height), 1);
-            var r = line.GetComponent<SpriteRenderer>();
-            r.color = color; r.sortingOrder = order;
-        }
+        void Block(Vector3 center, float width, float height, Color32 color, int order) => cameraLines.Next(center, width, height, color, order);
     }
 }
 #endif

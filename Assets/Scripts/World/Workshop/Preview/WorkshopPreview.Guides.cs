@@ -10,10 +10,11 @@ internal sealed partial class WorkshopPreview
     // ---------- Size guide, grid and layer visibility ----------
 
     public Rect? Guide;
-    private readonly List<Transform> guideEdges = new();
+    private readonly MarkerPool guideEdges = new("Size guide");
     private static readonly Color32 GridColor=new(255,255,255,46);
+    private static readonly Color GuideColor=new(.57f,.92f,.79f,.38f);
     private const int MaxGridLines=2000, MinGridPixels=6;
-    private readonly List<Transform> gridLines=new();
+    private readonly MarkerPool gridLines=new("Grid line");
     private bool gridShown;
     private Vector3Int gridLow, gridHigh;
 
@@ -39,7 +40,7 @@ internal sealed partial class WorkshopPreview
 
     private void PositionGrid(float pixel)
     {
-        int line=0;
+        gridLines.Begin(this);
         if (gridShown && (gridHigh.x-gridLow.x)+(gridHigh.y-gridLow.y)<MaxGridLines)
         {
             // Each line sits on the first texel row or column inside its cell, as the old tile did (left and top edge).
@@ -62,26 +63,14 @@ internal sealed partial class WorkshopPreview
                 Line(new Vector3((low.x+high.x)*.5f,at-pixel*.5f),width,pixel);
             }
         }
-        for (int i=line;i<gridLines.Count;i++) gridLines[i].gameObject.SetActive(false);
+        gridLines.End();
 
-        void Line(Vector3 center,float w,float h)
-        {
-            if (line==gridLines.Count)
-            {
-                var node=AddMarker(stage.transform,GridColor,1);
-                node.name="Grid line"; node.GetComponent<SpriteRenderer>().sortingOrder=14990;
-                gridLines.Add(node);
-            }
-            var n=gridLines[line++];
-            n.gameObject.SetActive(true);
-            n.position=center;
-            n.localScale=new Vector3(Mathf.Abs(w),Mathf.Abs(h),1);
-        }
+        void Line(Vector3 center,float w,float h) => gridLines.Next(center,w,h,GridColor,14990);
     }
 
     private void PositionGuide(float pixel)
     {
-        int edge=0;
+        guideEdges.Begin(this);
         if (Guide.HasValue)
         {
             var g=Guide.Value;
@@ -90,22 +79,10 @@ internal sealed partial class WorkshopPreview
             Line(new Vector3((a.x+b.x)*.5f,a.y),w,pixel); Line(new Vector3((a.x+b.x)*.5f,b.y),w,pixel);
             Line(new Vector3(a.x,(a.y+b.y)*.5f),pixel,h); Line(new Vector3(b.x,(a.y+b.y)*.5f),pixel,h);
         }
-        for (int i=edge;i<guideEdges.Count;i++) guideEdges[i].gameObject.SetActive(false);
+        guideEdges.End();
         PositionGrid(pixel);
         PositionCamera(pixel);
-        void Line(Vector3 center,float width,float height)
-        {
-            if (edge==guideEdges.Count)
-            {
-                var line=AddMarker(stage.transform,new Color(.57f,.92f,.79f,.38f),1);
-                line.name="Size guide"; line.GetComponent<SpriteRenderer>().sortingOrder=14980;
-                guideEdges.Add(line);
-            }
-            var node=guideEdges[edge++];
-            node.gameObject.SetActive(true);
-            node.position=center;
-            node.localScale=new Vector3(Mathf.Abs(width),Mathf.Abs(height),1);
-        }
+        void Line(Vector3 center,float width,float height) => guideEdges.Next(center,width,height,GuideColor,14980);
     }
 }
 #endif

@@ -147,7 +147,7 @@ public class EquipmentInventoryManager : MonoBehaviour
     private void ProcSerendipity(CharacterStat stat)
     {
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (player != null) player.GetComponent<PlayerSkillController>()?.ResetMainSummonCooldown();
+        if (player != null && player.TryGetComponent(out PlayerSkillController skills)) skills.ResetMainSummonCooldown();
         _serendipityElapsed = 0f;
         _moveBuffRemaining = Weapon.moveBuffSeconds;
         RefreshMoveBuff(stat);
@@ -330,7 +330,8 @@ public class EquipmentInventoryManager : MonoBehaviour
     /// <summary>다음 플레이어 기본/스킬 타격에 발동형 버프 데미지 보너스를 태우고 소비한다(대쉬 제외).</summary>
     private void HandleTriggerBeforeDamage(CharacterHealth target, ref DamageInfo info)
     {
-        if (_triggers.Count == 0 || info.category == DamageCategory.DashAttack) return;
+        // 기본 공격·스킬 타격만 버프를 쓴다. 대쉬와 출혈 터짐(Debuff) 같은 부수 피해가 버프를 먹어 버리면 안 된다.
+        if (_triggers.Count == 0 || (info.category != DamageCategory.BasicAttack && info.category != DamageCategory.Skill)) return;
         if (!IsPlayerObject(info.attacker)) return;
         int level = _equipped != null ? _equipped.enhanceLevel : 0;
         for (int i = 0; i < _triggers.Count; i++)
@@ -343,47 +344,14 @@ public class EquipmentInventoryManager : MonoBehaviour
         }
     }
 
-    /// <summary>플레이어 Q/E 스킬 타격 시 착용 장비의 상태이상 확률을 굴려 target 에 부여(얼음 건틀릿 등).
-    /// CharacterHealth 가 '데미지 뒤'에 호출 → 빙결 자가붕괴 없음. 슈퍼아머/내성은 ApplyStatus 가 알아서 막는다.</summary>
-    public void TryProcEquipmentStatus(CharacterStatus targetStatus)
-    {
-        if (targetStatus == null || _equipped == null || _equipped.baseData == null
-            || _equipped.baseData.passives == null) return;
-        int level = _equipped.enhanceLevel;
-        foreach (var p in _equipped.baseData.passives)
-            if (p is EquipmentStatusPassive sp && sp.status != StatusType.None)
-            {
-                float chance = sp.EffectiveChance(level);
-                if (chance > 0f && Random.value < chance)
-                {
-                    // 출혈 틱 피해가 플레이어 공격력을 따르도록 power 를 넘긴다(다른 상태이상은 무시한다).
-                    var ps = GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null
-                        ? GameManager.Instance.PLAYERCONTROLLER.Stat : null;
-                    float power = ps != null ? ps.ATK * (1f + ps.PHYS_AMP) : 0f;
-                    targetStatus.ApplyStatus(sp.status, power: power);
-                }
-            }
-    }
-
-    /// <summary>Q/E 스킬 타격이 해당 상태이상을 부여할 확률 보너스 합(강화 반영). 스킬이 굴릴 때 질의.</summary>
-    public float GetStatusApplyChanceBonus(StatusType status) => SumStatus(status, true);
-
-    /// <summary>해당 상태이상의 강도 보너스 합(강화 반영). DoT/지속 계산이 질의.</summary>
-    public float GetStatusStrengthBonus(StatusType status) => SumStatus(status, false);
-
-    private float SumStatus(StatusType status, bool chance)
-    {
-        if (_equipped == null || _equipped.baseData == null || _equipped.baseData.passives == null) return 0f;
-        int level = _equipped.enhanceLevel;
-        float sum = 0f;
-        foreach (var p in _equipped.baseData.passives)
-            if (p is EquipmentStatusPassive sp && sp.status == status)
-                sum += chance ? sp.EffectiveChance(level) : sp.EffectiveStrength(level);
-        return sum;
-    }
+    // 세이브의 장비를 해석하지 못해 시작 장비로 대신 들었을 때의 원본 기록과 그 대체 인스턴스.
+    // 플레이어가 장비를 바꾸면(EquipEquipment·UpgradeTo가 새 인스턴스를 만든다) 대체가 끝나 원본을 더 되쓰지 않는다.
+    private EquipmentSaveData _unresolved;
+    private EquipmentInstance _substitute;
 
     public void SaveToData(SaveData data)
     {
+        if (_unresolved != null && _equipped == _substitute) { data.equipment = _unresolved; return; }
         data.equipment = _equipped != null && _equipped.baseData != null
             ? new EquipmentSaveData { equipmentSOName = _equipped.baseData.name, enhanceLevel = _equipped.enhanceLevel,
                 serendipityElapsed = _serendipityElapsed, moveBuffRemaining = _moveBuffRemaining }
@@ -393,17 +361,23 @@ public class EquipmentInventoryManager : MonoBehaviour
     internal void LoadFromData(SaveData data, GrowthRegistrySO registry)
     {
         if (data == null || registry == null) return;
+        _unresolved = null;
+        _substitute = null;
         var saved = data.equipment;
         var so = registry.ResolveSavedEquipment(saved?.equipmentSOName);
         if (so == null)
         {
             if (saved != null && !string.IsNullOrEmpty(saved.equipmentSOName))
-                Debug.LogWarning($"[EquipmentInventoryManager] Unknown saved equipment '{saved.equipmentSOName}'. Using starting equipment.");
+            {
+                Debug.LogWarning($"[EquipmentInventoryManager] Unknown saved equipment '{saved.equipmentSOName}'. Using starting equipment and keeping the saved entry.");
+                _unresolved = saved;
+            }
             so = registry.startingEquipment;
             saved = null;
         }
         // 세이브의 enhanceLevel은 읽지 않는다: 강화 레벨은 장비의 upgradeStage다(EquipmentInstance.Roll).
         EquipEquipment(so != null ? EquipmentInstance.Roll(so) : null);
+        if (_unresolved != null) _substitute = _equipped;
         if (so != null && so.serendipity && saved != null)
         {
             _serendipityElapsed = Mathf.Clamp(saved.serendipityElapsed, 0f, so.guaranteedProcSeconds);

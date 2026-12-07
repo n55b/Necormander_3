@@ -72,11 +72,6 @@ public class AugmentPenalty
             _ => "",
         };
     }
-
-    /// <summary>플레이어가 아니라 적 쪽을 강화하는 페널티인지. 카드 색/문구를 가를 때만 쓴다.</summary>
-    public bool TargetsEnemy =>
-        kind == AugmentPenaltyKind.EnemyMaxHp || kind == AugmentPenaltyKind.EnemyAttack ||
-        kind == AugmentPenaltyKind.EnemyCountPerWave || kind == AugmentPenaltyKind.EnemyCountEarlyWaves;
 }
 
 /// <summary>보상 한 줄. 등급이 같은 것끼리 페널티와 무작위로 짝지어진다.</summary>
@@ -128,8 +123,9 @@ public class AugmentOffer
 public class AugmentTableSO : ScriptableObject
 {
     [Header("카드 굴리기 규칙")]
-    [Tooltip("상단에 뜨는 카드 수. 하단 P0 버튼은 여기 안 센다.")]
-    [Range(1, 6)] public int cardCount = 4;
+    // AugmentSelectionUI 의 카드 칸이 4장이라 그보다 많이 굴리면 넘친 제안(P3 보장 카드 포함)이 잘린다.
+    [Tooltip("상단에 뜨는 카드 수(최대 4, 선택 창 칸 수). 하단 P0 버튼은 여기 안 센다.")]
+    [Range(1, 4)] public int cardCount = 4;
 
     [Tooltip("켜면 카드 중 최소 한 장은 반드시 P3(가혹)이 나온다.")]
     public bool guaranteeP3 = true;
@@ -181,7 +177,7 @@ public class AugmentTableSO : ScriptableObject
             {
                 var pick = p3[Random.Range(0, p3.Count)];
                 pool.Remove(pick);
-                result.Add(new AugmentOffer { penalty = pick, reward = RollReward(pick.tier) });
+                AddOffer(result, pick);
             }
         }
 
@@ -189,7 +185,7 @@ public class AugmentTableSO : ScriptableObject
         {
             var pick = pool[Random.Range(0, pool.Count)];
             pool.Remove(pick);
-            result.Add(new AugmentOffer { penalty = pick, reward = RollReward(pick.tier) });
+            AddOffer(result, pick);
         }
 
         // P3 보장 카드가 항상 맨 앞에 앉으면 위치로 정답을 외우게 된다. 섞어서 내보낸다.
@@ -199,6 +195,18 @@ public class AugmentTableSO : ScriptableObject
             (result[i], result[j]) = (result[j], result[i]);
         }
         return result;
+    }
+
+    /// <summary>보상 없이 페널티만 있는 카드는 내지 않는다. 그 등급에 맞는 보상이 없다는 데이터 문제라 경고로 남긴다.</summary>
+    private void AddOffer(List<AugmentOffer> result, AugmentPenalty penalty)
+    {
+        var reward = RollReward(penalty.tier);
+        if (reward == null)
+        {
+            Debug.LogWarning($"[Augment] '{penalty.id}' 등급 {penalty.tier} 에 줄 수 있는 보상이 없어 카드에서 뺍니다. 보상 목록을 확인하세요.", this);
+            return;
+        }
+        result.Add(new AugmentOffer { penalty = penalty, reward = reward });
     }
 
     /// <summary>하단 버튼용 P0 선택지. 페널티 없이 P0 보상만 받는다.</summary>

@@ -41,7 +41,7 @@ public class SoundEntry : SoundClipGroup
 /// · '공격이 맞는 순간 / 공격 동작 끝'은 기존 애니메이션 이벤트(OnHitEvent / OnAttackEndEvent)를 그대로 받는다.
 ///   Animator 가 자식에 있으면 중계 컴포넌트(SoundAnimEventRelay)를 실행 중에 자동으로 붙인다.
 /// · 그 외 원하는 순간: 애니메이션 이벤트 함수 이름 PlaySound, 문자열 인자에 소리 이름.
-/// · 재생은 SoundManager 효과음 풀을 거친다(옵션의 효과음 볼륨 반영).
+/// · 재생은 효과음의 문 SoundClipGroup.PlayClip(주인 = 이 세트, 이름 = 소리 이름)을 거친다(옵션 효과음 볼륨·재생 기록).
 /// · 소리 목록은 프로필 SO(EntitySoundProfile)에 있다. 같은 그림의 동시 인스턴스가 프로필을 공유하므로
 ///   소리 묶음의 실행 상태(묶음별 최소 간격·직전 클립 피하기)도 공유된다. 소환수는 데이터의 soundProfile이 덮어쓴다(MinionSkillCaster).
 ///
@@ -61,9 +61,6 @@ public class EntitySoundSet : MonoBehaviour
 
     [KoLabel("애니메이션 이벤트 받기"), Tooltip("켜면 자식 Animator 의 OnHitEvent / OnAttackEndEvent / PlaySound 이벤트로도 소리를 냅니다.")]
     public bool listenAnimationEvents = true;
-
-    /// <summary>소리가 실제로 재생될 때마다 (제작실 재생 기록 SoundLog용).</summary>
-    public static event Action<EntitySoundSet, SoundEntry, AudioClip> Played;
 
     // 같은 클립이 여러 오브젝트에서 동시에 터지는 것을 막는 전역 간격 기록
     private static readonly Dictionary<int, float> _lastPlayByClip = new Dictionary<int, float>();
@@ -117,21 +114,30 @@ public class EntitySoundSet : MonoBehaviour
     public void OnHitEvent(AnimationEvent evt) { if (listenAnimationEvents) Play(SoundTrigger.OnAttackHit, evt); }
     public void OnAttackEndEvent(AnimationEvent evt) { if (listenAnimationEvents) Play(SoundTrigger.OnAttackEnd, evt); }
 
-    /// <summary>애니메이션 이벤트 / 코드에서 이름으로 재생.</summary>
-    public void PlaySound(string soundName)
+    /// <summary>애니메이션 이벤트 PlaySound(이름)의 진입점. 클립에 직렬화된 이름이라 void로 둔다.</summary>
+    public void PlaySound(string soundName) => PlayNamed(soundName);
+
+    /// <summary>
+    /// 코드에서 이름으로 재생. 그 이름의 소리(파일 있음)가 프로필에 있으면 true —
+    /// 간격에 막혀 이번에 안 났어도 true라 부른 쪽이 다른 소리를 겹쳐 대신 내지 않는다.
+    /// </summary>
+    public bool PlayNamed(string soundName)
     {
+        bool owned = false;
         var sounds = Sounds;
         for (int i = 0; i < sounds.Count; i++)
         {
             var e = sounds[i];
-            if (e != null && string.Equals(e.name, soundName, StringComparison.OrdinalIgnoreCase)) PlayEntry(e);
+            if (e != null && string.Equals(e.name, soundName, StringComparison.OrdinalIgnoreCase)) owned |= PlayEntry(e);
         }
+        return owned;
     }
 
-    /// <summary>해당 시점의 소리를 모두 재생.</summary>
-    public void Play(SoundTrigger trigger, AnimationEvent evt = null)
+    /// <summary>해당 시점의 소리를 모두 재생. 그 시점의 소리(파일 있음)가 있으면 true(PlaySound와 같은 뜻).</summary>
+    public bool Play(SoundTrigger trigger, AnimationEvent evt = null)
     {
-        if (!Application.isPlaying) return;
+        if (!Application.isPlaying) return false;
+        bool owned = false;
         var sounds = Sounds;
         for (int i = 0; i < sounds.Count; i++)
         {
@@ -140,16 +146,18 @@ public class EntitySoundSet : MonoBehaviour
             if ((trigger == SoundTrigger.OnAttackHit || trigger == SoundTrigger.OnAttackEnd)
                 && !string.IsNullOrEmpty(e.animationState)
                 && (evt == null || !evt.isFiredByAnimator || !evt.animatorStateInfo.IsName(e.animationState))) continue;
-            PlayEntry(e);
+            owned |= PlayEntry(e);
         }
+        return owned;
     }
 
-    /// <summary>소리 하나 재생 (지연·간격·무작위 적용).</summary>
-    public void PlayEntry(SoundEntry e)
+    /// <summary>소리 하나 재생 (지연·간격·무작위 적용). 파일이 있는 소리면 true(실제로 났는지와 무관).</summary>
+    public bool PlayEntry(SoundEntry e)
     {
-        if (e == null || !Application.isPlaying || !e.HasClip) return;
+        if (e == null || !Application.isPlaying || !e.HasClip) return false;
         if (e.delay > 0f && isActiveAndEnabled) StartCoroutine(PlayDelayed(e));
         else Emit(e);
+        return true;
     }
 
     private IEnumerator PlayDelayed(SoundEntry e)
@@ -165,10 +173,6 @@ public class EntitySoundSet : MonoBehaviour
         int key = clip.GetInstanceID();
         float now = Time.unscaledTime;
         if (_lastPlayByClip.TryGetValue(key, out float last) && now - last < e.minInterval) return;
-        if (e.PlayChosenClip(clip, transform.position))
-        {
-            _lastPlayByClip[key] = now;
-            Played?.Invoke(this, e, clip);
-        }
+        if (e.PlayChosenClip(clip, transform.position, this, e.name)) _lastPlayByClip[key] = now;
     }
 }

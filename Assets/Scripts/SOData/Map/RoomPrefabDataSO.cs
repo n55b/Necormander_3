@@ -13,12 +13,6 @@ public class RoomPrefabDataSO : ScriptableObject
 {
     public List<RoomPrefabEntry> roomEntries;
 
-    public GameObject GetRandomPrefab(RoomType type, string diagnosticContext = null)
-    {
-        var candidates = GetValidPrefabs(type, diagnosticContext);
-        return candidates.Count > 0 ? candidates[Random.Range(0, candidates.Count)] : null;
-    }
-
     /// <summary>
     /// 파괴되었거나 비어 있는 참조를 제외한 후보 사본. 원본 등록 목록은 진단/수정을 위해 보존한다.
     /// 전용 후보가 모두 무효인 경우에도 Augment → Normal, EnhanceShop → Shop 폴백을 적용한다.

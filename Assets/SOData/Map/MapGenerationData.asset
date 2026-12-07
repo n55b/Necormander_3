@@ -14,7 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   totalRoomCount: 10
   gridUnit: 1
-  useIsaacStylePlacement: 1
   gridSpacing: 160
   roomMergeBudgetMs: 4
   useFixedLayoutSeed: 0
@@ -25,30 +24,17 @@ MonoBehaviour:
   rewardCount: 2
   eliteCount: 1
   augmentRoomCount: 1
-  playerSkillRewardRoomCount: 3
-  mainSummonRewardRoomCount: 3
-  itemRewardRoomCount: 4
-  fillRemainingRoomsRandomly: 1
   wavesCount: 2
   minDistanceBetweenEnemies: 4
   maxSpawnAttempts: 30
   doorKeepOutWidth: 6
   doorKeepOutInward: 1
   doorKeepOutOutward: 5
-  spreadingForce: 5
-  maxVelocityThreshold: 0.1
-  maxPhysicsIteration: 500
-  minSpawnRadius: 5
-  maxSpawnRadius: 12
   floorTile: {fileID: 11400000, guid: 70f371998e7699d4280eb684f30f2d91, type: 2}
-  wallTile: {fileID: 11400000, guid: f602a70fc39301249810ab861da06102, type: 2}
-  shadowTile: {fileID: 11400000, guid: 5ee6ff73c5bfbc74e9aa365f1d70ac1d, type: 2}
   doorUp: {fileID: 8637198600651598581, guid: 307b97e39cd375d47a324403a27bb3a6, type: 3}
   doorDown: {fileID: 0}
   doorLeft: {fileID: 0}
   doorRight: {fileID: 0}
-  corridorStraightLength: 3
-  corridorAvoidMargin: 2
   tutorialRooms:
   - {fileID: 3145241417507046039, guid: 34a7d232d4095cb4890a244d62d1dce1, type: 3}
   - {fileID: 3242139126785221393, guid: b4109e21ab453ba4c9851b718906868f, type: 3}

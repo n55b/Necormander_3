@@ -25,11 +25,7 @@ public class KoLabelDrawer : PropertyDrawer
             if (EditorGUI.EndChangeCheck()) property.intValue = v;
         }
         else
-        {
             EditorGUI.PropertyField(position, property, content, true);
-            if (a.hasMin && property.propertyType == SerializedPropertyType.Float && property.floatValue < a.min)
-                property.floatValue = a.min;
-        }
         EditorGUI.EndProperty();
     }
 

@@ -38,7 +38,8 @@ public static class CombatMovementCheck
             var melee = host.AddComponent<MeleeCombatController>();
             melee.enabled = false;
             Set(melee, "_player", player);
-            Call(player, "CachingAnim");
+            // 에디트 모드 AddComponent는 Awake를 부르지 않는다. CanChangeAnimState가 읽는 형제 캐시를 직접 잇는다.
+            Set(player, "_melee", melee);
             var body = Make(scene, "Body", typeof(SpriteRenderer), typeof(Animator), typeof(BodyAnimationEventRelay));
             body.transform.SetParent(host.transform, false);
             var hand = Make(scene, "Hand", typeof(SpriteRenderer), typeof(PlayerHandAimController));
@@ -180,14 +181,52 @@ public static class CombatMovementCheck
             Set(melee, "_lastAttackTime", Time.time - 10f);
             Call(melee, "Update");
             Check(!player.canChangeState, "이전 평타 완료가 새 행동 잠금을 해제하지 않음");
+            // X18-6(A-038): 평타 뒤 쿨다운 창에는 휘두르기가 없어도 IsAttacking이 참이다. 그 창의 취소(대쉬 중 우클릭·Space)가
+            // 대쉬의 애니메이션 잠금을 풀고 Idle로 덮으면 안 된다.
+            player.LockAnimState(0f);
+            Set(melee, "_lastAttackTime", Time.time);
+            melee.CancelPlayerAttack();
+            Check(!player.canChangeState, "평타 쿨다운 창의 취소가 대쉬 잠금을 풀지 않음");
+            // 편집 모드에서는 Time.time이 흐르지 않으므로 쿨다운 창을 직접 닫아야 아래 안전 해제가 IsAttacking에 막히지 않는다.
+            Set(melee, "_lastAttackTime", Time.time - 10f);
             player.CanChangeAnimState();
             // 기존 3초 안전장치도 같은 CanChangeAnimState 경로를 통해 평타 플래그까지 해제한다.
             Call(melee, "PlayAttackAnimation", 1);
             player.CanChangeAnimState();
             Check(!melee.IsAttacking && !melee.IsAimingAttack && player.canChangeState, "이벤트 누락 안전 해제");
+            CheckHandPoseDuplicates();
             Debug.Log($"[PlayerAnimationCheck] PASS: {cases} direction/movement/speed/combo/controller combinations; cancellation and timeout unlock path. Isolated Animator/state checks, not live combat.");
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // X18-9(A-170): 같은 frame이 두 번 들어 있거나 frame이 빈 손 모양 목록도 캐시를 반쪽으로 남기지 않는다(뒤 항목이 이긴다).
+    private static void CheckHandPoseDuplicates()
+    {
+        var catalog = ScriptableObject.CreateInstance<HandPoseCatalog>();
+        var texture = new Texture2D(1, 1);
+        var frame = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), Vector2.zero);
+        try
+        {
+            catalog.poses = new[]
+            {
+                new HandPoseCatalog.Pose { frame = frame, leftOffset = Vector2.left },
+                new HandPoseCatalog.Pose { frame = null },
+                new HandPoseCatalog.Pose { frame = frame, leftOffset = Vector2.right },
+            };
+            bool found;
+            HandPoseCatalog.Pose pose;
+            try { found = catalog.TryGet(frame, out pose); }
+            catch (Exception e) { throw new InvalidOperationException("[CombatMovementCheck] FAIL: 중복·빈 frame 손 모양 목록에서 TryGet 예외: " + e.Message); }
+            Check(found && pose.leftOffset == Vector2.right, "중복 frame은 뒤 항목을 돌려줌");
+            Check(catalog.TryGet(frame, out pose) && pose.leftOffset == Vector2.right, "두 번째 조회도 같은 캐시");
+        }
+        finally
+        {
+            Object.DestroyImmediate(frame);
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(catalog);
+        }
     }
 
     [MenuItem("Tools/Combat/Verify Hitstun Icon Hidden")]
@@ -243,7 +282,6 @@ public static class CombatMovementCheck
             boss.SetHidden(false);
             Check(panel.gameObject.activeSelf && icons.Count == 1, "재등장 시 현재 상태만 복구");
             status.RemoveStatus(StatusType.Bleed);
-            typeof(BoneMasterController).GetField("_lastTelegraphCleanupFrame", Private).SetValue(boss, Time.frameCount);
             Debug.Log("[StatusIconCheck] PASS: Hitstun suppressed, other icons preserved; boss hide/update/show preserves status effects.");
         }
         finally
@@ -258,8 +296,7 @@ public static class CombatMovementCheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         float previousTimeScale = Time.timeScale;
@@ -274,7 +311,6 @@ public static class CombatMovementCheck
             player.enabled = false;
             Set(player, "stat", stat);
             Set(player, "_rb", rb);
-            Call(player, "CachingAnim");
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<PlayerController>();
             foreach (string field in new[] { "movementAccelerationTime", "movementSmoothTime", "movementTurnTime" })
                 Set(player, field, Get(prefab, field));
@@ -293,7 +329,7 @@ public static class CombatMovementCheck
                 Step(Vector2.zero, dt);
                 Check(Motion().x > .1f && Motion().x < 1f, "키 해제 후 짧은 감속");
                 Call(player, "UpdateLocomotionAnimation");
-                Check(ReferenceEquals(Get(player, "currentAnimState"), player.walkState), "감속 중 Walk 유지");
+                Check(player.WalkingAnim == true, "감속 중 Walk 유지");
                 float drift = Motion().magnitude * stat.MOVESPEED * dt;
                 for (float t = dt; t < .25f; t += dt)
                 {
@@ -302,7 +338,7 @@ public static class CombatMovementCheck
                 }
                 Call(player, "UpdateLocomotionAnimation");
                 Check(Motion() == Vector2.zero && drift < .4f, "0.25초 내 완전 정지, 기본 속도에서 잔여 이동 0.4유닛 미만");
-                Check(ReferenceEquals(Get(player, "currentAnimState"), player.idleState), "정지 후 Idle 전환");
+                Check(player.WalkingAnim == false, "정지 후 Idle 전환");
 
                 Call(player, "ResetLocomotion", Vector2.right, false);
                 for (float t = 0f; t < .04f; t += dt) Step(Vector2.left, dt);
@@ -343,11 +379,14 @@ public static class CombatMovementCheck
             Set(player, "moveInput", Vector2.right);
             player.ResumeLocomotionAfterDash();
             Check(rb.linearVelocity == Vector2.zero, "방 이동 입력 차단 우선");
-            Set(player, "_inputBlocked", false);
-            rb.linearVelocity = Vector2.left * 20f;
+            Set(player, "_inputBlockOwners", default(PlayerController.InputBlockOwner));
+            // X18-4(A-168): 플레이어 rb에 외부에서 속도를 쓰는 코드는 없다(피격은 hurtTime 경로). 남은 고속은 걷기가 덮어야
+            // 이동속도가 크게 쌓인 빌드에서 조작 불능으로 미끄러지지 않는다.
+            Set(player, "moveInput", Vector2.zero);
+            rb.linearVelocity = Vector2.right * 20f;
             Call(player, "FixedUpdate");
-            Check(rb.linearVelocity == Vector2.left * 20f, "기존 고속 넉백 보호 유지");
-            Debug.Log("[LocomotionFeelCheck] PASS: acceleration, short stop, turn, analog/diagonal, animation locks, dash continuity, pause/room block and knockback; 3 physics rates.");
+            Check(rb.linearVelocity != Vector2.right * 20f, $"남은 고속을 걷기 물리 틱이 덮음: velocity={rb.linearVelocity}");
+            Debug.Log("[LocomotionFeelCheck] PASS: acceleration, short stop, turn, analog/diagonal, animation locks, dash continuity, pause/room block and stale high speed; 3 physics rates.");
         }
         finally
         {
@@ -378,10 +417,13 @@ public static class CombatMovementCheck
             var rb = host.AddComponent<Rigidbody2D>();
             var stat = host.AddComponent<CharacterStat>();
             typeof(CharacterStat).GetProperty("Health").SetValue(stat, host.GetComponent<CharacterHealth>());
+            // 실제 프리팹처럼 상태이상을 연결해 IsCCed(경직)가 입력 경로에 닿게 한다. 아이콘 표시는 이 검사 밖이다.
+            var status = host.GetComponent<CharacterStatus>();
+            Set(status, "debuffTerminal", null);
+            typeof(CharacterStat).GetProperty("Status").SetValue(stat, status);
             var player = host.AddComponent<PlayerController>();
             Set(player, "stat", stat);
             Set(player, "_rb", rb);
-            Call(player, "CachingAnim");
             var input = host.AddComponent<PlayerInput>();
             actions = Object.Instantiate(AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/PlayerInputSystem.inputactions"));
             actions.devices = new InputDevice[] { keyboard };
@@ -403,12 +445,12 @@ public static class CombatMovementCheck
                 Press(Key.D);
                 Check(player.MoveInput == Vector2.right, $"차단 전 이동 입력: action={move.ReadValue<Vector2>()}, player={player.MoveInput}");
                 Call(player, "AdvanceLocomotion", Vector2.right, .02f);
-                player.TransitionToState(player.walkState);
+                player.SetWalkingAnim(true);
                 Set(player, "_lastAnimSpeed", 2f);
                 rb.linearVelocity = Vector2.right * 5f;
                 player.SetInputBlocked(true);
                 Check(player.MoveInput == Vector2.zero && rb.linearVelocity == Vector2.zero, "차단 중 정지");
-                Check(ReferenceEquals(Get(player, "currentAnimState"), player.idleState)
+                Check(player.WalkingAnim == false
                     && (float)Get(player, "_lastAnimSpeed") == 1f, "차단 즉시 걷기 종료 및 Idle 속도 복구");
                 player.SetInputBlocked(false);
                 Check(player.MoveInput == Vector2.right && (Vector3)Get(player, "MoveDirection") == Vector3.right,
@@ -432,15 +474,31 @@ public static class CombatMovementCheck
                 Check(player.MoveInput == Vector2.zero, "복구 후 키 해제 콜백 유지");
             }
 
+            // Move는 키가 바뀔 때만 콜백이 온다. 경직 중 바꾼 방향을 버리면 CC가 풀려도 누른 채로 서 있게 된다.
+            Press(Key.D);
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Check(player.IsCCed, "경직 픽스처가 CC 상태");
+            Press(Key.D, Key.W);
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(!player.IsCCed && (player.MoveInput - new Vector2(1f, 1f).normalized).sqrMagnitude < .000001f,
+                $"경직 중 바꾼 방향으로 CC가 풀리자마자 이동: action={move.ReadValue<Vector2>()}, player={player.MoveInput}");
+            player.SetInputBlocked(true);
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Press(Key.A);
+            player.SetInputBlocked(false);
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(player.MoveInput == Vector2.left, $"경직 중 입력 차단이 풀려도 누른 키 복구: player={player.MoveInput}");
+            Press();
+
             Press(Key.D);
             player.SetInputBlocked(true);
             move.Disable();
             player.SetInputBlocked(false);
             Check(player.MoveInput == Vector2.zero, "비활성 이동 액션은 복구하지 않음");
-            player.TransitionToState(player.walkState);
+            player.SetWalkingAnim(true);
             player.canChangeState = false;
             player.SetInputBlocked(true);
-            Check(ReferenceEquals(Get(player, "currentAnimState"), player.walkState), "공격/대쉬 애니메이션 잠금은 강제로 해제하지 않음");
+            Check(player.WalkingAnim == true, "공격 애니메이션 잠금은 강제로 해제하지 않음");
 
             var interaction = new HoldProbe();
             Set(player, "_closestInteractable", interaction);
@@ -465,7 +523,13 @@ public static class CombatMovementCheck
             Press(Key.F);
             Press();
             Check(interaction.Taps == 1 && interaction.Completed == 0, "a normal short F press still interacts once");
-            Debug.Log("[RoomInputCheck] PASS: held/released/changed direction, reset smoothing, animation lock, disabled action and F hold cancellation.");
+            status.ApplyStatus(StatusType.Hitstun, 1f);
+            Press(Key.F);
+            Check(Get(player, "_holdTarget") == null, "경직 중 F는 상호작용 홀드를 시작하지 않음");
+            Press();
+            status.RemoveStatus(StatusType.Hitstun);
+            Check(interaction.Taps == 1 && interaction.Completed == 0, $"경직 중 F를 떼도 상호작용 안 함: taps={interaction.Taps}");
+            Debug.Log("[RoomInputCheck] PASS: held/released/changed direction, direction changed during hitstun, reset smoothing, animation lock, disabled action, F hold cancellation and F blocked by CC.");
         }
         finally
         {
@@ -481,7 +545,6 @@ public static class CombatMovementCheck
 
     private sealed class HoldProbe : IInteractable, IHoldInteractable
     {
-        public string InteractionPrompt => "";
         public float HoldSeconds => 10f;
         public int Taps { get; private set; }
         public int Completed { get; private set; }
@@ -498,16 +561,13 @@ public static class CombatMovementCheck
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
 
-        // 새 배치 에디터는 이름 없는 씬으로 시작해서 Additive 생성이 금지된다. 기존 씬을 읽기만 한다.
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         var previous = MapGenerator.Instance;
         Tile tile = null;
         try
         {
-            CheckAim();
             CheckHoming(scene);
             var host = Make(scene, "Inactive Generator");
             host.SetActive(false);
@@ -533,7 +593,8 @@ public static class CombatMovementCheck
             Vector2 start = Offset + new Vector2(.25f, .25f);
             wall.SetTile(new Vector3Int(4, 0, 0), tile);
             float distance = map.GetDistanceBeforeWall(start, Vector2.right, 5f, .1f);
-            Check(distance > 1.6f && distance < 1.66f, "콜라이더 없는 Wall 앞에서 몸통 폭만큼 정지");
+            // 벽 면(x=2.0)까지 1.75, 여유 0.1을 빼고 0.1 걸음으로 내리면 정확히 1.6이다(float로 1.8-0.1-0.1 == 1.6f). 예전 > 1.6f는 이 값을 떨어뜨렸다.
+            Check(distance >= 1.599f && distance < 1.66f, "콜라이더 없는 Wall 앞에서 몸통 폭만큼 정지 (" + distance + ")");
             Vector2 landing = SkillCombatUtil.GetSafeDestination(start, Vector2.right, 5f, .1f);
             Check(landing.x < Offset.x + 1.91f, "벽 뒤 Ground로 착지 불가");
             distance = map.GetDistanceBeforeWall(Offset + new Vector2(.25f, .55f), Vector2.right, 5f, .1f);
@@ -568,7 +629,7 @@ public static class CombatMovementCheck
 
             CheckDashStep(scene, map, wall, tile, start);
             CheckWallCollider(scene, start);
-            Debug.Log("[CombatMovementCheck] PASS: aim lock 0.5s, bounded homing/no reacquire, Wall/corners/snap/water, fixed-step velocity limits.");
+            Debug.Log("[CombatMovementCheck] PASS: bounded homing/no reacquire, Wall/corners/snap/water, fixed-step velocity limits.");
         }
         finally
         {
@@ -576,24 +637,6 @@ public static class CombatMovementCheck
             EditorSceneManager.CloseScene(scene, true);
             SceneManager.SetActiveScene(previousScene);
             if (tile != null) Object.DestroyImmediate(tile);
-        }
-    }
-
-    private static void CheckAim()
-    {
-        foreach (var type in new[] { typeof(BoneMasterAIPatternSO), typeof(BoneMasterPhase2AIPatternSO), typeof(EliteChargerAIPatternSO) })
-        {
-            var pattern = (BossAIPatternSO)ScriptableObject.CreateInstance(type);
-            try
-            {
-                Check(pattern.aimLockLeadTime == .5f, type.Name + " 기본 조준 고정 0.5초");
-                Check(pattern.CanTrackAim(.49f, 1f) && !pattern.CanTrackAim(.5f, 1f), "잠금 경계");
-                Check(!pattern.CanTrackAim(0f, .3f) && !pattern.CanTrackAim(0f, .5f), "짧은 예고 처음부터 고정");
-                for (int fps = 30; fps <= 120; fps *= 2)
-                for (int i = 0; i <= fps; i++)
-                    if (i / (float)fps >= .5f) Check(!pattern.CanTrackAim(i / (float)fps, 1f), "프레임률과 무관한 잠금");
-            }
-            finally { Object.DestroyImmediate(pattern); }
         }
     }
 
@@ -658,8 +701,7 @@ public static class CombatMovementCheck
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
-        if (Application.isBatchMode)
-            EditorSceneManager.OpenScene("Assets/Scenes/StartScene.unity", OpenSceneMode.Single);
+        VerifyKit.EnsureSavedActiveScene();
         var previousScene = SceneManager.GetActiveScene();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         var previousMap = MapGenerator.Instance;

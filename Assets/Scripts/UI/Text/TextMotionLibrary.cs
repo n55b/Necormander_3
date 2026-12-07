@@ -61,7 +61,7 @@ public sealed class TextMotionLibrary : ScriptableObject
     {
         if (palettePixels == null)
         {
-            var texture = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+            var texture = Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
             if (texture == null || !texture.isReadable) return fallback;
             paletteWidth = texture.width;
             paletteHeight = texture.height;

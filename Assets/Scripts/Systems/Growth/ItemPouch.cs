@@ -25,6 +25,8 @@ public class ItemPouch : MonoBehaviour
 
     // 개별 사본의 저장 순서를 보존하고, UI에서 종류별로 묶는다.
     private readonly List<ItemSO> _slots = new List<ItemSO>();
+    // 해석하지 못한 세이브 이름(에셋 이름 변경·누락). 실물은 없지만 다음 저장에 그대로 돌려 써서 원본 키를 잃지 않는다.
+    private readonly List<string> _unresolved = new List<string>();
     private int slotCount => _slots.Count;
 
     private RoomInstance _shieldRoom;
@@ -104,6 +106,9 @@ public class ItemPouch : MonoBehaviour
         PlayerSkillController.Swapped -= OnSwapped;
         UnbindPlayer();
     }
+
+    // 씬 전환으로 파괴된 주머니를 정적 참조가 붙잡지 않게 한다(가짜 null 비교 회피).
+    private void OnDestroy() { if (Instance == this) Instance = null; }
 
     private void Update()
     {
@@ -466,6 +471,8 @@ public class ItemPouch : MonoBehaviour
         data.pouchItemNames.Clear();
         for (int i = 0; i < slotCount; i++)
             data.pouchItemNames.Add(_slots[i] != null ? _slots[i].name : "");
+        // 에셋이 돌아오면 끝에 붙은 채로 다시 해석된다(순서만 바뀐다).
+        data.pouchItemNames.AddRange(_unresolved);
     }
 
     public void LoadFromData(SaveData data)
@@ -476,15 +483,21 @@ public class ItemPouch : MonoBehaviour
         if (data == null) return;
 
         _slots.Clear();
+        _unresolved.Clear();
 
-        if (registry != null && registry.items != null && data.pouchItemNames != null)
+        if (data.pouchItemNames != null)
         {
             for (int i = 0; i < data.pouchItemNames.Count; i++)
             {
                 string n = data.pouchItemNames[i];
                 if (string.IsNullOrEmpty(n)) continue;
-                var item = registry.ResolveSavedItem(n);
-                if (item == null) { Debug.LogWarning($"[ItemPouch] 저장된 아이템을 찾지 못함: {n}"); continue; }
+                var item = registry != null ? registry.ResolveSavedItem(n) : null;
+                if (item == null)
+                {
+                    Debug.LogWarning($"[ItemPouch] 저장된 아이템을 찾지 못함: {n} (이름을 보존해 다음 저장에 그대로 씁니다)");
+                    _unresolved.Add(n);
+                    continue;
+                }
                 // 구 세이브의 중복 사본도 보존한다. 새 습득에만 현재 최대 중첩을 적용한다.
                 _slots.Add(item);
             }

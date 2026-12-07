@@ -54,7 +54,8 @@ public class PouchUI : MonoBehaviour
     private void OnDisable()
     {
         if (IsOpen) UIPopUpManager.Instance?.Forget(panelRoot != null ? panelRoot : gameObject);
-        IsOpen = false;
+        // IsOpen은 정적이라 Instance인 주머니의 상태다. 다른 주머니가 꺼질 때 주인의 열림을 지우지 않는다.
+        if (Instance == this) IsOpen = false;
     }
     private void OnDestroy()
     {

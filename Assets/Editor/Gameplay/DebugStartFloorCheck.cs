@@ -43,7 +43,7 @@ public static class DebugStartFloorCheck
             }
 
             Check(Enter(0, 3) == 3, "디버그 꺼짐: 기존 저장 층 유지");
-            Check(Enter(1, 4) == 1, "첫 진입: 저장 층 대신 디버그 시작 층");
+            Check(Enter(1, 4) == 1, "개발 빌드 첫 진입: 저장 층 대신 디버그 시작 층");
             for (int floor = 2; floor <= 5; floor++)
             {
                 pending.SetValue(null, floor); // GoToNextFloor가 다음 씬 로드 직전에 전달하는 값

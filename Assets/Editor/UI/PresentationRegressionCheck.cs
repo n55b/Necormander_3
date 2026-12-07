@@ -22,14 +22,19 @@ public static class PresentationRegressionCheck
     private const string Running = "PresentationRegressionCheck.Running";
     private static IEnumerator checks;
     private static double deadline;
+    // 'Verification.ArtDirection'은 Play 진입 때 한 번 읽어 실행 내내 고정한다. 예전에는 중간 검사(TakeRequest)가 지워서
+    // 그 뒤 검사들이 같은 실행 안에서 다른 값을 봤다(D2-083). 지우는 곳은 Exit 하나다.
+    internal static bool ArtDirection { get; private set; }
 
     static PresentationRegressionCheck()
     {
         EditorApplication.playModeStateChanged += state =>
         {
             if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running, false)) return;
+            ArtDirection = SessionState.GetBool(ArtDirectionPlayModeCheck.Request, false);
             checks = Verify();
-            deadline = EditorApplication.timeSinceStartup + (SessionState.GetBool("Verification.ArtDirection",false) ? 300 : 120);
+            // +20초: Phase 4 웨이브 0의 연기 측정(마을·던전 각 6초+정리)과 방별 미니맵 갱신 측정.
+            deadline = EditorApplication.timeSinceStartup + (ArtDirection ? 300 : 120) + 20;
             EditorApplication.update += Tick;
         };
     }
@@ -74,6 +79,7 @@ public static class PresentationRegressionCheck
     {
         EditorApplication.update -= Tick;
         SessionState.EraseBool(Running);
+        SessionState.EraseBool(ArtDirectionPlayModeCheck.Request);
         EditorApplication.Exit(code);
     }
 
@@ -161,6 +167,8 @@ public static class PresentationRegressionCheck
                 $"Logical and display coordinates round trip at {size.x}×{size.y}");
         }
         while (UnityNote.SceneLoader.IsLoading) yield return null;
+        var crossfade = VerifyBgmCrossfadeWhilePaused();
+        while (crossfade.MoveNext()) yield return crossfade.Current;
 
         foreach (string scene in new[] { "StartScene", "OptionScene", "VillageScene", "BattleScene" })
         {
@@ -211,32 +219,19 @@ public static class PresentationRegressionCheck
                 var visibility = CheckVisibility(Object.FindFirstObjectByType<OptionManager>());
                 while (visibility.MoveNext()) yield return visibility.Current;
                 VerifyVectorImageLayout();
-                var dropdown = Object.FindFirstObjectByType<TMP_Dropdown>();
-                dropdown.Show();
-                float readyAt = Time.unscaledTime + dropdown.alphaFadeSpeed;
-                do { yield return null; } while (Time.unscaledTime < readyAt);
-                Canvas.ForceUpdateCanvases();
-                Require(dropdown.IsExpanded, "Language dropdown opens");
-                var popup = dropdown.template.parent.Find("Dropdown List");
-                Require(popup != null, "Language dropdown creates a popup beside its template");
-                var options = popup.GetComponentsInChildren<TextMeshProUGUI>();
-                Require(options.Any(label => label.text == "English" && UsesPixelGlyphs(label)) &&
-                    options.Any(label => label.text == "한국어" && UsesPixelGlyphs(label)),
-                    "English and Korean dropdown items use pixel glyphs");
-                var exit = Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
-                    .First(button => button.name == "Button_Exit" && button.gameObject.scene.name == scene);
-                Require(!Overlaps((RectTransform)popup, (RectTransform)exit.transform, camera),
-                    "open language list clears the settings exit button");
-                SaveFrame(frame, "OptionSceneDropdown");
-                dropdown.Hide();
-                while (dropdown.IsExpanded) yield return null;
+                // 한국어 우선(X26-5 A): 영어를 고르면 메뉴·보상만 영어가 되고 HUD·튜토리얼·상점·대사는 한국어로 남아 언어 선택 줄을 뺐다.
+                // 예전에 English를 고른 플레이어(PlayerPrefs selected-locale=en)도 다음 시작은 ko여야 하므로 PlayerPrefs 선택기도 없어야 한다.
+                // en 표와 '-language=' 실행 인수(CommandLineLocaleSelector)는 번역 작업용으로 남는다.
+                Require(!Object.FindObjectsByType<TMP_Dropdown>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Any(dropdown => dropdown.gameObject.scene.name == scene), "OptionScene has no language dropdown");
+                Require(!LocalizationSettings.StartupLocaleSelectors.OfType<PlayerPrefLocaleSelector>().Any(),
+                    "startup locale ignores an old PlayerPrefs language choice");
 
                 while (!LocalizationSettings.InitializationOperation.IsDone) yield return null;
-                var locales = LocalizationSettings.AvailableLocales.Locales;
                 var before = LocalizationSettings.SelectedLocale;
-                int korean = locales.FindIndex(locale => locale.Identifier.Code == "ko");
-                Require(korean >= 0, "Korean locale exists");
-                if (before != locales[korean]) dropdown.value = korean;
+                var korean = LocalizationSettings.AvailableLocales.Locales.FirstOrDefault(locale => locale.Identifier.Code == "ko");
+                Require(korean != null, "Korean locale exists");
+                LocalizationSettings.SelectedLocale = korean;
                 var koreanLabel = Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsSortMode.None)
                     .First(label => label.name == "Text_OptionName" && label.gameObject.scene.name == scene);
                 float localeDeadline = Time.realtimeSinceStartup + 5f;
@@ -244,7 +239,7 @@ public static class PresentationRegressionCheck
                     !koreanLabel.text.Any(c => c is >= '\uAC00' and <= '\uD7A3'))
                     yield return null;
                 Require(koreanLabel.text.Any(c => c is >= '\uAC00' and <= '\uD7A3') && UsesPixelGlyphs(koreanLabel),
-                    $"localized settings labels use the same pixel font ({koreanLabel.text} / expected {koreanLabel.GetComponent<LocalizeStringEvent>()?.StringReference.GetLocalizedString()})");
+                    $"localized settings labels use the same pixel font ({koreanLabel.text} / expected {(koreanLabel.TryGetComponent(out LocalizeStringEvent localized) ? localized.StringReference.GetLocalizedString() : null)})");
                 yield return null;
                 Canvas.ForceUpdateCanvases();
                 var continueLabel = GameObject.Find("Load Button").GetComponentInChildren<TextMeshProUGUI>();
@@ -254,7 +249,9 @@ public static class PresentationRegressionCheck
                 Require(continueLabel.font.name == "Pixel Emphasis", "language changes keep the authored menu face");
                 if (UiResolutionCheck.Enabled)
                 {
-                    var sizes = UiResolutionCheck.Verify("Options", dropdown.GetComponent<RectTransform>(), dropdown);
+                    // 예전 기준이던 언어 드롭다운이 빠져 설정 창(404×253, 논리 픽셀 경계)과 그 안의 배경음 슬라이더로 본다.
+                    var settingsUi = Object.FindFirstObjectByType<OptionManager>();
+                    var sizes = UiResolutionCheck.Verify("Options", (RectTransform)settingsUi.settingsMenuPanel.transform, settingsUi.bgmSlider);
                     while (sizes.MoveNext()) yield return sizes.Current;
                 }
                 SaveFrame(frame, "OptionSceneKorean");
@@ -291,6 +288,13 @@ public static class PresentationRegressionCheck
             }
             if (scene == "BattleScene")
             {
+                // Phase 4 웨이브 0 기준선(기록만): 전투 전환 전이라 HUD가 모든 방을 그리는 개요 상태에서 잰다(문 이동과 같은 상태).
+                while (MapGenerator.Instance != null && !MapGenerator.Instance.IsMapGenerationCompleted) yield return null;
+                var refresh = MeasureMiniMapRefresh();
+                while (refresh.MoveNext()) yield return refresh.Current;
+                var battleDust = MeasureMovementDust(scene);
+                try { while (battleDust.MoveNext()) yield return battleDust.Current; }
+                finally { (battleDust as IDisposable)?.Dispose(); }
                 GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
                 for (int i = 0; i < 4; i++) yield return null;
                 var terrain = Object.FindFirstObjectByType<MiniMapTerrainGraphic>();
@@ -358,7 +362,7 @@ public static class PresentationRegressionCheck
                 var visibleKeys = new System.Collections.Generic.List<string>();
                 foreach (var label in tutorial.GetComponentsInChildren<TextMeshProUGUI>())
                 {
-                    label.GetComponent<TMPTextEffectPlayer>()?.FinishReveal();
+                    if (label.TryGetComponent(out TMPTextEffectPlayer typing)) typing.FinishReveal();
                     label.ForceMeshUpdate();
                     var info = label.textInfo;
                     for (int i = 0; i < info.characterCount; i++)
@@ -397,7 +401,7 @@ public static class PresentationRegressionCheck
                 var finalGear = ArtDirectionPlayModeCheck.VerifyFinalEquipment(camera, GameManager.Instance.PLAYERCONTROLLER);
                 try { while (finalGear.MoveNext()) yield return finalGear.Current; }
                 finally { (finalGear as IDisposable)?.Dispose(); }
-                if (SessionState.GetBool("Verification.ArtDirection", false))
+                if (ArtDirection)
                 {
                     var warning = CaptureEnemyWarning(camera);
                     try { while (warning.MoveNext()) yield return warning.Current; }
@@ -452,12 +456,50 @@ public static class PresentationRegressionCheck
                 while (atmosphere.MoveNext()) yield return atmosphere.Current;
                 var hit = VerifyDamageText(camera);
                 while (hit.MoveNext()) yield return hit.Current;
+                var spread = VerifyEntryStrikeSpread();
+                while (spread.MoveNext()) yield return spread.Current;
+                // 주머니·조명·아트 방향·카메라 충격 검사를 PlayerControl 안에서 빼서 나란히 부른다. 안에 있으면 실패가
+                // PlayerControl 이름으로 보고되고 중첩 이터레이터의 finally가 돌지 않을 수 있었다(D2-047). 각자 Dispose한다.
+                using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+                {
+                    if (PouchUI.Instance != null)
+                    {
+                        var livePouch = InventoryUICheck.CheckLivePouch(pad.mouse, camera);
+                        try { while (livePouch.MoveNext()) yield return livePouch.Current; }
+                        finally { (livePouch as IDisposable)?.Dispose(); }
+                    }
+                    var lighting = LightingPanelCheck.Run(camera, pad.keyboard, pad.mouse);
+                    try { while (lighting.MoveNext()) yield return lighting.Current; }
+                    finally { (lighting as IDisposable)?.Dispose(); }
+                }
                 var controls = PlayerControlPlayModeCheck.Run(camera);
-                while (controls.MoveNext()) yield return controls.Current;
+                try { while (controls.MoveNext()) yield return controls.Current; }
+                finally { (controls as IDisposable)?.Dispose(); }
+                // 카메라 충격 검사는 바로 앞 PlayerControl의 허수아비 실타격이 남긴 화면 효과 기록을 읽는다.
+                // 그 사이에는 원래 순서대로 아트 방향 검사만 둔다.
+                using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+                {
+                    if (ArtDirection)
+                    {
+                        var direction = ArtDirectionPlayModeCheck.Verify(camera, (pressed, point) => pad.ClickWorld(camera, pressed, point));
+                        try { while (direction.MoveNext()) yield return direction.Current; }
+                        finally { (direction as IDisposable)?.Dispose(); }
+                    }
+                    var effects = CameraImpactPlayModeCheck.Run(camera);
+                    try { while (effects.MoveNext()) yield return effects.Current; }
+                    finally { (effects as IDisposable)?.Dispose(); }
+                }
+                // 연기 측정은 PlayerControl 바로 뒤가 아니라 카메라 충격 검사 뒤에 둔다: 그 둘 사이에는 허수아비 실타격 기록을 읽는
+                // 순서 계약이 있고(위 주석), 6초 걷기·대시가 그 기록을 바꿀 수 있다.
+                var villageDust = MeasureMovementDust(scene);
+                try { while (villageDust.MoveNext()) yield return villageDust.Current; }
+                finally { (villageDust as IDisposable)?.Dispose(); }
                 var dodge = VerifyProjectileDodge(GameManager.Instance.PLAYERCONTROLLER);
                 while (dodge.MoveNext()) yield return dodge.Current;
                 var choices = VerifyCompanionChoices(camera);
                 while (choices.MoveNext()) yield return choices.Current;
+                var lifetime = VerifyUiLifetime();
+                while (lifetime.MoveNext()) yield return lifetime.Current;
             }
         }
     }
@@ -536,7 +578,7 @@ public static class PresentationRegressionCheck
                 camera.transform.position = start + new Vector3(Mathf.Sin(frame * .051f) * 6, Mathf.Sin(frame * .069f) * 3);
                 yield return null;
                 var edge = ScreenPoint(map, map.rect.max);
-                // UI 키트(UIKitApply.ApplyMiniMap)가 미니맵을 오른쪽 위에서 9px 안쪽에 둔다.
+                // UI 키트(68334e74) 뒤 MiniMap.prefab의 Image_MiniMap은 오른쪽 위에서 9px 안쪽이다.
                 mapError = Mathf.Max(mapError, Vector2.Distance(edge, new Vector2(631, 351)));
                 foreach (var icon in icons)
                 {
@@ -697,7 +739,7 @@ public static class PresentationRegressionCheck
         Require(camera.GetComponent<WorldAtmosphere>() != null, "Village world atmosphere attached");
         var shadows = GroundShadowRenderCheck.Verify(camera);
         while (shadows.MoveNext()) yield return shadows.Current;
-        var swatches = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        var swatches = Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
         Require(swatches != null && swatches.width == 16 && swatches.height == 9 &&
             swatches.filterMode == FilterMode.Point && swatches.mipmapCount == 1 && swatches.isReadable, "artist palette");
         foreach (string path in new[] { "Assets/Resources/WorldAtmosphere/WorldSparks.shader",
@@ -718,7 +760,7 @@ public static class PresentationRegressionCheck
 
         var hud = Object.FindFirstObjectByType<PlayerStateUI>();
         var fill = (Image)new SerializedObject(hud).FindProperty("hpSprite").objectReferenceValue;
-        // UI 키트(68334e74, UIKitApply.ApplyPlayerState)가 채움을 9분할 판 UIKit_HpFill로 바꾸고 액체 재질을 뺐다.
+        // UI 키트(68334e74) 뒤 PlayerStateUI.prefab의 채움은 9분할 판 UIKit_HpFill이고 액체 재질을 쓰지 않는다.
         Require(fill != null && fill.isActiveAndEnabled && fill.sprite != null && fill.sprite.name == "UIKit_HpFill",
             "player health fill uses the UI kit plate");
         var corners=new Vector3[4];
@@ -893,7 +935,7 @@ public static class PresentationRegressionCheck
             if (portal != null) Object.Destroy(portal.gameObject);
             if (loanedSummon)
             {
-                inventory.EquipMinion(activeSlot, null, 0);
+                inventory.EquipMinion(activeSlot, null);
             }
             foreach (int slot in borrowed) pouch.RemoveAt(slot);
         }
@@ -1072,17 +1114,6 @@ public static class PresentationRegressionCheck
         ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
     }
 
-    private static bool Overlaps(RectTransform first, RectTransform second, Camera camera)
-    {
-        Rect ScreenBounds(RectTransform rect)
-        {
-            var min = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.min));
-            var max = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.max));
-            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
-        }
-        return ScreenBounds(first).Overlaps(ScreenBounds(second));
-    }
-
     internal static void VerifyPixelLabel(TextMeshProUGUI label)
     {
         Require(UsesPixelGlyphs(label), $"{label.gameObject.scene.name} '{label.name}' uses pixel glyphs");
@@ -1120,6 +1151,167 @@ public static class PresentationRegressionCheck
         finally { Time.captureDeltaTime = originalStep; Object.Destroy(warning.gameObject); }
     }
 
+    // Phase 4 웨이브 0(X27-U0e): 걷기·대시 연기(AutoDestroyEffect: Walk_Smog_Effect·DashSmogEffect)의 생성 기준선.
+    // 웨이브 0은 기록만 하고, 연기를 풀링한 웨이브 1 레인이 이 줄을 Require로 바꾼다. 기기 부하와 무관한 개수만 센다.
+    // S = 새로 켜진 연기(처음 본 활성 인스턴스, 또는 꺼져 있다 다시 켜진 인스턴스 = 풀 재사용), I = 관찰한 서로 다른 인스턴스(시작 시 남아 있던 것 포함),
+    // N = 'Instantiate' 프로파일러 마커 호출 수(연기 외 생성도 포함), B = 발걸음 색 조회 100회의 GC.Alloc 샘플 수(footstepColorAllocs).
+    private static IEnumerator MeasureMovementDust(string scene)
+    {
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        Vector2 origin = player.transform.position;
+        var active = new System.Collections.Generic.Dictionary<int, bool>();
+        int spawns = 0;
+        void Scan(bool count)
+        {
+            foreach (var dust in Object.FindObjectsByType<AutoDestroyEffect>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                bool on = dust.gameObject.activeInHierarchy;
+                bool known = active.TryGetValue(dust.GetInstanceID(), out bool wasOn);
+                if (count && on && (!known || !wasOn)) spawns++;
+                active[dust.GetInstanceID()] = on;
+            }
+        }
+        var handles = new System.Collections.Generic.List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+        Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(handles);
+        var marker = handles.FirstOrDefault(h => Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name == "Instantiate");
+        // 링 버퍼: 검사 틱(EditorApplication.update) 사이에 프레임이 여러 개 지나가도 그 프레임들의 호출 수를 모두 더한다.
+        var recorder = marker.Valid ? new Unity.Profiling.ProfilerRecorder(marker, 256) : default;
+        long instantiates = 0;
+        int lastFrame = Time.frameCount;
+        void Sample()
+        {
+            if (!recorder.Valid) return;
+            int frames = Mathf.Min(Time.frameCount - lastFrame, recorder.Count);
+            for (int i = recorder.Count - frames; i < recorder.Count; i++) instantiates += recorder.GetSample(i).Count;
+            lastFrame = Time.frameCount;
+        }
+        float travel = 0;
+        var map = MapGenerator.Instance;
+        var room = map != null ? map.CurrentRoom : null;
+        bool leftRoom = false;
+        float step = Time.captureDeltaTime;
+        try
+        {
+            if (recorder.Valid && !recorder.IsRunning) recorder.Start();
+            Scan(false);
+            using var pad = new PlayerControlPlayModeCheck.VirtualInput(player);
+            // 게임 시간을 1/60초로 고정하고 프레임 번호로 창(360프레임)과 대시 시점을 정한다: 실시간으로 재면 편집기 부하·deltaTime 상한에 따라 생성 수가 달라진다.
+            Time.captureDeltaTime = 1f / 60;
+            int first = Time.frameCount, taps = 0;
+            Vector2 last = player.transform.position;
+            for (int f = 0; f < 360; f = Time.frameCount - first)
+            {
+                // 1초마다 D+S ↔ A+W를 번갈아 대각선으로 움직인다. 스폰 방(Room_Spawn)의 문은 네 변의 가운데에 있어,
+                // 대각선 왕복은 문 통로를 지나지 않고 옆 방으로 순간이동(문 연출·전투 시작)하지 않는다. 벽에 닿으면 모서리로 미끄러진다.
+                bool forth = f / 60 % 2 == 0;
+                var x = forth ? UnityEngine.InputSystem.Key.D : UnityEngine.InputSystem.Key.A;
+                var y = forth ? UnityEngine.InputSystem.Key.S : UnityEngine.InputSystem.Key.W;
+                // LeftShift 4번(90프레임부터 36프레임 간격): 한 틱 누르고 다음 틱에 뗀다. 배치 에디터가 가상 키보드를 초기화할 수 있어 매 틱 상태를 다시 넣는다.
+                bool tap = taps < 4 && f >= 90 + 36 * taps;
+                if (tap) { pad.Keys(x, y, UnityEngine.InputSystem.Key.LeftShift); taps++; }
+                else pad.Keys(x, y);
+                yield return null;
+                Scan(true);
+                Sample();
+                travel += Vector2.Distance(last, player.transform.position);
+                last = player.transform.position;
+            }
+            pad.Keys();
+            for (float end = Time.realtimeSinceStartup + 2f; player.IsDashing && Time.realtimeSinceStartup < end;) yield return null;
+        }
+        finally
+        {
+            Time.captureDeltaTime = step;
+            if (recorder.Valid) recorder.Dispose();
+            // TeleportTo는 몸만 되돌린다. 문을 지나 방이 바뀌었으면 문 연출·전투 상태가 남으므로 기준선을 무효로 적는다.
+            leftRoom = map != null && map.CurrentRoom != room;
+            player.TeleportTo(origin);
+        }
+        string allocs = "n/a";
+        if (scene == "BattleScene" && map != null)
+        {
+            // 에디터(Mono)의 GC.GetAllocatedBytesForCurrentThread는 8 KiB 확인 할당도 세지 못했다(웨이브 0 첫 실행 'unverified').
+            // 그래서 바이트 대신 GC.Alloc 샘플 수(PlaytestRegressionCheck.GcAllocs)를 세고, 확인 할당을 못 세면 0을 '할당 없음'으로 읽지 않는다.
+            if (PlaytestRegressionCheck.GcAllocs(() => GC.KeepAlive(new byte[64])) <= 0) allocs = "unverified";
+            else
+            {
+                Vector3 at = player.transform.position;
+                map.FootstepColor(at); // 첫 호출의 캐시·JIT 할당은 뺀다.
+                allocs = PlaytestRegressionCheck.GcAllocs(() => { for (int i = 0; i < 100; i++) map.FootstepColor(at); }).ToString();
+            }
+        }
+        Debug.Log($"[Performance] movement dust {scene}: spawns={spawns} instances={active.Count} " +
+            $"instantiate={(marker.Valid ? instantiates.ToString() : "missing")} footstepColorAllocs={allocs} travel={travel:0.0}" +
+            (leftRoom ? " invalid: left room" : ""));
+    }
+
+    // Phase 4 웨이브 0(X27-U8/X24-6 관문): 모든 방을 방문한 시드 907 층에서 방마다 미니맵을 다시 그리는 비용.
+    // 문 이동과 같은 경로(MapGenerator.UpdateMiniMapCameraFocus = SetCurrentRoom + RefreshMap)를 밟되, 에디터 Debug.Log 비용이
+    // 섞이지 않게 RefreshMap만 잰다. 생성·제거 수는 활성 하위 오브젝트 집합의 차이라 부하와 무관하다(Destroy는 프레임 끝이라 개수로는 못 센다).
+    private static IEnumerator MeasureMiniMapRefresh()
+    {
+        var map = MapGenerator.Instance;
+        var minimap = UIBasedMiniMap.Instance;
+        if (map == null || minimap == null)
+        {
+            Debug.Log("[Performance] minimap refresh: skipped (MapGenerator 또는 UIBasedMiniMap 없음)");
+            yield break;
+        }
+        var settings = new SerializedObject(minimap);
+        var containers = new[] { "hudMapContainer", "fullMapContainer" }
+            .Select(name => settings.FindProperty(name).objectReferenceValue as RectTransform).Where(c => c != null).ToArray();
+        System.Collections.Generic.HashSet<int> Live() => new(containers
+            .SelectMany(c => c.GetComponentsInChildren<Transform>(false).Where(t => t != c)).Select(t => t.gameObject.GetInstanceID()));
+        var current = map.CurrentRoom;
+        var rooms = map.AllRooms.Where(r => r != null).ToList();
+        // 방문 표시는 UIBasedMiniMap에 공개 경로가 없어 RoomInstance의 공개 칸을 쓰고, 끝나면 되돌린다.
+        var visited = rooms.ToDictionary(r => r, r => r.hasBeenVisited);
+        // SetCurrentRoom은 들어가 본 적 없는 방에도 AmbientBirdFlock을 붙인다(Visit). 검사 뒤 월드가 검사 없는 실행과 같도록 새로 붙은 무리는 지운다.
+        var hadFlock = rooms.Where(r => r.TryGetComponent<AmbientBirdFlock>(out _)).ToHashSet();
+        var ms = new System.Collections.Generic.List<double>();
+        int created = 0, destroyed = 0;
+        try
+        {
+            foreach (var room in rooms) room.hasBeenVisited = true;
+            // 버리는 한 번: 모든 방을 처음 그리는 JIT·캐시 비용이 첫 방의 시간(최댓값 = 관문 수치)에 섞이지 않게 한다.
+            minimap.RefreshMap();
+            yield return null;
+            foreach (var room in rooms)
+            {
+                map.SetCurrentRoom(room);
+                var before = Live();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                minimap.RefreshMap();
+                watch.Stop();
+                ms.Add(watch.Elapsed.TotalMilliseconds);
+                var after = Live();
+                created += after.Count(id => !before.Contains(id));
+                destroyed += before.Count(id => !after.Contains(id));
+                yield return null; // 지운 방 UI가 실제로 사라진 뒤 다음 방을 잰다.
+            }
+        }
+        finally
+        {
+            foreach (var pair in visited) if (pair.Key != null) pair.Key.hasBeenVisited = pair.Value;
+            if (current != null) map.UpdateMiniMapCameraFocus(current);
+            foreach (var room in rooms)
+            {
+                if (room == null || hadFlock.Contains(room) || !room.TryGetComponent<AmbientBirdFlock>(out var flock)) continue;
+                Object.Destroy(flock);
+                // 무리 그림은 방의 자식으로 따로 만든다(AmbientBirdFlock의 group 이름).
+                var birds = room.transform.Find("Dusk finch flock");
+                if (birds != null) Object.Destroy(birds.gameObject);
+            }
+        }
+        if (ms.Count == 0) { Debug.Log("[Performance] minimap refresh: rooms=0"); yield break; }
+        ms.Sort();
+        bool battle = GameManager.Instance.PLAYERCONTROLLER.GetPlayerState() == PlayerStates.Battle;
+        // 관문은 p90으로 판단한다: 최댓값은 편집기 GC 한 번에도 튄다.
+        Debug.Log($"[Performance] minimap refresh: rooms={ms.Count} median={ms[ms.Count / 2]:0.00}ms " +
+            $"p90={ms[Mathf.Min(ms.Count - 1, (int)(ms.Count * .9f))]:0.00}ms max={ms[^1]:0.00}ms " +
+            $"created={(float)created / ms.Count:0.0} destroyed={(float)destroyed / ms.Count:0.0} per refresh (hud={(battle ? "battle" : "overview")})");
+    }
+
     private static void SetBattleSeed(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != "BattleScene") return;
@@ -1149,6 +1341,9 @@ public static class PresentationRegressionCheck
         var brain = camera.GetComponent<CinemachineBrain>();
         var settings = CameraSettingsSO.Instance;
         var authoredStep = settings.cameraMotion;
+        // 이동 단계만 본다: 방 카메라 범위는 화면보다 작은 방(스폰 방 14×13.5)에서 카메라를 가운데에 고정해 움직이지 않는다.
+        bool authoredBounds = settings.roomBoundsEnabled;
+        settings.roomBoundsEnabled = false;
         bool sawFractional = false;
         try {
         for (int step = 0; step < 15; step++)
@@ -1163,7 +1358,7 @@ public static class PresentationRegressionCheck
             Require((step < 8 || IsWhole(cell.x) && IsWhole(cell.y)) && Mathf.Abs(adjacent.x - cell.x - 16f) < .01f,
                 scene + " tile alignment during camera movement");
         }
-        } finally { settings.cameraMotion = authoredStep; }
+        } finally { settings.cameraMotion = authoredStep; settings.roomBoundsEnabled = authoredBounds; }
         Require(sawFractional, scene + " continuous camera preserves fractional positions");
         Require((initialCamera - camera.transform.position).sqrMagnitude > .002f, scene + " camera followed the player");
     }
@@ -1172,7 +1367,8 @@ public static class PresentationRegressionCheck
     {
         var target = GameObject.Find("Enemy Scarecrow");
         Require(target != null, "Village scarecrow");
-        var anchor = target.GetComponentInChildren<FloatingTextSpawner>().FloatPoint;
+        var spawner = target.GetComponentInChildren<FloatingTextSpawner>();
+        var anchor = spawner.FloatPoint;
         var player = GameManager.Instance.PLAYERCONTROLLER;
         player.transform.position = target.transform.position + Vector3.left * 2f;
         for (int frame = 0; frame < 12; frame++) yield return null;
@@ -1206,7 +1402,10 @@ public static class PresentationRegressionCheck
         target.GetComponentInChildren<CharacterHealth>().TakeDamage(new DamageInfo(15, DamageType.Physical, player.gameObject));
         var actual = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).First(text => !previous.Contains(text));
         var normal = actual.GetComponent<TextMeshProUGUI>();
-        var expected = camera.WorldToScreenPoint(anchor.position);
+        // 피해 숫자는 DamagePoint(fallFromCenter면 몸 그림 중심, 아니면 머리 위 FloatPoint)에서 시작한다.
+        var expected = camera.WorldToScreenPoint(spawner.DamagePoint);
+        if (FloatingTextManager.Instance.DamageFallsFromCenter)
+            Require(((Vector2)(spawner.DamagePoint - scarecrowSort.Renderer.bounds.center)).sqrMagnitude < 1e-4f, "damage anchor is the scarecrow body centre");
         var displayed = PixelViewport.CanvasToGamePoint(normal.canvas, actual.transform.position);
         Require(normal.enabled && !normal.raycastTarget && Mathf.Abs(displayed.x - expected.x) < 17f &&
             Mathf.Abs(displayed.y - expected.y) < 1.1f, "Damage number starts at the damage anchor");
@@ -1215,7 +1414,8 @@ public static class PresentationRegressionCheck
         object criticalBonus = new object();
         bool resolvedCritical = false;
         var health = target.GetComponentInChildren<CharacterHealth>();
-        void OnDamage(int amount, DamageType type, string label, bool crit) => resolvedCritical |= crit;
+        var kinds = new System.Collections.Generic.List<DamagePopupKind>();
+        void OnDamage(int amount, DamageType type, DamagePopupKind kind, bool crit) { resolvedCritical |= crit; kinds.Add(kind); }
         health.TakeDamageEvent += OnDamage;
         player.Stat.Mods.AddFlat(criticalBonus, StatType.CritChance, 101);
         try
@@ -1230,7 +1430,23 @@ public static class PresentationRegressionCheck
         Require(resolvedCritical, "scarecrow resolved a critical strike");
         var critical = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None)
             .Single(text => !previous.Contains(text)).GetComponent<TextMeshProUGUI>();
+        // X26-3: 팝업 종류는 판정(회피·보호막·연타)이 정한다. 예전엔 출처 이름(popupText)이 'Shield' 면 보호막 색·스타일로 그려졌다.
+        previous.Add(critical.GetComponent<TextFloating>());
+        kinds.Clear();
+        health.TakeDamageEvent += OnDamage;
+        try { health.TakeDamage(new DamageInfo(27, DamageType.Physical, player.gameObject, 1f, "Shield")); }
+        finally { health.TakeDamageEvent -= OnDamage; }
+        var named = Object.FindObjectsByType<TextFloating>(FindObjectsSortMode.None).Where(text => !previous.Contains(text))
+            .Select(text => text.GetComponent<TextMeshProUGUI>()).ToArray();
+        Require(kinds.SequenceEqual(new[] { DamagePopupKind.Hit }) && named.Length == 1,
+            $"a hit whose source name is 'Shield' still shows a Hit number ({string.Join(",", kinds)}, {named.Length} labels)");
+        // 종류 → 색 연결(ShowDamageText)도 본다: 이름만 'Shield' 인 타격이 보호막 색으로 칠해지면 옛 버그가 그리기 쪽에 남은 것이다.
+        var palette = new UnityEditor.SerializedObject(spawner).FindProperty("colorConfig").objectReferenceValue as StatusEffectPalette;
+        Color shieldColor = palette != null ? palette.shieldColor : Color.grey;
+        Require(named[0].color != shieldColor, $"a hit whose source name is 'Shield' is not drawn in the shield colour ({named[0].color})");
+        previous.Add(named[0].GetComponent<TextFloating>());
         var criticalPoint = PixelViewport.CanvasToGamePoint(critical.canvas, critical.transform.position);
+        expected = camera.WorldToScreenPoint(spawner.DamagePoint);
         Require(Mathf.Abs(criticalPoint.x - expected.x) < 17f && Mathf.Abs(criticalPoint.y - expected.y) < 1.1f,
             "critical damage uses the struck target's anchor");
         for (int frame = 0; frame < 12; frame++)
@@ -1250,6 +1466,54 @@ public static class PresentationRegressionCheck
         }
         var burstCheck = VerifyCombatTextBurst(camera, anchor);
         while (burstCheck.MoveNext()) yield return burstCheck.Current;
+    }
+
+    // 역병 운반자(ItemReactiveSpreadEffect)는 교대 진입 일격도 소환수 타격으로 센다. 일격에는 minionSource 가 없고 triggersReaction 만 있다.
+    private static IEnumerator VerifyEntryStrikeSpread()
+    {
+        var scarecrow = GameObject.Find("Enemy Scarecrow");
+        var pouch = ItemPouch.Instance;
+        var dodge = GameManager.Instance.PLAYERCONTROLLER.GetComponent<MeleeDodgeController>();
+        Require(scarecrow != null && pouch != null && dodge != null, "Village scarecrow, item pouch and summon strike");
+        var target = scarecrow.GetComponentInChildren<CharacterStatus>();
+        var health = scarecrow.GetComponentInChildren<CharacterHealth>();
+        var plague = ScriptableObject.CreateInstance<ItemSO>();
+        plague.effects.Add(new ItemReactiveSpreadEffect { chance = 1f, radius = 6f, stacks = 1 });
+        var incoming = ScriptableObject.CreateInstance<MainMinionDataSO>();
+        incoming.entryStrike.causesHitstun = false;
+        var neighbour = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemy/Enemy Scarecrow.prefab"),
+            scarecrow.transform.position + Vector3.right * 4f, Quaternion.identity);
+        var other = neighbour.GetComponentInChildren<CharacterStatus>();
+        int slot = -1;
+        bool spread = false;
+        // Read after ItemReactionDriver, which subscribed first, handles the same strike.
+        void OnHit(CharacterHealth struck, CharacterStat attacker, DamageInfo info, bool critical)
+        {
+            if (info.triggersReaction && struck == health) spread |= other.HasStatus(StatusType.Vulnerable);
+        }
+        try
+        {
+            for (int frame = 0; frame < 4; frame++) yield return null;
+            slot = pouch.FirstEmptySlot();
+            if (slot < 0) slot = pouch.SlotCount;
+            Require(pouch.TryAdd(plague) && CharacterStatus.ActiveEnemies.Contains(other) &&
+                !other.HasStatus(StatusType.Vulnerable), "a second scarecrow stands clean beside the plague item");
+            target.ApplyStatus(StatusType.Vulnerable);
+            DamageEventBus.OnAttackHitResolved += OnHit;
+            Require(dodge.CastSummonEntryStrike(incoming, target.transform.position), "entry strike casts on the scarecrow");
+            float until = Time.realtimeSinceStartup + 1f;
+            while (!spread && Time.realtimeSinceStartup < until) yield return null;
+            Require(spread, "swap entry strike spreads a carried reactive status to nearby enemies (plague item)");
+        }
+        finally
+        {
+            DamageEventBus.OnAttackHitResolved -= OnHit;
+            pouch.RemoveAt(slot);
+            target.RemoveStatus(StatusType.Vulnerable);
+            Object.Destroy(neighbour);
+            Object.Destroy(plague);
+            Object.Destroy(incoming);
+        }
     }
 
     private static IEnumerator VerifyCombatTextBurst(Camera camera, Transform anchor)
@@ -1356,12 +1620,118 @@ public static class PresentationRegressionCheck
         }
     }
 
+    // 창 수명(X24-9·7·19): 열림/닫힘 소리 이벤트는 창이 실제로 열리고 닫힐 때만 나가고, 꺼지는 대화 UI는 남은 콜백(NPC 창 열기)을 버리며,
+    // 흔들리다 꺼진 상점 카드는 다시 켜질 때 제자리다. 마을 안내 NPC의 창은 VillageScene의 ShopUI 패널이다.
+    private static IEnumerator VerifyUiLifetime()
+    {
+        var mgr = UIPopUpManager.Instance;
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        // 마을 안내 NPC는 씬에서 꺼진 채 저장돼 있다(마을 DATA가 보이게 할 때만 켜진다). 검사 동안만 켠다.
+        var guide = Object.FindObjectsByType<NPCBase>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single(npc => npc.WorkshopId == "village-guide");
+        var actor = guide.WorkshopActor != null ? guide.WorkshopActor.gameObject : guide.gameObject;
+        bool actorWasActive = actor.activeSelf;
+        actor.SetActive(true);
+        var popup = guide.GetComponent<PopupSystem>();
+        Require(mgr != null && popup != null && popup.Panel != null, "the village guide NPC has its popup window");
+        string key = guide.displayName;   // NPCBase의 표시 이름이 UI 소리 키다
+        int opens = 0, closes = 0;
+        Action<string> opened = ui => { if (ui == key) opens++; };
+        Action<string> closed = ui => { if (ui == key) closes++; };
+        var errors = new System.Collections.Generic.List<string>();
+        Application.LogCallback log = (message, _, type) => { if (type is LogType.Error or LogType.Exception) errors.Add(message); };
+        var dialogue = DialogueUI.Instance;
+        string greeting = guide.WorkshopGreeting;
+        UIEventBus.OnUIOpen += opened;
+        UIEventBus.OnUIClose += closed;
+        Application.logMessageReceived += log;
+        try
+        {
+            // (a) 옵션이 거절한 창은 열림 소리를 내지 않는다.
+            Require(mgr.OpenOption(), "the option token opens");
+            popup.ShowPopup();
+            Require(!popup.IsOpen && opens == 0, $"a popup the option screen rejects sends no open event (opens {opens})");
+            mgr.CloseOption();
+            // (b) 매니저가 대신 닫아도(ESC) 닫힘 이벤트가 한 번 나간다.
+            popup.ShowPopup();
+            Require(popup.IsOpen && opens == 1, $"the NPC window opens with one open event (opens {opens})");
+            Require(mgr.CloseTopByEscape() && !popup.IsOpen && closes == 1, $"Esc closes the NPC window with one close event (closes {closes})");
+            for (float end = Time.realtimeSinceStartup + 1f; popup.Panel.activeSelf && Time.realtimeSinceStartup < end;) yield return null;
+
+            // (c) 대화 UI가 꺼지면(씬 내리기) 인사말 뒤의 NPC 창 열기를 부르지 않는다. 부르면 사라지는 씬 위에 창이 뜬다.
+            Require(dialogue != null, "the village dialogue UI");
+            var dialoguePanel = (GameObject)VerifyKit.Field(typeof(DialogueUI), "panel").GetValue(dialogue);
+            guide.WorkshopGreeting = "검사 인사말";
+            Require(guide.InteractWithGreeting(player.gameObject) && dialogue.IsPlaying, "the greeting dialogue starts");
+            yield return null;
+            dialogue.gameObject.SetActive(false);
+            Require(!dialogue.IsPlaying && !popup.IsOpen && !mgr.IsOpen(popup.Panel) && opens == 1,
+                $"tearing the dialogue UI down drops its pending NPC callback (popup {popup.IsOpen}, opens {opens})");
+            Require(!mgr.IsOpen(dialoguePanel), "the torn-down dialogue panel leaves the popup stack");
+            Require(!errors.Any(e => e.Contains("already being activated")),
+                "dialogue teardown changes no hierarchy mid-deactivation: " + string.Join(" | ", errors));
+            dialogue.gameObject.SetActive(true);
+            yield return null;
+            yield return null;
+            var owners = (PlayerController.InputBlockOwner)VerifyKit.Field(typeof(PlayerController), "_inputBlockOwners").GetValue(player);
+            Require(!dialoguePanel.activeSelf && (owners & PlayerController.InputBlockOwner.Dialogue) == 0,
+                $"the re-enabled dialogue UI starts hidden and releases its input block ({owners})");
+        }
+        finally
+        {
+            UIEventBus.OnUIOpen -= opened;
+            UIEventBus.OnUIClose -= closed;
+            Application.logMessageReceived -= log;
+            guide.WorkshopGreeting = greeting;
+            if (mgr.IsOptionOpen) mgr.CloseOption();
+            if (dialogue != null)
+            {
+                if (!dialogue.gameObject.activeSelf) dialogue.gameObject.SetActive(true);
+                dialogue.StopDialogue();
+            }
+            popup.HidePopup();
+            actor.SetActive(actorWasActive);
+        }
+        Debug.Log("[UiLifetime] PASS NPC popup events, dialogue teardown");
+
+        // (d) 구매 실패 흔들림 중에 상점이 닫혀도(카드 비활성) 다시 열 때 카드 내용이 제자리다(X24-19).
+        var template = Resources.Load<ShopPopupUI>("UI/ShopPopupUI").GetComponentInChildren<ShopPopupSlot>(true);
+        var host = new GameObject("Shop slot lifetime", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            var slot = Object.Instantiate(template, host.transform);
+            slot.gameObject.SetActive(true);
+            var content = (RectTransform)((CanvasGroup)VerifyKit.Field(typeof(ShopPopupSlot), "canvasGroup").GetValue(slot)).transform;
+            // 흔들기 코루틴의 첫 걸음은 StartCoroutine 안에서 바로 돈다. 프레임을 기다리면 느린 배치 프레임에 0.25초가 끝날 수 있다.
+            slot.PlayFail();
+            Require(content.anchoredPosition != Vector2.zero, "a failed purchase shakes the card content");
+            slot.gameObject.SetActive(false);
+            slot.gameObject.SetActive(true);
+            Require(content.anchoredPosition == Vector2.zero, $"a card disabled mid-shake comes back in place ({content.anchoredPosition})");
+        }
+        finally { Object.Destroy(host); }
+        Debug.Log("[UiLifetime] PASS shop card shake reset");
+    }
+
     private static IEnumerator VerifyCompanionChoices(Camera camera)
     {
+        // 'Reward' 닫힘 이벤트는 창이 실제로 닫힐 때 한 번만 나간다(X24-10). 예전에는 Awake의 Hide와 겹친 Hide마다 UI 소리·재생 기록에 가짜 닫힘이 갔다.
+        // 검사가 실패하면 실행 전체가 끝나므로 구독 해제는 아래 finally 하나로 충분하다.
+        int rewardOpens = 0, rewardCloses = 0;
+        Action<string> rewardOpened = ui => { if (ui == "Reward") rewardOpens++; };
+        Action<string> rewardClosed = ui => { if (ui == "Reward") rewardCloses++; };
+        UIEventBus.OnUIOpen += rewardOpened;
+        UIEventBus.OnUIClose += rewardClosed;
         var npc = Object.FindFirstObjectByType<MinionSelectNPC>();
         Require(npc != null && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject), "village companion selector opens");
+        Require(rewardOpens == 1 && rewardCloses == 0, $"opening the picker (and its first Awake) sends one open and no close ({rewardOpens}/{rewardCloses})");
         var picker = Object.FindFirstObjectByType<RewardSelectionUI>();
+        var choiceFocus = VerifyChoiceFocus(picker);
+        while (choiceFocus.MoveNext()) yield return choiceFocus.Current;
         var before = LocalizationSettings.SelectedLocale;
+        // 이 검사는 카드 선택·교체로 소환수 두 칸을 바꾼다. 뒤 검사가 바뀐 장착에 기대지 않게 finally에서 되돌린다.
+        var inventory = InventoryManager.Instance;
+        var savedSlots = new MainMinionDataSO[InventoryManager.SLOT_COUNT];
+        for (int i = 0; i < savedSlots.Length; i++) savedSlots[i] = inventory.GetSummonAt(i);
         try
         {
             foreach (var language in new[] { "ko", "en" })
@@ -1374,8 +1744,16 @@ public static class PresentationRegressionCheck
                 var cards = picker.GetComponentsInChildren<RewardCard>();
                 // UI 키트(68334e74)가 선택 창의 머리글(heading)과 건너뛰기 판(RewardSkipSurface)을 뺐다. 카드 수와 글자만 본다.
                 Require(cards.Length == 3, language + " three village choices");
-                Require(labels.Any(l => l.text.Contains(language == "ko" ? "돌진 인형" : "Dash Doll")) &&
-                    labels.Any(l => l.text.Contains(language == "ko" ? "회전 난타" : "Spinning Flurry")), "localized names and skill text");
+                // 기대 문구는 카드가 받은 후보 데이터(이름·설명 첫 줄의 스킬 이름)를 지금 언어로 읽어 만든다. 콘텐츠 이름을 바꿔도 깨지지 않는다.
+                foreach (var candidate in Candidates(picker))
+                {
+                    var data = candidate.displayData;
+                    string name = data.localizedItemName != null && !data.localizedItemName.IsEmpty ? data.localizedItemName.GetLocalizedString() : data.itemName;
+                    string body = data.localizedDescription != null && !data.localizedDescription.IsEmpty ? data.localizedDescription.GetLocalizedString() : data.description;
+                    string skill = Plain(body.Split('\n')[0]);
+                    Require(labels.Any(l => Plain(l.text).Contains(name)) && labels.Any(l => Plain(l.text).Contains(skill)),
+                        $"{language} localized name '{name}' and skill text '{skill}'");
+                }
                 foreach (var label in labels) VerifyPixelLabel(label);
                 foreach (var card in cards)
                 {
@@ -1393,13 +1771,16 @@ public static class PresentationRegressionCheck
                     skipCaption.preferredWidth <= skipCaption.rectTransform.rect.width, language + " Skip caption fits before its icon");
                 SaveFrame(camera.targetTexture, "CompanionChoice-" + language);
             }
+            var keywordHover = VerifyRewardKeywordHover(picker);
+            try { while (keywordHover.MoveNext()) yield return keywordHover.Current; }
+            finally { (keywordHover as IDisposable)?.Dispose(); }
             var skip = picker.GetComponentsInChildren<Button>().First(b => b.name == "Skip Button");
             if (UiResolutionCheck.Enabled)
             {
                 var sizes = UiResolutionCheck.Verify("Companions", picker.GetComponent<RectTransform>(), skip);
                 while (sizes.MoveNext()) yield return sizes.Current;
             }
-            var focus = EventSystem.current.currentSelectedGameObject.GetComponent<Button>();
+            var focus = ChoiceButtons(picker)[0];
             Require(focus.FindSelectableOnRight() != null && focus.FindSelectableOnDown() == skip && skip.FindSelectableOnUp() != null,
                 "card navigation stays inside the choice panel");
             var pointer = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(camera, skip.transform.position) };
@@ -1414,11 +1795,25 @@ public static class PresentationRegressionCheck
             for (float end = Time.realtimeSinceStartup + 1f; skip.gameObject.activeInHierarchy && Time.realtimeSinceStartup < end;) yield return null;
             Require(!skip.gameObject.activeInHierarchy && npc.Interact(GameManager.Instance.PLAYERCONTROLLER.gameObject),
                 "keyboard Skip closes the picker and permits reopening");
-            var cardButton = picker.GetComponentsInChildren<RewardCard>()[2].GetComponent<Button>();
-            ExecuteEvents.Execute(cardButton.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
-            Require(InventoryManager.Instance.MainSummon != null && InventoryManager.Instance.MainSummon.minionName == "전사", "submit equips the selected companion");
+            var thirdCard = picker.GetComponentsInChildren<RewardCard>()[2];
+            var chosen = (MainMinionDataSO)Candidates(picker)[(int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(thirdCard)].rawData;
+            // 마을 선택은 고른 칸을 활성으로 하고 강화를 0부터 다시 시작하며, 갱신 알림은 한 번만 낸다(X17-17).
+            // 활성 소환수를 먼저 강화해 두면 같은 소환수를 다시 고른 경우에도 초기화를 확인할 수 있다.
+            // 활성 칸이 비어 있으면 강화가 아무것도 하지 않아 초기화를 보지 못한다. 고를 소환수를 먼저 활성 칸에 둔다.
+            if (inventory.MainSummon == null) inventory.EquipMinion(inventory.ActiveSummonSlot, chosen);
+            Require(inventory.EnhanceMainSummon(), $"the active summon enhances before the village pick ({inventory.MainSummon?.minionName})");
+            int notifies = 0;
+            System.Action countNotify = () => notifies++;
+            inventory.OnMinionUpdated += countNotify;
+            try { ExecuteEvents.Execute(thirdCard.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); }
+            finally { inventory.OnMinionUpdated -= countNotify; }
+            Require(chosen != null && inventory.MainSummon == chosen, "submit equips the selected companion");
+            Require(inventory.MainSummonEnhanceLevel == 0 && notifies == 1,
+                $"the village pick restarts enhance on the active slot and notifies once (enhance {inventory.MainSummonEnhanceLevel}, notifies {notifies})");
+            Require(rewardOpens == 3 && rewardCloses == 3, $"two skips and a pick close the picker once each ({rewardOpens}/{rewardCloses})");
             var template = AssetDatabase.LoadAssetAtPath<RewardSelectionUI>("Assets/Prefabs/UI/Reward Selection/EquipmentUpgradeSelectionUI.prefab");
             var shop = Object.Instantiate(template, picker.transform.parent, false);
+            Require(rewardCloses == 3, $"a fresh selection window's Awake sends no close ({rewardCloses})");
             try
             {
                 var entry = new RewardCandidate { displayData = new GrowthItemData { itemName = "Upgrade",
@@ -1444,8 +1839,9 @@ public static class PresentationRegressionCheck
                 var point = PixelViewport.CanvasToGamePoint(canvas, only.transform.position);
                 Require(Mathf.Abs(point.x-320) <= 1, "single regular reward is centered");
             }
-            finally { shop.Hide(); Object.Destroy(shop.gameObject); }
-            var inventory = InventoryManager.Instance;
+            finally { shop.Hide(); shop.Hide(); Object.Destroy(shop.gameObject); }
+            // finally의 첫 Hide가 열린 창을 닫고(5번째 닫힘) 두 번째 Hide는 이미 닫힌 창이라 닫힘 이벤트를 내지 않는다.
+            Require(rewardOpens == 5 && rewardCloses == 5, $"a repeated Hide on a closed window sends no second close ({rewardOpens}/{rewardCloses})");
             LocalizationSettings.SelectedLocale = LocalizationSettings.AvailableLocales.Locales.First(l => l.Identifier.Code == "ko");
             var mage = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/IceMage Minion.asset");
             var doll = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/DashDoll Minion.asset");
@@ -1477,8 +1873,135 @@ public static class PresentationRegressionCheck
             swap.Select(MainMinionSelectionAction.ActionKind.Replace);
             Require(!swap.IsOpen && inventory.GetSummonAt(slot) == doll, "replacement equips the chosen slot");
         }
-        finally { LocalizationSettings.SelectedLocale = before; }
+        finally
+        {
+            UIEventBus.OnUIOpen -= rewardOpened;
+            UIEventBus.OnUIClose -= rewardClosed;
+            LocalizationSettings.SelectedLocale = before;
+            // 같은 계열 중복 장착은 거부되므로 두 칸을 먼저 비우고 되돌린다.
+            for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, null);
+            for (int i = 0; i < savedSlots.Length; i++) inventory.EquipMinion(i, savedSlots[i]);
+        }
     }
+
+    // 고르기 창의 강조는 EventSystem 선택 하나다(ChoiceFocus). 열자마자는 창이 선택을 쥐어 카드가 강조되지 않고,
+    // 가상 키보드의 첫 방향키가 실제 입력 모듈(InputSystemUIInputModule의 Navigate)을 거쳐 첫 카드를 고르며,
+    // 둘째 카드에 마우스를 올리면 그 카드가 선택이 되고 떠나면 창으로 돌아간다. 열린 직후 같은 프레임에 불러야 한다.
+    private static IEnumerator VerifyChoiceFocus(RewardSelectionUI picker)
+    {
+        var events = EventSystem.current;
+        var buttons = ChoiceButtons(picker);
+        Require(buttons.Length >= 2, $"the picker shows at least two cards ({buttons.Length})");
+        bool Resting() => events.currentSelectedGameObject != null && events.currentSelectedGameObject.GetComponent<ChoiceFocus>() != null;
+        Require(Resting(), $"opening the picker highlights no card (selected '{(events.currentSelectedGameObject != null ? events.currentSelectedGameObject.name : "none")}')");
+        using (var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER))
+        {
+            // 한 프레임만 누른다. 누른 채 두면 반복 지연 뒤 다음 카드로 넘어간다.
+            pad.Keys(UnityEngine.InputSystem.Key.RightArrow);
+            yield return null;
+            pad.Keys();
+            yield return null;
+        }
+        Require(events.currentSelectedGameObject == buttons[0].gameObject,
+            $"the first arrow press selects the first card (selected '{(events.currentSelectedGameObject != null ? events.currentSelectedGameObject.name : "none")}')");
+        var pointer = new PointerEventData(events);
+        ExecuteEvents.Execute(buttons[1].gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        Require(events.currentSelectedGameObject == buttons[1].gameObject, "hovering the second card makes it the only selection");
+        ExecuteEvents.Execute(buttons[1].gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        Require(Resting(), "leaving the card returns the selection to the picker, leaving no stale highlight");
+        Debug.Log("[Presentation] PASS reward choice focus: none on open, arrow selects the first card, hover moves the one selection");
+    }
+
+    // X24-13: 보상 카드 설명의 키워드 호버는 설명 글자의 KeywordTooltipController 한 길이다. 가상 마우스로 실제 입력 모듈
+    // (InputSystemUIInputModule → ViewportPointProcessor → 레이캐스트)을 거쳐 링크 위에서 툴팁이 뜨고, 스크롤로 뷰포트 밖에
+    // 나간 링크는 RectMask2D가 레이캐스트에서 빼며, 설명 글자 위 클릭·휠은 여전히 카드 버튼·스크롤로 올라가는지 본다.
+    private static IEnumerator VerifyRewardKeywordHover(RewardSelectionUI picker)
+    {
+        var card = picker.GetComponentsInChildren<RewardCard>()[0];
+        int index = (int)VerifyKit.Field(typeof(RewardCard), "_myIndex").GetValue(card);
+        var dictionary = (AstroNuts.Localization.KeywordDictionary)VerifyKit.Field(typeof(RewardCard), "keywordDictionary").GetValue(card);
+        var entry = dictionary.entries.First(e => e != null && !string.IsNullOrEmpty(e.id) && e.displayName != null && !e.displayName.IsEmpty);
+        string word = entry.displayName.GetLocalizedString();
+        var tooltip = CommonTooltipUI.Instance;
+        Require(tooltip != null, "village has the shared tooltip");
+        var panel = (RectTransform)VerifyKit.Field(typeof(CommonTooltipUI), "tooltipPanel").GetValue(tooltip);
+        var title = (TMP_Text)VerifyKit.Field(typeof(CommonTooltipUI), "titleText").GetValue(tooltip);
+        var scroll = card.GetComponentInChildren<ScrollRect>();
+        var viewport = scroll.viewport;
+        var body = scroll.content.GetComponent<TextMeshProUGUI>();
+        var keyword = body.GetComponent<AstroNuts.UI.KeywordTooltipController>();
+        Require(keyword != null && body.raycastTarget, "reward description hovers through its KeywordTooltipController");
+        // 첫 줄에 키워드, 아래로 긴 글: 스크롤로 키워드를 뷰포트 밖으로 올릴 수 있게 한다.
+        card.Setup(new RewardCandidate { displayData = new GrowthItemData { itemName = "Keyword",
+            description = word + "\n" + string.Join("\n", Enumerable.Repeat("line", 30)) } }, index);
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        Vector3 LinkWorld()
+        {
+            body.ForceMeshUpdate();
+            Require(body.textInfo.linkCount > 0, $"reward description links '{word}': {body.text}");
+            var link = body.textInfo.linkInfo[0];
+            var first = body.textInfo.characterInfo[link.linkTextfirstCharacterIndex];
+            var last = body.textInfo.characterInfo[link.linkTextfirstCharacterIndex + link.linkTextLength - 1];
+            return body.transform.TransformPoint((first.bottomLeft + last.topRight) * .5f);
+        }
+        Vector2 Physical(Vector3 world) => PixelViewport.GameToScreenPoint(PixelViewport.CanvasToGamePoint(body.canvas, world),
+            PixelViewport.CalculateDisplayRect(Screen.width, Screen.height));
+        using var pad = new PlayerControlPlayModeCheck.VirtualInput(GameManager.Instance.PLAYERCONTROLLER);
+        void Move(Vector2 point) { pad.pointer = point; pad.Left(false); }
+        try
+        {
+            Move(Physical(LinkWorld()));
+            yield return null; yield return null;
+            for (float end = Time.realtimeSinceStartup + .5f; Plain(title.text) != word && Time.realtimeSinceStartup < end;) yield return null;
+            Require(tooltip.IsShownBy(keyword) && Plain(title.text) == word,
+                $"hovering '{word}' in a reward description shows its keyword tooltip (title '{title.text}')");
+            if (UiResolutionCheck.Enabled)
+            {
+                var sizes = UiResolutionCheck.VerifyTooltipHover("Reward keyword", keyword, () => Physical(LinkWorld()), Move);
+                while (sizes.MoveNext()) yield return sizes.Current;
+            }
+            // 링크 중심을 뷰포트 위 가장자리보다 6 논리 px 위로 올린다. 그 자리는 카드 안이지만 마스크 밖이다.
+            scroll.StopMovement();
+            float lift = viewport.rect.yMax - viewport.InverseTransformPoint(LinkWorld()).y + 6f / PixelViewport.CanvasPixelsPerUnit(body.canvas, viewport);
+            scroll.content.anchoredPosition += new Vector2(0, lift);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Require(viewport.InverseTransformPoint(LinkWorld()).y > viewport.rect.yMax, "the description scrolls its keyword above the viewport");
+            Move(Physical(LinkWorld()));
+            yield return null; yield return null;
+            Require(!UIOpenMotion.IsShown(panel.gameObject), "a keyword scrolled out of the viewport shows no tooltip");
+            var inside = PixelViewport.PointerForCanvas(body.canvas, Physical(viewport.TransformPoint(viewport.rect.center)));
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = inside }, hits);
+            Require(hits.Count > 0 && hits[0].gameObject == body.gameObject,
+                $"the description text takes the pointer inside its viewport, got [{string.Join(", ", hits.Select(h => h.gameObject.name))}]");
+            Require(ExecuteEvents.GetEventHandler<IPointerClickHandler>(body.gameObject) == card.gameObject &&
+                ExecuteEvents.GetEventHandler<IScrollHandler>(body.gameObject) == scroll.gameObject,
+                "a click over the description still picks the card and the wheel still scrolls it");
+            Debug.Log($"[Presentation] PASS reward keyword hover '{word}', masked when scrolled out, click and wheel pass through");
+        }
+        finally
+        {
+            if (tooltip != null) tooltip.Hide();
+            card.Setup(Candidates(picker)[index], index);
+        }
+    }
+
+    // 창의 카드 칸 순서(RewardSelectionUI.cards) 그대로의 보이는 카드 버튼. 첫 방향키가 고르는 첫 카드가 [0]이다.
+    private static Button[] ChoiceButtons(RewardSelectionUI picker) =>
+        ((RewardCard[])VerifyKit.Field(typeof(RewardSelectionUI), "cards").GetValue(picker))
+            .Where(card => card != null && card.gameObject.activeSelf).Select(card => card.GetComponent<Button>()).ToArray();
+
+    private static System.Collections.Generic.List<RewardCandidate> Candidates(RewardSelectionUI picker)
+    {
+        var list = (System.Collections.Generic.List<RewardCandidate>)VerifyKit.Field(typeof(RewardSelectionUI), "_currentCandidates").GetValue(picker);
+        Require(list != null, "selection UI holds its current candidates");
+        return list;
+    }
+
+    // 리치 텍스트 태그(<fx>·<color>·키워드 <link>)를 걷어 화면 글자만 비교한다.
+    private static string Plain(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]+>", "");
 
     private static bool UsesPixelGlyphs(TextMeshProUGUI label) =>
         label.font != null && label.TryGetComponent<PixelText>(out _) && !label.enableAutoSizing &&
@@ -1492,7 +2015,8 @@ public static class PresentationRegressionCheck
     {
         var preview = LightingPreview.Active;
         var property = typeof(LightingPreview).GetProperty(nameof(LightingPreview.Active));
-        var comparison = preview != null ? JsonUtility.FromJson<LightingPreview>(JsonUtility.ToJson(preview)) :
+        // 렌더러가 그리는 모습(Current = 조정 ?? 마을 기본)에서 시작해야 마을 조명이 있을 때도 같은 장면을 비교한다.
+        var comparison = LightingPreview.Current != null ? LightingPreview.Current.Copy() :
             LightingPreview.From(CameraSettingsSO.Instance);
         float speed = Time.timeScale;
         try
@@ -1521,7 +2045,7 @@ public static class PresentationRegressionCheck
             property.SetValue(null,preview);
             Time.timeScale = speed;
         }
-        if (scene == "VillageScene" && SessionState.GetBool("Verification.ArtDirection",false) && speed > 0)
+        if (scene == "VillageScene" && ArtDirection && speed > 0)
         {
             var camera = PixelArtUpscaleRig.RenderCamera;
             var brain = camera.GetComponent<CinemachineBrain>();
@@ -1560,23 +2084,7 @@ public static class PresentationRegressionCheck
         File.WriteAllBytes(path, image.EncodeToPNG());
     }
 
-    internal static Texture2D ReadFrame(RenderTexture frame, TextureFormat format = TextureFormat.RGBA32)
-    {
-        var previous = RenderTexture.active;
-        var image = new Texture2D(frame.width, frame.height, format, false);
-        try
-        {
-            RenderTexture.active = frame;
-            image.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
-            return image;
-        }
-        catch
-        {
-            Object.Destroy(image);
-            throw;
-        }
-        finally { RenderTexture.active = previous; }
-    }
+    internal static Texture2D ReadFrame(RenderTexture frame, TextureFormat format = TextureFormat.RGBA32) => VerifyKit.Read(frame, format);
 
     /// <summary>휠 한 칸은 설명을 글 한 줄만큼, 즉시 점프하지 않고 짧게 미끄러지며 내린다(SmoothWheelScroll).</summary>
     internal static IEnumerator VerifyWheelStep(ScrollRect scroll, string what)
@@ -1595,6 +2103,34 @@ public static class PresentationRegressionCheck
         Debug.Log($"[PresentationRegressionCheck] {what}: wheel notch {immediate:0.#}px at once, {moved:0.#}px after easing (range {range:0.#}px)");
         Require(immediate < 1f && moved >= Mathf.Min(8f, range) - .5f && moved <= 24f,
             $"{what}: one wheel notch eases about one line ({immediate:0.#} -> {moved:0.#}px)");
+    }
+
+    // 방 배경음 교체 중 ESC 정지나 보스 처치 슬로모션이 걸려도 두 곡이 섞인 채 멈추지 않아야 한다(X22-9).
+    private static IEnumerator VerifyBgmCrossfadeWhilePaused()
+    {
+        var sound = SoundManager.Instance;
+        Require(sound != null && sound.sourceA != null && sound.sourceB != null, "StartScene SoundManager with two BGM sources");
+        var a = AudioClip.Create("Crossfade check A", 44100, 1, 44100, false);
+        var b = AudioClip.Create("Crossfade check B", 44100, 1, 44100, false);
+        float scale = Time.timeScale;
+        try
+        {
+            sound.ChangeBGM(a, 0f);
+            sound.ChangeBGM(b, .2f);
+            Time.timeScale = 0f;
+            float until = Time.realtimeSinceStartup + .4f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            var oldSource = sound.sourceA.clip == a ? sound.sourceA : sound.sourceB;
+            var newSource = oldSource == sound.sourceA ? sound.sourceB : sound.sourceA;
+            Require(!oldSource.isPlaying && newSource.clip == b && Mathf.Approximately(newSource.volume, sound.globalBgmVolume),
+                $"BGM crossfade finishes on unscaled time while paused (old playing={oldSource.isPlaying}, new volume={newSource.volume:0.###}/{sound.globalBgmVolume:0.###})");
+        }
+        finally
+        {
+            Time.timeScale = scale;
+            sound.StopBGM(0f);
+            Object.Destroy(a); Object.Destroy(b);
+        }
     }
 
     private static void Require(bool condition, string label)

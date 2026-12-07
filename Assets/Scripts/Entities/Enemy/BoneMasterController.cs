@@ -30,16 +30,8 @@ public class BoneMasterController : EnemyController
     [SerializeField] private float perPartIncomingDamageBonus = 0.15f;
     [SerializeField] private float baseArmorReduction = 0.2f;
 
-    // [0830 수정안] 부위 파괴로 보스가 얻던 이로운 효과 3종은 은퇴했다 — 남는 건 '받는 피해 증가'뿐.
-    //
-    // 필드와 소비 수식(rangeMul / csMul)을 지우지 않고 기본값만 0으로 죽인 이유:
-    // csMul 은 예고 시간 · 애니 배속 · 인디케이터 duration · 카운터 창을 한 변수로 묶고 있어서
-    // (그래야 게이지가 가득 차는 순간과 판정이 어긋나지 않는다), 걷어내면 그 배선을 전부 다시
-    // 짜야 한다. 게다가 '집행'의 시전 속도 40% 가속을 물릴 자리가 정확히 이 수식들이다.
-    // 0 이면 rangeMul = csMul = 1 이라 모든 수식이 항등이 된다. 되살리지 마라.
-    [SerializeField] private float helmetBreakRangeBonus = 0f;
-    [SerializeField] private float pauldronBreakCastSpeedBonus = 0f;
-    [SerializeField] private float chestBreakMoveSpeedBonus = 0f;
+    // 부위 파괴의 효과는 '받는 피해 증가'(perPartIncomingDamageBonus) 하나다. 사거리·시전 속도·이동 속도 보너스는 0830에 은퇴했고
+    // Phase 3(A21a)에서 필드와 브레인의 배율 수식까지 지웠다.
     [SerializeField] private float partBreakTextDuration = 1.5f;
 
     [Header("슈퍼아머")]
@@ -73,9 +65,19 @@ public class BoneMasterController : EnemyController
     [SerializeField] private AttackMotion[] attackMotions;
     private AttackMotion _attackMotion;
 
+    // ReleaseAttack 이 낼 타격 소리와 착지 연출. 패턴이 PrepareAttack 에서 고른다(X22-7) —
+    // 예전엔 스테이트 이름의 "Sweep"/"Prod"/"Jump" 부분 문자열로 골라, Unity 에서 이름을 바꾸면 소리·흔들림이 조용히 빠졌다.
+    // FeedbackCue 는 1부터라 default(0)는 '소리 없음'이다.
+    private FeedbackCue _releaseSound;
+    private bool _releaseLanding;
+
     /// <summary>공격 시작 즉시 경고 자세로 진입한다. 인디케이터 앞에 원본 준비동작 시간을 더하지 않는다.</summary>
-    public void PrepareAttack(string state, BossCounterTelegraph.Result result)
+    /// <param name="sound">타격 순간 소리(BossSweep·BossThrust 등). 비우면 없음.</param>
+    /// <param name="landing">착지 내려찍기 — BossLand 효과와 보스 착지 카메라 흔들림을 낸다.</param>
+    public void PrepareAttack(string state, BossCounterTelegraph.Result result, FeedbackCue sound = default, bool landing = false)
     {
+        _releaseSound = sound;
+        _releaseLanding = landing;
         _attackMotion = System.Array.Find(attackMotions ?? System.Array.Empty<AttackMotion>(), m => m.state == state);
         if (_attackMotion == null || _attackMotion.clip == null || Animator == null)
         {
@@ -109,14 +111,13 @@ public class BoneMasterController : EnemyController
     public float ReleaseAttack()
     {
         if (_attackMotion == null || Animator == null) return 0f;
-        if (_attackMotion.state.Contains("Sweep")) PolishFeedback.PlaySound(FeedbackCue.BossSweep, transform.position);
-        else if (_attackMotion.state.IndexOf("Prod", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            PolishFeedback.PlaySound(FeedbackCue.BossThrust, transform.position);
-        PolishFeedback.Play(FeedbackCue.AttackRelease, transform.position, Vector2.up)?.FollowOrigin(transform);
-        if (_attackMotion.state.Contains("Jump"))
+        if (_releaseSound != default) PolishFeedback.PlaySound(_releaseSound, transform.position);
+        var release = PolishFeedback.Play(FeedbackCue.AttackRelease, transform.position, Vector2.up);
+        if (release != null) release.FollowOrigin(transform);
+        if (_releaseLanding)
         {
             PolishFeedback.Play(FeedbackCue.BossLand, transform.position);
-            CameraManager.Instance?.Request(ImpactKind.BossLanding, Vector2.up);
+            if (CameraManager.Instance != null) CameraManager.Instance.Request(ImpactKind.BossLanding, Vector2.up);
         }
         SampleAttack(_attackMotion.hitTime + 0.0001f);
         Animator.speed = 1f;
@@ -154,14 +155,16 @@ public class BoneMasterController : EnemyController
     public BossCounterGauge CounterGauge { get; private set; }
     public CharacterHealth Health => Stats != null ? Stats.Health : null;
 
-    public float AttackRangeBonus { get; private set; } = 0f;
-    public float PatternCastSpeedBonus { get; private set; } = 0f;
-
-    private float _baseMoveSpeedCached = -1f;
     private SpriteRenderer[] _bodyRenderers;
     /// <summary>지금 '집행' 은신 중인가. StopActivePattern 이 되돌려야 할지 판단하는 데 쓴다.</summary>
     private bool _isHidden;
-    private Color[] _bodyOriginalColors;
+    // 은신 직전에 켜져 있던 렌더러. 해제 때 이것만 되켠다(원래 꺼져 있던 로케이터·그림자 대역을 켜지 않게).
+    private bool[] _shownBeforeHide;
+    // 번쩍임 직전의 본체 색. 번쩍임은 본체(_sr)만 물들인다 — 자식(로케이터·전조)까지 칠하고 흰색으로 되돌리던 문제.
+    private bool _flashing;
+    private Color _flashRestoreColor;
+    // 페이즈 전환 무적의 소유자. 은신(소유자 this)과 따로 걸어 서로의 무적을 풀지 않는다.
+    private readonly object _phase2Invulnerable = new object();
 
     private Coroutine _stateTextClearRoutine;
     private Coroutine _groggyFlashRoutine;
@@ -251,12 +254,9 @@ public class BoneMasterController : EnemyController
         CounterGauge?.CloseWindow();
         CleanupDanglingTelegraphs();
 
-        // ★ 죽었을 때는 절대 풀지 않는다.
-        // MonsterDeathHandler.Die() 도 CancelAttack() 을 부르는데, 여기서 Skill 잠금을 풀어 버리면
-        // 시체가 파괴되기까지의 fallbackDelay(프리팹 값 1초) 동안 브레인이 다시 돌면서
-        // '새' 패턴과 기본 공격을 시작한다. 이 프리팹은 사망 시 스크립트를 하나도 비활성화하지 못하고
-        // (behavioursToDisable 의 유일한 항목이 제거된 EnemyController 를 가리켜 null 이다),
-        // BaseEntity.CanExecuteAI() 도 IsDead 를 보지 않기 때문에 막아 주는 게 아무것도 없다.
+        // ★ 죽었을 때는 풀지 않는다.
+        // MonsterDeathHandler.Die() 도 CancelAttack() 을 부른다. 사망 후 브레인은 BaseEntity.CanExecuteAI() 가 멈추지만,
+        // 시체가 파괴되기까지의 fallbackDelay(프리팹 값 1초) 동안 상태를 Skill 로 묶어 두어 다른 경로도 새 패턴을 열지 않게 한다.
         // 잠금 해제는 '살아 있는데 패턴만 끊긴' 경우(슈퍼아머가 사라져 피격 경직이 들어오는 등)에만 필요하다.
         if (hadPattern && CurrentState == AIState.Skill && (Health == null || !Health.IsDead))
         {
@@ -264,22 +264,6 @@ public class BoneMasterController : EnemyController
             // (페이즈 전환 경로에서는 곧바로 Phase2TransitionRoutine 이 다시 Skill 로 잠그므로 무해하다.)
             CurrentState = AIState.Idle;
         }
-    }
-
-    /// <summary>
-    /// [버그 수정 — 죽은 보스가 계속 행동하던 문제]
-    /// BaseEntity.CanExecuteAI() 는 enabled / IsAttacking / 행동불가 상태만 보고 <b>IsDead 는 안 본다</b>.
-    /// 보스 프리팹은 사망 시 스크립트를 비활성화하지 못하고(MonsterDeathHandler.behavioursToDisable 의
-    /// 유일한 항목이 이 프리팹에서 제거된 EnemyController 라 null 이다), 콜라이더를 꺼도 보스 피해는
-    /// BossCombat 의 Physics2D.Overlap* 로 나가므로 소용이 없다. 결과적으로 사망 후 시체가 파괴되기까지
-    /// 1초 동안 브레인이 계속 돌며 텔레그래프를 띄우고 실제 피해까지 줬다
-    /// (BossCombat.TryDamage 는 대상의 생사만 검사하고 공격자의 생사는 보지 않는다).
-    /// 브레인 자체를 여기서 끊는 것이 가장 근본적인 차단이다.
-    /// </summary>
-    protected override bool CanExecuteAI()
-    {
-        if (Health != null && Health.IsDead) return false;
-        return base.CanExecuteAI();
     }
 
     protected override void Start()
@@ -295,14 +279,10 @@ public class BoneMasterController : EnemyController
         }
 
         if (patternLabel == null) patternLabel = GetComponentInChildren<EliteBossPatternLabel>();
-        if (showPatternText && patternLabel == null) patternLabel = CreatePatternLabel();
+        if (showPatternText && patternLabel == null) patternLabel = EliteBossPatternLabel.Create(transform, patternLabelOffset);
         if (!showPatternText && patternLabel != null) patternLabel.gameObject.SetActive(false);
 
         _bodyRenderers = GetComponentsInChildren<SpriteRenderer>();
-        _bodyOriginalColors = new Color[_bodyRenderers.Length];
-        for (int i = 0; i < _bodyRenderers.Length; i++) _bodyOriginalColors[i] = _bodyRenderers[i].color;
-
-        if (Stats != null) _baseMoveSpeedCached = Stats.BaseMoveSpeed;
 
         if (Stats != null && Stats.Status != null)
         {
@@ -408,22 +388,15 @@ public class BoneMasterController : EnemyController
         switch (partIndex)
         {
             case 0:
-                AttackRangeBonus += helmetBreakRangeBonus;
                 SetStateTextTemporary("투구 파괴!", Color.red, partBreakTextDuration);
-                Debug.Log("<color=orange>[BoneMaster]</color> 투구 파괴! 받는피해 +15%, 공격범위 +15%");
+                Debug.Log("<color=orange>[BoneMaster]</color> 투구 파괴! 받는 피해 +15%");
                 break;
             case 1:
-                PatternCastSpeedBonus += pauldronBreakCastSpeedBonus;
                 SetStateTextTemporary("견갑 파괴!", Color.red, partBreakTextDuration);
-                Debug.Log("<color=orange>[BoneMaster]</color> 견갑 파괴! 받는피해 +15%(누적 30%), 패턴 시전속도 +15%");
+                Debug.Log("<color=orange>[BoneMaster]</color> 견갑 파괴! 받는 피해 +15%(누적 30%)");
                 break;
             case 2:
-                if (Stats != null && _baseMoveSpeedCached > 0f)
-                {
-                    Stats.SetBaseMoveSpeed(_baseMoveSpeedCached * (1f + chestBreakMoveSpeedBonus));
-                }
-                SetStateTextTemporary("흉갑 파괴! 페이즈 2 돌입!", Color.red, partBreakTextDuration);
-                Debug.Log("<color=red>[BoneMaster]</color> 흉갑 파괴! 받는피해 +15%(누적 45%), 이동속도 +15%. 페이즈2 진입.");
+                Debug.Log("<color=red>[BoneMaster]</color> 흉갑 파괴! 받는 피해 +15%(누적 45%). 페이즈2 진입.");
 
                 // CancelAttack() 을 먼저 부른다. StopAllCoroutines() 만 쓰면 공격 루틴이 끝에서
                 // 되돌리는 IsAttacking 이 true 로 굳고, BaseEntity.CanExecuteAI 가 그걸 보고 막아서
@@ -432,6 +405,8 @@ public class BoneMasterController : EnemyController
                 // 흉갑 파괴는 플레이어 타격 순간에 터지므로 공격 도중일 확률이 높다.
                 CancelAttack();
                 StopAllCoroutines();
+                // 글자 지우기 코루틴은 위 StopAllCoroutines 뒤에 시작해야 산다(앞에 두면 글자가 붙박인다).
+                SetStateTextTemporary("흉갑 파괴! 페이즈 2 돌입!", Color.red, partBreakTextDuration);
                 // [버그 수정 — 전환 순간 잔여물] StopAllCoroutines()로 죽는 코루틴은 자기가 만든
                 // 오브젝트(텔레그래프)를 못 지우고, 열어둔 카운터 게이지도 못 닫는다. 여기서 대신 정리한다.
                 CleanupDanglingTelegraphs();
@@ -463,7 +438,7 @@ private IEnumerator Phase2TransitionRoutine()
 
         ClearVisualFlash();
         HardStopMovement();
-        if (Health != null) Health.Invincible = true;
+        if (Health != null) Health.AddInvulnerable(_phase2Invulnerable);
 
         // 전환 연출 동안 세워둘 자세. 전용 모션이 없어서 Stun(1프레임)을 홀드한다 —
         // 1회 클립이 아니라 루프지만 프레임이 하나뿐이라 결과는 정지 화면과 같다.
@@ -485,17 +460,6 @@ private IEnumerator Phase2TransitionRoutine()
         if (phase2Data != null)
         {
             Stats.InitializeStats(phase2Data);
-            _baseMoveSpeedCached = Stats.BaseMoveSpeed;
-
-            // [버그 수정 — 흉갑 파괴의 이동속도 +15% 가 페이즈2에서 증발하던 문제]
-            // 투구/견갑 보너스는 컨트롤러 프로퍼티(AttackRangeBonus/PatternCastSpeedBonus)라 전환 후에도
-            // 그대로 살아 있는데, 흉갑 보너스만 Stats.SetBaseMoveSpeed 로 스탯에 직접 써 넣는 방식이었다.
-            // 바로 위 InitializeStats(phase2Data) 가 스탯을 통째로 갈아엎으므로 그 보너스만 사라졌다
-            // ("부위파괴 보너스는 페이즈2에서도 누적 유지" 설계와 어긋난다). 새 기준값 위에 다시 얹는다.
-            if (PartsDestroyed >= partBreakHpRatios.Length && _baseMoveSpeedCached > 0f)
-            {
-                Stats.SetBaseMoveSpeed(_baseMoveSpeedCached * (1f + chestBreakMoveSpeedBonus));
-            }
 
             if (Stats.Status != null) Stats.Status.ApplySuperArmor(superArmorGauge);
             ApplyArmorOutlineTint();
@@ -527,7 +491,7 @@ private IEnumerator Phase2TransitionRoutine()
             Debug.LogWarning("[BoneMaster] phase2Data가 비어 있어 페이즈2 스탯/AI 전환을 건너뜁니다.");
         }
 
-        if (Health != null) Health.Invincible = false;
+        if (Health != null) Health.RemoveInvulnerable(_phase2Invulnerable);
         CurrentState = AIState.Idle; // 연출 종료 — 이제부터 정상적으로 AI 판단 재개
         Debug.Log("<color=red>[BoneMaster]</color> 페이즈 2 전투 시작!");
     }
@@ -656,15 +620,35 @@ private IEnumerator Phase2TransitionRoutine()
     /// </summary>
     public void SetHidden(bool hidden)
     {
-        if (_isHidden != hidden && Health != null && !Health.IsDead)
+        bool wasHidden = _isHidden;
+        if (wasHidden != hidden && Health != null && !Health.IsDead)
             PolishFeedback.Play(FeedbackCue.BossVanish, transform.position, hidden ? Vector2.down : Vector2.up);
         _isHidden = hidden;
         GetComponentInChildren<EnemyDebuffTerminal>(true)?.SetVisible(!hidden);
         if (_bodyRenderers != null)
-            foreach (var sr in _bodyRenderers)
-                if (sr != null) sr.enabled = !hidden;
+        {
+            // 숨기기 직전 상태를 기억하고, 해제 때는 은신이 끈 것만 되켠다. 이미 보이는 상태의 해제(정리 경로)는 건드리지 않는다.
+            if (hidden && !wasHidden)
+            {
+                _shownBeforeHide = new bool[_bodyRenderers.Length];
+                for (int i = 0; i < _bodyRenderers.Length; i++)
+                    _shownBeforeHide[i] = _bodyRenderers[i] != null && _bodyRenderers[i].enabled;
+            }
+            for (int i = 0; i < _bodyRenderers.Length; i++)
+            {
+                var sr = _bodyRenderers[i];
+                if (sr == null) continue;
+                if (hidden) sr.enabled = false;
+                else if (wasHidden) sr.enabled = _shownBeforeHide == null || i >= _shownBeforeHide.Length || _shownBeforeHide[i];
+            }
+        }
 
-        if (Health != null) Health.Invincible = hidden;
+        // 은신 무적은 소유자 this 로 건다. 페이즈 전환 무적(_phase2Invulnerable)과 섞이지 않는다.
+        if (Health != null)
+        {
+            if (hidden) Health.AddInvulnerable(this);
+            else Health.RemoveInvulnerable(this);
+        }
         if (hidden)
         {
             CounterGauge?.CloseWindow();
@@ -675,22 +659,22 @@ private IEnumerator Phase2TransitionRoutine()
 
     public void SetVisualFlash(Color color)
     {
-        if (_bodyRenderers == null) return;
-        foreach (var sr in _bodyRenderers)
+        var sr = SpriteRenderer;
+        if (sr == null) return;
+        if (!_flashing)
         {
-            if (sr == null) continue;
-            sr.color = color;
+            _flashRestoreColor = sr.color; // 겹친 번쩍임은 첫 번째 시작 전 색으로 돌아간다.
+            _flashing = true;
         }
+        sr.color = color;
     }
 
     public void ClearVisualFlash()
     {
-        if (_bodyRenderers == null) return;
-        for (int i = 0; i < _bodyRenderers.Length; i++)
-        {
-            if (_bodyRenderers[i] == null) continue;
-            _bodyRenderers[i].color = _bodyOriginalColors[i];
-        }
+        if (!_flashing) return;
+        _flashing = false;
+        var sr = SpriteRenderer;
+        if (sr != null) sr.color = _flashRestoreColor;
     }
 
     public void HardStopMovement()
@@ -728,13 +712,15 @@ public void WarpTo(Vector3 pos)
         if (_navAgent != null)
         {
             Vector3 target = pos;
-            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+            // 에이전트가 밟을 수 있는 영역만 본다(AllAreas 면 물·구덩이 위로 착지한다).
+            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, _navAgent.areaMask))
             {
                 target = hit.position;
             }
             else
             {
-                Debug.LogWarning($"[BoneMaster] WarpTo({pos})가 NavMesh 근처(3유닛 이내)에서 유효한 지점을 못 찾았습니다. 원래 좌표로 그대로 이동합니다.");
+                // NavMesh 밖 좌표로의 Warp 는 실패하므로 보스는 제자리에 남는다.
+                Debug.LogWarning($"[BoneMaster] WarpTo({pos})가 NavMesh 근처(3유닛 이내)에서 설 수 있는 지점을 못 찾았습니다. Warp 가 실패해 제자리에 남습니다.");
             }
             _navAgent.Warp(target);
         }
@@ -761,23 +747,8 @@ public void WarpTo(Vector3 pos)
                    ? RectExitDistance(origin, dir, c, h)
                    : NoRoomScanDistance;
 
-        RaycastHit2D hit = Physics2D.CircleCast(origin, checkRadius, dir, scan,
-                                                LayerMask.GetMask("Wall", "Object"));
+        RaycastHit2D hit = Physics2D.CircleCast(origin, checkRadius, dir, scan, Layers.WallObjectMask);
         return hit.collider != null ? hit.distance : scan;
-    }
-
-    private EliteBossPatternLabel CreatePatternLabel()
-    {
-        GameObject labelObj = new GameObject("PatternLabel");
-        labelObj.transform.SetParent(transform, false);
-        labelObj.transform.localPosition = patternLabelOffset;
-
-        Vector3 lossy = transform.lossyScale;
-        float invX = lossy.x != 0f ? 1f / lossy.x : 1f;
-        float invY = lossy.y != 0f ? 1f / lossy.y : 1f;
-        labelObj.transform.localScale = new Vector3(invX, invY, 1f);
-
-        return labelObj.AddComponent<EliteBossPatternLabel>();
     }
 
     /// <summary>
@@ -818,38 +789,15 @@ public void WarpTo(Vector3 pos)
     /// <summary>
     /// [버그 수정 — 페이즈 전환 시 텔레그래프 잔여물] StopAllCoroutines()로 패턴 코루틴을 강제 종료하면
     /// 그 코루틴이 만든 텔레그래프(BoneMasterTelegraphUtil.SpawnXXX)를 지우는 Object.Destroy() 코드가
-    /// 실행되지 못하고 그대로 씬에 남는다(예: 견갑 찌르기 3타 도중 흉갑이 깨지면 노란 텔레그래프가 영원히
-    /// 남음). BoneMasterTelegraphUtil이 만드는 모든 텔레그래프는 "BoneMaster_Telegraph_" 접두사를 쓰므로,
-    /// 페이즈 전환 시작 시점에 이름으로 찾아 전부 정리한다.
+    /// 실행되지 못하고 그대로 씬에 남는다(예: 견갑 찌르기 3타 도중 흉갑이 깨지면 노란 텔레그래프가 영원히 남음).
+    /// 전조는 만들 때 BoneMasterTelegraphUtil 의 목록에 등록되므로 그 목록만 치운다(멱등, 씬 스캔 없음).
     /// </summary>
-    private int _lastTelegraphCleanupFrame = -1;
-
     public void CleanupDanglingTelegraphs()
     {
-        // 한 프레임에 두 번 이상 부를 이유가 없다. 정리 경로가 두 갈래(브레인의 OnAttackCancelled 훅과
-        // 컨트롤러의 StopActivePattern)라 CancelAttack 한 번에 씬 전수 스캔이 두 번 돌았다.
-        // 이 함수는 멱등이고 씬 전체를 훑으므로, 프레임당 1회면 충분하다.
-        if (_lastTelegraphCleanupFrame == Time.frameCount) return;
-        _lastTelegraphCleanupFrame = Time.frameCount;
-
         // 예고 게이지도 같은 운명이다 — 코루틴이 강제 종료되면 Stop 을 부르는 줄까지 못 가서
         // 게이지가 반쯤 찬 채로 머리 위에 얼어붙는다. 여기가 그 유일한 회수 지점이다.
         BossAttackIndicator.Stop(this);
-
-        var allTransforms = FindObjectsByType<Transform>(FindObjectsSortMode.None);
-        int count = 0;
-        foreach (var t in allTransforms)
-        {
-            if (t == null) continue;
-            if (!t.name.StartsWith("BoneMaster_Telegraph_")) continue;
-            t.gameObject.SetActive(false);
-            Destroy(t.gameObject);
-            count++;
-        }
-        if (count > 0)
-        {
-            Debug.Log($"<color=cyan>[BoneMaster]</color> 중단된 패턴이 남긴 텔레그래프 {count}개 정리함.");
-        }
+        BoneMasterTelegraphUtil.CleanupAll();
     }
 
 
@@ -857,17 +805,8 @@ public void WarpTo(Vector3 pos)
     {
         if (_cachedRoom != null) return _cachedRoom;
 
-        foreach (var room in FindObjectsByType<RoomInstance>(FindObjectsSortMode.None))
-        {
-            Bounds bounds = new Bounds(
-                (Vector2)room.transform.position + room.centerOffset,
-                new Vector3(room.roomSize.x, room.roomSize.y, 100f));
-            if (bounds.Contains(transform.position))
-            {
-                _cachedRoom = room;
-                return room;
-            }
-        }
-        return null;
+        // 방 찾기는 MapGenerator.RoomAt 한 곳이 맡는다(월드 단위 WorldBounds). 보스는 방을 떠나지 않으니 처음 찾은 방을 캐시한다.
+        if (MapGenerator.Instance != null) _cachedRoom = MapGenerator.Instance.RoomAt(transform.position);
+        return _cachedRoom;
     }
 }

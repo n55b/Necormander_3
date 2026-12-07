@@ -5,7 +5,8 @@ using UnityEngine;
 // 증강 방의 보상은 전투 전에 고른 카드가 정한다. 강화 상점은 일반 상점과 층당 수를 따로 관리한다.
 public enum RoomType { [UnityEngine.InspectorName("생성")] Spawn, [UnityEngine.InspectorName("일반")] Normal, [UnityEngine.InspectorName("엘리트")] Elite, [UnityEngine.InspectorName("보상")] Reward, [UnityEngine.InspectorName("상점")] Shop, [UnityEngine.InspectorName("보스")] Boss, [UnityEngine.InspectorName("증강")] Augment, [UnityEngine.InspectorName("강화 상점")] EnhanceShop, [UnityEngine.InspectorName("식당")] Restaurant }
 // Item은 주머니 아이템이다. MinionEnhance와 MinionEvolve는 rawData에 대상 MainMinionDataSO를 담는다.
-public enum RewardCategory { [UnityEngine.InspectorName("소환수")] Minion, [UnityEngine.InspectorName("변이")] Metamorphosis, [UnityEngine.InspectorName("보물")] Treasure, [UnityEngine.InspectorName("골드")] Gold, [UnityEngine.InspectorName("장비")] Equipment = 5, [UnityEngine.InspectorName("아이템")] Item, [UnityEngine.InspectorName("소환수 강화")] MinionEnhance, [UnityEngine.InspectorName("소환수 진화")] MinionEvolve }
+// 번호는 옛 값과 같게 고정한다. 1(변이)·3(골드)·4는 퇴역한 빈 번호라 새 값에 다시 쓰지 않는다.
+public enum RewardCategory { [UnityEngine.InspectorName("소환수")] Minion = 0, [UnityEngine.InspectorName("보물")] Treasure = 2, [UnityEngine.InspectorName("장비")] Equipment = 5, [UnityEngine.InspectorName("아이템")] Item = 6, [UnityEngine.InspectorName("소환수 강화")] MinionEnhance = 7, [UnityEngine.InspectorName("소환수 진화")] MinionEvolve = 8 }
 
 /// <summary>
 /// 보상으로 제안될 아이템 정보를 담는 구조체입니다.
@@ -15,7 +16,6 @@ public struct RewardCandidate
     public bool equipped;
     public GrowthItemData displayData; 
     public object rawData;             
-    public int techIndex;              // 계보일 경우 진화 단계
     public RewardCategory category;
     public int goldAmount;             
 }
@@ -81,12 +81,12 @@ public static class RewardProcessor
         }
     }
 
+    /// <summary>이 등급 이하로 방 보상에 뽑힐 아이템이 하나라도 있는가. 뽑기(PickRandomItem·DropItems)와 같은 후보 규칙이다.</summary>
     public static bool HasRewardItem(DataManager data, ItemTier maximumTier)
     {
-        var items = data != null ? data.GET_GROWTH_REGISTRY()?.items : null;
-        if (items == null) return false;
-        foreach (var item in items) if (CanOfferItem(item) && !item.consumable && item.tier <= maximumTier && RewardWeight(data, item) > 0) return true;
-        return false;
+        var pool = new List<ItemSO>();
+        CollectDropCandidates(data, maximumTier, null, pool);
+        return pool.Count > 0;
     }
 
     /// <summary>보상 한 묶음에서 최대 중첩을 초과해 뽑지 않고, 기존 바닥 아이템 경로로 지급한다.</summary>
@@ -168,32 +168,21 @@ public static class RewardProcessor
     // --- 1-B. 미니언 스킬 방용: 소환수 코어 배출 ---
     /// <summary>지정한 역할의 소환수 카드 3장을 뽑는다. 풀은 타입으로만 갈린다.</summary>
     /// <param name="roleType">typeof(MainMinionDataSO). null 이면 전부. (서브 삭제 후 사실상 메인뿐)</param>
+    /// <remarks>후보가 count보다 적으면 있는 만큼만 돌려준다. 빈 카드로 채우지 않는다(후보 1장이면 비교창이 바로 뜬다).</remarks>
     public static List<RewardCandidate> GenerateSummonRewards(InventoryManager inven, DataManager data, System.Type roleType, int count = 3)
     {
         List<RewardCandidate> results = new List<RewardCandidate>();
-        var registry = data.GET_GROWTH_REGISTRY();
+        var registry = data != null ? data.GET_GROWTH_REGISTRY() : null;
+        if (registry == null) return results;
 
-        List<RewardCandidate> combinedPool = new List<RewardCandidate>();
-        combinedPool.AddRange(GetValidCores(inven, registry.minionDatas, true, roleType));
+        List<RewardCandidate> combinedPool = GetValidCores(inven, registry.minionDatas, true, roleType);
 
         // 랜덤하게 count 개 선택 (중복 제거)
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count && combinedPool.Count > 0; i++)
         {
-            if (combinedPool.Count > 0)
-            {
-                int idx = Random.Range(0, combinedPool.Count);
-                results.Add(combinedPool[idx]);
-                combinedPool.RemoveAt(idx); 
-            }
-            else
-            {
-                // 보상이 고갈되었을 때 빈 보상 추가 방어 로직
-                results.Add(new RewardCandidate { 
-                    category = RewardCategory.Minion, 
-                    displayData = new GrowthItemData { itemName = "None", description = "No more minion rewards available." },
-                    rawData = null 
-                });
-            }
+            int idx = Random.Range(0, combinedPool.Count);
+            results.Add(combinedPool[idx]);
+            combinedPool.RemoveAt(idx);
         }
 
         return results;
@@ -232,9 +221,9 @@ public static class RewardProcessor
 
         // 젬 효과가 전부 제거되어 상점 젬 풀도 내렸다. (Legacy/History/Docs/GEM_LEGACY.md)
 
-        // 랜덤하게 최대 5개 선택. 중복 제거 — 같은 카드를 여러 장 팔면 사는 족족 덮어쓰기만 되는
-        // 항목이 있다. (예전엔 RemoveAt 이 주석 처리돼 있어서 5장 전부 같은 카드가 뜰 수 있었다.)
-        for(int i = 0; i < 5 && combinedPool.Count > 0; i++)
+        // 유효 후보 전체를 중복 없이 섞어 돌려준다. 진열 수는 ShopNPC.stockCount 하나가 정한다.
+        // (같은 카드를 여러 장 팔면 사는 족족 덮어쓰기만 되는 항목이 있어 중복은 막는다.)
+        while (combinedPool.Count > 0)
         {
             int idx = Random.Range(0, combinedPool.Count);
             results.Add(combinedPool[idx]);
@@ -270,7 +259,7 @@ public static class RewardProcessor
             if (roleType != null && !roleType.IsInstanceOfType(m)) continue;
             if (m is MainMinionDataSO mm && mm.isEvolvedForm) continue; // 진화형은 진화로만 얻는다
             if (!filterOwned || !inven.HasMinionInSlots(m))
-                candidates.Add(new RewardCandidate { displayData = BuildMinionDisplayData(m), rawData = m, techIndex = 0, category = RewardCategory.Minion });
+                candidates.Add(new RewardCandidate { displayData = BuildMinionDisplayData(m), rawData = m, category = RewardCategory.Minion });
         }
         return candidates;
     }

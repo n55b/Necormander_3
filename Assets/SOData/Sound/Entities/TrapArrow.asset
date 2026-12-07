@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dc001d053cc46ebb75b4278961b8bb7, type: 3}
+  m_Name: TrapArrow
+  m_EditorClassIdentifier: 
+  sounds:
+  - clips:
+    - {fileID: 8300000, guid: 7df7f4750b0c3d14085713e886241b93, type: 3}
+    volume: 0.06
+    pitchMin: 1
+    pitchMax: 1
+    enabled: 1
+    volumeVariation: 0
+    minPlaybackInterval: 0
+    priority: 128
+    audibleRange: 0
+    id: 38c7c1fdc620
+    name: "\uBC1C\uD310"
+    trigger: 0
+    animationState: 
+    minInterval: 0
+    delay: 0
+  - clips:
+    - {fileID: 8300000, guid: 5935e286fd637514ba3821bf0ae8aae3, type: 3}
+    volume: 0.045
+    pitchMin: 1
+    pitchMax: 1
+    enabled: 1
+    volumeVariation: 0
+    minPlaybackInterval: 0
+    priority: 128
+    audibleRange: 0
+    id: 57be96b26cc4
+    name: "\uBC1C\uC0AC"
+    trigger: 0
+    animationState: 
+    minInterval: 0
+    delay: 0

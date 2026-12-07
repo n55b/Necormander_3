@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,7 +12,6 @@ using UnityEngine.InputSystem.LowLevel;
 public static class SummonCombatPlaytest
 {
     private const string Key = "SummonCombatPlaytest.Pending";
-    private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string ResultPath = "Logs/SummonPlaytest.txt";
     private static readonly Stack<IEnumerator> routines = new();
     private static double _waitUntil;
@@ -35,8 +33,10 @@ public static class SummonCombatPlaytest
     public static void Run()
     {
         SessionState.SetBool(Key, true);
-        if (EditorApplication.isPlaying) Begin();
-        else EditorApplication.isPlaying = true;
+        if (EditorApplication.isPlaying) { Begin(); return; }
+        EditorApplication.isPlaying = true;
+        // 컴파일 오류로 진입이 거절되면 대기 표시가 남아 다음 평범한 Play에서 시험이 시작된다(D2-073).
+        WorkshopBuild.ForgetIfPlayRefused(() => SessionState.EraseBool(Key));
     }
 
     public static void RunIsolated()
@@ -62,8 +62,12 @@ public static class SummonCombatPlaytest
         EditorApplication.update += Tick;
     }
 
+    // 검사가 일부러 던진 예외의 문구. 이 문구가 든 오류 줄은 콘솔오류로 세지 않는다.
+    private static string _expectLog;
+
     private static void OnLog(string message, string stack, LogType type)
     {
+        if (_expectLog != null && message.Contains(_expectLog)) return;
         if (type == LogType.Error || type == LogType.Exception) _errors.Add(message);
     }
 
@@ -159,7 +163,7 @@ public static class SummonCombatPlaytest
     }
     private static IEnumerator TapLeft()
     {
-        if (_direct) { typeof(MeleeCombatController).GetMethod("ExecuteMeleeAttack", Any).Invoke(P.GetComponent<MeleeCombatController>(), null); yield return 0.1f; yield break; }
+        if (_direct) { P.GetComponent<MeleeCombatController>().ExecuteMeleeAttack(); yield return 0.1f; yield break; }
         Mouse_(1); yield return 0.05f; Mouse_(0); yield return 0.05f;
     }
 
@@ -327,7 +331,7 @@ public static class SummonCombatPlaytest
         enemy.SetActive(true);
         yield return 2.5f;
         enemyHealth.Heal(enemyHealth.MaxHP);
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[1] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[1] = 0f;
         yield return TapRight();
         yield return 0.25f;
         Check(skills.GetSummonCooldownRemaining(1) > 0f && Casters(ice.minionName) > 0, "스왑 후 우클릭 = 활성 소환수");
@@ -336,7 +340,7 @@ public static class SummonCombatPlaytest
         yield return 1f;
         Check(inv.ActiveSummonSlot == 1, "(전제) 얼음 마법사 활성");
         // 쿨타임을 비워 바로 시전
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[1] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[1] = 0f;
         enemyHealth.Heal(enemyHealth.MaxHP);
         float damageBefore = damageReceived;
         yield return TapRight();
@@ -363,7 +367,7 @@ public static class SummonCombatPlaytest
         // ── 자동 공격 ──
         int onSlot = inv.ActiveSummonSlot;
         var a0 = skills.GetFieldAgent(onSlot); var a1 = skills.GetFieldAgent(1 - onSlot); // a0 = 활성, a1 = 비활성
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[onSlot] = Time.time + 30f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[onSlot] = Time.time + 30f;
         int c0 = a0.AutoAttackCount, c1 = a1.AutoAttackCount;
         float damageBeforeAuto = damageReceived;
         yield return 4.5f;
@@ -371,7 +375,50 @@ public static class SummonCombatPlaytest
         Check(a0.AutoAttackCount - c0 <= Mathf.FloorToInt(4.5f / skills.AutoAttackInterval) + 1, $"자동 공격 주기 {skills.AutoAttackInterval}초 범위");
         Check(damageReceived > damageBeforeAuto || enemyHealth.IsDead, "자동 공격 피해 적용");
         if (!enemyHealth.IsDead && !a0.IsLinking)
-            Check(Vector2.Distance(a0.transform.position, enemy.transform.position) >= skills.MinEnemyGap - 0.2f, "소환수가 적과 겹치지 않음");
+        {
+            // 덩치 큰 적은 몸 콜라이더 반지름만큼 더 띄운다(A-033). 허수아비 루트 콜라이더 반지름 1.
+            float bodyRadius = enemy.GetComponent<Collider2D>().bounds.extents.x;
+            var radiusField = typeof(SummonFieldAgent).GetField("_targetRadius", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            float cached = radiusField != null ? (float)radiusField.GetValue(a0) : -1f;
+            float standOff = Vector2.Distance(a0.transform.position, enemy.transform.position);
+            Check(a0.IsEngaged && Mathf.Abs(cached - bodyRadius) < 0.05f, $"교전 대상 몸 반지름 캐시 ({cached:F2} / 기대 {bodyRadius:F2})");
+            Check(standOff >= skills.MinEnemyGap + bodyRadius - 0.2f, $"소환수가 적 몸과 겹치지 않음 (거리 {standOff:F2} / 최소 {skills.MinEnemyGap + bodyRadius - 0.2f:F2})");
+        }
+        // 자동 공격 1회의 모든 타격은 동작 번호 하나를 나눈다 → 반응형 상태이상은 휘두름당 REACTIVE_STACKS_PER_ACTION 만 쌓인다(X17-1).
+        // 데이터의 자동 공격에는 지금 상태이상이 없어 에셋 값을 잠시 출혈·2타로 바꾸고 finally 에서 되돌린다.
+        {
+            var autoData = a0.Data;
+            var savedStatus = autoData.finisher.onHitStatus; int savedHits = autoData.finisher.hitCount;
+            var enemyStatus = enemy.GetComponentInChildren<CharacterStatus>();
+            var ids = new List<long>();
+            int startCount = a0.AutoAttackCount;
+            // 바꾸기 전에 시전한 휘두름(상태이상 없음)은 세지 않는다: 카운터는 시전 직전에 오른다.
+            Action<CharacterHealth, CharacterStat, DamageInfo, bool> onHit = (target, attackerStat, info, crit) =>
+            {
+                if (target == enemyHealth && info.category == DamageCategory.BasicAttack && info.minionSource != null && a0.AutoAttackCount > startCount)
+                    ids.Add(info.statusActionId);
+            };
+            DamageEventBus.OnAttackHitResolved += onHit;
+            try
+            {
+                autoData.finisher.onHitStatus = StatusType.Bleed; autoData.finisher.hitCount = 2;
+                enemyHealth.Heal(enemyHealth.MaxHP);
+                enemyStatus.ClearStatusEffects();
+                float hitDeadline = Time.realtimeSinceStartup + 5f;
+                while (ids.Count == 0 && Time.realtimeSinceStartup < hitDeadline) yield return null;
+                yield return 0.6f; // 같은 휘두름의 나머지 타격(다음 휘두름은 주기 2초 뒤)
+                DamageEventBus.OnAttackHitResolved -= onHit;
+                int stacks = enemyStatus.GetStacks(StatusType.Bleed);
+                Check(ids.Count > 0 && ids.All(id => id != 0 && id == ids[0]) && stacks == StatusRules.REACTIVE_STACKS_PER_ACTION,
+                    $"자동 공격 1회 = 반응형 동작 1회 (타격 {ids.Count}, 동작 번호 {string.Join(",", ids.Distinct())}, 출혈 {stacks}스택 / 기대 {StatusRules.REACTIVE_STACKS_PER_ACTION})");
+            }
+            finally
+            {
+                DamageEventBus.OnAttackHitResolved -= onHit;
+                autoData.finisher.onHitStatus = savedStatus; autoData.finisher.hitCount = savedHits;
+                if (enemyStatus != null) enemyStatus.ClearStatusEffects();
+            }
+        }
         // 전투가 아니면 플레이어 곁으로 따라온다.
         enemy.SetActive(false);
         yield return 0.5f;
@@ -412,7 +459,7 @@ public static class SummonCombatPlaytest
         yield return 2f;
         var active = skills.GetFieldAgent(inv.ActiveSummonSlot);
         a0.transform.position = player.transform.position + Vector3.up * 1.9f; a1.transform.position = player.transform.position + Vector3.down * 1.9f;
-        ((float[])typeof(PlayerSkillController).GetField("_summonCooldownEnd", Any).GetValue(skills))[inv.ActiveSummonSlot] = 0f;
+        ((float[])VerifyKit.Field(typeof(PlayerSkillController), "_summonCooldownEnd").GetValue(skills))[inv.ActiveSummonSlot] = 0f;
         yield return TapRight();
         Check(active.IsLinking, "우클릭 시 활성 소환수 연계 시작");
         enemy.SetActive(false);
@@ -434,13 +481,13 @@ public static class SummonCombatPlaytest
             // 1마리만 장착해도 필드에 현현한 소환수의 대쉬 공격(판정 또는 연출)이 LShift 대쉬에 붙는다.
             bool expectDashAttack = dashMinion.dashModifier != null
                 && (dodge.CanDealPlayerDashAttack(dashMinion) || (dashMinion.dashAnim != null && dashMinion.dashAnim.HasVisual));
-            typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+            dodge.RefillCharges();
             yield return 0.3f;
             int castersBefore = Casters(dashMinion.minionName);
             // 앞 대쉬가 물리 틱 없이 남아 있으면 정리하고 시작한다(아래 LShift 점검과 같은 처리).
-            if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
+            if (dodge.IsDashing) VerifyKit.Method(typeof(MeleeDodgeController), "EndDash").Invoke(dodge, null);
             bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
-            float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
+            float travel = (float)VerifyKit.Field(typeof(MeleeDodgeController), "_dashTravelDuration").GetValue(dodge);
             bool invincible = player.Stat.Health.Invincible;
             yield return 0.02f;
             int castersAfter = Casters(dashMinion.minionName);
@@ -462,7 +509,7 @@ public static class SummonCombatPlaytest
             yield return 0.3f;
             var onField = inv.MainSummon; var benched = skills.StandbySummon;
             var fSaved = onField.standbyInfusions; var bSaved = benched.standbyInfusions;
-            var apply = typeof(MeleeCombatController).GetMethod("ApplyStandbyInfusion", Any);
+            var apply = VerifyKit.Method(typeof(MeleeCombatController), "ApplyStandbyInfusion");
             List<StatusType> Roll(int swing)
             {
                 object[] a = { new DamageInfo(10f), swing };
@@ -531,7 +578,7 @@ public static class SummonCombatPlaytest
             Check(!skills.HasEnemyInSwapRange(), "(전제) 스왑 범위 안에 적 없음");
             bool swapped = skills.TrySwapSummon();
             // 에디터가 포커스를 잃으면 게임 프레임이 거의 안 돈다. 두 소환수의 한 프레임을 직접 돌려 교대 결과만 확인한다.
-            var tick = typeof(SummonFieldAgent).GetMethod("Update", Any);
+            var tick = VerifyKit.Method(typeof(SummonFieldAgent), "Update");
             tick.Invoke(outAgent, null); tick.Invoke(inAgent, null);
             yield return 0.05f;
             float gap = Vector2.Distance(inAgent.transform.position, oldPos);
@@ -540,12 +587,12 @@ public static class SummonCombatPlaytest
             Check(gap < 0.6f && outAgent.IsBenched && inAgent.IsVisualVisible, $"적 없음: 새 소환수가 스왑 전 소환수 자리에 나타남 (거리 {gap:F2}, 이전 {oldPos}, 새 {(Vector2)inAgent.transform.position}, 플레이어 {(Vector2)player.transform.position})");
         }
 
-        // ── LShift 대쉬 공격 = 현현(필드에 있는) 소환수 ──
+        // ── 대쉬 공격 = 현현(필드에 있는) 소환수. TryDash를 직접 불러 소환수 선택만 본다(LShift 입력 경로는 아래 평타 캔슬이 본다) ──
         {
             var prefabDodge = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab").GetComponent<MeleeDodgeController>();
             Check(prefabDodge != null && prefabDodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon
                   && dodge.DashAttackSource == MeleeDodgeController.PlayerDashAttackSource.ActiveSummon,
-                $"LShift 대쉬 공격 기본값 = 현현 소환수 (프리팹 {prefabDodge?.DashAttackSource}, 플레이 중 {dodge.DashAttackSource})");
+                $"대쉬 공격 기본값 = 현현 소환수 (프리팹 {prefabDodge?.DashAttackSource}, 플레이 중 {dodge.DashAttackSource})");
             var prevSource = dodge.DashAttackSource;
             dodge.DashAttackSource = MeleeDodgeController.PlayerDashAttackSource.ActiveSummon;
             ClearSlots(inv);
@@ -556,14 +603,14 @@ public static class SummonCombatPlaytest
                 var fieldMinion = inv.MainSummon;
                 var benched = inv.GetSummonAt(1 - inv.ActiveSummonSlot) as MainMinionDataSO;
                 Check(fieldMinion != null && benched != null && benched != fieldMinion && dodge.GetPlayerDashAttackMinion() == fieldMinion,
-                    $"LShift 대쉬 공격 대상 = 현현 소환수 ({fieldMinion?.minionName}, 대기 {benched?.minionName})");
+                    $"대쉬(직접 호출) 공격 대상 = 현현 소환수 ({fieldMinion?.minionName}, 대기 {benched?.minionName})");
                 // 앞 대쉬가 물리 틱 없이 남아 있으면(일시정지 등) 정리하고 시작한다.
-                if (dodge.IsDashing) typeof(MeleeDodgeController).GetMethod("EndDash", Any).Invoke(dodge, null);
+                if (dodge.IsDashing) VerifyKit.Method(typeof(MeleeDodgeController), "EndDash").Invoke(dodge, null);
                 Out($"INFO timeScale={Time.timeScale} 일시정지={PlayerController.IsGameplayPaused}");
                 int fieldBefore = Casters(fieldMinion.minionName), benchBefore = Casters(benched.minionName);
-                typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+                dodge.RefillCharges();
                 bool dashed = dodge.TryDash(Vector2.right, player.transform.localScale.x);
-                float travel = (float)typeof(MeleeDodgeController).GetField("_dashTravelDuration", Any).GetValue(dodge);
+                float travel = (float)VerifyKit.Field(typeof(MeleeDodgeController), "_dashTravelDuration").GetValue(dodge);
                 yield return 0.02f;
                 Check(dashed && Casters(fieldMinion.minionName) > fieldBefore && Casters(benched.minionName) == benchBefore
                       && dodge.LastDashAttackMinion == fieldMinion, $"대쉬: 현현 소환수({fieldMinion.minionName}) 대쉬 공격만 발동 (dashed={dashed}, 현현 {fieldBefore}->{Casters(fieldMinion.minionName)}, 대기 {benchBefore}->{Casters(benched.minionName)}, last={dodge.LastDashAttackMinion?.minionName})");
@@ -579,11 +626,11 @@ public static class SummonCombatPlaytest
         enemy.SetActive(true);
         // ── 평타 중 대쉬 캔슬 ──
         yield return TapLeft();
-        typeof(MeleeDodgeController).GetField("_currentCharges", Any).SetValue(dodge, dodge.MaxCharges);
+        dodge.RefillCharges();
         if (_direct) { if (melee.IsAttacking) dodge.TryDash(Vector2.right, player.transform.localScale.x); }
         else Press(UnityEngine.InputSystem.Key.LeftShift);
         yield return 0.03f;
-        Check(dodge.IsDashing && !melee.IsInvokingAttackLock(), "LShift 대쉬가 평타 캔슬");
+        Check(dodge.IsDashing && !melee.IsInvokingAttackLock(), _direct ? "대쉬(직접 호출)가 평타 캔슬" : "LShift 대쉬가 평타 캔슬");
         ReleaseKeys();
         yield return 0.5f;
 
@@ -615,6 +662,138 @@ public static class SummonCombatPlaytest
             picker.Hide();
         }
 
+        // 정보창(C)이 열린 채 교대하면 제목 칸과 대기 칸이 바로 새 활성·대기 소환수로 바뀐다(X17-10).
+        {
+            ClearSlots(inv);
+            inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+            yield return 0.1f;
+            var explain = SkillExplainUI.Instance;
+            if (explain == null) Check(false, "정보창 인스턴스 없음 — 미확인");
+            else
+            {
+                var titleField = VerifyKit.Field(typeof(SkillExplainSlotUI), "titleText");
+                var header = (SkillExplainSlotUI)VerifyKit.Field(typeof(SkillExplainUI), "minionHeader").GetValue(explain);
+                var standbySlot = (SkillExplainSlotUI)VerifyKit.Field(typeof(SkillExplainUI), "standbySummonSlot").GetValue(explain);
+                string TitleOf(SkillExplainSlotUI slot)
+                {
+                    if (slot == null) return null;
+                    var text = titleField.GetValue(slot) as TMPro.TMP_Text;
+                    return text != null ? text.text : null;
+                }
+                try
+                {
+                    explain.SetOpen(true);
+                    var oldMain = inv.MainSummon;
+                    inv.SetActiveSummonSlot(1 - inv.ActiveSummonSlot);
+                    yield return null;
+                    var newMain = inv.MainSummon;
+                    Check(explain.IsOpen && newMain != oldMain && TitleOf(header) == newMain.minionName && TitleOf(standbySlot) == oldMain.minionName,
+                        $"정보창: 열린 채 교대하면 바로 갱신 (제목 {TitleOf(header)} / 기대 {newMain.minionName}, 대기 {TitleOf(standbySlot)} / 기대 {oldMain.minionName})");
+                }
+                finally { explain.SetOpen(false); }
+            }
+        }
+
+        // ── 반응 규칙(X17): 진입 일격 대상·HUD 예고·0스택·재적중 지속·진입 지연 ──
+        {
+            ClearSlots(inv);
+            inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+            inv.SetActiveSummonSlot(0); // 전사 활성 → 들어올 소환수 = 얼음 마법사(반응 상태이상 빙결)
+            enemy.SetActive(true);
+            yield return 0.4f;
+            // A = 가까운 허수아비(2유닛), B = 먼 허수아비(5유닛, 스왑 탐지 범위 6 안).
+            enemy.transform.position = player.transform.position + Vector3.right * 2f;
+            var other = UnityEngine.Object.Instantiate(scarecrowPrefab, player.transform.position + Vector3.left * 5f, Quaternion.identity);
+            yield return 0.5f;
+            var sA = enemy.GetComponentInChildren<CharacterStatus>();
+            var sB = other.GetComponentInChildren<CharacterStatus>();
+            var delayField = VerifyKit.Field(typeof(PlayerSkillController), "entryStrikeDelay");
+            float savedDelay = (float)delayField.GetValue(skills);
+            float savedMult = ice.entryStrike.damageMultiplier;
+            var bursts = new List<(CharacterStatus target, StatusType type)>();
+            Action<CharacterStatus, StatusType, int> onBurst = (s, t, n) => bursts.Add((s, t));
+            CharacterStatus.ReactionBurst += onBurst;
+            object owner = new object();
+            try
+            {
+                Check(skills.StandbySummon == ice && ice.ReactionStatus == StatusType.Freeze, "(전제) 들어올 소환수 = 얼음 마법사(빙결)");
+                enemyHealth.Heal(enemyHealth.MaxHP);
+
+                // 재적중은 더 긴 남은 지속을 줄이지 않는다(X17-2).
+                sA.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Bleed, 10f); sA.ApplyStatus(StatusType.Bleed, 1f);
+                sA.ApplyFixedStun(2f); sA.ApplyStatus(StatusType.Stun, 0.5f);
+                yield return 1.3f;
+                Check(sA.HasStatus(StatusType.Bleed) && sA.HasStatus(StatusType.Stun),
+                    $"상태이상: 짧은 재적중이 긴 지속을 자르지 않음 (출혈 {sA.HasStatus(StatusType.Bleed)}, 기절 {sA.HasStatus(StatusType.Stun)})");
+
+                // 0스택 반응형은 터지지 않고 조용히 지워진다(X17-4).
+                sA.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Vulnerable, 5f, stacks: 0);
+                bool couldBurst = PlayerSkillController.CanBurst(sA, ice);
+                bursts.Clear();
+                int burst = sA.TriggerReaction(StatusType.Freeze, 10f);
+                Check(!couldBurst && burst == 0 && bursts.Count == 0 && !sA.HasStatus(StatusType.Vulnerable),
+                    $"반응: 0스택 취약은 터지지 않고 지워짐 (판정 {couldBurst}, 터짐 {burst}, 이벤트 {bursts.Count})");
+
+                // 진입 일격 대상은 무적인 적을 건너뛰고, 일격이 없는 소환수면 대상이 없다(X17-3).
+                sA.ClearStatusEffects(); sB.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Bleed, 10f, StatusRules.REACTIVE_STACK_CAP);
+                enemyHealth.AddInvulnerable(owner);
+                var skipInvincible = skills.FindEntryStrikeTarget(ice);
+                enemyHealth.RemoveInvulnerable(owner);
+                Check(skipInvincible == sB, $"진입 일격: 무적인 적은 고르지 않음 (대상 {(skipInvincible != null ? skipInvincible.transform.root.name : "없음")})");
+                ice.entryStrike.damageMultiplier = 0f;
+                Check(skills.FindEntryStrikeTarget(ice) == null, "진입 일격: 일격이 없는 소환수면 대상 없음(교대·HUD 공통 판정)");
+                ice.entryStrike.damageMultiplier = savedMult;
+
+                // 대상 우선순위 = 가득 찬 적 > 터뜨릴 적 > 가까운 적. HUD 예고와 실제 교대가 같은 대상을 본다(X17-5).
+                var fullReady = VerifyKit.Method(typeof(PlayerStateUI), "FullBurstReady");
+                sA.ClearStatusEffects(); sB.ClearStatusEffects();
+                sA.ApplyStatus(StatusType.Vulnerable, 5f, 1);
+                sB.ApplyStatus(StatusType.Bleed, 10f, StatusRules.REACTIVE_STACK_CAP);
+                var otherAt = other.transform.position;
+                other.transform.position = player.transform.position + Vector3.left * 20f;
+                bool hudOnlyA = (bool)fullReady.Invoke(hud, new object[] { true });
+                Check(!hudOnlyA && skills.FindEntryStrikeTarget(ice) == sA, "HUD: 가득 찬 적이 범위 밖이면 '터뜨리기' 예고 없음");
+                other.transform.position = otherAt;
+                var target = skills.FindEntryStrikeTarget(ice);
+                bool hudSays = (bool)fullReady.Invoke(hud, new object[] { true });
+                bool swapSays = PlayerSkillController.CanBurstFull(target, ice);
+                Check(target == sB && hudSays && swapSays,
+                    $"진입 일격: 가득 찬 적 우선, HUD 예고 = 교대 판정 (대상 {(target == sB ? "B" : target == sA ? "A" : "없음")}, HUD {hudSays}, 교대 {swapSays})");
+                ClearSwap(skills);
+                bursts.Clear();
+                bool swapped = skills.TrySwapSummon();
+                float burstDeadline = Time.realtimeSinceStartup + 1.5f;
+                while (!bursts.Contains((sB, StatusType.Bleed)) && Time.realtimeSinceStartup < burstDeadline) yield return null;
+                Check(swapped && bursts.Contains((sB, StatusType.Bleed)), "교대: 예고한 적(가득 찬 출혈)을 진입 일격이 터뜨림");
+
+                // 진입 일격은 들어오는 소환수가 도착(linkMoveDuration)한 뒤에 나간다: 지연 0 이어도 같은 프레임에 치지 않는다(X17-6).
+                inv.SetActiveSummonSlot(0);
+                yield return 0.3f;
+                delayField.SetValue(skills, 0f);
+                typeof(MeleeDodgeController).GetProperty(nameof(MeleeDodgeController.LastEntryStrikeMinion)).SetValue(dodge, null);
+                ClearSwap(skills);
+                bool swappedAgain = skills.TrySwapSummon();
+                bool notYet = dodge.LastEntryStrikeMinion == null;
+                yield return skills.LinkMoveDuration + 0.25f;
+                Check(swappedAgain && notYet && dodge.LastEntryStrikeMinion == ice,
+                    $"진입 일격: 지연 0 이어도 도착 뒤에 침 (같은 프레임 미발동 {notYet}, 이후 {(dodge.LastEntryStrikeMinion != null ? dodge.LastEntryStrikeMinion.minionName : "없음")})");
+            }
+            finally
+            {
+                CharacterStatus.ReactionBurst -= onBurst;
+                ice.entryStrike.damageMultiplier = savedMult;
+                delayField.SetValue(skills, savedDelay);
+                enemyHealth.RemoveInvulnerable(owner);
+                if (sA != null) sA.ClearStatusEffects();
+                if (other != null) UnityEngine.Object.Destroy(other);
+            }
+        }
+
+        yield return Upkeep(player, skills, melee, inv, enemy, enemyHealth, fighter, ice);
+
         // ── 대화 중 Space ──
         ClearSlots(inv);
         inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
@@ -626,14 +805,14 @@ public static class SummonCombatPlaytest
         else
         {
             string id = FirstDialogueId();
-            if (id == null) Out("UNVERIFIED 대화: 재생할 대사 ID 없음");
+            if (id == null) Check(false, "대화: DialogueUI 표에 재생할 대사 ID 없음");
             else
             {
                 dialogue.Play(id);
                 yield return 0.5f;
                 Check(dialogue.IsPlaying, $"대화 재생: {id}");
                 int activeSlot = inv.ActiveSummonSlot;
-                var startedIndex = typeof(DialogueUI).GetField("_index", Any).GetValue(dialogue);
+                int startedIndex = dialogue.Index;
                 for (int i = 0; i < 80 && dialogue.IsPlaying; i++) yield return TapSpace();
                 Check(!dialogue.IsPlaying, $"Space 로 대사 끝까지 넘김 (시작 인덱스 {startedIndex})");
                 Check(inv.ActiveSummonSlot == activeSlot && skills.SwapCooldownRemaining <= 0f, "대화 중과 닫는 Space 에서 스왑 안 됨");
@@ -645,6 +824,138 @@ public static class SummonCombatPlaytest
         }
 
         UnityEngine.Object.Destroy(enemy);
+    }
+
+    /// <summary>
+    /// 소환수 정비 회귀(T14·X19-7): 행동 예외 뒤 AI 복귀, 애니메이터 없는 시전체 수명, 판정창 여는 규칙 하나, 밀기의 실행 주체와 벽 정지.
+    /// 고치기 전 코드에서도 컴파일되도록 새 멤버는 리플렉션으로 찾는다(없으면 FAIL).
+    /// </summary>
+    private static IEnumerator Upkeep(PlayerController player, PlayerSkillController skills, MeleeCombatController melee,
+        InventoryManager inv, GameObject enemy, CharacterHealth enemyHealth, MainMinionDataSO fighter, MainMinionDataSO ice)
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+        // 행동(perform)이 던져도 연계 카운터가 풀려 일반 AI 로 돌아온다(A-043·A-215).
+        // 적을 치워 자동 공격 연계가 끼어들지 않게 한다(자동 공격도 IsLinking 을 올린다).
+        enemy.SetActive(false);
+        ClearSlots(inv);
+        inv.EquipMinion(0, fighter); inv.EquipMinion(1, ice);
+        yield return 0.4f;
+        {
+            var agent = skills.GetFieldAgent(inv.ActiveSummonSlot);
+            float idleDeadline = Time.realtimeSinceStartup + 4f;
+            while (agent.IsLinking && Time.realtimeSinceStartup < idleDeadline) yield return null;
+            const string thrown = "SummonPlaytest 의도한 행동 예외";
+            Func<MinionSkillCaster> fail = () => throw new InvalidOperationException(thrown);
+            var routine = (IEnumerator)VerifyKit.Method(typeof(SummonFieldAgent), "ActionRoutine").Invoke(agent, new object[] { fail, false });
+            _expectLog = thrown;
+            try { agent.StartCoroutine(routine); }
+            catch (InvalidOperationException) { } // 첫 구간 예외가 호출자에게 올라와도 아래 상태로 판정한다
+            yield return null;
+            yield return null;
+            _expectLog = null;
+            Check(!agent.IsLinking && agent.IsVisualVisible, $"행동 예외 뒤에도 연계가 풀리고 외형이 돌아옴 (연계 {agent.IsLinking}, 외형 {agent.IsVisualVisible})");
+        }
+        ClearSlots(inv);
+        yield return 0.3f;
+
+        Vector3 far = player.transform.position + Vector3.up * 40f;
+
+        // 애니메이터 없는 외형의 시전체도 시전 시간 + 꼬리 뒤에 사라진다(A-139). 기본 수명(3초)까지 남으면 FAIL.
+        {
+            var template = new GameObject("SummonPlaytest no-animator visual");
+            var caster = MinionSkillCaster.Spawn(null, far, quiet: true);
+            bool opened = false;
+            caster.PlaySequenced(new MinionAnimSet { visual = template }, 0.1f, 0.05f, 1, true, (w, c) => opened = true);
+            float t0 = Time.time;
+            float realDeadline = Time.realtimeSinceStartup + 3f;
+            while (Time.time < t0 + 0.6f && Time.realtimeSinceStartup < realDeadline) yield return null;
+            Check(opened && caster == null, $"애니메이터 없는 시전체: 판정창 열림 {opened}, 시전 시간 뒤 사라짐 {caster == null}");
+            UnityEngine.Object.Destroy(template);
+        }
+
+        // 판정창 여는 규칙 하나(A-150): 짧은 창은 0.05초로 올리고, 지속 다단은 그 창에 타수를 고르게 나눈다.
+        {
+            var opener = typeof(MinionSkillCaster).GetMethod("HitWindowOpener", Hidden);
+            var go = UnityEngine.Object.Instantiate(melee.TelegraphPrefab, far, Quaternion.identity);
+            var box = go.GetComponent<BaseHitBox>();
+            var col = go.GetComponent<Collider2D>();
+            if (col != null) col.enabled = false;
+            bool ok = false;
+            string got = "HitWindowOpener 없음";
+            if (opener != null && box != null)
+            {
+                var open = (Action<float, bool>)opener.Invoke(null, new object[] { box, col, new DamageInfo(1f), 3, null });
+                open(0.02f, true);
+                ok = box.isContinuousDamage && Mathf.Abs(box.damageTickRate - 0.05f / 3f) < 1e-5f && (col == null || col.enabled);
+                got = $"지속 {box.isContinuousDamage}, 틱 {box.damageTickRate:F4}, 콜라이더 {(col != null ? col.enabled.ToString() : "없음")}";
+            }
+            Check(ok, $"판정창 열기: 0.02초 창 → 0.05초, 3타 틱 {0.05f / 3f:F4} ({got})");
+            UnityEngine.Object.Destroy(go);
+        }
+
+        // 밀기(X19-7). 허수아비를 쓰고, 막힘 없는 방향을 고른다. 시전체가 1프레임 뒤 사라져도 밀기는 끝까지 간다.
+        enemy.SetActive(true);
+        enemyHealth.Heal(enemyHealth.MaxHP);
+        yield return 0.5f;
+        var push = ScriptableObject.CreateInstance<MinionActionSkillSO>();
+        var apply = VerifyKit.Method(typeof(MinionActionSkillSO), "ApplyActionEffect");
+        GameObject wall = null;
+        try
+        {
+            push.actionType = MinionActionType.DamageAndPush;
+            push.forceAmount = 1.5f;
+            push.forceDuration = 0.15f; // 넉백 경직(0.25초) 안에서 끝나 에이전트 복구가 위치를 건드리기 전에 잰다
+            var body = enemy.GetComponent<Collider2D>();
+            float radius = body != null ? body.bounds.extents.x : 0.3f;
+            Vector2 start = enemy.transform.position;
+            Vector2 dir = Vector2.zero;
+            foreach (var d in new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down })
+                if (Vector2.Distance(start, SkillCombatUtil.GetSafeDestination(start, d, push.forceAmount + 0.5f, radius)) >= push.forceAmount + 0.49f) { dir = d; break; }
+            Check(dir != Vector2.zero, $"(전제) 밀기 시험에 막힘 없는 방향 ({dir})");
+
+            IEnumerator Push(Vector2 pushDir)
+            {
+                MinionSkillCaster throwaway = null;
+                object[] args = apply.GetParameters().Select(p =>
+                    p.ParameterType == typeof(Transform) ? enemy.transform
+                    : p.ParameterType == typeof(CharacterHealth) ? enemyHealth
+                    : p.ParameterType == typeof(MinionSkillCaster) ? (throwaway = MinionSkillCaster.Spawn(null, far, quiet: true))
+                    : (object)pushDir).ToArray();
+                float t0 = Time.time;
+                apply.Invoke(push, args);
+                yield return null;
+                if (throwaway != null) UnityEngine.Object.Destroy(throwaway.gameObject);
+                float realDeadline = Time.realtimeSinceStartup + 3f;
+                while (Time.time < t0 + push.forceDuration + 0.03f && Time.realtimeSinceStartup < realDeadline) yield return null;
+            }
+
+            yield return Push(dir);
+            float travel = Vector2.Distance(start, enemy.transform.position);
+            Check(travel >= push.forceAmount * 0.95f, $"밀기: 시전체가 먼저 사라져도 끝까지 밀림 ({travel:F2} / {push.forceAmount})");
+
+            enemy.transform.position = start;
+            yield return 0.5f;
+            // 벽 면을 적 몸 가장자리에서 0.8 앞에 둔다. 밀기는 벽 앞에서 멈추고 몸이 벽과 겹치지 않는다.
+            const float gapToWall = 0.8f;
+            wall = new GameObject("SummonPlaytest push wall") { layer = Layers.Wall };
+            wall.transform.position = start + dir * (radius + gapToWall + 0.25f);
+            var wallBox = wall.AddComponent<BoxCollider2D>();
+            wallBox.size = dir.x != 0f ? new Vector2(0.5f, 4f) : new Vector2(4f, 0.5f);
+            Physics2D.SyncTransforms();
+            push.forceAmount = 2f;
+            yield return Push(dir);
+            float stopped = Vector2.Distance(start, enemy.transform.position);
+            Check(stopped > 0.3f && stopped <= gapToWall + 0.02f, $"밀기: 벽 앞에서 멈추고 겹치지 않음 (이동 {stopped:F2} / 벽까지 {gapToWall})");
+            enemy.transform.position = start;
+        }
+        finally
+        {
+            _expectLog = null;
+            if (wall != null) UnityEngine.Object.Destroy(wall);
+            UnityEngine.Object.Destroy(push);
+        }
+        yield return 0.3f;
     }
 
     // 스왑 쿨타임 기준값은 Player Melee 프리팹의 PlayerSkillController 값이고, 제작실 DATA(BALANCE/PLAYER/summons.json)가 있으면 그 값이 덮어쓴다.
@@ -664,30 +975,17 @@ public static class SummonCombatPlaytest
         return Mathf.Max(floor, cd);
     }
 
-    
-private static void ClearSwap(PlayerSkillController skills) =>
-        typeof(PlayerSkillController).GetField("_swapReadyTime", Any).SetValue(skills, 0f);
+        private static void ClearSwap(PlayerSkillController skills) => skills.SwapReadyTime = 0f;
 
     private static bool running0(MainMinionDataSO data) => Casters(data.minionName) > 0;
 
-    private static bool IsInvokingAttackLock(this MeleeCombatController melee) =>
-        (bool)typeof(MeleeCombatController).GetField("_attackAnimationPlaying", Any).GetValue(melee);
+    private static bool IsInvokingAttackLock(this MeleeCombatController melee) => melee.AttackAnimationPlaying;
 
+    // 대사는 CSV(Assets/Data/Dialogue)에서 DialogueTableSO로 옮겨졌다. 이 씬의 DialogueUI가 실제로 읽는 표에서 첫 대사를 고른다.
     private static string FirstDialogueId()
     {
-        foreach (var guid in AssetDatabase.FindAssets("t:TextAsset", new[] { "Assets/Data/Dialogue" }))
-        {
-            var path = AssetDatabase.GUIDToAssetPath(guid);
-            if (!path.EndsWith(".csv")) continue;
-            var lines = AssetDatabase.LoadAssetAtPath<TextAsset>(path).text.Split('\n');
-            foreach (var line in lines.Skip(1))
-            {
-                var id = line.Split(',')[0].Trim();
-                if (id.Length > 0 && id != "id" && !id.StartsWith("#") && DialogueUI.Instance != null
-                    && new SerializedObject(DialogueUI.Instance).FindProperty("table").objectReferenceValue is DialogueTableSO table
-                    && table.Get(id)?.Count > 0) return id;
-            }
-        }
-        return null;
+        if (DialogueUI.Instance == null) return null;
+        var table = new SerializedObject(DialogueUI.Instance).FindProperty("table").objectReferenceValue as DialogueTableSO;
+        return table == null ? null : table.AllIds.FirstOrDefault(id => table.Get(id)?.Count > 0);
     }
 }

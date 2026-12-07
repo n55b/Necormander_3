@@ -3,7 +3,7 @@ using UnityEngine;
 
 public partial class PlayerController
 {
-    private bool InteractionBlocked => _inputBlocked || IsGameplayPaused || PouchUI.IsOpen ||
+    private bool InteractionBlocked => IsInputBlocked || IsGameplayPaused || IsCCed || PouchUI.IsOpen ||
         (SkillExplainUI.Instance != null && SkillExplainUI.Instance.IsOpen);
 
     private void InteractWithFocusedTarget()

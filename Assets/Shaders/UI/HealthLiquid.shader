@@ -25,6 +25,7 @@ Shader "Necromancer/UI/Health Liquid"
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
+            #include "Assets/Shaders/PixelArt/PixelCommon.hlsl"
             sampler2D _MainTex, _Palette;
             float4 _ClipRect, _TextureSampleAdd;
             struct A { float4 vertex:POSITION; fixed4 color:COLOR; float2 uv:TEXCOORD0; float4 face:TEXCOORD1; };
@@ -36,8 +37,8 @@ Shader "Necromancer/UI/Health Liquid"
                 float t = _Time.y * i.face.w;
                 float crest = i.face.z - 1.25 + .62*sin(i.face.x*.15-t*2.2);
                 float band = smoothstep(crest-.45,crest+.45,i.face.y);
-                float3 base = tex2D(_Palette,float2(3.5/16,1-4.5/9)).rgb;
-                float3 surface = lerp(base,tex2D(_Palette,float2(1.5/16,1-4.5/9)).rgb,.28);
+                float3 base = tex2D(_Palette,PaletteUV(3,4)).rgb;
+                float3 surface = lerp(base,tex2D(_Palette,PaletteUV(1,4)).rgb,.28);
                 float alpha=(tex2D(_MainTex,i.uv)+_TextureSampleAdd).a * i.color.a;
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha*=UnityGet2DClipping(i.local,_ClipRect);

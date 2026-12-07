@@ -1,0 +1,40 @@
+// 보관: 원래 위치 Assets/Scripts/Managers/Mouse/MouseCursorManager.cs (Phase 3 웨이브 2 X29-C B18(B-080), 2026-12-07). 사용처 0: 커서 텍스처 둘 다 비었고 Army 레이어 물체가 없어 호버가 한 번도 잡히지 않았다.
+using UnityEngine;
+
+public class MouseCursorManager : MonoBehaviour
+{
+    [Header("커서 데이터")]
+    [SerializeField] MouseCursorSO defaultCursorSO;
+    [SerializeField] MouseCursorSO TargetCursorSO;
+    [SerializeField] MouseCursorSO currentCursorSO;
+
+    private void Awake()
+    {
+        currentCursorSO = defaultCursorSO;
+    }
+
+    public void UpdateCursor(CursorType cursorType, GameObject obj)
+    {
+        switch (cursorType)
+        {
+            case CursorType.Default:
+                ChangeCursorSO(defaultCursorSO, obj);
+                break;
+            case CursorType.Targeting:
+                ChangeCursorSO(TargetCursorSO, obj);
+                break;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (currentCursorSO != null) currentCursorSO.OutEffect();
+    }
+
+    private void ChangeCursorSO(MouseCursorSO _type, GameObject _obj)
+    {
+        if (currentCursorSO != null) currentCursorSO.OutEffect();
+        currentCursorSO = _type;
+        if (currentCursorSO != null) currentCursorSO.OnEffect(_obj);
+    }
+}

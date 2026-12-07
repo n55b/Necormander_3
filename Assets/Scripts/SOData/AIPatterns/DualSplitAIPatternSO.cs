@@ -6,9 +6,8 @@ using UnityEngine.AI;
 /// 예: LionMask가 사망하면 서로 다르게 생긴 LionMask_A, LionMask_B 두 마리로 갈라짐.
 /// 서로 다른 두 프리팹을 각각 1번씩 스폰합니다.
 ///
-/// 주의: 이 SO 에셋은 같은 타입의 모든 적 인스턴스가 공유합니다.
-/// 그래서 죽은 개체 정보를 필드에 저장해두지 않고, 사망 이벤트 콜백에 클로저로
-/// 바로 넘겨서 사용합니다. (동시에 여러 마리가 존재해도 서로 안 섞이게)
+/// 브레인은 개체마다 Instantiate한 클론(BaseEntity.Initialize)이라 개체 사이에 공유되지 않는다.
+/// 죽은 개체는 Init에서 사망 이벤트 콜백의 클로저로 넘겨 받는다.
 /// </summary>
 [CreateAssetMenu(fileName = "DualSplitAIPattern", menuName = "Necromancer/AI/DualSplitPattern")]
 public class DualSplitAIPatternSO : BaseAIPatternSO
@@ -23,12 +22,7 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
     [InspectorName("분열 위치 보정 반경"), Min(0f)]
     [Tooltip("원하는 분열 위치가 벽·물에 걸리면 이 반경 안에서 안전한 자리를 찾습니다. 없으면 생성하지 않고 경고를 남깁니다.")]
     public float spawnSearchRadius = 2f;
-
-    [Header("사자탈 전용 슬로우 설정")]
-    [Range(0f, 1f), Tooltip("사자탈 및 미니 사자탈 평타 피격 시 플레이어의 이동속도 감속 비율입니다. (0.3 = 30% 감속)")]
-    public float slowReduction = 0.3f;
-    [Tooltip("평타 피격 시 슬로우 디버프 지속 시간(초)입니다.")]
-    public float slowDuration = 3.0f;
+    // 평타 적중 감속은 적마다 EnemyMinionDataSO.onHitSlow(능력치 '적중 효과')에 있다(X16-5a).
 
     public override void Init(BaseEntity entity)
     {
@@ -45,23 +39,9 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
     {
         if (diedEntity == null || (splitPrefabA == null && splitPrefabB == null)) return;
 
-        RoomInstance room = diedEntity.GetComponentInParent<RoomInstance>();
-
-        // 부모 중 RoomInstance가 없다면 주변 반경 내 가장 가까운 RoomInstance 탐색
-        if (room == null)
-        {
-            RoomInstance[] allRooms = FindObjectsByType<RoomInstance>(FindObjectsSortMode.None);
-            float minDist = float.MaxValue;
-            foreach (var r in allRooms)
-            {
-                float d = Vector2.Distance(diedEntity.transform.position, r.transform.position);
-                if (d < minDist)
-                {
-                    minDist = d;
-                    room = r;
-                }
-            }
-        }
+        // 죽은 자리가 들어 있는 방에 분열체를 묶는다. 피벗 거리로 고르면 옆방 피벗이 더 가까울 때 옆방에 등록돼
+        // 원래 방이 분열체가 살아 있는 채로 클리어됐다.
+        RoomInstance room = MapGenerator.Instance != null ? MapGenerator.Instance.RoomAt(diedEntity.transform.position) : null;
 
         Vector3 deathPosition = diedEntity.transform.position;
         GameObject first = SpawnSplit(diedEntity, deathPosition, room, splitPrefabA, -1f, null);
@@ -79,50 +59,21 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
             Debug.LogWarning($"[DualSplit] 안전한 분열 위치 없음: {diedEntity.name}#{diedEntity.gameObject.GetInstanceID()} -> {prefab.name}, 사망={deathPosition:F3}, 희망={desired:F3}", diedEntity);
             return null;
         }
-        GameObject obj = Instantiate(prefab, spawnPos, Quaternion.identity);
+        // 프리팹이 데이터를 들고 있으면 일반 스폰과 같은 길(초기화·증강 페널티·등장 연출·준비된 개체 재사용)로 낸다.
+        // 몸은 반드시 분열 프리팹이다: Monster Mask는 Small Lion 데이터를 공유해서 data.minionPrefab으로 내면 사자가 둘 나온다.
+        var data = prefab.TryGetComponent(out BaseEntity prefabEntity) ? prefabEntity.MinionData : null;
+        var dataManager = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
+        GameObject obj = data != null && dataManager != null
+            ? dataManager.CreateUnit(data, spawnPos, prefab)
+            : Instantiate(prefab, spawnPos, Quaternion.identity);
+        if (obj == null) return null;
         if (Debug.isDebugBuild)
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, obj, "{0}",
                 $"[DualSplit] {diedEntity.name}#{diedEntity.gameObject.GetInstanceID()} -> {obj.name}#{obj.GetInstanceID()}, 사망={deathPosition:F3}, 희망={desired:F3}, 생성={obj.transform.position:F3}");
 
-        if (obj.TryGetComponent<BaseEntity>(out var splitEntity))
-        {
-            // 1. 프리팹에 등록된 minionData를 기반으로 즉시 Initialize 처리
-            var data = splitEntity.MinionData;
-            if (data != null)
-            {
-                splitEntity.Initialize(data);
-                splitEntity.PlayArrival(data.tier);
-            }
-            // [증강 페널티] 분열체는 DataManager.CreateUnit 을 안 거치니 여기서 직접 건다(Initialize 의 Mods.Clear 뒤여야 함).
-            ActiveAugment.ApplyToSpawnedEnemy(obj);
-
-            // 2. 원본의 방(RoomInstance)을 찾아 동적 등록하여 방 클리어 판정에 귀속시킴
-            if (room != null)
-            {
-                var normalEvent = room.GetComponentInChildren<NormalRoomEvent>();
-                if (normalEvent != null)
-                {
-                    normalEvent.RegisterActiveEnemy(obj);
-                }
-
-                var eliteEvent = room.GetComponentInChildren<EliteRoomEvent>();
-                if (eliteEvent != null)
-                {
-                    eliteEvent.RegisterActiveEnemy(obj);
-                }
-
-                var bossEvent = room.GetComponentInChildren<BossRoomEvent>();
-                if (bossEvent != null)
-                {
-                    bossEvent.RegisterActiveEnemy(obj);
-                }
-            }
-            else
-            {
-                Debug.LogWarning($"<color=red>[DualSplit]</color> Failed to find any RoomInstance to register {obj.name}!");
-            }
-        }
-        obj.GetComponent<AstroNuts.Monsters.MonsterDeathHandler>()?.BeginSpawnPositionTrace(spawnPos);
+        // 원래 방의 클리어 판정에 묶는다.
+        if (room != null) room.RegisterEnemy(obj);
+        else Debug.LogWarning($"[DualSplit] {obj.name} 이 들어갈 방을 찾지 못했습니다(사망 위치 {deathPosition:F2}).", obj);
         return obj;
     }
 
@@ -131,13 +82,12 @@ public class DualSplitAIPatternSO : BaseAIPatternSO
     {
         result = origin;
         var agent = prefab.GetComponent<NavMeshAgent>();
+        // 분열체는 땅으로 걷는다. 프리팹 마스크에서 물·구덩이를 뺀다.
         var filter = new NavMeshQueryFilter
         {
             agentTypeID = agent != null ? agent.agentTypeID : 0,
-            areaMask = agent != null ? agent.areaMask : NavMesh.AllAreas
+            areaMask = (agent != null ? agent.areaMask : Layers.GroundAreas) & Layers.GroundAreas
         };
-        int waterArea = NavMesh.GetAreaFromName("UnsteppableArea");
-        if (waterArea >= 0) filter.areaMask &= ~(1 << waterArea);
         if (!NavMesh.SamplePosition(origin, out NavMeshHit source, .5f, filter)) return false;
 
         // 분열 프리팹의 발 충돌체를 기준으로 검사한다. 비활성 프리팹의 bounds는 사용하지 않는다.

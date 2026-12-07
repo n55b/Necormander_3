@@ -91,6 +91,14 @@ internal static class AmbientBirdCheck
     {
         var actors = group.GetComponentsInChildren<Animator>();
         var feet = actors.Select(a => a.transform.parent).ToArray();
+        // 방 다시 켜기(SetCurrentRoom) 같은 직전 작업의 끊김이 접근 뒤 첫 프레임의 deltaTime 으로 넘어오면
+        // 무리가 한 Update 안에서 Alert→Takeoff→Fly 를 지나 애니메이터 샘플에 경계·이륙이 남지 않는다. 프레임이 고를 때 접근한다.
+        float settle = Time.realtimeSinceStartup + 2f;
+        for (int calm = 0; calm < 3 && Time.realtimeSinceStartup < settle; )
+        {
+            yield return null;
+            calm = Time.unscaledDeltaTime < .05f ? calm + 1 : 0;
+        }
         var origins = feet.Select(f => (Vector2)f.position).ToArray();
         Vector2 from = body.position;
         Vector2 nearest = origins.OrderBy(p => Vector2.SqrMagnitude(from - p)).First();
@@ -100,7 +108,9 @@ internal static class AmbientBirdCheck
         Physics2D.SyncTransforms();
         float gap = origins.Min(p => Vector2.Distance(p, body.position));
         Require(gap > 3.2f, "approach remains outside the old trigger radius");
-        float began = Time.time, reaction = -1f, speed = 0f;
+        // 반응 시각은 움직임이 처음 보인 프레임의 '시작' 시각으로 잰다. 무리는 deltaTime 타이머로 움직이므로
+        // 첫 프레임들 중 하나가 걸리면(maximumDeltaTime 0.333초까지) 프레임 끝 시각은 실제 반응과 무관하게 늦어진다.
+        float began = Time.time, reaction = -1f, reactionFrame = 0f, speed = 0f;
         bool alert = false, takeoff = false, flight = false;
         float deadline = Time.realtimeSinceStartup + 7f;
         var samplePositions = new Vector2[feet.Length];
@@ -117,7 +127,7 @@ internal static class AmbientBirdCheck
                 alert |= state.IsName("Alert");
                 takeoff |= state.IsName("Takeoff");
                 Vector2 foot = feet[i].position;
-                if (reaction < 0 && (foot - origins[i]).sqrMagnitude > .001f) reaction = Time.time - began;
+                if (reaction < 0 && (foot - origins[i]).sqrMagnitude > .001f) { reactionFrame = Time.deltaTime; reaction = Mathf.Max(0f, Time.time - reactionFrame - began); }
                 if (flight || !state.IsName("Fly")) continue;
                 flight = true;
                 Require(actors[i].transform.position.y > feet[i].position.y, "flight separates feet and shadow");
@@ -134,8 +144,9 @@ internal static class AmbientBirdCheck
             sampleTime = Time.time;
         }
         Require(alert && takeoff && flight && group == null && reaction >= 0 && reaction <= .24f && speed > 6.5f,
-            $"escape at {gap:F2} units, first motion {reaction:F3}s, peak {speed:F1} units/s");
-        Debug.Log($"[AmbientBirdCheck] {body.gameObject.scene.name}: range {gap:F2}, reaction {reaction:F3}s, peak {speed:F1} units/s");
+            $"escape at {gap:F2} units, alert {alert}, takeoff {takeoff}, flight {flight}, departed {group == null}, " +
+            $"first motion in the frame from {reaction:F3}s (+{reactionFrame:F3}s), peak {speed:F1} units/s");
+        Debug.Log($"[AmbientBirdCheck] {body.gameObject.scene.name}: range {gap:F2}, reaction frame from {reaction:F3}s (+{reactionFrame:F3}s), peak {speed:F1} units/s");
     }
 
     private static void Require(bool ok, string condition)

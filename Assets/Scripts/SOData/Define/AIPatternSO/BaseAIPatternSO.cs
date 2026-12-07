@@ -8,8 +8,6 @@ using UnityEngine.AI;
 [CreateAssetMenu(fileName = "BaseAIPattern", menuName = "Necromancer/AI/BasePattern")]
 public class BaseAIPatternSO : AIPatternSO
 {
-    private const float PlayerEscortDistance = 2f;
-
     [Header("기획 조절 · 동작과 타이밍")]
     [SerializeField, Min(0f), Tooltip("사거리에서 이 거리만큼 더 접근한 뒤 공격합니다. 0이면 사거리 경계에서 공격합니다.")]
     private float attackRangeInset = 0.2f;
@@ -48,11 +46,10 @@ public class BaseAIPatternSO : AIPatternSO
     {
         Transform target = entity.Target;
         bool hasTarget = target != null;
-        bool escorting = hasTarget && entity.team == Team.Ally && target.CompareTag("Player");
         float distance = hasTarget ? Vector2.Distance(entity.transform.position, target.position) : 0f;
         var stats = entity.Stats;
-        AIState nextState = EnemyAIDecisions.StandardState(entity.CurrentState, entity.IsAttacking, hasTarget, escorting,
-            distance, PlayerEscortDistance, (stats != null ? stats.ATKRANGE : 0f) - attackRangeInset,
+        AIState nextState = EnemyAIDecisions.StandardState(entity.CurrentState, entity.IsAttacking, hasTarget,
+            distance, (stats != null ? stats.ATKRANGE : 0f) - attackRangeInset,
             stats != null && entity.AtkTimer >= stats.AttackInterval);
         if (nextState != entity.CurrentState)
             entity.CurrentState = nextState;
@@ -74,7 +71,9 @@ public class BaseAIPatternSO : AIPatternSO
             && entity.AtkTimer < stats.AttackInterval;
         bool withinRetreatRange = rangedCooldown
             && Vector2.Distance(entity.transform.position, target.position) <= fleeTriggerDistance;
-        bool retreatPathFinished = withinRetreatRange && !agent.pathPending && agent.remainingDistance < fleeArrivalDistance;
+        // 사격 직후 남은 경로는 추격 경로다(_chasePathTarget). 그 남은 거리를 후퇴 진행으로 읽지 않고 곧바로 후퇴를 시작한다.
+        bool retreatPathFinished = withinRetreatRange
+            && (_chasePathTarget != null || (!agent.pathPending && agent.remainingDistance < fleeArrivalDistance));
 
         EnemyFollowAction action = EnemyAIDecisions.Follow(rangedCooldown, withinRetreatRange, retreatPathFinished);
         if (action == EnemyFollowAction.Wait)
@@ -90,19 +89,33 @@ public class BaseAIPatternSO : AIPatternSO
             _chasePathTarget = null;
             agent.SetDestination(CalculateFleeDestination(entity, fleeStepDistance));
         }
-        else if (action == EnemyFollowAction.Chase && (_chasePathTarget != target || Time.time >= _nextChasePathRefresh))
+        else if (action == EnemyFollowAction.Chase)
         {
-            bool newTarget = _chasePathTarget != target;
-            var destination = target.position;
-            _nextChasePathRefresh = Time.time + Mathf.Max(.02f, chasePathRefreshInterval);
-            if (!newTarget && (_chaseDestination - destination).sqrMagnitude < .0039f &&
-                (agent.pathPending || (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete)))
-                return;
-            if (agent.SetDestination(destination))
-            {
-                _chasePathTarget = target;
-                _chaseDestination = destination;
-            }
+            ThrottledSetDestination(entity, target);
+        }
+    }
+
+    /// <summary>
+    /// 추격 경로 요청을 chasePathRefreshInterval 에 한 번으로 줄인다. 매 프레임 SetDestination 은 몹이 많을 때 경로 계산이 쌓인다.
+    /// 대상이 바뀌면 곧바로 다시 잡고, 목적지가 거의 그대로이며 경로가 살아 있으면 요청을 건너뛴다.
+    /// 요청한 대상·목적지는 _chasePathTarget·_chaseDestination 에 남는다(후퇴 판정과 검사가 읽는다).
+    /// 엘리트 추격·추격 버스트도 이것을 쓴다. entity.NavAgent 는 에이전트가 NavMesh 위에 있을 때만 값이 있어 NavMesh 밖 경고가 나지 않는다.
+    /// </summary>
+    protected void ThrottledSetDestination(BaseEntity entity, Transform target)
+    {
+        var agent = entity.NavAgent;
+        if (agent == null || target == null) return;
+        bool newTarget = _chasePathTarget != target;
+        if (!newTarget && Time.time < _nextChasePathRefresh) return;
+        var destination = target.position;
+        _nextChasePathRefresh = Time.time + Mathf.Max(.02f, chasePathRefreshInterval);
+        if (!newTarget && (_chaseDestination - destination).sqrMagnitude < .0039f &&
+            (agent.pathPending || (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete)))
+            return;
+        if (agent.SetDestination(destination))
+        {
+            _chasePathTarget = target;
+            _chaseDestination = destination;
         }
     }
 
@@ -161,7 +174,7 @@ public class BaseAIPatternSO : AIPatternSO
         entity.HasFiredAttackEndEvent = false;
 
         bool hasAnimator = entity.Animator != null && entity.Animator.runtimeAnimatorController != null;
-        float windupTime = fallbackAttackWindup; // 기본 선딜레이 fallback (0.6f -> 1.0f 증가)
+        float windupTime = fallbackAttackWindup; // 초. 예고 히트박스 startDelay 와 실제 타격 대기가 함께 쓴다.
 
         if (hasAnimator) 
         {
@@ -169,7 +182,8 @@ public class BaseAIPatternSO : AIPatternSO
             ReadAttackClip(entity.Animator.runtimeAnimatorController);
             float animLength = attackLength;
 
-            // 여유를 위해 공격 간격의 90% 시간 안에 애니메이션이 끝나도록 배속을 조절합니다.
+            // 공격 간격(AttackInterval)의 attackAnimationIntervalRatio 안에 모션이 끝나도록 배속을 올린다.
+            // AtkTimer 는 공격 중 멈추므로 실제 주기는 모션 길이 + AttackInterval 이다(AIPatternSO.Execute 주석).
             float targetDuration = entity.Stats.AttackInterval * Mathf.Clamp(attackAnimationIntervalRatio, 0.01f, 1f);
             if (animLength > targetDuration && targetDuration > 0)
             {
@@ -198,8 +212,8 @@ public class BaseAIPatternSO : AIPatternSO
         // [1] Windup (선딜레이)
         if (hasHitEvent)
         {
-            // 애니메이션 이벤트(OnHitEvent)가 올 때까지 대기 (최대 2초 타임아웃 방어코드)
-            float timeout = 2.0f;
+            // 애니메이션 이벤트(OnHitEvent)를 기다린다. 이벤트가 끝내 안 오면 예고가 다 찬 뒤 0.5초에 타격한다.
+            float timeout = windupTime + 0.5f;
             while (!entity.HasFiredHitEvent && timeout > 0f)
             {
                 timeout -= Time.deltaTime;
@@ -209,8 +223,8 @@ public class BaseAIPatternSO : AIPatternSO
         }
         else
         {
-            // Fallback: 이벤트가 없거나 애니메이터가 없을 경우 임시 시간 대기
-            float timeout = 1.0f; // 0.6f -> 1.0f 증가
+            // 이벤트가 없거나 애니메이터가 없으면 예고가 다 차는 시각(windupTime)에 타격한다.
+            float timeout = windupTime;
             while (timeout > 0f)
             {
                 timeout -= Time.deltaTime;
@@ -221,6 +235,10 @@ public class BaseAIPatternSO : AIPatternSO
 
         // [2] Execution (타격)
         if (!entity.HasFiredHitEvent) entity.PlayAttackFeedback();
+        // 적 데이터 공격음은 여기 한 곳에서 한 번 낸다(X22-6). 이벤트 유무·근접/원거리와 무관하다. 주인 = 적 데이터(제작실 재생 기록).
+        var data = entity.MinionData;
+        if (data != null && data.AttackSound != null)
+            SoundClipGroup.PlayClip(data.AttackSound, entity.AttackSoundVolume, 1f, 128, data, "공격음");
         ExecuteBasicAttack(entity);
         entity.HasFiredHitEvent = true;
 
@@ -269,7 +287,10 @@ public class BaseAIPatternSO : AIPatternSO
 
     protected virtual void ExecuteBasicAttack(BaseEntity entity)
     {
-        if (entity.team == Team.Enemy) PolishFeedback.PlaySound(FeedbackCue.EnemyMelee, entity.transform.position);
+        // 공용 검격음은 데이터 공격음이 없을 때만(있으면 AttackRoutine 이 이미 냈다).
+        var data = entity.MinionData;
+        if (entity.team == Team.Enemy && (data == null || data.AttackSound == null))
+            PolishFeedback.PlaySound(FeedbackCue.EnemyMelee, entity.transform.position);
         // 기본값: 근접 공격 수행 (HitBox가 아닌 직접 데미지 부여 방식)
         ExecuteAttack(entity, entity.Target);
     }
@@ -291,7 +312,8 @@ public class BaseAIPatternSO : AIPatternSO
         Vector3 randomDir = new Vector3(Mathf.Cos(finalAngle), Mathf.Sin(finalAngle), 0f);
         Vector3 fleeTarget = entity.transform.position + randomDir * fleeDistance;
 
-        if (NavMesh.SamplePosition(fleeTarget, out NavMeshHit hit, fleeDistance, NavMesh.AllAreas))
+        // 에이전트가 실제로 밟을 수 있는 영역만 본다(AllAreas 면 물·구덩이 위 지점을 골라 그 앞에서 멈춘다).
+        if (NavMesh.SamplePosition(fleeTarget, out NavMeshHit hit, fleeDistance, entity.WalkableAreas))
         {
             return hit.position;
         }

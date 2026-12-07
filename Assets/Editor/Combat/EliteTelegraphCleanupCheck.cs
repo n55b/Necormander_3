@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using Object = UnityEngine.Object;
 
 /// <summary>실제 코루틴 중단을 검사한다. 씬/프리팹/저장 데이터는 저장하지 않는다.</summary>
@@ -93,7 +95,18 @@ public static class EliteTelegraphCleanupCheck
             var pending = (GameObject)Call(brain, "CreateFallbackRing", Color.red);
             brain.Init(entity);
             Check(!pending.activeSelf, "reinitialization cleans remaining markers");
+
+            // 끊긴 RunSpecialPattern 은 finally 를 실행하지 않는다. 특수 간격은 취소 경로가 다시 세야 한다.
+            var scheduler = (BossActionScheduler)typeof(EliteChargerAIPatternSO).GetField("_scheduler", Private).GetValue(brain);
+            SetField(scheduler, "_basicPhaseStart", Time.time - 100f);
+            var special = entity.StartCoroutine((IEnumerator)Call(brain, "RunSpecialPattern", entity, 1));
+            typeof(EliteChargerAIPatternSO).GetField("_specialPatternCoroutine", Private).SetValue(brain, special);
+            entity.CancelAttack();
+            Check(!entity.IsAttacking && !scheduler.ShouldTriggerSpecial(Time.time, 1f),
+                "a cancelled special pattern restarts the special interval");
+
             VerifySpecialPriority(entity);
+            VerifyEnemyRecovery();
             var last = (GameObject)Call(brain, "CreateFallbackRing", Color.red);
             Object.DestroyImmediate(brain);
             brain = null;
@@ -132,7 +145,13 @@ public static class EliteTelegraphCleanupCheck
             brain.specialPatternInterval = 60f;
             entity.Target = target.transform;
             target.transform.position = Vector3.right * (stats.ATKRANGE + 1f);
+            // T19 A-126: 엘리트 방은 스폰·Init 뒤에 무작위 적에게 슈퍼아머 100 을 건다(EliteRoomEvent → NormalRoomEvent.ApplySuperArmor).
+            // 엘리트의 첫 Execute 가 그 위에 superArmorGauge(999999)를 다시 써야 엘리트 슈퍼아머가 부서지지 않는다(Init 으로 옮기면 순서가 뒤집힌다).
+            if (stats.Status == null) stats.Setup(); // AddComponent 로 붙인 스탯은 BaseEntity.Awake 의 Setup 을 거치지 않았다
+            stats.Status.ApplySuperArmor(100f);
             brain.Execute(entity);
+            Check(stats.Status.SuperArmorGauge == brain.superArmorGauge,
+                $"the elite's first Execute raises the room's super armor 100 to its own gauge (got {stats.Status.SuperArmorGauge})");
             Check(entity.CurrentState == AIState.Follow, "elite chases outside basic attack range");
 
             target.transform.position = Vector3.right * .5f;
@@ -151,6 +170,446 @@ public static class EliteTelegraphCleanupCheck
             Object.DestroyImmediate(brain);
         }
     }
+
+    /// <summary>
+    /// 공격이 끊긴 일반 적이 다시 움직이고, 얼린 적이 때리지 않고, 원거리 적이 사격 뒤 물러나는지
+    /// 실제 NavMesh(2D 평면, 10x10)와 에이전트로 본다. 검사가 Update·OnFollow 를 직접 부르고 프레임은 진행하지 않는다.
+    /// </summary>
+    private static void VerifyEnemyRecovery()
+    {
+        var origin = new Vector3(5000f, 5000f, 0f);
+        var sources = new List<NavMeshBuildSource> {
+            new NavMeshBuildSource { shape = NavMeshBuildSourceShape.Box, size = new Vector3(10f, .1f, 10f),
+                transform = Matrix4x4.TRS(new Vector3(0f, -.05f, 0f), Quaternion.identity, Vector3.one), area = 0 } };
+        var data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByIndex(0), sources,
+            new Bounds(Vector3.zero, new Vector3(20f, 20f, 20f)), Vector3.zero, Quaternion.identity);
+        Check(data != null, "test NavMesh builds");
+        var navMesh = NavMesh.AddNavMeshData(data, origin, Quaternion.Euler(-90f, 0f, 0f));
+        var spawned = new List<Object>();
+        try
+        {
+            // 돌진 중 피격: 돌진이 끈 에이전트를 취소 경로가 다시 켠다.
+            var charger = ScriptableObject.CreateInstance<ChargerAIPatternSO>();
+            spawned.Add(charger);
+            SetField(charger, "windupTime", 0f); // 조준 없이 첫 프레임에 돌진한다
+            SetField(charger, "showHeadIndicator", false);
+            var dasher = SpawnEnemy("Charger cancel test", origin + Vector3.left * 2f, charger, spawned);
+            var dashAgent = dasher.GetComponent<NavMeshAgent>();
+            Check(dashAgent.isOnNavMesh, "test agent stands on the NavMesh");
+            dasher.ActiveAttackCoroutine = dasher.StartCoroutine((IEnumerator)Call(charger, "AttackRoutine", dasher));
+            Check(dasher.IsAttacking && !dashAgent.enabled, "a charge turns its agent off");
+            dasher.CancelAttack();
+            Check(dashAgent.enabled && dashAgent.isOnNavMesh && !dashAgent.isStopped
+                && dasher.GetComponent<Rigidbody2D>().linearVelocity == Vector2.zero,
+                "a charge cancelled by a hit re-enables the agent and stops the slide");
+            dasher.ApplyKnockback(Vector2.right);
+            Check(!dashAgent.enabled, "knockback keeps the agent off until it ends");
+            dasher.CancelAttack();
+            Check(!dashAgent.enabled, "a cancel during knockback leaves the agent to the knockback timer");
+
+            // 경직 없이 건 빙결: 선딜 중인 공격이 끊겨 타격이 나가지 않는다.
+            var melee = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+            spawned.Add(melee);
+            var frozen = SpawnEnemy("Freeze cancel test", origin + Vector3.up * 2f, melee, spawned);
+            frozen.IsAttacking = true;
+            frozen.ActiveAttackCoroutine = frozen.StartCoroutine((IEnumerator)Call(melee, "AttackRoutine", frozen));
+            frozen.Stats.Status.ApplyStatus(StatusType.Freeze, 1f);
+            Check(frozen.IsAttacking && frozen.Stats.Status.IsActionBlocked, "freeze lands during the windup");
+            Call(frozen, "Update");
+            Check(!frozen.IsAttacking && frozen.ActiveAttackCoroutine == null,
+                "freezing an enemy during its windup cancels the attack so it deals no damage");
+
+            // 원거리 적: 추격 경로가 남은 채 사격하면 그 경로를 후퇴로 읽지 않고 물러난다.
+            var ranged = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+            spawned.Add(ranged);
+            SetField(ranged, "rangedFleeThreshold", 0f); // 사거리와 무관하게 원거리 규칙을 쓴다
+            var archer = SpawnEnemy("Ranged retreat test", origin, ranged, spawned);
+            var archerAgent = archer.GetComponent<NavMeshAgent>();
+            var target = new GameObject("Ranged retreat target");
+            spawned.Add(target);
+            target.transform.position = origin + Vector3.right * 2f;
+            archer.Target = target.transform;
+            archer.AtkTimer = archer.Stats.AttackInterval;
+            Call(ranged, "OnFollow", archer);
+            Check(Vector2.Distance(archerAgent.destination, target.transform.position) < .1f, "a loaded ranged enemy chases the player");
+            archer.AtkTimer = 0f; // 방금 쐈다
+            Call(ranged, "OnFollow", archer);
+            // 판정은 브레인 상태로 본다: 후퇴를 시작하면 추격 경로 표시(_chasePathTarget)를 지운다. 옛 코드는 남은 추격 경로를
+            // 후퇴 진행으로 읽어(ContinueRetreat) 표시가 남는다. agent.destination 은 같은 프레임의 경로 요청 처리 시점에 따라 달라 쓰지 않는다.
+            Check(ranged.GetType().GetField("_chasePathTarget", Private).GetValue(ranged) == null,
+                "a ranged enemy that just fired retreats instead of finishing its chase path (destination " + archerAgent.destination + ")");
+
+            VerifyAttackSound(origin + Vector3.down * 2f, spawned);
+            VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
+            VerifyEliteChaseThrottle(origin, spawned);
+            VerifyChargeEnds(origin);
+            VerifyShockwaveDashDodge(origin);
+
+            // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
+            SetField(archer.Stats.Health, "isDead", true);
+            archer.enabled = true;
+            bool runs = (bool)Call(archer, "CanExecuteAI");
+            archer.enabled = false;
+            Check(!runs, "a dead enemy never runs its brain");
+            archerAgent.enabled = false;
+            archer.CancelAttack();
+            Check(!archerAgent.enabled, "a dead enemy's agent stays off when its attack is cancelled");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+            navMesh.Remove();
+            Object.DestroyImmediate(data);
+        }
+    }
+
+    /// <summary>
+    /// X19-2·X16-4c: 엘리트 도약 찍기. 체공 중에는 에이전트를 꺼서(켜 두면 착지 뒤 옛 자리로 튄다) Transform 이 몸을 옮기고,
+    /// 끊기면 CancelAttack 이, 끝까지 가면 루틴이 에이전트를 NavMesh 위에 다시 켠다. 착지점은 벽 앞이고,
+    /// 프리팹 없는 기본 판정에도 콜라이더가 있어야 피해가 난다. 체공 시간 0 으로 돌려 프레임 진행 없이 끝까지 본다.
+    /// </summary>
+    private static void VerifyMiniCharge(Vector3 start, List<Object> spawned)
+    {
+        // 착지점은 SkillCombatUtil.GetSafeDestination을 거치는데, 맵 생성기가 있으면 Ground 타일을 요구한다.
+        // 합성 NavMesh·벽이 세상의 전부인 빈 씬(RunBatch)에서만 의미가 있으므로, 실제 던전 씬에서 메뉴로 돌리면 건너뛴다.
+        if (MapGenerator.Instance != null)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: MapGenerator가 있는 씬이라 도약 찍기 검사를 건너뜀(빈 씬 RunBatch에서 확인).");
+            return;
+        }
+        var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+        spawned.Add(brain);
+        brain.stabHitboxPrefab = null;
+        var elite = SpawnEnemy("Elite leap test", start, brain, spawned);
+        var agent = elite.GetComponent<NavMeshAgent>();
+        var wall = new GameObject("Elite leap wall") { layer = Layers.Wall };
+        spawned.Add(wall);
+        wall.transform.position = start + Vector3.right * 2.5f;
+        var wallBox = wall.AddComponent<BoxCollider2D>();
+        wallBox.size = new Vector2(.2f, 4f);
+        Physics2D.SyncTransforms();
+
+        // 체공 중 피격: 꺼 둔 에이전트를 취소 경로가 켠다.
+        elite.IsAttacking = true;
+        var flight = elite.StartCoroutine((IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 60f));
+        SetField(brain, "_basicAttackCoroutine", flight);
+        Check(!agent.enabled, "the elite leap turns its agent off during the flight");
+        elite.CancelAttack();
+        Check(agent.enabled && agent.isOnNavMesh, "a leap cancelled mid-air re-enables the agent on the NavMesh");
+
+        elite.transform.position = start;
+        agent.Warp(start);
+        var land = (Vector2)Call(brain, "ResolveLandingPoint", elite, (Vector2)start, Vector2.right, brain.miniChargeDistance);
+        Check(land.x + brain.miniChargeCheckRadius <= wallBox.bounds.min.x + .01f && land.x > start.x,
+            $"the leap lands short of the wall (landing {land.x - start.x:0.00} from start, wall face {wallBox.bounds.min.x - start.x:0.00})");
+
+        var leap = (IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 0f);
+        for (int i = 0; i < 16 && leap.MoveNext(); i++) { } // WaitForSeconds 는 수동 진행에서 건너뛴다
+        Check(Vector2.Distance(elite.transform.position, land) < .05f, "the elite lands on the telegraphed point");
+        Check(agent.enabled && agent.isOnNavMesh && !agent.hasPath, "a finished leap restores a stopped agent with no stale path");
+
+        var hitbox = Object.FindObjectsByType<BaseHitBox>(FindObjectsSortMode.None)
+            .FirstOrDefault(h => h.name == "Elite_Telegraph_Circle" && Vector2.Distance(h.transform.position, land) < .01f);
+        Check(hitbox != null, "the leap spawns its fallback hitbox at the landing point");
+        Check(hitbox.TryGetComponent(out CircleCollider2D circle) && circle.isTrigger && Mathf.Approximately(circle.radius, .5f),
+            "the fallback leap hitbox has a radius-0.5 trigger collider so it can deal damage");
+        brain.OnAttackCancelled(elite);
+    }
+
+    /// <summary>
+    /// T19 A-125: 엘리트 추격도 일반 적과 같은 경로 갱신 간격(BaseAIPatternSO.chasePathRefreshInterval)을 쓴다. 옛 코드는 매 프레임
+    /// SetDestination 을 불렀다. 검사는 프레임을 진행하지 않아 Time.time 이 같으므로, 대상이 2 움직여도 두 번째 요청은 건너뛰어
+    /// 기록된 목적지(_chaseDestination)가 첫 요청 그대로여야 한다.
+    /// </summary>
+    private static void VerifyEliteChaseThrottle(Vector3 origin, List<Object> spawned)
+    {
+        var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+        spawned.Add(brain);
+        var elite = SpawnEnemy("Elite chase throttle test", origin + new Vector3(3f, -1f, 0f), brain, spawned);
+        brain.Init(elite); // 추격 버스트 시각을 앞으로 잡는다(0 이면 첫 추격에서 버스트 코루틴이 돈다)
+        var target = new GameObject("Elite chase target");
+        spawned.Add(target);
+        target.transform.position = origin + new Vector3(-3f, -1f, 0f);
+        elite.Target = target.transform;
+        var destination = typeof(BaseAIPatternSO).GetField("_chaseDestination", Private);
+        Vector3 first = target.transform.position;
+        Call(brain, "Chase", elite, Time.time);
+        Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f, "elite chase requests a path to its target");
+        target.transform.position += Vector3.up * 2f;
+        Call(brain, "Chase", elite, Time.time);
+        Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f,
+            "elite chase re-paths at most once per refresh interval");
+    }
+
+    private enum ChargeLane { Wall, Player, DashingPlayer, Empty }
+
+    /// <summary>
+    /// T19: 돌진이 끝나는 모습의 특성 기록. 엘리트 ②일반 돌진·패턴 1 강한 돌진을 벽 앞·플레이어 앞·대시 중인 플레이어·빈 길에서,
+    /// 일반 차저를 빈 길에서 프레임 진행 없이 민다. 물리가 돌지 않으니 처음 MoveSteps 걸음은 검사가 몸을 손으로 옮기고 그 뒤엔 세워 둔다
+    /// (빈 길 = 막힘, 정지 감지가 끝낸다). 두 엘리트 돌진의 반동은 다르다(일반 0, 강한 0.15). 공유 돌진 루프로 옮긴 뒤에도 끝 모습이
+    /// 0.05 안에서 같아야 한다. 강한 돌진은 플레이어를 맞힐 때만 기절이 없다(빗나감 = 회피 보상).
+    /// </summary>
+    private static void VerifyChargeEnds(Vector3 origin)
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: time is paused, charge end checks skipped");
+            return;
+        }
+        const int MoveSteps = 3;
+        int stallLimit = MoveSteps + Mathf.CeilToInt(ChargeStallDetector.StallGrace / dt) + 2;
+        var dir = Vector2.left;
+        foreach (bool strong in new[] { false, true })
+            foreach (ChargeLane lane in Enum.GetValues(typeof(ChargeLane)))
+            {
+                string label = (strong ? "aimed charge" : "normal charge") + " / " + lane;
+                var local = new List<Object>();
+                try
+                {
+                    var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                    local.Add(brain);
+                    brain.chargeWindup = 0f;
+                    brain.normalChargeMaxDuration = 200f * dt; // 시간 초과가 막힘보다 한참 뒤라 끝난 이유가 갈린다
+                    SetField(brain, "wallChargeMaxDuration", 200f * dt);
+                    Vector3 start = origin + new Vector3(3f, 3f, 0f);
+                    var elite = SpawnEnemy("Elite charge " + label, start, brain, local);
+                    SetField(elite.Stats, "baseMoveSpeed", .5f); // 한 걸음을 작게: 합성 NavMesh(±5) 안에 머문다
+                    elite.gameObject.AddComponent<CircleCollider2D>().radius = .5f; // 벽은 몸 콜라이더 캐스트로 본다
+                    var aim = new GameObject("Elite charge aim");
+                    local.Add(aim);
+                    aim.transform.position = start + (Vector3)dir * 4f;
+                    elite.Target = aim.transform; // 강한 돌진은 조준 방향(GetAimDir)으로 나간다
+
+                    int damage = 0;
+                    if (lane == ChargeLane.Wall)
+                    {
+                        var wall = new GameObject("Elite charge wall") { layer = Layers.Wall };
+                        local.Add(wall);
+                        wall.transform.position = start + (Vector3)dir * .7f; // 몸(반경 0.5) 앞 0.1
+                        wall.AddComponent<BoxCollider2D>().size = new Vector2(.2f, 3f);
+                    }
+                    else if (lane != ChargeLane.Empty)
+                    {
+                        var player = SpawnEnemy("Elite charge player", start + (Vector3)dir, null, local);
+                        player.gameObject.layer = lane == ChargeLane.Player ? Layers.Player : Layers.PlayerDash;
+                        player.gameObject.AddComponent<CircleCollider2D>().radius = .3f;
+                        player.Stats.Health.OnIncomingDamage += _ => damage++; // BossCombat 관문(대시·무적)을 지나 TakeDamage 에 닿은 횟수
+                    }
+                    Physics2D.SyncTransforms();
+
+                    var routine = strong
+                        ? (IEnumerator)Call(brain, "Pattern1_AimedCharge", elite)
+                        : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, dir, 0f);
+                    var frames = new Stack<IEnumerator>();
+                    frames.Push(routine);
+                    float step = elite.Stats.MOVESPEED * (strong ? brain.chargeSpeedMultiplier : brain.normalChargeSpeedMultiplier) * dt;
+                    int frame = 0;
+                    bool running;
+                    while ((running = Step(frames)) && frame < stallLimit + 10)
+                    {
+                        frame++;
+                        if (frame > MoveSteps) continue;
+                        elite.transform.position += (Vector3)(dir * step);
+                        Physics2D.SyncTransforms();
+                    }
+
+                    bool blocked = lane == ChargeLane.Wall || lane == ChargeLane.Player;
+                    Check(!running && (blocked ? frame == 0 : frame >= MoveSteps && frame <= stallLimit),
+                        $"{label} ends {(blocked ? "on the first frame" : "by the stall detector")} (frame {frame}, running {running})");
+                    float pushback = strong && blocked ? .15f : 0f;
+                    Vector2 expected = (Vector2)start + dir * (blocked ? -pushback : MoveSteps * step);
+                    Check(Vector2.Distance(elite.transform.position, expected) < .05f,
+                        $"{label} stops at {expected - (Vector2)start} from its start (got {(Vector2)elite.transform.position - (Vector2)start})");
+                    Check(damage == (lane == ChargeLane.Player ? 1 : 0), $"{label} damages the player {damage} times");
+                    bool stunned = elite.Stats.Status.HasStatus(StatusType.Stun);
+                    Check(stunned == (strong && lane != ChargeLane.Player), $"{label} stun {stunned}");
+                }
+                finally
+                {
+                    foreach (var obj in local)
+                        if (obj != null) Object.DestroyImmediate(obj);
+                }
+            }
+
+        // 일반 차저도 같은 정지 감지를 쓴다: 막히면 곧바로 끝나고 자초한 기절(1.5초)이 붙는다.
+        var spawned = new List<Object>();
+        try
+        {
+            var charger = ScriptableObject.CreateInstance<ChargerAIPatternSO>();
+            spawned.Add(charger);
+            SetField(charger, "windupTime", 0f); // 조준 없이 첫 프레임에 오른쪽으로 돌진한다
+            SetField(charger, "showHeadIndicator", false);
+            SetField(charger, "maxChargeDuration", 200f * dt);
+            var dasher = SpawnEnemy("Charger stall test", origin + new Vector3(-3f, 3f, 0f), charger, spawned);
+            SetField(dasher.Stats, "baseMoveSpeed", .5f);
+            var frames = new Stack<IEnumerator>();
+            frames.Push((IEnumerator)Call(charger, "AttackRoutine", dasher));
+            float step = dasher.Stats.MOVESPEED * (float)charger.GetType().GetField("chargeSpeedMultiplier", Private).GetValue(charger) * dt;
+            int frame = 0;
+            bool running;
+            while ((running = Step(frames)) && frame < stallLimit + 10)
+            {
+                frame++;
+                if (frame <= MoveSteps) dasher.transform.position += Vector3.right * step;
+            }
+            Check(!running && frame >= MoveSteps && frame <= stallLimit && dasher.Stats.Status.HasStatus(StatusType.Stun),
+                $"a stalled charger charge ends and stuns itself (frame {frame}, running {running})");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>
+    /// 사용자 결정(2026-12-07): 엘리트 바닥 충격파는 대시로 피한다. 고리가 지나가는 순간 대시 무적(Player_Dash + AddInvulnerable)이면
+    /// 그 파동에서는 피해가 0이고, 대시가 끝난 뒤 아직 밴드 안이어도 다시 맞지 않는다(ExpandingRing 이 onHit 전에 대상을 판정셋에 넣는다).
+    /// 대시하지 않은 플레이어는 정확히 한 번 맞는다. 링 마스크를 opponentLayer(대시 제외)로 바꾸면 첫 경우가 대시 뒤에 맞아 실패한다.
+    /// </summary>
+    private static void VerifyShockwaveDashDodge(Vector3 origin)
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: time is paused, shockwave dash check skipped");
+            return;
+        }
+        // 걸음 k 의 고리 반경 = MaxRadius·k/Steps(걸음마다 0.5). 두께 0.9라 거리 5의 플레이어는 k = 9·10·11(4.5·5.0·5.5)에 밴드 안이다.
+        const int Steps = 20, FirstInBand = 9;
+        const float MaxRadius = 10f, Distance = 5f, Thickness = .9f;
+        foreach (bool dashing in new[] { true, false })
+        {
+            var spawned = new List<Object>();
+            try
+            {
+                var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                spawned.Add(brain);
+                brain.slamWaveExpandTime = Steps * dt;
+                brain.slamRingThickness = Thickness;
+                Vector3 center = origin + new Vector3(-4f, 1f, 0f);
+                var elite = SpawnEnemy("Shockwave caster", center, brain, spawned);
+                var player = SpawnEnemy("Shockwave player", center + Vector3.right * Distance, null, spawned);
+                player.gameObject.AddComponent<CircleCollider2D>().radius = .3f;
+                var health = player.Stats.Health;
+                int hits = 0, bandAfterDash = 0;
+                health.OnIncomingDamage += _ => hits++; // BossCombat 관문(대시·무적)을 지나 TakeDamage 에 닿은 횟수
+                var dash = new object();
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "RunShockwaveRing", elite, (Vector2)center, MaxRadius));
+                for (int k = 1; k <= Steps + 2; k++)
+                {
+                    // 처음 밴드에 드는 걸음에만 대시 중이고, 다음 걸음부터는 대시가 끝난 채 밴드 안에 남는다.
+                    bool inDash = dashing && k == FirstInBand;
+                    player.gameObject.layer = inDash ? Layers.PlayerDash : Layers.Player;
+                    if (inDash) health.AddInvulnerable(dash);
+                    else health.RemoveInvulnerable(dash);
+                    if (k > FirstInBand && Mathf.Abs(MaxRadius * k / Steps - Distance) <= Thickness) bandAfterDash++;
+                    if (!Step(frames)) break;
+                }
+                Check(bandAfterDash >= 2, "the player stays inside the band after the dash step");
+                Check(hits == (dashing ? 0 : 1), dashing
+                    ? $"a player dash-invulnerable when the shockwave band passes takes no damage from that wave, even after the dash ends inside the band (hits {hits})"
+                    : $"a player who is not dashing is hit exactly once by a shockwave (hits {hits})");
+            }
+            finally
+            {
+                foreach (var obj in spawned)
+                    if (obj != null) Object.DestroyImmediate(obj);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 코루틴을 프레임 진행 없이 한 프레임(가장 안쪽 yield 하나)만큼 민다. Unity 처럼 중첩 IEnumerator 는 같은 프레임에 안으로 들어가고,
+    /// WaitForSeconds 같은 대기는 한 프레임으로 친다. 끝까지 갔으면 false.
+    /// </summary>
+    private static bool Step(Stack<IEnumerator> frames)
+    {
+        while (frames.Count > 0)
+        {
+            var top = frames.Peek();
+            if (!top.MoveNext()) { frames.Pop(); continue; }
+            if (top.Current is IEnumerator inner) { frames.Push(inner); continue; }
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// X22-6: 적 공격음은 공격 루틴의 타격 순간 한 곳에서만 난다. 데이터에 공격음이 있으면 그것 하나(문 = SoundClipGroup.Played,
+    /// 주인 = 적 데이터)이고 근접 검격(88)은 대신 나지 않는다. 옛 코드는 OnHitEvent 에서만 공격음을 내서, 이벤트 없는
+    /// 이 합성 적은 공격음 0번에 검격 1번이었다. PolishFeedback.PlaySound 는 SoundManager 가 있어야 울리므로 없으면 잠시 만든다.
+    /// </summary>
+    private static void VerifyAttackSound(Vector3 position, List<Object> spawned)
+    {
+        var manager = SoundManager.Instance;
+        if (manager == null)
+        {
+            var host = new GameObject("Attack sound test SoundManager");
+            spawned.Add(host);
+            manager = host.AddComponent<SoundManager>();
+        }
+        float volume = manager.globalSfxVolume;
+        manager.globalSfxVolume = 1f; // 저장된 옵션 음량이 0이면 풀이 재생을 거절해 두 수가 모두 0이 된다
+
+        var swing = ScriptableObject.CreateInstance<BaseAIPatternSO>();
+        spawned.Add(swing);
+        swing.spawnTelegraph = false;
+        SetField(swing, "fallbackAttackWindup", 0f); // 애니메이터 없는 적: 선딜 없이 바로 타격까지 간다
+        var data = ScriptableObject.CreateInstance<EnemyMinionDataSO>();
+        spawned.Add(data);
+        data.AttackSound = AudioClip.Create("Attack sound test clip", 441, 1, 44100, false);
+        spawned.Add(data.AttackSound);
+        // 플레이어가 있으면 그 자리에서 휘두른다: 검격(88)은 들리는 거리(24) 밖이면 SoundPlayed 전에 걸러져
+        // '검격 0번'이 늘 참이 된다(공격음과 검격이 함께 나는 A-021 이중 재생을 못 잡는다). Target 이 없어 피해는 없다.
+        var player = PolishFeedback.Player;
+        if (player != null) position = player.transform.position;
+        var swinger = SpawnEnemy("Attack sound test", position, swing, spawned);
+        typeof(BaseEntity).GetField("minionData", Private).SetValue(swinger, data);
+
+        int attackPlays = 0, meleePlays = 0;
+        Action<AudioClip, Object, string> played = (clip, owner, _) => { if (clip == data.AttackSound && owner == data) attackPlays++; };
+        Action<FeedbackCue, AudioClip> cue = (c, _) => { if (c == FeedbackCue.EnemyMelee) meleePlays++; };
+        SoundClipGroup.Played += played;
+        PolishFeedback.SoundPlayed += cue;
+        try
+        {
+            var routine = (IEnumerator)Call(swing, "AttackRoutine", swinger);
+            for (int i = 0; i < 16 && routine.MoveNext(); i++) { }
+            Check(!swinger.IsAttacking, "the synthetic attack routine runs to the end");
+            Check(attackPlays == 1 && meleePlays == 0,
+                $"an enemy with an attack sound plays it once and no generic melee cue (attack {attackPlays}, melee {meleePlays})");
+        }
+        finally
+        {
+            SoundClipGroup.Played -= played;
+            PolishFeedback.SoundPlayed -= cue;
+            if (manager != null) manager.globalSfxVolume = volume;
+        }
+    }
+
+    private static EnemyController SpawnEnemy(string name, Vector3 position, AIPatternSO brain, List<Object> spawned)
+    {
+        var go = new GameObject(name);
+        spawned.Add(go);
+        go.transform.position = position;
+        go.AddComponent<Rigidbody2D>().gravityScale = 0f;
+        go.AddComponent<NavMeshAgent>(); // BaseEntity.Awake 가 찾도록 먼저 붙인다
+        // 프리팹은 setDoneActions 를 직렬화해 두지만 AddComponent 는 null 로 둔다. BaseEntity.Awake 의 Setup 이 이것을 부른다.
+        SetField(go.AddComponent<CharacterStat>(), "setDoneActions", new UnityEngine.Events.UnityEvent());
+        var entity = go.AddComponent<EnemyController>();
+        entity.enabled = false; // 검사가 Update 를 직접 부른다
+        typeof(BaseEntity).GetField("_runtimeBrain", Private).SetValue(entity, brain);
+        // Awake 예외는 AddComponent 가 삼킨다. 반쯤 초기화된 적(_agent 없음)으로 검사가 이어지지 않게 여기서 멈춘다.
+        Check(entity.NavAgent != null && entity.Stats.Status != null && entity.Stats.Health != null, name + " initializes like a spawned enemy");
+        return entity;
+    }
+
+    private static void SetField(object target, string name, object value)
+        => target.GetType().GetField(name, Private).SetValue(target, value);
 
     private static object Call(object target, string method, params object[] args)
         => target.GetType().GetMethod(method, Private).Invoke(target, args);

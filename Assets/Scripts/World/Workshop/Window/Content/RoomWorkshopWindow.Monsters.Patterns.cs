@@ -9,7 +9,7 @@ using UnityEngine.UI;
 using Entry = ProjectParameterBindings.Entry;
 
 // 몬스터 화면의 AI 탭·미리보기 [도식]·이 적 전용으로 복제와 패턴 보기(보기 [적 | 군집 | 패턴]의 셋째).
-// 패턴 문서는 BALANCE/ENEMY 또는 BALANCE/MINION/<패턴 GUID>, 새 콘텐츠는 CATALOG/VARIANTS/<id>다.
+// 패턴 문서는 BALANCE/ENEMY/<패턴 GUID>(패턴 에셋은 모두 SOData/Enemy 아래), 새 콘텐츠는 CATALOG/VARIANTS/<id>다.
 // AI 탭에서는 적 초안이 live라 패턴 초안을 live로 만들지 않는다. 값은 d.Value로 읽고, 저장하면 살아 있는 패턴에 들어간다(시험 F6은 미저장 초안을 미리 적용한다).
 // 패턴 보기는 고른 패턴 초안이 live다. 두 곳 모두 Ctrl+S·Ctrl+Z·[변경 취소]가 패턴 초안을 고친다(MonsterDraft). 패턴의 동작 코드(AIPatternSO 런타임)는 건드리지 않는다.
 // 패턴 삭제 표시는 패턴 선택기·패턴 보기 기본 목록에서만 뺀다(레지스트리 목록이 없어 게임 동작은 그대로).
@@ -29,7 +29,7 @@ public sealed partial class RoomWorkshopWindow
     private string PatternSummary(Entry e)
     {
         int users=PatternUsers(e.source).Length;
-        return users==0 ? "안 씀" : IsItemVariant(e) ? "새" : users+"곳";
+        return users==0 ? "안 씀" : IsVariant(e) ? "새" : users+"곳";
     }
     private void SelectPattern(Entry e)
     {
@@ -58,7 +58,7 @@ public sealed partial class RoomWorkshopWindow
         var e=d.entry;
         int y=forEnemy ? 2 : RemovedBlock(detail,2,d);
         Section(detail,ref y,ContentTitle(e));
-        if(IsItemVariant(e)) y=TitleRow(detail,y,d,null,MonsterTitleHelp);
+        if(IsVariant(e)) y=TitleRow(detail,y,d,null,MonsterTitleHelp);
         var users=PatternUsers(e.source);
         string kind=Regex.Replace(e.source.GetType().Name,"(AIPattern|Pattern)?SO$","");   // DualSplitAIPatternSO → DualSplit
         y=Note(detail,y,"종류 "+kind+" · "+(users.Length>1 ? "이 패턴을 "+users.Length+"곳이 함께 씁니다: "+string.Join(", ",MonsterLabels(users))+" · 고치면 모두 바뀝니다." :
@@ -73,8 +73,7 @@ public sealed partial class RoomWorkshopWindow
         foreach(var f in d.fields.Where(f=>!f.readOnly).ToArray())
         {
             if(first || f.group!=group){ Section(detail,ref y,f.group ?? "패턴"); group=f.group; first=false; }
-            // 2페이즈 데이터(궁수 phase2Data)는 2페이즈 표시가 켜진 적만 고른다.
-            y=FieldRow(detail,y,d,f.path,refFilter:f.IsReference ? (Func<Entry,bool>)(x=>x.source is EnemyMinionDataSO m && m.isPhaseVariant) : null);
+            y=FieldRow(detail,y,d,f.path);
         }
         return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n프리팹·곡선은 Unity 인스펙터에서 고칩니다")+4;
     }
@@ -137,26 +136,8 @@ public sealed partial class RoomWorkshopWindow
         if(enemy.Dirty) throw new InvalidOperationException("적의 변경값을 저장한 뒤 복제하세요");
         if(patternDraft.Dirty) throw new InvalidOperationException("패턴 변경값을 저장하거나 변경 취소한 뒤 복제하세요");   // Create는 저장된 값을 복사한다
         if((enemy.Blocked ?? patternDraft.Blocked) is string blocked) throw new InvalidOperationException(blocked);   // 적 저장이 막혀 폴더만 만들고 되돌리게 된다
-        string name=MonsterName(enemy.entry); if(name.Length>58) name=name.Substring(0,58);   // title은 64자까지(" 전용 패턴" 6자)
-        string id=ProjectContentVariants.Create(source,name+" 전용 패턴");
-        dataCatalog=null; var created=EnsureCatalog().First(e=>e.id==id);   // 바인딩: 새 패턴 복사본이 생긴다
-        int undo=enemy.undo.Count;
-        try
-        {
-            DraftStore.Set(enemy,enemy.byPath["aiPattern"],id);
-            DraftStore.Save(enemy);
-        }
-        catch
-        {
-            DraftStore.Revert(enemy);                                          // 지울 id를 든 미저장 초안을 남기지 않는다
-            while(enemy.undo.Count>undo) enemy.undo.Pop();                     // Ctrl+Z가 지운 id를 되살리지 않게 Set·Revert의 실행 취소 칸도 뺀다
-            DraftStore.Forget(created.Document); ProjectContentVariants.Purge(created,fresh:true);   // 방금 만든 폴더만(Git 검사 없음)
-            dataCatalog=null;                                                  // ReloadCheckout이 변형 SO를 새로 만든다. 적이 변형이면 옛 source는 파괴됐다
-            SelectMonster(EnsureCatalog().First(e=>e.Document==enemy.entry.Document));   // 새 엔트리로 다시 연다(source가 다르면 디스크에서 새 초안)
-            Draw(page);
-            throw;
-        }
-        patternDraft=DraftStore.Open(created); Draw(page);
+        var created=CloneForOwner(enemy,source,"aiPattern"," 전용 패턴",SelectMonster);
+        patternDraft=DraftStore.Open(created); monsterRows=null; Draw(page);   // Create의 ReloadCheckout이 변형 적의 엔트리를 새로 만들었다
         Say("이 적 전용 패턴을 만들었습니다 · 다른 적은 그대로입니다");
     }
 }

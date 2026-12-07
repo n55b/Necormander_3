@@ -22,7 +22,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7750a5a0d601700409f162632b1b2244, type: 2}
   treasures:
   - {fileID: 11400000, guid: 4eaa41374a0592a43a6926f9626fc7db, type: 2}
-  specialAbilities: []
   equipments:
   - {fileID: 11400000, guid: ce696d1b192c8b740a95face81051be4, type: 2}
   - {fileID: 11400000, guid: f3a75dc651483514287ad726b9ac670c, type: 2}

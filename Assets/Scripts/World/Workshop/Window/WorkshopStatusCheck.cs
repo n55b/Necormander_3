@@ -18,11 +18,14 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 // 제작실 상태이상 화면 검사. 제작실 창이 열린 플레이 모드에서 부르면 처음 화면을 거쳐 게임 콘텐츠로 간다.
-// 10~13단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
+// 10~12단계가 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop, Self Check 방 묶음 다음)에서만 부른다. 다음은 WorkshopItemCheck다.
 // DraftStore·WorkshopTrial·ProjectParameters·RoomWorkshopWindow.StatusRows 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
-// 저장한 상태이상 문서와 초안을 지우고 상태이상 화면을 다시 연 채로 끝난다(미저장이 남지 않아 이어지는 WorkshopItemCheck가 다른 화면으로 가도 미저장 확인이 뜨지 않는다).
+// 저장한 상태이상 문서는 지우지 않는다: 자동 점검의 Stage가 단계마다 DATA를 시작 전 바이트로 되돌린다(X08-04). 끝날 때 미저장은 없다.
+// 아래쪽 internal 멤버(Click·Press·Page·Named·Child·Texts·Label·Draft·Json·Changed)는 일곱 화면 검사가 함께 쓰는 키트다.
 public static class WorkshopStatusCheck
 {
+    // 게임 콘텐츠 [화면 고르기] 목록 행 id(허브 + 전용 화면, 위에서부터). 자동 점검 헤더 검사와 아이템 검사가 같은 기대값을 쓴다.
+    internal static readonly string[] ScreenMenu={"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드","탭/식당"};
     private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","식당","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
 
     // capture: 행마다 화면을 남기는 편집기 쪽 저장 함수(검토용 캡처). 없으면 건너뛴다.
@@ -64,10 +67,10 @@ public static class WorkshopStatusCheck
         Require(moved==top+22 && moved==Mathf.Round(moved),"one wheel tick scrolls one 22px row to a whole pixel ("+top+"→"+moved+")");
         // 5. 제자리 편집 · 실행 취소 묶음
         Click("상태이상/poison"); yield return Frames();
-        var plus=GameObject.Find("poisonTickDamage/+").GetComponent<Button>();
+        var plus=Child<Button>("poisonTickDamage","+");
         float published=StatusRules.POISON_TICK_DAMAGE;
-        plus.onClick.Invoke(); plus.onClick.Invoke(); yield return Frames();
-        string Value()=>GameObject.Find("poisonTickDamage/값").GetComponentInChildren<TMP_Text>().text;
+        Press(plus); Press(plus); yield return Frames();
+        string Value()=>Child<Button>("poisonTickDamage","값").GetComponentInChildren<TMP_Text>().text;
         string Shown(float v)=>v.ToString("0.##",CultureInfo.InvariantCulture);
         Require(plus!=null && plus.isActiveAndEnabled,"stepper edits in place without redrawing the screen");
         Require(Value()==Shown(published+2),"stepper shows the edited value");
@@ -75,25 +78,10 @@ public static class WorkshopStatusCheck
             .GetComponentsInChildren<TMP_Text>().Any(t=>t.text==Shown(published+2)),"result card follows the draft");
         Require(Find("미저장")?.gameObject.activeSelf==true,"header counts the unsaved status draft");
         Require(StatusRules.POISON_TICK_DAMAGE==published,"draft is not applied before a trial");
-        var previousSettings=InputSystem.settings;
-        var settings=Object.Instantiate(previousSettings);
-        settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
-        settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-        InputSystem.settings=settings;
-        var keyboard=InputSystem.AddDevice<Keyboard>();
-        try
-        {
-            IEnumerator Press(params Key[] keys)
-            {
-                InputSystem.QueueStateEvent(keyboard,new KeyboardState(keys)); yield return Frames();
-                InputSystem.QueueStateEvent(keyboard,new KeyboardState()); yield return Frames();
-            }
-            yield return Press(Key.LeftCtrl,Key.Z);
-            Require(Value()==Shown(published),"Ctrl+Z undoes consecutive steps on one field at once");
-            yield return Press(Key.LeftCtrl,Key.Y);
-            Require(Value()==Shown(published+2),"Ctrl+Y redoes them");
-        }
-        finally { InputSystem.RemoveDevice(keyboard); InputSystem.settings=previousSettings; Object.Destroy(settings); }
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(Value()==Shown(published),"Ctrl+Z undoes consecutive steps on one field at once");
+        yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Y);
+        Require(Value()==Shown(published+2),"Ctrl+Y redoes them");
         // 6~8. 시험장: 미리 적용, 허수아비, 도구막대 부여, 편집으로 복귀
         Click("시험 F6");
         yield return Battle();
@@ -157,11 +145,11 @@ public static class WorkshopStatusCheck
         Require(Find("미저장")?.gameObject.activeSelf!=true,"nothing left unsaved");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("다음 부여부터")),"status line says when it applies");
         Require(!File.Exists(recovery) && JObject.Parse(File.ReadAllText(file)).ContainsKey("poisonTickInterval"),"save deletes the file and keeps the teammate's other field");
-        GameObject.Find("poisonTickInterval/+").GetComponent<Button>().onClick.Invoke(); yield return Frames(); DraftStore.Flush();   // 스테퍼 "+"는 줄(필드 경로) 아래 자식이다
+        Press(Child<Button>("poisonTickInterval","+")); yield return Frames(); DraftStore.Flush();   // 스테퍼 "+"는 줄(필드 경로) 아래 자식이다
         Require(File.Exists(recovery),"an edit writes the file");
         Click("변경 취소"); yield return Frames();
         Require(!File.Exists(recovery),"[변경 취소] deletes the file");
-        GameObject.Find("poisonTickInterval/+").GetComponent<Button>().onClick.Invoke(); yield return Frames(); DraftStore.Flush();
+        Press(Child<Button>("poisonTickInterval","+")); yield return Frames(); DraftStore.Flush();
         DraftStore.Discard();
         Require(!File.Exists(recovery) && DraftStore.Find(document)==null,"'저장 안 함' (Discard) deletes the file and the draft");
         File.WriteAllText(recovery,"{");   // 되살리지 못한 복구 파일(git 충돌 표시 등)
@@ -178,6 +166,10 @@ public static class WorkshopStatusCheck
         DraftStore.Clear();
         yield return Tab("게임 콘텐츠"); Click("상태이상"); yield return Frames();
         Require(!Find("프로젝트에 저장").interactable,"unknown key blocks saving");
+        // 검사 키트의 음성 대조: 막힌 버튼을 누르면 Click이 예외를 던진다(전에는 onClick.Invoke로 눌러 거짓 통과했다, D1-012)
+        bool refused=false;
+        try { Click("프로젝트에 저장"); } catch(InvalidOperationException) { refused=true; }
+        Require(refused,"Click refuses a button that is not interactable");
         Require(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("이 판에 없는 항목")),"screen explains the version difference");
         ProjectParameters.Apply(balance,json);
         Require(StatusRules.POISON_TICK_DAMAGE==saved,"runtime skips the unknown key and applies the rest");
@@ -186,30 +178,24 @@ public static class WorkshopStatusCheck
         Click("프로젝트에 저장"); yield return Frames();
         Require(!JObject.Parse(File.ReadAllText(file)).ContainsKey("futureField"),"saving removes the unknown key from DATA");
         Debug.Log("[Workshop status] PASS DATA save, live value and version-difference cleanup");
-        // 13. 정리
-        ProjectContentStore.Save(document,ProjectParameters.Snapshot(document),new Dictionary<string,string>(),_=>{});
-        ProjectParameters.Apply(balance,new JObject());
-        DraftStore.Clear();
-        Require(!File.Exists(file) && StatusRules.POISON_TICK_DAMAGE==published,"cleanup restores the authored value");
-        yield return Tab("게임 콘텐츠"); Click("상태이상"); yield return Frames();
     }
 
     private static void RequireRestored(float published)
     {
-        Require(GameObject.Find("poisonTickDamage")!=null,"returning reopens the poison row");
+        Require(TryNamed("poisonTickDamage")!=null,"returning reopens the poison row");
         Require(Find("미저장")?.gameObject.activeSelf==true,"draft survives the trial");
         Require(!WorkshopTrial.Active && !DraftStore.Previewing && StatusRules.POISON_TICK_DAMAGE==published,"returning ends the preview");
     }
     internal static IEnumerator Battle()
     {
         yield return Until(()=>SceneManager.GetActiveScene().name=="BattleScene" && !UnityNote.SceneLoader.IsLoading &&
-            GameManager.Instance!=null && GameManager.Instance.IsPlayerReady);
+            GameManager.Instance!=null && GameManager.Instance.IsPlayerReady,"the trial to reach a ready BattleScene");
         yield return Frames(30);   // 허수아비·도구막대가 켜질 때까지
     }
     internal static IEnumerator Workshop()
     {
         yield return Until(()=>SceneManager.GetActiveScene().name==WorkshopTrial.SceneName && !UnityNote.SceneLoader.IsLoading &&
-            Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null);
+            Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null,"the return to the workshop window");
         yield return Frames();
     }
     // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자, 말줄임으로 잘린 칸, 마스크 가장자리에 1~2px 잘린 칸(EdgeCut)을 찾는다. 문제를 모두 모아 한 번에 실패한다.
@@ -265,7 +251,55 @@ public static class WorkshopStatusCheck
     {
         var found=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name==name).ToArray();
         Require(found.Length==1,found.Length+" active buttons named '"+name+"'");
-        found[0].onClick.Invoke();
+        Press(found[0]);
+    }
+    // 버튼을 누른다. 화면이 막아 둔(interactable 꺼짐) 버튼은 눌러도 예외다: onClick.Invoke로 누르면 막힌 버튼이 눌려 검사가 거짓 통과한다(D1-012).
+    // 막힌 버튼을 일부러 누르는 곳만 onClick.Invoke를 직접 쓰고 그 까닭을 주석으로 단다.
+    internal static void Press(Button button)
+    {
+        Require(button!=null,"button missing");
+        Require(button.IsInteractable(),"'"+button.name+"' is not interactable");
+        button.onClick.Invoke();
+    }
+    // 목록의 쪽 넘김: 행이 보일 때까지 누를 수 있는 [이전 쪽]을, 그다음 [다음 쪽]을 넘긴다(첫·끝 쪽의 꺼진 버튼은 누르지 않는다).
+    internal static IEnumerator Page(string previous,string next,Func<bool> shown)
+    {
+        bool Open(string id)=>Find(id) is Button b && b.gameObject.activeInHierarchy && b.IsInteractable();
+        for(int n=0;n<20 && !shown() && Open(previous);n++){ Click(previous); yield return Frames(); }
+        for(int n=0;n<20 && !shown() && Open(next);n++){ Click(next); yield return Frames(); }
+    }
+    // 이름으로 찾는 활성 RectTransform. 이름에 '/'가 든 칸(효과 경로·표/<id>/<경로>)은 GameObject.Find가 경로로 읽어 못 찾으므로 이름을 비교한다.
+    internal static RectTransform TryNamed(string name)=>Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(t=>t.gameObject.activeInHierarchy && t.name==name);
+    internal static RectTransform Named(string name)
+    {
+        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();
+        Require(found.Length==1,found.Length+" active objects named '"+name+"'");
+        return found[0];
+    }
+    // 그 이름의 줄 아래 자식("값"·"+"·"원본" 등은 줄마다 겹친다). 같은 이름의 줄이 둘이어도 그 자식이 하나면 된다.
+    internal static T Child<T>(string parent,string child) where T:Component
+    {
+        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==parent)
+            .SelectMany(t=>t.Cast<Transform>()).Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
+        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
+        return found[0];
+    }
+    internal static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
+    internal static TMP_Text Label(string name)
+    {
+        var found=Texts().Where(t=>t.name==name).ToArray();
+        Require(found.Length==1,found.Length+" active labels named '"+name+"'");
+        return found[0];
+    }
+    internal static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
+    // DATA 값 파일(없으면 빈 객체). 검사는 'DATA가 비어 있음'을 가정하지 않고 시작 스냅숏과 비교한다(기획 값이 든 픽스처에서도 돈다).
+    internal static JObject Json(string file)=>File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
+    // 시작 스냅숏과 값이 다른 키(추가·삭제 포함), 이름 순. "키 하나만 바뀜"은 Changed(start,file).SequenceEqual(new[]{key})로 본다.
+    internal static string[] Changed(JObject before,string file)
+    {
+        var now=Json(file); before??=new JObject();
+        return before.Properties().Select(p=>p.Name).Union(now.Properties().Select(p=>p.Name))
+            .Where(k=>!JToken.DeepEquals(before[k],now[k])).OrderBy(k=>k,StringComparer.Ordinal).ToArray();
     }
     // 게임 콘텐츠 화면을 연다. 그 id의 버튼(처음 화면의 영역 카드 등)이 보이면 그것, 아니면 [화면 고르기] → 목록 행(행 id = 탭 id).
     internal static IEnumerator Tab(string id)
@@ -280,9 +314,15 @@ public static class WorkshopStatusCheck
         int end=Time.frameCount+count;
         while(Time.frameCount<end) yield return null;
     }
-    private static IEnumerator Until(Func<bool> done)
+    // 씬 전환 대기. 시험이 시작되지 않으면(시험 관문 모달 등) 단계 예산까지 멈추지 않고 무엇을 기다렸는지 남기고 실패한다.
+    private static IEnumerator Until(Func<bool> done,string what,float seconds=90)
     {
-        while(!done()) yield return null;
+        float end=Time.realtimeSinceStartup+seconds;
+        while(!done())
+        {
+            if(Time.realtimeSinceStartup>end) throw new TimeoutException("[Workshop status] waited "+seconds+"s for "+what+" (scene "+SceneManager.GetActiveScene().name+")");
+            yield return null;
+        }
     }
     private static void Require(bool condition,string message)
     {

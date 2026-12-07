@@ -28,6 +28,8 @@ internal static class WorkshopMath
     {
         private readonly string text;
         private int at;
+        private int depth;
+        private const int MaxDepth = 64;   // 손으로 쓰는 식은 몇 단계면 충분하다
         internal Reader(string text) { this.text = text; }
         internal bool AtEnd => at >= text.Length;
 
@@ -67,23 +69,29 @@ internal static class WorkshopMath
             }
         }
 
+        // 부호·괄호의 재귀는 모두 여기를 지난다. 붙여 넣은 긴 '-'·'(' 줄이 잡을 수 없는 StackOverflow로 편집기를 끄지 않게 깊이를 센다(D1-120).
         private double Factor()
         {
-            if (Take('+')) return Factor();
-            if (Take('-')) return -Factor();
-            if (Take('('))
+            if (++depth > MaxDepth) throw new FormatException("식이 너무 깊습니다.");
+            try
             {
-                double inner = Expression();
-                if (!Take(')')) throw new FormatException("괄호가 닫히지 않았습니다.");
-                return inner;
+                if (Take('+')) return Factor();
+                if (Take('-')) return -Factor();
+                if (Take('('))
+                {
+                    double inner = Expression();
+                    if (!Take(')')) throw new FormatException("괄호가 닫히지 않았습니다.");
+                    return inner;
+                }
+                SkipSpaces();
+                int start = at;
+                while (at < text.Length && (char.IsDigit(text[at]) || text[at] == '.')) at++;
+                if (start == at) throw new FormatException("숫자가 필요합니다.");
+                if (!double.TryParse(text.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
+                    throw new FormatException("숫자를 읽을 수 없습니다.");
+                return number;
             }
-            SkipSpaces();
-            int start = at;
-            while (at < text.Length && (char.IsDigit(text[at]) || text[at] == '.')) at++;
-            if (start == at) throw new FormatException("숫자가 필요합니다.");
-            if (!double.TryParse(text.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
-                throw new FormatException("숫자를 읽을 수 없습니다.");
-            return number;
+            finally { depth--; }
         }
     }
 }

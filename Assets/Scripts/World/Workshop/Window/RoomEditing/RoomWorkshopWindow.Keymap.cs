@@ -153,14 +153,16 @@ public sealed partial class RoomWorkshopWindow
             Note("기타", "Esc", "닫기 · 목록으로"),
             new Shortcut { group = "기타", key = Key.Slash, keys = "?", label = "이 도움말", anyShift = true, run = () => { helpOpen = !helpOpen; Draw(page); }, stroke = true, id = "help" },
 
-            // Debug keys of the game itself (DPSMeter, LightingDebugPanel, DialogueUI, StatusDebugKeys, ShopPopupUI).
+            // Debug keys of the game itself (DPSMeter, LightingDebugPanel, DialogueUI, ShopPopupUI).
             // Help lines only: those scripts handle them, mostly while test playing, not this table.
             Note("시험 중 디버그", "F7", "튜닝 오버레이 · 최근 고친 칸·플레이어·조명 저장·미리보기"),
             Note("시험 중 디버그", "F8", "조명 디버그 창 · 시험 중에는 F7 › 조명에서 던전 조명 저장"),
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // DPSMeter·DialogueUI와 같은 가드: 제작판(LEVEL_WORKSHOP)에는 이 키를 처리하는 코드가 없어 카드에도 싣지 않는다.
             Note("시험 중 디버그", "F5", "DPS·스탯 패널 보이기 · 숨기기"),
             Note("시험 중 디버그", "F4", "DPS 기록 초기화"),
             Note("시험 중 디버그", "F9", "대사 디버그 · 지정한 대사 바로 재생"),
-            Note("시험 중 디버그", "1 ~ 5", "모든 적에게 상태이상 · 1 기절 · 2 빙결 · 3 출혈 · 4 중독 · 5 비폭"),
+#endif
             Note("시험 중 디버그", "F", "상점 닫기 (상점이 열려 있을 때)"),
 
             // Keys of every other workshop screen ('제작실 공통' page): RoomWorkshopWindow.Update, the status and item

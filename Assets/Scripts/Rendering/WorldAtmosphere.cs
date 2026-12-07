@@ -4,6 +4,8 @@ using UnityEngine.Rendering;
 [DisallowMultipleComponent, DefaultExecutionOrder(1600)]
 public sealed class WorldAtmosphere : MonoBehaviour
 {
+    // 효과·안개·글자·제작실 색 견본이 모두 읽는 팔레트(Resources 경로). 이름이 바뀌면 여기 한 곳만 고친다.
+    internal const string PalettePath = "WorldAtmosphere/necrohanderPalette";
     public enum View { Composite, WorldColor, EmissionMask, FloorMask, FogOpacity }
     public View Preview { get; set; }
     private Material material, groundMaterial, backdropMaterial;
@@ -22,7 +24,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
     internal WorldFloorMask Floor => floor;
     private bool hasLook;
     private float windPhase;
-    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Active?.airSuppression ?? (CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.airSuppression : 0f)));
+    internal float Airborne => look.airborne * (1f - Mathf.Clamp01(LightingPreview.Current?.airSuppression ?? (CameraSettingsSO.Instance != null ? CameraSettingsSO.Instance.airSuppression : 0f)));
     private string sceneName;
     public string ProfileSource { get; private set; }
     public static WorldAtmosphere Current { get; private set; }
@@ -59,7 +61,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
     }
     private void OnHit(CharacterHealth target, CharacterStat attacker, DamageInfo hit, bool critical)
     {
-        if (target == null || hit.isRedirected || !DamageRules.IsPlayerSourced(hit.category) ||
+        if (target == null || !DamageRules.IsPlayerSourced(hit.category) ||
             !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.Flash)) return;
         var sprite = target.HitBody;
         flash = sprite != null ? sprite.bounds.center : target.transform.position;
@@ -83,7 +85,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
         cloudMap = Resources.Load<Texture2D>("WorldAtmosphere/CloudCover");
         var shader = Resources.Load<Shader>("WorldAtmosphere/WorldAtmosphere");
         if (shader == null) return;
-        var palette = Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette");
+        var palette = Resources.Load<Texture2D>(WorldAtmosphere.PalettePath);
         material = new Material(shader);
         material.SetTexture("_Palette", palette);
         surfaceRenderer = CreatePlane("World mist and bloom", "World Atmosphere", 0, material);
@@ -118,7 +120,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
         if (UnityNote.SceneLoader.FloorIsCovered) return;
         var settings = CameraSettingsSO.Instance;
         if (material == null || settings == null) return;
-        var preview = LightingPreview.Active;
+        var preview = LightingPreview.Current;
         float fog = preview?.mist ?? settings.mistStrength;
         float bloom = preview?.bloom ?? settings.bloomStrength;
         if (profiles == null) return;

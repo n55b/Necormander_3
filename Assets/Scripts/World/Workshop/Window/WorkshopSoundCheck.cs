@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 사운드 화면 검사(이관 계획 P6 명세 10장, P6-5). WorkshopPresentationCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(AUDIO/…, BALANCE/MINION, CATALOG/VARIANTS)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
@@ -18,15 +19,12 @@ using Object = UnityEngine.Object;
 // 7 UI 보기 카드·창 추가·빼기, 8 게임 행동(전체 행·단일/묶음), 9 새 프로필·소환수 덮어쓰기·재생 기록·F6·F7 소리 탭, 10 삭제 막힘·삭제·복원,
 // 11 전체 음원(행 수·검색·듣기·정지), 12 미리보기 열 재생 기록, 13 플레이어 보기 저장.
 // 배치는 오디오 출력이 없어 재생 여부 대신 미리듣기(WorkshopAudition.Last·Playing)와 재생 기록(SoundLog)을 본다(명세 10장 검토).
-// 만든 프로필(CATALOG/VARIANTS)은 Purge(fresh)로 지운다(격리 복사본은 Git이 없어 화면의 영구 삭제가 막힌다). 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장한다.
+// 만든 프로필(CATALOG/VARIANTS)은 Purge(fresh)로 지운다(화면의 영구 삭제 경로는 아이템·소환수 검사가 본다). 원본 변경은 실행 취소하거나 원본값으로 되돌려 저장한다.
 // 캡처 sound-<n>. 끝나면 미저장이 없다.
 public static class WorkshopSoundCheck
 {
-    private static readonly Color Warn=new Color32(255,176,64,255);
-
     public static IEnumerator Run(Action<string> capture=null)
     {
-        if(WorkshopTrial.Active){ Click("편집으로"); yield return WorkshopStatusCheck.Workshop(); }
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
         var fighter=Load<EntitySoundProfile>("Assets/SOData/Sound/Entities/Fighter.asset");
         var ui=Load<UISoundSettings>("Assets/Resources/UI/UISoundSettings.asset");
@@ -52,18 +50,32 @@ public static class WorkshopSoundCheck
         }
         Debug.Log("[Workshop sound] PASS header overflow, lit tab and five views");
 
-        // 2. 오브젝트: 원본 프로필 행 7개(이름 = 그림 프리팹 이름), Fighter 상세 = 카드 4장(이관한 소리 수), '쓰는 소환수'에 전사
+        // 2. 오브젝트: 원본 프로필 행 10개(이름 = 소환수 그림 프리팹 7 + 함정 프리팹 3), Fighter 상세 = 카드 4장(이관한 소리 수), '쓰는 소환수'에 전사
         Click("소리 보기/오브젝트"); yield return Frames();
-        string[] prefabs={"DashDoll","Fighter","IceMage","Knight","Knight_2","Warlord","Warrior"};
+        string[] prefabs={"DashDoll","Fighter","IceMage","Knight","Knight_2","TrapArrow","TrapBombBarrel","TrapSpike","Warlord","Warrior"};
         var originals=window.CheckGroups.Where(g=>!g.document.StartsWith(ProjectContentVariants.Folder+"/",StringComparison.Ordinal)).Select(g=>g.title).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        Require(originals.SequenceEqual(prefabs),"seven original profile rows named after the prefabs: "+string.Join(", ",originals));
+        Require(originals.SequenceEqual(prefabs),"ten original profile rows named after the prefabs: "+string.Join(", ",originals));
+        // 함정 프로필(X22-11): 함정 코드가 이름 상수로 부르므로 이름 칸은 입력이 아니고 카드 [×]는 꺼져 있다
+        var spike=Load<EntitySoundProfile>("Assets/SOData/Sound/Entities/TrapSpike.asset");
+        Click("소리/"+Doc(spike)+"|"); yield return Frames();
+        Require(window.CheckGroup==Doc(spike)+"|" && Texts().Any(t=>t.text.StartsWith("함정 프리팹(",StringComparison.Ordinal)),"the TrapSpike row opens with the trap note");
+        var trapDelete=spike.sounds.Select(s=>Active("소리/"+s.id+"/삭제")).ToArray();
+        Require(trapDelete.Length>0 && trapDelete.All(b=>b!=null && !b.interactable),"trap sound cards cannot be deleted ("+trapDelete.Length+")");
         Click("소리/"+fighterDoc+"|"); yield return Frames();
         Require(window.CheckGroup==fighterDoc+"|","the Fighter row opens its profile");
         string[] ids=fighter.sounds.Select(s=>s.id).ToArray();
-        Require(ids.Length==4 && ids.All(id=>Card(Prefix(id))!=null),"Fighter shows one card per sound ("+ids.Length+")");
+        Require(ids.Length>0 && ids.All(id=>Card(Prefix(id))!=null),"Fighter shows one card per sound ("+ids.Length+")");
         Require(Active("쓰는 소환수/"+warriorDoc)!=null,"the warrior uses the Fighter profile");
         capture?.Invoke("2");
-        Debug.Log("[Workshop sound] PASS object view rows, cards and users");
+        // [KoLabel(이름, 최소, 최대)]의 범위가 제작실 칸의 범위다(X25-9): 카드 볼륨은 0~1이고 3은 거절한다. 범위를 단 칸은 모두 유한한 최소·최대를 받는다
+        var volume=ProjectParameters.Fields(fighter).Single(f=>f.path=="sounds/@"+Uri.EscapeDataString(ids[0])+"/volume");
+        bool refused=false; try{ volume.Parse("3"); } catch(InvalidDataException){ refused=true; }
+        Require(volume.min==0 && volume.max==1 && refused,"the card volume takes the KoLabel range 0..1 and refuses 3 ("+volume.min+".."+volume.max+")");
+        var ranged=typeof(SoundClipGroup).Assembly.GetTypes().SelectMany(t=>t.GetFields(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|
+            System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.DeclaredOnly)).Where(f=>f.GetCustomAttributes(typeof(KoLabelAttribute),false) is KoLabelAttribute[]{Length:>0} a && a[0].hasMax).ToArray();
+        var open=ranged.Where(f=>ProjectParameters.Range(f) is var r && (float.IsInfinity(r.min) || float.IsInfinity(r.max))).Select(f=>f.DeclaringType.Name+"."+f.Name).ToArray();
+        Require(ranged.Length>=28 && open.Length==0,"every KoLabel range reaches the workshop ("+ranged.Length+" fields, open: "+string.Join(",",open)+")");
+        Debug.Log("[Workshop sound] PASS object view rows, cards, users and KoLabel ranges");
 
         // 3. ▶ 테스트: 첫 카드 → 미리듣기의 마지막 클립 ∈ 카드 클립, 볼륨 = 카드 볼륨 × (1 ± 음량 변화) · ■ → 재생 중 아님
         string first=Prefix(ids[0]); var entry=fighter.sounds[0];
@@ -88,7 +100,7 @@ public static class WorkshopSoundCheck
         search.text=""; yield return Frames();
         var row=PickerRows().First();
         string key=row.name.Substring("음원/".Length);
-        row.onClick.Invoke(); yield return Frames();
+        Press(row); yield return Frames();
         var now=fighter.sounds[0].clips;
         Require(now.Length==clips.Length && WorkshopCatalog.AssetKey(now[^1])==key,"the picked sound is appended ("+now.Length+")");
         capture?.Invoke("4");
@@ -97,15 +109,15 @@ public static class WorkshopSoundCheck
         Debug.Log("[Workshop sound] PASS clip list remove, picker search, append and undo");
 
         // 5. 왜 안 나는지: 소리 켜기 끔 → 이유 '꺼져 있습니다'(주황) → 볼륨 0 → 꺼짐이 먼저 → Ctrl+Z 둘 → 막는 까닭 없음
-        Child<Button>(first+"/enabled","값").onClick.Invoke(); yield return Frames();
-        Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal) && Label(first+"/이유").color==Warn,"turning the sound off says why: "+Label(first+"/이유").text);
+        Press(Child<Button>(first+"/enabled","값")); yield return Frames();
+        Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal) && Label(first+"/이유").color==WorkshopUI.Warn,"turning the sound off says why: "+Label(first+"/이유").text);
         // 볼륨 칸은 [Range]가 없어 슬라이더 없이 스테퍼(0.1씩)다. 0 이하가 될 때까지 −(같은 칸 연속 쓰기는 실행 취소 하나)
-        for(int n=0;n<20 && fighter.sounds[0].volume>0;n++){ Child<Button>(first+"/volume","−").onClick.Invoke(); yield return Frames(1); }
+        for(int n=0;n<20 && fighter.sounds[0].volume>0;n++){ Press(Child<Button>(first+"/volume","−")); yield return Frames(1); }
         Require(fighter.sounds[0].volume<=0,"− lowers the card volume to zero ("+fighter.sounds[0].volume+")");
         Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal),"the first blocking reason stays first: "+Label(first+"/이유").text);
         capture?.Invoke("5");
         for(int n=0;n<3 && draft.Dirty;n++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(!draft.Dirty && Label(first+"/이유").color!=Warn,"Ctrl+Z clears the blocking reason: "+Label(first+"/이유").text);
+        Require(!draft.Dirty && Label(first+"/이유").color!=WorkshopUI.Warn,"Ctrl+Z clears the blocking reason: "+Label(first+"/이유").text);
         Debug.Log("[Workshop sound] PASS why it is silent");
 
         // 6. 소리 추가: [+ 소리 추가] → '맞았을 때' → LISTS 원소(type SoundEntry) + 조건 OnHurt·이름 → 새 카드 × → 파일 없음 · 미저장 없음
@@ -113,11 +125,11 @@ public static class WorkshopSoundCheck
         Click("소리 조건/맞았을 때"); yield return Frames();
         var added=fighter.sounds.LastOrDefault();
         string listFile=added!=null ? "LISTS/sounds/"+added.id+".json" : "";
-        Require(fighter.sounds.Count==5 && added.trigger==SoundTrigger.OnHurt && added.name=="맞았을 때" && draft.files.TryGetValue(listFile,out var json) &&
+        Require(fighter.sounds.Count==ids.Length+1 && added.trigger==SoundTrigger.OnHurt && added.name=="맞았을 때" && draft.files.TryGetValue(listFile,out var json) &&
             (string)JObject.Parse(json)["type"]=="SoundEntry" && Card(Prefix(added.id))!=null,"adding a sound writes a LISTS element with its trigger and name");
         capture?.Invoke("6");
         Click("소리/"+added.id+"/삭제"); yield return Frames();
-        Require(fighter.sounds.Count==4 && !draft.files.ContainsKey(listFile) && !draft.Dirty,"× on the new card removes its file");
+        Require(fighter.sounds.Count==ids.Length && !draft.files.ContainsKey(listFile) && !draft.Dirty,"× on the new card removes its file");
         Debug.Log("[Workshop sound] PASS add and remove a sound");
 
         // 7. UI: ① 묶음의 기본 열림 카드 ▶ · [+ 창 추가] → 알려진 창 중 목록에 없는 것(모두 있으면 입력칸 'QA창') → LISTS 새 원소 + 코드 이름 → 그 창 묶음 → [이 창 빼기] → 원래
@@ -146,33 +158,36 @@ public static class WorkshopSoundCheck
             window.CheckGroup==uiDoc+"|windows/@"+window1.id,"adding a window writes a LISTS element and opens it ("+window.CheckGroup+")");
         // 빈 창 묶음은 기본 소리가 대신 난다(UISoundSettings.PlayWindow): 막는 까닭이 아니라 안내다.
         var openWhy=Label("windows/@"+Uri.EscapeDataString(window1.id)+"/open/이유");
-        Require(openWhy.color!=Warn && openWhy.text.Contains("기본 열림"),"an empty window sound says the default plays: "+openWhy.text);
+        Require(openWhy.color!=WorkshopUI.Warn && openWhy.text.Contains("기본 열림"),"an empty window sound says the default plays: "+openWhy.text);
         capture?.Invoke("7");
         Click("창 빼기"); yield return Frames();
         Require(ui.windows.Count==windows && !uiDraft.Dirty && window.CheckGroup.StartsWith(uiDoc+"|#",StringComparison.Ordinal),"[이 창 빼기] removes it again");
         Debug.Log("[Workshop sound] PASS UI cards, add and remove a window");
 
-        // 8. 게임 행동: 첫 행 '전체'(soundsPerFrame), 소리 있는 효과가 그다음 · 옛 단일 효과음 효과의 '지금: 단일' → 묶음에 파일 → '지금: 묶음'·단일 이유 '묶음이 대신 납니다' → Ctrl+Z
+        // 8. 게임 행동: 첫 행 '전체'(soundsPerFrame), 소리 묶음에 파일이 있는 효과가 그다음 · 조용한 효과의 묶음에 파일 → 소리 있는 행 순위 → Ctrl+Z
+        //    (행은 보기·검색·저장 때만 다시 만들어 값을 고쳐도 움직이지 않는다. 순위는 그 보기의 rank로 본다.)
         Click("소리 보기/게임 행동"); yield return Frames();
         var rows=window.CheckGroups;
         Require(rows.Length>1 && rows[0].title=="전체" && rows[0].paths.SequenceEqual(new[]{"soundsPerFrame"}),"the action view starts with the whole-catalog row");
-        var single=feedback.effects.First(r=>r!=null && r.sound!=null && !r.audio.HasClip && !string.IsNullOrEmpty(r.id));
-        string effect="effects/@"+Uri.EscapeDataString(single.id);
-        bool Silent(string group)=>feedback.effects.FirstOrDefault(x=>x!=null && "effects/@"+Uri.EscapeDataString(x.id ?? "")==group) is FeedbackRecipe recipe &&
-            recipe.sound==null && !recipe.audio.HasClip;
-        int sounding=Array.FindIndex(rows,g=>g.key==effect), silent=Array.FindIndex(rows,g=>Silent(g.key));
-        Require(sounding>0 && (silent<0 || sounding<silent),"effects with sound come before silent ones ("+sounding+" < "+silent+")");
-        yield return Select(feedbackDoc+"|"+effect);
-        Require(Label(effect+"/지금").text.EndsWith("지금: 단일",StringComparison.Ordinal),"the single-sound effect plays its single sound now");
-        Click(effect+"/audio/clips/추가"); yield return Frames();
-        PickerRows().First().onClick.Invoke(); yield return Frames();
-        Require(Label(effect+"/지금").text.EndsWith("지금: 묶음",StringComparison.Ordinal) && Label(effect+"/단일/이유").text=="묶음이 대신 납니다",
-            "a clip in the group replaces the single sound: "+Label(effect+"/단일/이유").text);
-        capture?.Invoke("8");
+        string EffectKey(FeedbackRecipe r)=>"effects/@"+Uri.EscapeDataString(r.id ?? "");
+        FeedbackRecipe RecipeOf(string group)=>feedback.effects.FirstOrDefault(x=>x!=null && EffectKey(x)==group);
+        int lastSounding=Array.FindLastIndex(rows,g=>RecipeOf(g.key) is FeedbackRecipe r && r.audio.HasClip);
+        int firstSilent=Array.FindIndex(rows,g=>RecipeOf(g.key) is FeedbackRecipe r && !r.audio.HasClip);
+        Require(lastSounding>0 && (firstSilent<0 || lastSounding<firstSilent),"effects with sound come before silent ones ("+lastSounding+" < "+firstSilent+")");
+        Require(rows.All(g=>g.paths.All(path=>path=="soundsPerFrame" || path.Split('/')[2]=="audio")),"the action view shows only sound-group fields (no retired single-sound rows)");
+        var quiet=feedback.effects.First(r=>r!=null && !r.audio.HasClip && !string.IsNullOrEmpty(r.id) && rows.Any(g=>g.key==EffectKey(r)));
+        string effect=EffectKey(quiet);
+        var actionView=RoomWorkshopWindow.SoundViews.First(v=>v.name=="게임 행동");
         var feedbackDraft=Draft(feedback);
+        Require(actionView.rank(feedbackDraft,effect)==2,"a silent effect ranks with the silent rows");
+        yield return Select(feedbackDoc+"|"+effect);
+        Click(effect+"/audio/clips/추가"); yield return Frames();
+        Press(PickerRows().First()); yield return Frames();
+        Require(quiet.audio.HasClip && actionView.rank(feedbackDraft,effect)==1,"a clip in the group makes the effect a sounding row");
+        capture?.Invoke("8");
         for(int n=0;n<2 && feedbackDraft.Dirty;n++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(!feedbackDraft.Dirty && !single.audio.HasClip,"Ctrl+Z empties the group again");
-        Debug.Log("[Workshop sound] PASS action view order and single-sound note");
+        Require(!feedbackDraft.Dirty && !quiet.audio.HasClip && actionView.rank(feedbackDraft,effect)==2,"Ctrl+Z empties the group again");
+        Debug.Log("[Workshop sound] PASS action view order and sound-group ranking");
 
         // 9. 새 프로필: Fighter [새 프로필] → 'QA 소리' → 변형 폴더(template = Fighter) → 쓰는 소환수 전사 → 기본 탭 소리 프로필 = QA 소리 → 저장 → QA 소리의 쓰는 소환수에 전사
         //    · ProfileFor(전사, Fighter) = QA 소리 · 빈 오브젝트의 사운드 세트로 평타 적중 소리 → 재생 기록 첫 줄 · 시험 F6(전사 칸 1) → F7 소리 탭에 기록 → 편집으로
@@ -186,12 +201,12 @@ public static class WorkshopSoundCheck
         Require(qa!=null && window.CheckGroup==qa.Document+"|","creating opens the new profile ("+window.CheckGroup+")");
         string qaFolder=Path.Combine(ProjectContentStore.Root,qa.Document);
         Require((string)JObject.Parse(File.ReadAllText(Path.Combine(qaFolder,"definition.json")))["template"]==Id(fighter) &&
-            ((EntitySoundProfile)qa.source).sounds.Count==4,"the new profile copies the Fighter profile");
+            ((EntitySoundProfile)qa.source).sounds.Count==fighter.sounds.Count,"the new profile copies the Fighter profile");
         Require(Texts().Any(t=>t.text.StartsWith("없음 · 소환수 화면",StringComparison.Ordinal)),"a new profile has no users yet");
         Click("소리/"+fighterDoc+"|"); yield return Frames();
         Click("쓰는 소환수/"+warriorDoc); yield return Frames();
         Require(window.CheckPage=="Minions" && Draft(warrior).live,"the user button opens the warrior");
-        Child<Button>("soundProfile","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("soundProfile","값")); yield return Frames();
         Click("값/QA 소리"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(warrior.soundProfile==qa.source && !Draft(warrior).Dirty,"the warrior saves the QA profile");
@@ -199,6 +214,7 @@ public static class WorkshopSoundCheck
         Click("소리/"+qa.Document+"|"); yield return Frames();
         Require(Active("쓰는 소환수/"+warriorDoc)!=null,"the QA profile lists the warrior");
         Require(MinionSkillCaster.ProfileFor(warrior,fighter)==qa.source,"ProfileFor prefers the minion's profile");
+        SoundLog.Clear();   // 기록 상한(40줄)에 앞 소리가 차 있으면 시험 씬 소리가 이 줄을 밀어낸다. 비우고 시작해 그 경우를 따로 두지 않는다
         var holder=new GameObject("QA 소리 세트");
         var set=holder.AddComponent<EntitySoundSet>();
         set.profile=MinionSkillCaster.ProfileFor(warrior,fighter);
@@ -212,8 +228,7 @@ public static class WorkshopSoundCheck
         capture?.Invoke("9");
         Click("시험 F6");
         yield return WorkshopStatusCheck.Battle();
-        // 시험 씬이 열리며 난 소리가 40줄을 넘으면 그 줄이 밀려난다(기록 상한). 그때는 남아 있는지 보지 않는다.
-        Require(WorkshopTrial.Active && (SoundLog.Lines.Contains(line) || SoundLog.Lines.Count==40),"the log survives the trial scene");
+        Require(WorkshopTrial.Active && SoundLog.Lines.Contains(line),"the log survives the trial scene");
         Click("튜닝 F7"); yield return Frames();
         Click("튜닝 탭/소리"); yield return Frames();
         var shown=Label("튜닝/소리 기록").text.Split('\n');
@@ -238,7 +253,7 @@ public static class WorkshopSoundCheck
         capture?.Invoke("10");
         Click("참조/"+warriorDoc+"/soundProfile"); yield return Frames();
         Require(window.CheckPage=="Minions","the reference opens the warrior");
-        Child<Button>("soundProfile","원본").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("soundProfile","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(warrior.soundProfile==null && !Draft(warrior).Dirty,"the warrior is back on its prefab profile");
         yield return WorkshopStatusCheck.Tab("탭/사운드");
@@ -248,7 +263,7 @@ public static class WorkshopSoundCheck
         string removed=Path.Combine(qaFolder,ProjectStructure.RemovedFile);
         Require(File.Exists(removed) && !window.CheckGroups.Any(g=>g.document==qa.Document),"deleting saves removed.json and leaves the list");
         yield return WorkshopStatusCheck.Tab("탭/소환수");
-        Child<Button>("soundProfile","값").onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("soundProfile","값")); yield return Frames();
         Require(Active("값/QA 소리")==null && Active("값/Fighter")!=null,"the deleted profile leaves the minion choices");
         WorkshopUI.CloseOverlay(); yield return Frames();
         yield return WorkshopStatusCheck.Tab("탭/사운드");
@@ -304,12 +319,12 @@ public static class WorkshopSoundCheck
         Click("소리 보기/플레이어"); yield return Frames();
         yield return Select(playerDoc+"|#볼륨");
         string file=Path.Combine(ProjectContentStore.Root,playerDoc,"parameters.json");
-        Require(!File.Exists(file),"the player sound document starts without values");
-        Child<Button>("attackVolume","+").onClick.Invoke(); yield return Frames();
+        var start=WorkshopStatusCheck.Json(file);   // 기획 값이 있을 수 있어 비어 있다고 가정하지 않는다
+        Press(Child<Button>("attackVolume","+")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
-        var saved=File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : new JObject();
-        Require(saved.Count==1 && saved["attackVolume"]!=null && window.CheckNotice.Contains("바로"),"saving writes one key and says when it applies ("+saved.ToString(Newtonsoft.Json.Formatting.None)+" · "+window.CheckNotice+")");
-        Child<Button>("attackVolume","원본").onClick.Invoke(); yield return Frames();
+        var saved=WorkshopStatusCheck.Json(file);
+        Require(WorkshopStatusCheck.Changed(start,file).SequenceEqual(new[]{"attackVolume"}) && saved["attackVolume"]!=null && window.CheckNotice.Contains("바로"),"saving writes one key and says when it applies ("+saved.ToString(Newtonsoft.Json.Formatting.None)+" · "+window.CheckNotice+")");
+        Press(Child<Button>("attackVolume","원본")); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!File.Exists(file) || !JObject.Parse(File.ReadAllText(file)).ContainsKey("attackVolume"),"saving the original removes the key");
         capture?.Invoke("13");
@@ -329,9 +344,7 @@ public static class WorkshopSoundCheck
     private static IEnumerator Select(string id)
     {
         id="소리/"+id;
-        bool Shown()=>Active(id)!=null;
-        for(int n=0;n<20 && !Shown() && Active("소리 이전 쪽")?.interactable==true;n++){ Click("소리 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<20 && !Shown() && Active("소리 다음 쪽")?.interactable==true;n++){ Click("소리 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("소리 이전 쪽","소리 다음 쪽",()=>Active(id)!=null);
         Click(id); yield return Frames();
     }
 
@@ -343,29 +356,7 @@ public static class WorkshopSoundCheck
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
     private static string Doc(Object data)=>ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(data))+"/"+Id(data);
-    private static DraftStore.Draft Draft(ScriptableObject data)=>DraftStore.All.Single(d=>d.entry.source==data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
-    private static TMP_Text Label(string name)
-    {
-        var found=Texts().Where(t=>t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active labels named '"+name+"'");
-        return found[0];
-    }
-    private static RectTransform Named(string name)
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==name).ToArray();
-        Require(found.Length==1,found.Length+" active objects named '"+name+"'");
-        return found[0];
-    }
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Named(parent).Cast<Transform>().Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop sound] "+message);

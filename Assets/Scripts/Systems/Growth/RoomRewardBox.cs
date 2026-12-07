@@ -15,20 +15,56 @@ public class RoomRewardBox : MonoBehaviour, IInteractable
 
     private Animator _animator;
 
-    private void OnEnable() => SpriteVisibility.Reveal(gameObject, .2f);
+    /// <summary>이 상자가 들고 있는 증강 방 보상. 증강 방 상자마다 자기 카드의 보상을 들고 있어야
+    /// 증강 방이 둘 이상일 때 서로의 보상을 가져가지 않는다.</summary>
+    internal AugmentReward Augment { get; private set; }
 
-    public string InteractionPrompt => "Open Reward Box";
+    private void OnEnable() => SpriteVisibility.Reveal(gameObject, .2f);
 
     private void Awake()
     {
         _animator = GetComponent<Animator>();
     }
 
-    public void Initialize(RoomType roomType)
+    public void Initialize(RoomType roomType, AugmentReward augment = null)
     {
         _roomType = roomType;
+        Augment = augment;
         _isInitialized = true;
-        Debug.Log($"<color=magenta>[RoomRewardBox]</color> Initialized for RoomType: {roomType}");
+    }
+
+    /// <summary>
+    /// 방 클리어 보상 상자를 놓는다(일반·증강·엘리트·보스 공용). 자리를 안 잡아뒀으면 방 중앙 + fallbackOffset.
+    /// 프리팹이 없거나 상자 컴포넌트가 없으면 상자 없이 보상을 바로 지급한다.
+    /// </summary>
+    internal static RoomRewardBox SpawnFor(RoomInstance room, GameObject prefab, Transform point, Vector3 fallbackOffset,
+        AugmentReward augment = null)
+    {
+        if (prefab == null)
+        {
+            GrantNow(room.roomType, augment);
+            return null;
+        }
+
+        Vector3 spawnPos = point != null
+            ? point.position
+            : room.transform.position + (Vector3)room.centerOffset + fallbackOffset;
+        GameObject boxObj = Instantiate(prefab, spawnPos, Quaternion.identity);
+        boxObj.name = $"RoomRewardBox_{room.roomType}_{room.name}";
+        if (boxObj.TryGetComponent(out RoomRewardBox box))
+        {
+            box.Initialize(room.roomType, augment);
+            return box;
+        }
+
+        Debug.LogWarning($"[RoomRewardBox] '{prefab.name}' 에 RoomRewardBox 가 없어 보상을 바로 지급합니다.", boxObj);
+        GrantNow(room.roomType, augment);
+        return null;
+    }
+
+    private static void GrantNow(RoomType type, AugmentReward augment)
+    {
+        if (RewardManager.Instance != null) RewardManager.Instance.RequestClearReward(type, augment);
     }
 
     public bool Interact(GameObject interactor)
@@ -46,28 +82,30 @@ public class RoomRewardBox : MonoBehaviour, IInteractable
         return false;
     }
 
-    /// <summary>Chest.aseprite의 Chest_Open 애니메이션을 재생한 뒤, 재생 길이만큼 기다렸다가 보상을 지급하고 파괴합니다.</summary>
     private IEnumerator PlayOpenThenGrantReward()
     {
+        yield return PlayOpen(this, _animator);
+        RewardManager.Instance.RequestClearReward(_roomType, Augment);
+        SpriteVisibility.RetireInteractable(gameObject, .16f);
+    }
+
+    /// <summary>
+    /// 상자 여는 연출(모든 보상 상자 공용). Chest.aseprite의 Chest_Open을 재생하고 클립 길이만큼 기다린다.
+    /// 열기 전까지 인스펙터의 정적 스프라이트를 유지하려고 Animator는 평소 꺼 둔다(m_Enabled: 0). 열 때만 켠다.
+    /// </summary>
+    internal static IEnumerator PlayOpen(MonoBehaviour host, Animator animator)
+    {
         float wait = 0f;
-        if (_animator != null)
+        if (animator != null)
         {
-            // 열기 전까지는 인스펙터에 세팅된 정적 스프라이트를 그대로 유지하기 위해
-            // Animator는 평소 꺼둔 상태(m_Enabled: 0)다. 열 때만 켜서 재생한다.
-            _animator.enabled = true;
-            _animator.Play(OpenAnimName, 0, 0f);
-            wait = GetClipLength(_animator, OpenAnimName);
+            animator.enabled = true;
+            animator.Play(OpenAnimName, 0, 0f);
+            wait = GetClipLength(animator, OpenAnimName);
         }
 
-        StartCoroutine(PolishFeedback.ChestOpening(transform, _animator));
+        host.StartCoroutine(PolishFeedback.ChestOpening(host.transform, animator));
 
         if (wait > 0f) yield return new WaitForSeconds(wait);
-
-        RewardManager.Instance.RequestClearReward(_roomType);
-        Debug.Log($"<color=magenta>[RoomRewardBox]</color> Opened, requested clear reward for: {_roomType}");
-
-        // 획득 시 자신을 파괴
-        SpriteVisibility.RetireInteractable(gameObject, .16f);
     }
 
     private static float GetClipLength(Animator animator, string clipName)

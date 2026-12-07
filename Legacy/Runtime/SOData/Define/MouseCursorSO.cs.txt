@@ -1,0 +1,11 @@
+// 보관: 원래 위치 Assets/Scripts/SOData/Define/MouseCursorSO.cs (Phase 3 웨이브 2 X29-C B18(B-080), 2026-12-07). 사용처 0: 커서 텍스처 둘 다 비었고 Army 레이어 물체가 없어 호버가 한 번도 잡히지 않았다.
+using UnityEngine;
+
+public abstract class MouseCursorSO : ScriptableObject
+{
+    [SerializeField] protected Texture2D cursorTexture;
+    [SerializeField] protected Vector2 cursorHotspot = Vector2.zero;
+
+    public virtual void OnEffect(GameObject obj) {    }
+    public virtual void OutEffect() {}
+}

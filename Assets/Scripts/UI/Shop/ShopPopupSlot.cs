@@ -75,6 +75,14 @@ public class ShopPopupSlot : MonoBehaviour
         _shake = StartCoroutine(Shake((RectTransform)canvasGroup.transform));
     }
 
+    // 흔들리는 중에 상점이 닫히면 Unity가 코루틴만 멈추고 내용은 최대 8px 비켜 선 채 남는다. 다음에 열 때 제자리에서 보이게 되돌린다.
+    private void OnDisable()
+    {
+        if (_shake == null) return;
+        _shake = null;
+        ((RectTransform)canvasGroup.transform).anchoredPosition = Vector2.zero;
+    }
+
     /// <summary>
     /// 카드 폭을 정하고 안쪽 글 상자를 짝수 여백으로 맞춘다(홀수 여백이면 가운데 정렬 글자가 반 픽셀에 걸린다).
     /// 넓은 카드는 설명 8px(Galmuri7) → 10px(Galmuri9), 이름 10px → 12px(Galmuri11). 한글은 7px 격자에서 받침·모음이 뭉개진다.

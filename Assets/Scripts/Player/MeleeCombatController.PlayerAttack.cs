@@ -26,7 +26,7 @@ public partial class MeleeCombatController
             _player.CanChangeAnimState();
         }
         if (_player != null)
-            _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack);
+            _player.ClearAttackWalkScale();
 
         if (Time.time - _lastAttackTime > comboResetTime) _comboStep = 0;
         if (_isHoldingAttack) ExecuteMeleeAttack();
@@ -56,19 +56,21 @@ public partial class MeleeCombatController
         _preparingAttack = false;
         if (_player == null) return;
         _player.StopAttackDash();
-        _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack);
+        _player.ClearAttackWalkScale();
     }
 
-    private void ExecuteMeleeAttack()
+    // internal: 가상 입력이 닿지 않을 때 SummonCombatPlaytest가 직접 부른다. 이름은 바꾸지 않는다.
+    internal void ExecuteMeleeAttack()
     {
-        if (PlayerController.IsCombatPointerBlocked)
+        // 일시정지·모달 중의 누름은 남기지 않는다. 버튼을 누른 채 창을 닫아도 다시 눌러야 공격한다.
+        if (PlayerController.IsCombatPointerBlocked || PlayerController.IsGameplayPaused)
         {
             ReleaseAttackInput();
             return;
         }
         if (_player == null || !_player.CanStartGameplayAction || _player.IsDashing || IsAttacking) return;
 
-        _player.SetSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack, 0f);
+        _player.SetAttackWalkScale(0f);
         Vector2 step = _player.MoveInput.normalized * (_player.AttackStepDistance * lightAttackDashMultiplier);
         if (TryAim(step, out _, out var correction)) step += correction;
         _preparingAttack = _player.ApplyAttackDash(step.normalized, step.magnitude / Mathf.Max(.001f, _player.AttackStepDistance));
@@ -81,7 +83,7 @@ public partial class MeleeCombatController
         _player.PlayAttackSquash();
 
         _lastAttackTime = Time.time;
-        _player.SetSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack, attackWalkSpeedMultiplier);
+        _player.SetAttackWalkScale(attackWalkSpeedMultiplier);
         int swingIndex = _comboStep;
 
         float telegraphDuration = (swingIndex == 2 ? thirdTelegraphDuration : lightTelegraphDuration)
@@ -143,7 +145,7 @@ public partial class MeleeCombatController
         for (int i = 0; i < count; i++)
         {
             var collider = aimCandidates[i];
-            var health = collider.GetComponentInParent<CharacterHealth>() ?? collider.GetComponentInChildren<CharacterHealth>();
+            var health = SkillCombatUtil.Find<CharacterHealth>(collider);
             if (health == null || health.IsDead || health.Invincible) continue;
             Vector2 near = collider.ClosestPoint(pointer);
             Vector2 towards = near - origin;
@@ -176,7 +178,7 @@ public partial class MeleeCombatController
         for (int index = 0; index < count; index++)
         {
             var shape = aimCandidates[index];
-            var target = shape.GetComponentInParent<CharacterHealth>() ?? shape.GetComponentInChildren<CharacterHealth>();
+            var target = SkillCombatUtil.Find<CharacterHealth>(shape);
             if (target == null || target.IsDead || target.Invincible) continue;
             var point = shape.ClosestPoint(origin);
             if (Physics2D.Linecast(origin, point, Layers.WallMask)) continue;
@@ -207,14 +209,6 @@ public partial class MeleeCombatController
 
         Vector3 spawn = attackSpawnPoint != null ? attackSpawnPoint.position : transform.position;
         var hitboxObject = Instantiate(telegraphPrefab, spawn, Quaternion.identity, transform);
-        if (hideBasicAttackTelegraph)
-        {
-            foreach (var renderer in hitboxObject.GetComponentsInChildren<SpriteRenderer>(true))
-                renderer.enabled = false;
-            // An active mask would cut holes in other enemies' visible telegraphs.
-            foreach (var mask in hitboxObject.GetComponentsInChildren<SpriteMask>(true))
-                mask.enabled = false;
-        }
 
         _activeHitbox = hitboxObject.GetComponent<BaseHitBox>();
         if (_activeHitbox == null)
@@ -231,7 +225,7 @@ public partial class MeleeCombatController
         hitboxTransform.localScale = new Vector3(lightHitboxSize.x, lightHitboxSize.y, 1f);
         _activeHitbox.hitEffectAngle = angle; // Hit effects use the world-space direction.
 
-        var damage = new DamageInfo(_player.Stat.ATK * damageMultiplier, DamageType.Physical, gameObject, 1f, "", false,
+        var damage = new DamageInfo(_player.Stat.ATK * damageMultiplier, DamageType.Physical, gameObject, 1f, "",
             causesHitstun: true, knockbackForce: 2f, superArmorDamage: 20f, category: DamageCategory.BasicAttack)
         {
             playerBasicAttack = new PlayerBasicAttackRoll(weapon),
@@ -240,7 +234,13 @@ public partial class MeleeCombatController
         var infusionOnHit = ApplyStandbyInfusion(ref damage, swingIndex);
         _activeHitbox.HitsPerContact = weapon != null ? weapon.basicHitsPerContact : 1;
         _activeHitbox.ContactHitInterval = weapon != null ? weapon.basicRepeatHitInterval : 0f;
-        _activeHitbox.Init(damage, Layers.EnemyMask, attackHitActiveDuration, telegraphDuration, onHitEnemy: infusionOnHit);
+        // 플레이어 평타는 아군 상자다. 아군 색을 쓰고, 적 공격 예고(ThreatCue 윈드업)를 숨긴 렌더러에 매 프레임 쓰지 않는다.
+        _activeHitbox.Init(damage, Layers.EnemyMask, attackHitActiveDuration, telegraphDuration, isAlly: true, onHitEnemy: infusionOnHit);
+        // Init(isAlly)가 상자를 소환수 범위 디버그 스위치(AllyRangeDisplay)에 등록하므로, 등록을 풀고
+        // 플레이어 평타 범위는 '평타 범위 표시 숨김' 옵션만 따르게 한다.
+        // 숨길 때는 마스크도 끈다(켜진 마스크는 다른 적의 예고 외곽선에 구멍을 낸다). 끄는 방법은 소환수 범위와 같은 Show 하나다.
+        AllyRangeDisplay.Unregister(_activeHitbox);
+        AllyRangeDisplay.Show(_activeHitbox, !hideBasicAttackTelegraph);
     }
 
     private void PlayAttackAnimation(int swingIndex)
@@ -284,6 +284,9 @@ public partial class MeleeCombatController
     /// </summary>
     public void CancelPlayerAttack()
     {
+        // 평타 뒤 최소 공격 간격(쿨다운 창)에는 IsAttacking이 참이어도 휘두르는 모션이 없다. 그 창의 취소(대쉬 중 우클릭·Space)가
+        // 대쉬의 애니메이션 잠금을 풀고 Idle로 덮지 않게, 모션 리셋은 실제로 휘두르던 중일 때만 한다.
+        bool hadSwing = _preparingAttack || _attackAnimationPlaying || _ownsAnimationLock || _activeHitbox != null;
         CancelAttackPreparation();
         // 이후 도착하는 평타 종료 처리로 새 대쉬/가드의 잠금을 풀지 않는다.
         _attackAnimationPlaying = false;
@@ -294,13 +297,15 @@ public partial class MeleeCombatController
             _activeHitbox = null;
         }
         _comboStep = 0;
-        // An attack held through a dodge or guard can resume when the gate reopens.
-        _player.SetAttackAnimSpeed(1f);
-
-        // 공격이 중간에 취소되더도 Idle/Walk 전환이 영원히 잠겨있지 않도록 해제합니다.
-        _player.CanChangeAnimState();
-        _player.ResetAnimStateCache();
-        _player.PlayAllAnim("Idle");
-        _player.RemoveSpeedModifier(PlayerController.SpeedModifierSource.MeleeAttack); // 이동 속도 복구
+        if (hadSwing)
+        {
+            // 대쉬·가드를 지나 누르고 있던 평타는 게이트가 다시 열리면 이어서 나간다.
+            _player.SetAttackAnimSpeed(1f);
+            // 공격이 중간에 취소되어도 Idle/Walk 전환이 영원히 잠겨있지 않도록 해제합니다.
+            _player.CanChangeAnimState();
+            _player.ResetAnimStateCache();
+            _player.PlayAllAnim("Idle");
+        }
+        _player.ClearAttackWalkScale(); // 이동 속도 복구
     }
 }

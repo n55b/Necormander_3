@@ -103,9 +103,9 @@ public sealed partial class RoomWorkshopWindow
             Btn("방 순서 편집",12,205,156,26,()=>{routeDraft=floorSettings.TutorialOrder(catalog);routeIndex=0;Draw(page);});
         if (!village) Btn("층 기본값 복원",12,265,132,24,()=>{floorSettings.rooms=-1;floorSettings.waves=-1;Draw(page);});
         Btn("설정 저장",385,265,100,24,()=>{floorSettings.Save();Say("게임 설정을 저장했습니다.");});
-        Btn("무대 플레이",490,265,137,24,()=>{
+        Btn("무대 플레이",490,265,137,24,()=>ConfirmTrial(()=>{
             floorSettings.Save(false); WorkshopTrial.PlayFloor(floorSettings);
-        },true);
+        }),true);
         if(Doc!=null) Btn("방으로",345,5,60,20,()=>OpenMap(false));
     }
     private void Graph(DungeonLayout layout)

@@ -13,28 +13,23 @@ MonoBehaviour:
   m_Name: ViperSC
   m_EditorClassIdentifier: 
   equipmentName: "\uBC14\uC774\uD37C-SC"
-  description: "\uAE30\uBCF8 \uACF5\uACA9 3\uC5F0\uD0C0 (1 / 1 / 1.5). \uBCF4\uD1B5 \uACF5\uACA9
-    \uC18D\uB3C4 \xB7 \uACBD\uC9C1 0.2\uCD08.\n\uACF5\uACA9\uB825 +10.\n\uC18C\uD658\uC218
+  description: "\uAE30\uBCF8 \uACF5\uACA9 3\uC5F0\uD0C0 (1 / 1 / 1.5). \uBCF4\uD1B5
+    \uACF5\uACA9 \uC18D\uB3C4 \xB7 \uACBD\uC9C1 0.2\uCD08.\n\uACF5\uACA9\uB825 +10.\n\uC18C\uD658\uC218
     \uC6B0\uD074\uB9AD \uC2A4\uD0AC \uCFE8\uD0C0\uC784 -20%.\n"
   icon: {fileID: -1912369340, guid: c438df8d1ae5cc048b380933ca61dfca, type: 3}
-  rarity: 0
-  shopCost: 150
+  formerAssetNames: []
   handAnimationOverride: {fileID: 22100000, guid: 38ccdd6faf1def442befdfe5bc560887, type: 2}
   passives:
   - rid: 2773715241801089030
   - rid: 2773715241801089031
-  maxEnhanceLevel: 3
   upgradeOptions:
   - {fileID: 11400000, guid: f87c9732b491bb04d855d0856acb46a0, type: 2}
   upgradeStage: 2
-  upgradeOnly: 1
   comboMultipliers: {x: 1, y: 1, z: 1.5}
   basicHitsPerContact: 1
   basicRepeatHitInterval: 0
   basicDamagePerHit: 1
   minionDashDamageMultiplier: 1
-  exploitsWeakness: 1
-  weaknessDuration: 10
   serendipity: 0
   resetChance: 0.13
   guaranteedProcSeconds: 33

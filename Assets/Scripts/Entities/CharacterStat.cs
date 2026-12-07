@@ -15,7 +15,7 @@ public class CharacterStat : MonoBehaviour
     [SerializeField] private float baseAtk = 10f;
     [Tooltip("마법 공격력. 마법 스킬이 이 값에 계수를 곱한다. 무투파라 기본은 0.")]
     [SerializeField] private float baseMagic = 0f;
-    [Tooltip("공격 속도(회/초). 높을수록 빠르다. 실제 공격 간격이 필요하면 AttackInterval 을 쓸 것.")]
+    [Tooltip("공격 속도(회/초). 높을수록 빠르다. 적은 AttackInterval(1/값 초)을 공격 시작 주기가 아니라 공격이 끝난 뒤 다음 공격까지의 대기로 쓴다.")]
     [SerializeField] private float baseAtkSpd = 1f;
     [Tooltip("방어력(%). 그 자체가 감소율이다. 20 = 20% 감소. 게터에서 75% 로 잘린다.")]
     [SerializeField] private float baseDef = 0f;
@@ -74,9 +74,7 @@ public class CharacterStat : MonoBehaviour
     {
         get
         {
-            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
-                        + Mods.Percent(StatType.Attack);
-            return (baseAtk + Mods.Flat(StatType.Attack)) * (1f + bonus);
+            return (baseAtk + Mods.Flat(StatType.Attack)) * (1f + Mods.Percent(StatType.Attack));
         }
     }
 
@@ -95,21 +93,19 @@ public class CharacterStat : MonoBehaviour
         get
         {
             // 증강 보상(최대 체력 +N)은 InventoryManager 가 런 내내 들고 있고 여기서 매번 읽어 간다.
-            // 보물 보너스와 같은 방식이라, 층을 넘어 플레이어가 새로 스폰돼도 재적용이 필요 없다.
+            // 매번 읽으므로 층을 넘어 플레이어가 새로 스폰돼도 재적용이 필요 없다.
             float augment = (_isPlayer && InventoryManager.Instance != null)
                 ? InventoryManager.Instance.AugmentMaxHpBonus : 0f;
             // 서브 소환수 항 제거. 같은 보너스는 아이템이 Mods(StatType.Health) 로 넣는다.
             float flat = Mods.Flat(StatType.Health) + augment;
-            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
-                        + Mods.Percent(StatType.Health);
-            return (baseMaxHP + flat) * (1f + bonus);
+            return (baseMaxHP + flat) * (1f + Mods.Percent(StatType.Health));
         }
     }
 
     public float CURHP => (Health != null) ? Health.CurHP : MAXHP;
 
     /// <summary>
-    /// 초당 공격 횟수. 타이머에는 AttackInterval을 사용한다.
+    /// 초당 공격 횟수. 적의 타이머는 AttackInterval(1/ATKSPD)을 공격 시작 주기가 아니라 공격이 끝난 뒤의 대기로 쓴다.
     /// </summary>
     public float ATKSPD
     {
@@ -225,7 +221,8 @@ public class CharacterStat : MonoBehaviour
     /// </summary>
     private void RefreshFinalStats()
     {
-        if (!_isInitialized) return;
+        // 적 최대 체력은 인벤토리(보물·증강)를 읽지 않는다. 교대마다 모든 적이 SetHP → HP바 갱신을 돌 이유가 없다.
+        if (!_isInitialized || IsEnemy) return;
 
         // 소환수 교체 후 살아 있는 캐릭터의 현재 체력을 새 최대치에 맞춰 제한한다.
         // 초기화 전의 CurHP 0을 SetHP에 넘기면 사망으로 처리된다.
@@ -233,13 +230,6 @@ public class CharacterStat : MonoBehaviour
         {
             Health.SetHP(Health.CurHP);
         }
-    }
-
-    // 플레이어와 소환수가 공유하는 기본 공격력에 아군 보물 효과를 적용한다.
-    private float GetTreasureBonus(TreasureEffectType type)
-    {
-        if (InventoryManager.Instance == null || !_isAlly) return 0f;
-        return InventoryManager.Instance.GetTreasureBonus(type);
     }
 
     private void UpdateTeamStatus()
@@ -286,7 +276,7 @@ public class CharacterStat : MonoBehaviour
         if (Health != null) Health.Init(this, Status);
 
         // 셋업이 완전히 끝난 후 액션 실행
-        setDoneActions.Invoke();
+        setDoneActions?.Invoke(); // AddComponent로 붙인 스탯(검사 고정물 등)은 직렬화된 이벤트가 null이다
 
         // 만약 Spawner가 같은 오브젝트에 있다면 직접 초기화 함수를 호출해버리는 게 제일 안전합니다.
         var spawner = GetComponent<FloatingTextSpawner>();
@@ -330,14 +320,6 @@ public class CharacterStat : MonoBehaviour
         if (Health != null) Health.ResetHP();
         if (Status != null) Status.ClearStatus();
         if (Visual != null) Visual.ResetVisuals();
-    }
-
-    /// <summary>
-    /// AI 패턴 등에서 동적으로 기본 이동 속도를 변경할 때 사용합니다.
-    /// </summary>
-    public void SetBaseMoveSpeed(float speed)
-    {
-        baseMoveSpeed = speed;
     }
 
     /// <summary>

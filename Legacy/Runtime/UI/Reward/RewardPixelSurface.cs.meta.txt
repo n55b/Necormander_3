@@ -1,0 +1,3 @@
+# 원래 위치: Assets/Scripts/UI/Reward/RewardPixelSurface.cs.meta (C-047, 리팩토링 Phase 3 웨이브 1, 2026-12-07 퇴역)
+fileFormatVersion: 2
+guid: bfbed190f526496ead929598ebf19a80

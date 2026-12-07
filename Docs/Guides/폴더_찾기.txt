@@ -67,5 +67,4 @@ Resources
   이름이 Legacy여도 Assets/Prefabs/Map/Objects/Legacy, Assets/Resources/Sprites/Tile/Legacy, ARTIST/LEGACY는 지금 쓰는 폴더다
   Logs — 맵 진단 등 로컬 생성 로그(Git 제외)
 
-주의: Docs/Feedback/이펙트_후보_2026-10-26.txt는 FeedbackSetup이 직접 읽는다.
 문서·JSON처럼 보여도 위 파일들은 도구 경로와 함께 관리해야 한다.

@@ -19,8 +19,6 @@ public class PlayerStateUI : MonoBehaviour
     /// - CooldownFill : 쿨타임 마스크 Image (별도 오버레이 오브젝트 권장)
     ///                  null 이면 SkillIcon 자체에 Filled 타입 적용
     /// - CooldownText : 남은 초 텍스트 (선택)
-    /// - ArrowImage   : 스킬 교체 UI
-    /// - SkillChangeButton : 스킬 교체 버튼
     /// </summary>
     [System.Serializable]
     public class SkillSlotUI
@@ -34,9 +32,6 @@ public class PlayerStateUI : MonoBehaviour
         public Image CooldownFill;
         [Tooltip("쿨타임 남은 초 텍스트 (선택)")]
         public TextMeshProUGUI CooldownText;
-        [Tooltip("스킬 교체 UI")]
-        public GameObject ArrowImage;
-        public Button SkillChangeButton;
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -100,7 +95,6 @@ public class PlayerStateUI : MonoBehaviour
     private CharacterHealth       _playerHealth;
     private CharacterStatus       _playerStatus;   // 보호막 잔량 소스
     private PlayerSkillController _skillCtrl;
-    private List<Image>           _hpFillImages  = new List<Image>();
     private SkillSlotUI[]         _skillSlots;
     private int shownSwapTenths = int.MinValue;
     private int _lastGold = int.MinValue; // dirty 비교용
@@ -143,7 +137,7 @@ public class PlayerStateUI : MonoBehaviour
         shownSwapTenths = int.MinValue;
         if (playerHealth != null)
         {
-            var motion = GetComponent<CombatHudMotion>() ?? gameObject.AddComponent<CombatHudMotion>();
+            if (!TryGetComponent(out CombatHudMotion motion)) motion = gameObject.AddComponent<CombatHudMotion>();
             if (motionGroups != null)
                 for (int i = 0; i < motionGroups.Length; i++) HudMotionElement.Attach(motionGroups[i], i * .71f);
             if (idleGroups != null)
@@ -194,11 +188,6 @@ public class PlayerStateUI : MonoBehaviour
         RefreshSkillIcons();
         Debug.Log("<color=green>[PlayerStateUI]</color> HUD Initialized.");
     }
-
-    #region UI State Management
-    public void PopUpStateUI() { }
-    public void CloseStateUI() { }
-    #endregion
 
     private void OnDestroy() => Unsubscribe();
 
@@ -318,6 +307,9 @@ public class PlayerStateUI : MonoBehaviour
 
         float shield = _playerStatus != null ? _playerStatus.TotalShield : 0f;
         float denom = Mathf.Max(_playerHealth.MaxHP, _playerHealth.CurHP + shield);
+        // 눈금이 바뀌면(보호막·최대 체력) 게이지 연출이 기억한 값도 같은 비율로 옮긴다. 안 그러면 보호막을 얻는 순간 피격 잔상이, 잃는 순간 회복 번쩍임이 뜬다.
+        if (_lastDenom > 0f && !Mathf.Approximately(_lastDenom, denom) && HpMotion != null) HpMotion.Rescale(_lastDenom / denom);
+        _lastDenom = denom;
 
         SetFill(hpSprite, _displayedHP / denom);
         int shownHP = (int)_displayedHP, maxHP = (int)_playerHealth.MaxHP;
@@ -338,6 +330,22 @@ public class PlayerStateUI : MonoBehaviour
         // 보호막바는 '보호막만큼'이 아니라 '체력+보호막'까지 채운다. 체력바 뒤에 깔려 있어서
         // 앞의 빨간 바가 왼쪽을 가리고 그 오른쪽만 흰색으로 보인다 = 오프셋 계산이 필요 없다.
         if (show) SetFill(shieldSprite, (_displayedHP + shield) / denom);
+    }
+
+    private float _lastDenom;
+    private UIBarMotion _hpMotion;
+    private bool _hpMotionSearched;
+    // 체력바(hpSprite)를 읽는 게이지 연출. 프리팹에서 같은 Image 를 가리키는 자식 하나다(없으면 null).
+    private UIBarMotion HpMotion
+    {
+        get
+        {
+            if (_hpMotionSearched) return _hpMotion;
+            _hpMotionSearched = true;
+            foreach (var m in GetComponentsInChildren<UIBarMotion>(true))
+                if (m.fill == hpSprite) { _hpMotion = m; break; }
+            return _hpMotion;
+        }
     }
 
     private static void SetFill(Image img, float value)
@@ -410,8 +418,7 @@ public class PlayerStateUI : MonoBehaviour
         float duration = _skillCtrl.SwapCooldownDuration;
         RefreshSwapBuffs();
         float ready = !canSwap ? 0f : (duration > 0f ? 1f - Mathf.Clamp01(remaining / duration) : 1f);
-        // 교대 준비 + 반경 안에 들어올 소환수가 터뜨릴 적이 있으면 스왑 바 반짝임 + 그 적의 아이콘 강조(26/12/04).
-        // 교대 준비 + 범위 안에 반응형 스택이 가득 찬 적이 있으면 스왑 게이지 색이 바뀌고 테두리가 빛난다(26/12/04 피드백: 적 아이콘 효과 대신).
+        // 교대 준비 + 진입 일격이 칠 적의 반응형 스택이 가득 찼으면 스왑 게이지 색이 바뀌고 테두리가 빛난다(26/12/04 피드백: 적 아이콘 효과 대신).
         bool fullReady = FullBurstReady(canSwap && remaining <= 0f);
         RefreshSwapGlow(fullReady);
         if (swapCooldownFill != null)
@@ -443,8 +450,8 @@ public class PlayerStateUI : MonoBehaviour
         foreach (var (passive, remaining) in equipment.ActiveEventBuffs)
         {
             if (_swapBuffBuilder.Length > 0) _swapBuffBuilder.Append("  ");
-            string name = passive is EquipmentSwapTempoPassive ? "교대 템포" : passive is EquipmentReactionChasePassive ? "반응 추격"
-                : !string.IsNullOrEmpty(passive.label) ? passive.label : "버프";
+            // 장비가 적은 패시브 이름(label)을 그대로 쓴다. 강화 장비는 '교대 템포 강화'처럼 자기 이름이 나온다.
+            string name = !string.IsNullOrEmpty(passive.label) ? passive.label : "버프";
             _swapBuffBuilder.Append(name).Append(' ').Append(Mathf.CeilToInt(remaining));
         }
         string text = _swapBuffBuilder.ToString();
@@ -462,17 +469,14 @@ public class PlayerStateUI : MonoBehaviour
         _swapBuffText.SetText(text);
     }
 
-    /// <summary>교대 준비(swapReady)이고 스왑 탐지 범위 안에 지금 교대하면 가득 찬 반응형 상태이상을 터뜨릴 적이 있는가(PlayerSkillController.CanBurstFull).</summary>
+    /// <summary>
+    /// 교대 준비(swapReady)이고, 지금 교대하면 진입 일격이 칠 적(PlayerSkillController.FindEntryStrikeTarget)이 가득 찬 반응형 상태이상을 가졌는가.
+    /// 예고와 실제 교대가 어긋나지 않게 대상은 교대와 같은 함수로 고른다(범위 안 다른 적을 따로 세지 않는다).
+    /// </summary>
     private bool FullBurstReady(bool swapReady)
     {
         var incoming = swapReady ? _skillCtrl.StandbySummon : null;
-        if (incoming == null) return false;
-        Vector2 me = _skillCtrl.transform.position;
-        float sqr = _skillCtrl.SwapAttackRange * _skillCtrl.SwapAttackRange;
-        foreach (var enemy in CharacterStatus.ActiveEnemies)
-            if (enemy != null && ((Vector2)enemy.transform.position - me).sqrMagnitude <= sqr && PlayerSkillController.CanBurstFull(enemy, incoming))
-                return true;
-        return false;
+        return incoming != null && PlayerSkillController.CanBurstFull(_skillCtrl.FindEntryStrikeTarget(incoming), incoming);
     }
 
     // 스왑 게이지 틀에 붙이는 외곽선. 빛날 때만 켜고, 색 알파를 깜빡인다(HUD 프리팹은 건드리지 않음).

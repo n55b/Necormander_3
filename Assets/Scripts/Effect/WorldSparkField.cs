@@ -119,7 +119,7 @@ public sealed class WorldSparkField : MonoBehaviour
         batch.receiveShadows = false;
         var shader = Resources.Load<Shader>("WorldAtmosphere/WorldSparks");
         material = new Material(shader);
-        material.SetTexture("_Palette",Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+        material.SetTexture("_Palette",Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
         batch.sharedMaterial = material;
         mesh = new Mesh { name = "World spark ring" }; mesh.MarkDynamic();
         mesh.SetVertexBufferParams(vertices.Length, new VertexAttributeDescriptor(VertexAttribute.Position),
@@ -154,7 +154,7 @@ public sealed class WorldSparkField : MonoBehaviour
 
     private static void Hit(CharacterHealth target, CharacterStat attacker, DamageInfo info, bool critical)
     {
-        if (target == null || info.category == DamageCategory.Debuff || info.isRedirected) return;
+        if (target == null || info.category == DamageCategory.Debuff) return;
         Vector2 feet = target.transform.position;
         var sr = target.HitBody;
         Vector2 point = sr != null ? (Vector2)sr.bounds.center : feet;
@@ -162,13 +162,7 @@ public sealed class WorldSparkField : MonoBehaviour
         bool strong = critical || info.feedbackComboFinish;
         Vector2 direction = feet - from;
         if (direction.sqrMagnitude < .0001f) direction = Vector2.up;
-        if (DamageRules.IsPlayerSourced(info.category) && info.amount > 0)
-        {
-            var motion = target.GetComponentInParent<PixelActorMotion>();
-            var settings = CameraSettingsSO.Instance;
-            float amplitude = settings != null ? settings.enemyRecoilPixels : 3f;
-            motion?.Strike(sr, direction, amplitude * (strong ? 2f : 1f));
-        }
+        // 적 반동은 PolishFeedback.ResolvedHit가 소유한다. 여기는 입자만 낸다.
         int count = strong ? 14 : 7;
         if (info.pulseTargetCount > 1 && instance != null && instance.library != null)
             count = Mathf.Min(count, Mathf.Max(1, instance.library.FrameBudget / info.pulseTargetCount));

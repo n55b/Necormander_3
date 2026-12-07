@@ -5,7 +5,8 @@ using UnityEngine;
 ///
 /// [수명]
 ///   페널티 — 그 방 전투 동안만. 전투 시작 직전에 Apply(), 방이 클리어되는 순간 ClearPenalty().
-///   보상   — 런 영구. 방을 깬 뒤 보상 상자를 열 때 GrantPendingReward() 로 지급된다.
+///   보상   — 런 영구. 방이 클리어되면 TakePendingReward() 로 꺼내 그 방 보상 상자에 싣고,
+///            상자를 열 때 Grant(reward) 로 지급된다. 전역에 남겨 두면 증강 방이 둘일 때 상자끼리 보상이 엇갈린다.
 ///
 /// MonoBehaviour 가 아니라 static 인 이유: 페널티를 읽어야 하는 곳(적 스폰, 소환수 쿨다운,
 /// 피해 계산)이 죄다 다른 계층에 흩어져 있어서, 참조를 인스펙터로 물리면 한 군데만 빠뜨려도
@@ -28,10 +29,13 @@ public static class ActiveAugment
     /// <summary>소환수(R) 쿨다운 배수. 1 = 그대로, 1.15 = 15% 길어짐.</summary>
     public static float MinionCooldownMult { get; private set; } = 1f;
 
-    public static AugmentPenalty CurrentPenalty => _penalty;
-    public static bool HasPendingReward => _pendingReward != null;
-    /// <summary>골드 보상이면 RewardManager 가 기본 골드 텍스트를 생략한다 — 기본 + 추가를 합쳐 한 번만 띄우기 위해서.</summary>
-    public static bool PendingRewardIsGold => _pendingReward != null && _pendingReward.kind == AugmentRewardKind.Gold;
+    /// <summary>고른 카드의 보상을 꺼내고 비운다. 증강 방이 클리어될 때 한 번 불러 그 방 상자에 싣는다.</summary>
+    public static AugmentReward TakePendingReward()
+    {
+        var reward = _pendingReward;
+        _pendingReward = null;
+        return reward;
+    }
 
     // ── 적용 / 해제 ────────────────────────────────────────────────────
     /// <summary>카드를 골랐을 때. 페널티를 즉시 걸고, 보상은 방을 깰 때까지 들고 있는다.</summary>
@@ -125,8 +129,7 @@ public static class ActiveAugment
     }
 
     /// <summary>
-    /// 방금 스폰된 적에게 체력/공격력 페널티를 얹는다. 스폰 경로마다 부른다:
-    /// DataManager.CreateUnit(일반 스폰)과 DualSplitAIPatternSO.SpawnSplit(분열체 — CreateUnit 을 안 거친다).
+    /// 방금 스폰된 적에게 체력/공격력 페널티를 얹는다. 적 스폰은 전부 DataManager.CreateUnit 을 거치고(분열체 포함) 거기서 부른다.
     /// [순서 주의] BaseEntity.Initialize → CharacterStat.InitializeStats 가 Mods.Clear() 를 하므로
     /// 반드시 그 뒤에 걸어야 하고, 체력을 늘렸으면 ResetHP 로 현재 체력도 새 최대치까지 채워야 한다.
     /// </summary>
@@ -135,7 +138,7 @@ public static class ActiveAugment
         if (unit == null) return;
         if (_enemyMaxHpBonus == 0f && _enemyAttackBonus == 0f) return;
 
-        var stat = unit.GetComponent<CharacterStat>() ?? unit.GetComponentInChildren<CharacterStat>();
+        var stat = SkillCombatUtil.Find<CharacterStat>(unit.transform);
         if (stat == null || !stat.IsEnemy) return;
 
         if (_enemyMaxHpBonus != 0f) stat.Mods.AddPercent(SourceKey, StatType.Health, _enemyMaxHpBonus);
@@ -159,11 +162,9 @@ public static class ActiveAugment
     }
 
     // ── 보상 ──────────────────────────────────────────────────────────
-    /// <summary>증강 방 보상 상자를 열었다. 들고 있던 보상을 지급한다.</summary>
-    public static void GrantPendingReward()
+    /// <summary>증강 방 보상 상자를 열었다. 상자가 들고 있던 보상을 지급한다.</summary>
+    public static void Grant(AugmentReward reward)
     {
-        var reward = _pendingReward;
-        _pendingReward = null;
         if (reward == null)
         {
             Debug.LogWarning("[Augment] 지급할 보상이 없다. 카드를 안 고르고 방을 깼거나 테이블에 해당 등급 보상이 비어 있다.");

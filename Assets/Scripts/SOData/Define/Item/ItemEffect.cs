@@ -12,6 +12,8 @@ public sealed class ItemEffectInfoAttribute : System.Attribute
     public readonly string Help;
     /// <summary>효과 추가 메뉴의 분류(26/12/06). 비우면 계기 효과(ItemProcEffect)는 '계기 효과', 나머지는 '치명타·상태이상'. ItemAuthoring.EffectGroup.</summary>
     public string Group { get; set; } = "";
+    // ItemAuthoring은 제작판·에디터 전용이라 배포판이 컴파일하는 속성 인자에 쓸 분류 이름은 여기 둔다.
+    public const string GroupAlways = "상시", GroupTrigger = "계기 효과", GroupSpecial = "치명타·상태이상";
     public ItemEffectInfoAttribute(string name, string help = "") { Name = name; Help = help; }
 }
 
@@ -79,7 +81,7 @@ public abstract class ItemEffect
     protected static string Num(float v) => v.ToString("0.##");
 }
 
-[ItemEffectInfo("최대 대시 횟수 증가", "같은 아이템을 N개 모을 때마다 최대 대시 횟수 +1. 아이템에 1번만 넣는다(여러 번 넣어도 중복 적용 안 됨).", Group = ItemAuthoring.GroupAlways)]
+[ItemEffectInfo("최대 대시 횟수 증가", "같은 아이템을 N개 모을 때마다 최대 대시 횟수 +1. 아이템에 1번만 넣는다(여러 번 넣어도 중복 적용 안 됨).", Group = ItemEffectInfoAttribute.GroupAlways)]
 [System.Serializable]
 public class ItemDashChargeEffect : ItemEffect
 {
@@ -110,7 +112,7 @@ public class ItemCritOverflowEffect : ItemEffect
 /// 주머니에 들어 있는 동안 플레이어 스탯을 보정한다.
 /// 실제 적용/회수는 ItemPouch 가 자기 자신을 source 키로 써서 통째로 다시 계산한다.
 /// </summary>
-[ItemEffectInfo("능력치 보정", "주머니에 있는 동안 플레이어 능력치를 올리거나 내린다. 보유 개수만큼 합산된다.", Group = ItemAuthoring.GroupAlways)]
+[ItemEffectInfo("능력치 보정", "주머니에 있는 동안 플레이어 능력치를 올리거나 내린다. 보유 개수만큼 합산된다.", Group = ItemEffectInfoAttribute.GroupAlways)]
 [System.Serializable]
 public class ItemStatEffect : ItemEffect
 {
@@ -271,7 +273,7 @@ public class ItemStatusContagionEffect : ItemEffect
 // ── 상태이상 지속 시간(26/12/05) ─────────────────────────────────────────
 // 실행은 CharacterStatus.ApplyStatus 가 맡는다: 적에게 걸 때 지속 시간 x (1 + 주머니의 bonus 합).
 // 경직(평타의 짧은 경직)·약점 노출(취약이 터진 결과)·자초한 그로기(bypassLimits)는 늘지 않고, 기절은 0.5~2초 상한을 지킨다.
-[ItemEffectInfo("상태이상 지속 시간 증가", "적에게 거는 상태이상의 지속 시간을 늘린다. 보유 개수만큼 합산된다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않는다.", Group = ItemAuthoring.GroupSpecial)]
+[ItemEffectInfo("상태이상 지속 시간 증가", "적에게 거는 상태이상의 지속 시간을 늘린다. 보유 개수만큼 합산된다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않는다.", Group = ItemEffectInfoAttribute.GroupSpecial)]
 [System.Serializable]
 public class ItemStatusDurationEffect : ItemEffect
 {

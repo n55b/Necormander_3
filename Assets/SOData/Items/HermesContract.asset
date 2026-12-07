@@ -21,6 +21,7 @@ MonoBehaviour:
   availableAsReward: 1
   effects:
   - rid: 2773715416203132934
+  formerAssetNames: []
   references:
     version: 2
     RefIds:
@@ -29,4 +30,5 @@ MonoBehaviour:
       data:
         id: 3ce736dbd3cf
         label: 
+        displayText: 
         copiesPerCharge: 3

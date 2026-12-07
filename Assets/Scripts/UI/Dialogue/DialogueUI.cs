@@ -15,7 +15,7 @@ using UnityEngine.UI;
 /// DialogueUI.Instance.Play("bm_intro", () => 보스스폰()); // 끝나면 콜백
 /// yield return new WaitUntil(() =&gt; !DialogueUI.Instance.IsPlaying); // 코루틴에서 대기
 /// </code>
-/// 인스펙터에서 배선하려면 <see cref="DialogueTrigger"/> 를 UnityEvent 슬롯에 끌어다 놓는다.
+/// 인스펙터 배선용 컴포넌트는 없다. 대화는 위처럼 코드에서만 시작한다.
 ///
 /// <b>UIPopUpManager</b> — System 레이어로 등록한다. 전투 중에도 뜨고(보스 등장 대사),
 /// 상점/보상창 위에 겹쳐도 아래 창을 지우지 않는다. 대화 중에는 맵/주머니/장착 정보가 안 열린다.
@@ -155,11 +155,13 @@ public class DialogueUI : Singleton<DialogueUI>
     private PixelText greetingTypography;
     private List<DialogueLine> _lines;
     private int _index;
+    internal int Index => _index;
     private Action _onComplete;
 
     private Coroutine _typing;
     private bool _typingDone;
     private int _openedFrame = -1, _closedFrame = -1;
+    private bool _panelLeftOn;   // 꺼지는 중에 끝난 대화의 패널. 꺼지는 중에는 SetActive를 못 해서 다음 Update로 미룬다
     public bool ConsumesAdvanceInput => IsPlaying || Time.frameCount == _closedFrame;
 
     // 무대에 서 있는 캐릭터들. cast 칸이 빈 줄은 이걸 그대로 물려받는다.
@@ -198,7 +200,8 @@ public class DialogueUI : Singleton<DialogueUI>
     /// id 에 해당하는 대화를 재생한다. 이미 대화 중이면 무시한다(중첩 금지).
     /// </summary>
     /// <param name="id">CSV 의 id 칸 값.</param>
-    /// <param name="onComplete">마지막 줄까지 넘긴 뒤 호출. 대화가 없어서 못 틀었을 때도 호출된다.</param>
+    /// <param name="onComplete">마지막 줄까지 넘긴 뒤 호출. 대화가 없어서 못 틀었을 때도 호출된다.
+    /// 대화 UI가 꺼져 끝날 때(씬 내리기)는 부르지 않는다. 보스 등장처럼 대화 뒤에 이어야 할 일은 UI가 꺼지는 경로에 기대지 않는다.</param>
     public void Play(string id, Action onComplete = null)
     {
         if (IsPlaying)
@@ -228,7 +231,8 @@ public class DialogueUI : Singleton<DialogueUI>
 
     internal void PlayGreeting(string speaker, string displayName, string text, Action onComplete = null)
     {
-        if (IsPlaying || string.IsNullOrWhiteSpace(text)) return;
+        // Play와 같은 약속: 못 틀었을 때도 onComplete를 부른다.
+        if (IsPlaying || string.IsNullOrWhiteSpace(text)) { onComplete?.Invoke(); return; }
         if (WorkshopTrial.Library!=null && bodyText!=null) bodyText.TryGetComponent(out greetingTypography);
         var lines = new List<DialogueLine>();
         foreach (var line in text.Split('\n'))
@@ -266,6 +270,11 @@ public class DialogueUI : Singleton<DialogueUI>
     // ─── 진행 ────────────────────────────────────────────────────────
     private void Update()
     {
+        if (_panelLeftOn)
+        {
+            _panelLeftOn = false;
+            if (!IsPlaying && panel != null) panel.SetActive(false);
+        }
         UpdateHighlight();
 
         if (!IsPlaying)
@@ -299,11 +308,12 @@ public class DialogueUI : Singleton<DialogueUI>
     /// <summary>
     /// 넘기기 입력. PlayerController 를 거치지 않고 직접 읽는다 —
     /// E 는 이미 스킬에 물려 있고, SetInputBlocked(true) 를 걸면 F(상호작용)도 같이 죽기 때문이다.
+    /// 제작실 입력 칸에 글을 치는 동안의 Space·Enter는 글자이므로 넘기지 않는다. 마우스 클릭은 그대로 받는다.
     /// </summary>
     private bool AdvancePressed()
     {
         var kb = Keyboard.current;
-        if (kb != null &&
+        if (kb != null && !PlayerController.IsTypingInField &&
             (kb.spaceKey.wasPressedThisFrame ||
              kb.enterKey.wasPressedThisFrame ||
              kb.numpadEnterKey.wasPressedThisFrame))
@@ -569,9 +579,10 @@ public class DialogueUI : Singleton<DialogueUI>
             if (typeSfx != null && visible - lastSfxAt >= step)
             {
                 lastSfxAt = visible;
+                // 주인 없이 문을 지난다: 글자마다 나는 소리라 제작실 재생 기록(40줄)을 채우지 않는다.
                 if (visible > 0 && !char.IsWhiteSpace(bodyText.textInfo.characterInfo[visible - 1].character)
                     && SoundManager.Instance != null)
-                    SoundManager.Instance.PlaySFXWithPitch(typeSfx, typeSfxVolume,
+                    SoundClipGroup.PlayClip(typeSfx, typeSfxVolume,
                         PolishFeedback.VisualRange(1f-typeSfxPitchVariation, 1f+typeSfxPitchVariation), 210);
             }
 
@@ -612,7 +623,14 @@ public class DialogueUI : Singleton<DialogueUI>
         }
         _stage.Clear();
 
-        if (UIPopUpManager.Instance != null && UIPopUpManager.Instance.IsOpen(panel)) UIPopUpManager.Instance.Close(panel);
+        if (!gameObject.activeInHierarchy)
+        {
+            // 꺼지는 중(OnDisable)에는 계층을 건드리면 'already being activated or deactivated' 오류가 난다. 목록에서만 빼고
+            // 켜진 채 남은 패널은 다시 켜졌을 때 Update가 끈다.
+            if (UIPopUpManager.Instance != null) UIPopUpManager.Instance.Forget(panel);
+            _panelLeftOn = panel != null && panel.activeSelf;
+        }
+        else if (UIPopUpManager.Instance != null && UIPopUpManager.Instance.IsOpen(panel)) UIPopUpManager.Instance.Close(panel);
         else if (panel != null) panel.SetActive(false);
         if (blockPlayerInput) SetPlayerInputBlocked(false);
         UIEventBus.NotifyClose("Dialogue");
@@ -628,7 +646,7 @@ public class DialogueUI : Singleton<DialogueUI>
     private void SetPlayerInputBlocked(bool blocked)
     {
         var pc = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (pc != null) pc.SetInputBlocked(blocked);
+        if (pc != null) pc.SetInputBlocked(blocked, PlayerController.InputBlockOwner.Dialogue);
     }
 
 #if UNITY_EDITOR
@@ -677,13 +695,37 @@ public class DialogueUI : Singleton<DialogueUI>
         }
         return true;
     }
+
+    /// <summary>
+    /// 에디터 전용. <see cref="EditorPreviewToggle"/>이 건드리는 오브젝트(켜기·글자·크기·색). 미리보기를 끌 때
+    /// DialogueSetupTools가 이것들의 오버라이드만 되돌린다. 인스턴스 전체를 되돌리면 씬에서만 고친 다른 값까지 지워진다.
+    /// </summary>
+    internal IEnumerable<UnityEngine.Object> EditorPreviewTargets()
+    {
+        if (panel != null) yield return panel;
+        if (nameBox != null) yield return nameBox;
+        if (nameText != null) yield return nameText;
+        if (bodyText != null) yield return bodyText;
+        if (nextArrow != null) yield return nextArrow;
+        if (slots == null) yield break;
+        foreach (var slot in slots)
+        {
+            if (slot == null) continue;
+            if (slot.root != null) { yield return slot.root; yield return slot.root.gameObject; }
+            if (slot.image != null) yield return slot.image;
+            if (slot.placeholderLabel != null) { yield return slot.placeholderLabel; yield return slot.placeholderLabel.gameObject; }
+        }
+    }
 #endif
 
     /// <summary>
     /// 대화 중에 패널이 꺼지거나 씬이 바뀌면 입력 차단과 팝업 등록이 남는다. 여기서 확실히 푼다.
+    /// 콜백(NPC 창 열기 등)은 버린다. 사라지는 씬 위에서 게임 로직을 돌리지 않기 위해서다(X24-7).
     /// </summary>
     private void OnDisable()
     {
-        if (IsPlaying) Finish();
+        if (!IsPlaying) return;
+        _onComplete = null;
+        Finish();
     }
 }

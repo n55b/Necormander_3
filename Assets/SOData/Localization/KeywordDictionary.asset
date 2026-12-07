@@ -34,8 +34,8 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: vulnerable
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   - id: stun_stack
-    textMotion: Enchantment
     displayName:
       m_TableReference:
         m_TableCollectionName: GUID:0445db3d9809f9f428335fc4c031aaf6
@@ -56,6 +56,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: stun
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: Enchantment
   - id: minion_fighter
     displayName:
       m_TableReference:
@@ -77,6 +78,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: 
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   - id: minion_knight
     displayName:
       m_TableReference:
@@ -98,6 +100,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: 
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   - id: minion_champion
     displayName:
       m_TableReference:
@@ -119,6 +122,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: 
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   - id: minion_warrior
     displayName:
       m_TableReference:
@@ -140,6 +144,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: 
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   - id: minion_warlord
     displayName:
       m_TableReference:
@@ -161,6 +166,7 @@ MonoBehaviour:
       m_LocalVariables: []
     spriteName: 
     badgeColor: {r: 0.56700003, g: 0.56700003, b: 0.56700003, a: 1}
+    textMotion: 
   references:
     version: 2
     RefIds: []

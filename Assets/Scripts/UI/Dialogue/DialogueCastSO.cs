@@ -36,7 +36,7 @@ public class DialogueCastEntry
 /// CSV 에는 키(bonemaster)만 적고 실제 이름·초상화는 여기서 관리한다.
 /// 초상화를 갈아끼울 때 CSV 를 건드리지 않아도 되고, 이름 표기를 한 번에 바꿀 수 있다.
 ///
-/// 주의: 화자 이름을 몬스터 SO 의 minionName 이나 NPCBase.name 에서 끌어오지 않는다.
+/// 주의: 화자 이름을 몬스터 SO 의 minionName 이나 NPCBase.displayName 에서 끌어오지 않는다.
 /// 그쪽은 절반이 'Enemy Skeleton Charger' 같은 내부 ID 라서 그대로 화면에 뜬다.
 /// 이름의 단일 출처는 이 에셋(또는 CSV 의 name 칸)이다.
 /// </summary>

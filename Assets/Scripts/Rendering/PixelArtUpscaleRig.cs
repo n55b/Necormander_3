@@ -29,7 +29,9 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
         var output = new GameObject("640 × 360 Presentation", typeof(RectTransform));
         output.AddComponent<PixelArtUpscaleRig>();
         output.AddComponent<WorldSparkField>();
-        output.AddComponent<LightingDebugPanel>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || LEVEL_WORKSHOP
+        output.AddComponent<LightingDebugPanel>(); // F8 조명 조정 패널은 개발·제작판에만 붙는다.
+#endif
     }
 
     private void Awake()
@@ -66,8 +68,9 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
     {
         if (!UnityNote.SceneLoader.FloorIsCovered || camera != sceneCamera) return;
         // The presentation shader outputs a single palette color at full fade. Keep Camera.main available for setup.
+        // EndCamera가 한 번 빠져도 이미 0으로 가린 마스크를 원래 값으로 저장하지 않는다(월드 카메라가 영구히 검게 남는다).
+        if (coveredCamera != camera) previousMask = camera.cullingMask;
         coveredCamera = camera;
-        previousMask = camera.cullingMask;
         camera.cullingMask = 0;
     }
 
@@ -81,25 +84,10 @@ public sealed class PixelArtUpscaleRig : MonoBehaviour
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode) => BindScene();
     private void OnSceneUnloaded(Scene scene) => BindScene();
 
-    private UnityEngine.UI.Selectable[] controls = new UnityEngine.UI.Selectable[64];
-    private float nextControlRefresh;
-
     private void Update()
     {
-        if (Time.unscaledTime >= nextControlRefresh)
-        {
-            nextControlRefresh = Time.unscaledTime + .2f;
-            int total = UnityEngine.UI.Selectable.allSelectableCount;
-            if (total > controls.Length) System.Array.Resize(ref controls, Mathf.NextPowerOfTwo(total));
-            int count = UnityEngine.UI.Selectable.AllSelectablesNoAlloc(controls);
-            for (int i = 0; i < count; i++)
-            {
-                var control = controls[i];
-                if (control != null && !control.TryGetComponent<UIHoverMotion>(out _))
-                    control.gameObject.AddComponent<UIHoverMotion>();
-                controls[i] = null;
-            }
-        }
+        // 조작부 포커스 규칙은 UI 쪽(UIHoverMotion)이 소유한다. 플레이 중에만 도는 이 Update가 부르는 시점만 맡는다.
+        UIHoverMotion.AttachToAllControls();
         presentation.Refresh();
         if (sceneCamera == null || !sceneCamera.isActiveAndEnabled ||
             (sceneCamera == fallbackCamera && Camera.main != null))

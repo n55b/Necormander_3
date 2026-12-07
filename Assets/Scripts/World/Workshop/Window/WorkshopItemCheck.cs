@@ -11,6 +11,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
@@ -34,13 +35,11 @@ public static class WorkshopItemCheck
         Require(rows.Length==Math.Min(10,AssetDatabase.FindAssets("t:ItemSO",new[]{"Assets/SOData/Items"}).Length) && rows.Length>=10,"first page lists ten item rows ("+rows.Length+")");
         foreach(var row in rows)
         {
-            var item=RowItem(row.name.Substring("아이템/".Length));
-            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art"
+            var item=Item(row.name.Substring("아이템/".Length));
+            // FitPicture: "Icon"은 그림의 보이는 부분만 잘라 16px 칸 안에 두는 창, 그림은 그 안의 "Art". 아이콘을 비운 새 아이템(DATA icon "")은 칸이 없다.
             var icon=row.transform.Find("Icon") as RectTransform;
-            // 제작 중인 새 아이템은 아이콘이 비어 있을 수 있다: 그때는 칸을 비운다(Icon 없음).
-            if(item.icon==null){ Require(icon==null,"row "+item.name+" without an icon leaves the slot empty"); continue; }
-            Require(icon!=null && icon.Find("Art")?.GetComponent<Image>()?.sprite==item.icon,"row "+item.name+" shows its icon");
-            Require(icon!=null && icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
+            Require((icon?.Find("Art") is Transform art && art.TryGetComponent(out Image picture) ? picture.sprite : null)==item.icon && (item.icon!=null || ProjectContentVariants.IsVariant(item)),"row "+item.name+" shows its icon");
+            Require(icon==null || icon.rect.width<=16 && icon.rect.height<=16,"row "+item.name+" icon stays inside its 16px slot");
             Require(Close(row.transform.Find("Stripe").GetComponent<Image>().color,item.TierColor),"row "+item.name+" stripe is the tier color");
         }
         WorkshopStatusCheck.VerifyText("items");
@@ -54,14 +53,16 @@ public static class WorkshopItemCheck
         WorkshopStatusCheck.VerifyText("item detail");
         capture?.Invoke("2");
         // 3. 등급 → 상점 미리보기 가격·목록 색, Ctrl+Z
+        var startTier=cloth.tier;   // 기획 값(DATA)이 등급을 바꿨을 수 있어 시작 등급을 기억한다
         Click("tier/2"); yield return Frames();
         Click("미리보기/상점"); yield return Frames();
         Require(cloth.tier==ItemTier.Tier2,"tier choice edits the live item");
-        Require(Texts().Any(t=>t.text.Contains("400 G") && t.transform.IsChildOf(GameObject.Find("Aside").transform)),"shop preview shows the tier price");
+        string price=ItemTierRules.Price(ItemTier.Tier2)+" G";
+        Require(Texts().Any(t=>t.text.Contains(price) && t.transform.IsChildOf(GameObject.Find("Aside").transform)),"shop preview shows the tier price ("+price+")");
         Require(Close(Rows().Single(r=>r.name=="아이템/"+clothId).transform.Find("Stripe").GetComponent<Image>().color,ItemTierRules.TierColor(ItemTier.Tier2)),"list stripe follows the tier");
         capture?.Invoke("3");
         yield return Press(Key.LeftCtrl,Key.Z);
-        Require(cloth.tier==ItemTier.Tier4,"Ctrl+Z restores the tier");
+        Require(cloth.tier==startTier,"Ctrl+Z restores the tier");
         // 더 되돌릴 것이 없으면 상태 줄이 알리고, 다시 실행이 되면 그 안내를 걷는다
         yield return Press(Key.LeftCtrl,Key.Z);
         Require(Texts().Any(t=>t.text=="더 되돌릴 것이 없습니다."),"Ctrl+Z with nothing left says so on the status line");
@@ -70,18 +71,19 @@ public static class WorkshopItemCheck
         yield return Press(Key.LeftCtrl,Key.Z);
         // 4. 최대 보유 → 주머니 보유 개수 상한
         Click("미리보기/주머니"); yield return Frames();
-        string Count()=>GameObject.Find("보유 개수/값").GetComponentInChildren<TMP_Text>().text;
-        for(int i=0;i<cloth.MaxStack+2;i++) GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke();
+        string Count()=>Child<Button>("보유 개수","값").GetComponentInChildren<TMP_Text>().text;
+        // 상한을 넘겨 눌러 본다. 상한에서 [+]가 꺼지면 거기서 멈춘다(꺼진 버튼은 누르지 않는다)
+        for(int i=0;i<cloth.MaxStack+2 && Child<Button>("보유 개수","+").IsInteractable();i++) Press(Child<Button>("보유 개수","+"));
         yield return Frames();
         int max=cloth.MaxStack;
         Require(Count()==max.ToString(),"pouch count stops at the max stack ("+Count()+")");
-        GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke();
-        GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke();
+        Press(Child<Button>("maxStack","+"));
+        Press(Child<Button>("보유 개수","+"));
         yield return Frames();
         Require(cloth.MaxStack==max+1 && Count()==(max+1).ToString(),"raising the max stack raises the pouch count limit");
         // 스테퍼 값 입력은 계산식이다(WorkshopMath)
-        GameObject.Find("maxStack/값").GetComponent<Button>().onClick.Invoke();
-        var typed=GameObject.Find("maxStack/값 입력").GetComponent<TMP_InputField>();
+        Press(Child<Button>("maxStack","값"));
+        var typed=Child<TMP_InputField>("maxStack","값 입력");
         typed.text="2*3"; typed.onEndEdit.Invoke(typed.text); yield return Frames();
         Require(cloth.MaxStack==6,"typing 2*3 in the max stack box writes 6 ("+cloth.MaxStack+")");
         capture?.Invoke("4");
@@ -227,10 +229,16 @@ public static class WorkshopItemCheck
         Require(new ItemHitBlockEffect{trigger=ItemBuffTrigger.Periodic,cooldown=45f}.Describe(1)=="45초마다 다음 피격 1회 무효","periodic hit block text");
         Require(new ItemHitBlockEffect{rechargeAfterBlock=45f}.Describe(1)=="방에 들어갈 때마다 다음 피격 1회 무효, 막은 뒤 45초가 지나면 다시 채움","refill hit block text");
         var shieldItem=Load("PortableShield");
-        Require(shieldItem.effects.Count==1 && shieldItem.effects[0] is ItemShieldProcEffect movedShield && movedShield.id=="69794bb2a6cd" && movedShield.trigger==ItemBuffTrigger.RoomEnter && Same(movedShield.amount,6f),
-            "the portable shield is room entry + shield 6 with its old effect id");
+        // 옛 효과를 옮긴 것은 에셋 파일(옛 효과 id 그대로)로 본다. 실행 중 아이템에는 기획 DATA가 얹혀 효과를 바꿀 수 있다
+        // (26/12/07 기획이 휴대 방패의 보호막을 새 id 효과로 바꿨다). 실행 중에는 종류와 계기만 본다.
+        string shieldFile=File.ReadAllText(AssetDatabase.GetAssetPath(shieldItem)), charmFile=File.ReadAllText(AssetDatabase.GetAssetPath(charm));
+        Require(shieldFile.Contains("class: ItemShieldProcEffect") && shieldFile.Contains("id: 69794bb2a6cd") && shieldFile.Contains("trigger: 7") && shieldFile.Contains("amount: 6"),
+            "the portable shield asset is room entry + shield 6 with its old effect id");
+        Require(charmFile.Contains("class: ItemHealProcEffect") && charmFile.Contains("id: a6473175d85f") && charmFile.Contains("trigger: 9"),
+            "the healing charm asset is room clear + heal with its old effect id");
+        Require(shieldItem.effects.OfType<ItemShieldProcEffect>().Any(e=>e.trigger==ItemBuffTrigger.RoomEnter),"the live portable shield shields on room entry");
         Require(charm.effects.Count==1 && charm.effects[0] is ItemHealProcEffect movedHeal && movedHeal.id=="a6473175d85f" && movedHeal.trigger==ItemBuffTrigger.RoomClear,
-            "the healing charm is room clear + heal with its old effect id");
+            "the live healing charm keeps its original heal effect (the action swap below needs an original element)");
         foreach(var variant in ProjectContentVariants.Entries.Select(v=>v.source).OfType<ItemSO>().Where(v=>v.DisplayName is "반격태세" or "잔상" or "기습타격"))
             Require(!variant.effects.Any(e=>e is ItemShieldProcEffect),variant.DisplayName+" (a portable shield copy) keeps its shield removed by the same id");
         yield return Select(Id(cloth));
@@ -255,25 +263,25 @@ public static class WorkshopItemCheck
         capture?.Invoke("5e");
         Click("변경 취소"); yield return Frames();
         Require(!Draft(cloth).Dirty && cloth.effects.Count==clothCount,"discarding drops the trigger card test");
-        yield return Select(Id(shieldItem));
-        Child<Button>("행동/69794bb2a6cd","값").onClick.Invoke(); yield return Frames();
-        Click("값/회복"); yield return Frames();
-        Require(Draft(shieldItem).files.TryGetValue("LISTS/effects/69794bb2a6cd.json",out var goneShield) && goneShield.Contains("removed") &&
-            shieldItem.effects.Count==1 && shieldItem.effects[0] is ItemHealProcEffect newHeal && newHeal.id!="69794bb2a6cd" && newHeal.trigger==ItemBuffTrigger.RoomEnter,
+        yield return Select(Id(charm));
+        Child<Button>("행동/a6473175d85f","값").onClick.Invoke(); yield return Frames();
+        Click("값/보호막"); yield return Frames();
+        Require(Draft(charm).files.TryGetValue("LISTS/effects/a6473175d85f.json",out var goneHeal) && goneHeal.Contains("removed") &&
+            charm.effects.Count==1 && charm.effects[0] is ItemShieldProcEffect newShield && newShield.id!="a6473175d85f" && newShield.trigger==ItemBuffTrigger.RoomClear,
             "changing an original effect's action marks it removed and puts a new one in its place with the same trigger");
         Click("변경 취소"); yield return Frames();
-        Require(!Draft(shieldItem).Dirty && shieldItem.effects[0] is ItemShieldProcEffect,"discarding restores the shield");
+        Require(!Draft(charm).Dirty && charm.effects[0] is ItemHealProcEffect,"discarding restores the heal");
         Debug.Log("[Workshop items] PASS trigger clock, moved old effects, action change, field warning");
         // 6. 비율 보정 켠 능력치 보정: 고정치만 읽는 능력치는 흐리고 고를 수 없다
         yield return Select(Id(whetstone));
         var stat=whetstone.effects.OfType<ItemStatEffect>().First();
         string prefix=ItemAuthoring.EffectPath(stat);
         var statBefore=stat.statType;
-        if(!stat.isPercent){ Child<Button>(prefix+"/isPercent","값").onClick.Invoke(); yield return Frames(); }
-        Child<Button>(prefix+"/statType","값").onClick.Invoke(); yield return Frames();
+        if(!stat.isPercent){ Press(Child<Button>(prefix+"/isPercent","값")); yield return Frames(); }
+        Press(Child<Button>(prefix+"/statType","값")); yield return Frames();
         var crit=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="값/"+DesignerInspectorLabels.EnumLabel(typeof(StatType),"CritChance"));
         Require(crit.GetComponentInChildren<TMP_Text>().alpha<.5f,"crit chance is dimmed for a percent bonus");
-        crit.onClick.Invoke(); yield return Frames();
+        Press(crit); yield return Frames();   // 흐린 선택지도 누를 수 있다: 눌러야 까닭을 보인다
         string reason=ItemAuthoring.StatReason(StatType.CritChance,true);
         Require(Texts().Any(t=>t.text==reason),"picker explains why");
         Require(whetstone.effects.OfType<ItemStatEffect>().First().statType==statBefore,"a blocked stat is not written");
@@ -309,7 +317,7 @@ public static class WorkshopItemCheck
         var reference=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).SingleOrDefault(b=>b.name.StartsWith("참조/",StringComparison.Ordinal) && b.name.EndsWith("/startingItem",StringComparison.Ordinal));
         Require(reference!=null && !ProjectStructure.IsRemoved(Draft(charm).files),"deleting the starting item is blocked and lists the reference");
         capture?.Invoke("8");
-        reference.onClick.Invoke(); yield return Frames();
+        Press(reference); yield return Frames();
         var growth=ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().First();
         Require(Texts().Any(t=>t.text.StartsWith(growth.name,StringComparison.Ordinal)) && GameObject.Find("Item detail")==null,"reference opens the registry in all values");
         yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
@@ -349,6 +357,23 @@ public static class WorkshopItemCheck
         Require(made.effects.Count==0 && Cards().Length==0 && !made.availableAsReward,"blank item has no effect cards and appearance off");
         Require(!shop.itemPool.Contains(made) && growth.items.Contains(made),"blank item joins only the save-resolving list");
         capture?.Invoke("9");
+        // 9b. 체크아웃을 다시 묶어도(새 콘텐츠 생성·파일까지 지우기·전용 복제 롤백의 ReloadCheckout = 변형 SO를 새로 만든다) 새 아이템의 미저장 초안은
+        //     같은 초안(값·●)으로 남고, 화면을 다시 열면 새 SO에 다시 묶여 적용된다 → 변경 취소
+        var blankDraft=Draft(made);
+        var stackField=blankDraft.byPath["maxStack"];
+        string raisedStack=(made.maxStack+1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        DraftStore.Set(blankDraft,stackField,raisedStack);
+        yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
+        ProjectParameterBindings.ReloadCheckout();   // 실제 흐름처럼 바로 카탈로그를 다시 읽는다(허브 타일)
+        Click("아이템"); yield return Frames();
+        blank=ProjectContentVariants.Entries.Single(e=>e.id==blank.id); made=(ItemSO)blank.source;
+        Require(DraftStore.Find(blank.Document)==blankDraft && blankDraft.Dirty && blankDraft.Value(stackField)==raisedStack,
+            "a rebind keeps the new item's unsaved draft ("+(DraftStore.Find(blank.Document)==blankDraft ? "same draft, dirty "+blankDraft.Dirty : "replaced by a fresh draft")+")");
+        Require(blankDraft.entry.source==made && blankDraft.live && made.maxStack.ToString(System.Globalization.CultureInfo.InvariantCulture)==raisedStack,
+            "reopening reconnects the draft to the new copy and applies it ("+made.maxStack+")");
+        Click("변경 취소"); yield return Frames();
+        Require(!DraftStore.Unsaved.Any() && made.maxStack.ToString(System.Globalization.CultureInfo.InvariantCulture)!=raisedStack,"discarding leaves nothing unsaved");
+        Debug.Log("[Workshop items] PASS a checkout rebind keeps another new item's unsaved draft");
         // 10. 이름 변경 → 저장: definition.json title, 표시 이름, 최근 칩
         Child<TMP_InputField>("title","이름").text="QA 빈 주머니 2"; yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
@@ -360,44 +385,33 @@ public static class WorkshopItemCheck
         Click("시험 F6");
         Require(!WorkshopTrial.Active && Texts().Any(t=>t.text.StartsWith("확인 · ",StringComparison.Ordinal)),"the first F6 on a warned item only warns");
         Debug.Log("[Workshop items] PASS blank item creation, rename and the trial warning");
-        // 11. 삭제 → 저장: 목록에서 빠지고 세이브 키는 풀린다. 파일까지 지우기는 Git에 올린 적 없을 때만(격리 복사본은 Git이 없어 막힘)
+        // 11. 삭제 → 저장: 목록에서 빠지고 세이브 키는 풀린다. 파일까지 지우기는 Git에 올린 적 없는 새 콘텐츠만 연다
         Click("아이템 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!Rows().Any(r=>r.name=="아이템/"+blank.id),"a deleted item leaves the list");
         Require(!growth.items.Contains(made) && growth.ResolveSavedItem("content_"+blank.id)==made,"a deleted new item keeps its save key");
         Click("아이템 필터/삭제됨"); yield return Frames();
         Require(Rows().Any(r=>r.name=="아이템/"+blank.id),"the deleted filter lists it");
+        // 측정(Phase 4 X27W-2 기준선): 삭제를 저장한 새 아이템의 상세는 그릴 때마다 PurgeRow가 git 2번(status·ls-files)을 부른다. 고치기 전 기대값 10.
+        int gitRuns=ProjectGit.Runs;
+        var itemWindow=UnityEngine.Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        for(int i=0;i<5;i++) itemWindow.CheckRedraw();
+        WorkshopSelfCheck.Info("[Workshop items] 삭제된 새 아이템 상세 git runs per 5 redraws = "+(ProjectGit.Runs-gitRuns));
+        yield return Frames();
+        // 격리 복사본은 Workshop 실행 동안 DATA를 커밋한 Git 저장소라(ps1) 막는 까닭이 없어야 한다. 화면의 두 번 누름 경로를 실제로 돈다(D1-015).
         string blocker=ProjectContentVariants.PurgeBlocker(blank.id);
-        if(blocker==null)
-        {   // 편집 중인 Git 체크아웃: 두 번 눌러 지운다
-            Click("아이템 영구 삭제"); yield return Frames();
-            Click("아이템 영구 삭제"); yield return Frames();
-        }
-        else
-        {   // 막힘과 이유를 보고 검사가 폴더를 지운다. 화면이 하는 정리(R21)를 같은 순서로 한다
-            var purge=WorkshopStatusCheck.Find("아이템 영구 삭제");
-            Require(purge!=null && purge.gameObject.activeInHierarchy && !purge.interactable && Texts().Any(t=>t.text==blocker),"purge is blocked with its reason: "+blocker);
-            capture?.Invoke("11");
-            Directory.Delete(folder,true);
-            ProjectParameterBindings.ReloadCheckout(); DraftStore.Forget(blank.Document);
-            // 화면 밖에서 지운 콘텐츠의 최근 작업은 누를 때 최근 목록에서 빠지고 알린다(화면의 영구 삭제는 바로 뺀다)
-            Click("처음 화면"); yield return Frames();
-            Click("최근 작업/"+blank.Document); yield return Frames();
-            Require(Texts().Any(t=>t.text=="이 콘텐츠를 찾을 수 없어 최근 목록에서 뺐습니다.") && WorkshopStatusCheck.Find("최근 작업/"+blank.Document)==null,
-                "a recent chip of a deleted item is dropped with a notice");
-            yield return WorkshopStatusCheck.Tab("게임 콘텐츠");
-            Click("아이템"); yield return Frames();
-        }
+        Require(blocker==null,"purge is open in the verification copy: "+blocker);
+        capture?.Invoke("11");
+        Click("아이템 영구 삭제"); yield return Frames();
+        Click("아이템 영구 삭제"); yield return Frames();
         Require(!Directory.Exists(folder) && !ProjectContentVariants.Entries.Any(e=>e.id==blank.id),"the purged folder is gone");
         Require(!PlayerPrefs.GetString("Workshop.Recent","").Contains("\t"+blank.Document+"\t"),"the purged item leaves the recent list");
         Click("아이템 필터/전체"); yield return Frames();
-        Debug.Log("[Workshop items] PASS delete, deleted filter and purge ("+(blocker ?? "purged")+")");
+        Debug.Log("[Workshop items] PASS delete, deleted filter and purge");
         // 12. 원본 삭제 → 저장 → 목록에서 빠지고 세이브 이름은 풀린다 → 복원 → 저장 → 원래 순서
         var shield=Load("PortableShield");
         var itemsBefore=growth.items.ToArray(); var poolBefore=shop.itemPool.ToArray();
         yield return Select(Id(shield));
-        string shieldFolder=Path.Combine(ProjectContentStore.Root,Draft(shield).entry.Document);
-        bool existed=Directory.Exists(shieldFolder);
         Click("아이템 삭제"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(!growth.items.Contains(shield) && !shop.itemPool.Contains(shield) && growth.ResolveSavedItem("PortableShield")==shield,"a deleted original leaves the lists and keeps its save");
@@ -405,23 +419,31 @@ public static class WorkshopItemCheck
         Click("아이템 복원"); yield return Frames();
         Click("프로젝트에 저장"); yield return Frames();
         Require(growth.items.SequenceEqual(itemsBefore) && shop.itemPool.SequenceEqual(poolBefore),"restoring returns it to the original order");
-        if(!existed && Directory.Exists(shieldFolder) && !Directory.EnumerateFiles(shieldFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(shieldFolder,true);
         Debug.Log("[Workshop items] PASS original delete and restore");
         // 13. 표 보기: 9행, 등급 정렬(같으면 이름 순, 다시 누르면 내림차순), 칸 편집은 그 항목의 초안
         Click("표 보기"); yield return Frames();   // 고른 항목의 쪽으로 열린다. 정렬은 첫 쪽으로 돌아간다
         Click("정렬/등급"); yield return Frames();
         Require(TableRows().Length==9,"table shows nine rows ("+TableRows().Length+")");
-        var ascending=TableRows().Select(b=>RowItem(b.name.Substring(2))).ToArray();
+        var ascending=TableRows().Select(b=>Item(b.name.Substring(2))).ToArray();
         Require(ascending.Zip(ascending.Skip(1),(a,b)=>a.tier<b.tier || a.tier==b.tier && string.CompareOrdinal(a.DisplayName,b.DisplayName)<=0).All(x=>x),"tier sort is ascending, then by name");
         Click("정렬/등급"); yield return Frames();
-        var descending=TableRows().Select(b=>RowItem(b.name.Substring(2))).ToArray();
+        var descending=TableRows().Select(b=>Item(b.name.Substring(2))).ToArray();
         Require(descending.Zip(descending.Skip(1),(a,b)=>a.tier>=b.tier).All(x=>x),"the same header again sorts descending");
         WorkshopStatusCheck.VerifyText("item table");
         string first=TableRows()[0].name.Substring(2);
-        var firstItem=RowItem(first);
-        Child<Button>("표/"+first+"/maxStack","+").onClick.Invoke(); yield return Frames();
+        var firstItem=Item(first);
+        Press(Child<Button>("표/"+first+"/maxStack","+")); yield return Frames();
         Require(TableRows()[0].transform.Find("●").gameObject.activeSelf && Draft(firstItem).Dirty,"a table edit marks that row unsaved");
         capture?.Invoke("13");
+        // 표에서 시작 아이템의 등장을 켜면(미저장, 고른 행이 아니라 live 아님) 그 행의 ⚠가 하나 는다('시작 아이템인데 등장 켜짐'): 경고는 초안 값을 읽는다(X25-4)
+        string charmId=Id(charm);
+        yield return WorkshopStatusCheck.Page("아이템 이전 쪽","아이템 다음 쪽",()=>TableRows().Any(r=>r.name=="표/"+charmId));
+        int CharmWarnings()=>int.TryParse(WorkshopStatusCheck.Label("표/"+charmId+"/⚠").text,out int n) ? n : 0;
+        int charmBefore=CharmWarnings();
+        Click("표/"+charmId+"/availableAsReward"); yield return Frames();
+        Require(!Draft(charm).live && On(Draft(charm),"availableAsReward") && CharmWarnings()==charmBefore+1,
+            "turning the starting item on in the table adds one warning ("+charmBefore+" → "+CharmWarnings()+")");
+        DraftStore.Revert(Draft(charm));
         Click("상세 보기"); yield return Frames();
         DraftStore.Revert(Draft(firstItem));
         Require(!DraftStore.Unsaved.Any(),"table check leaves nothing unsaved");
@@ -445,8 +467,8 @@ public static class WorkshopItemCheck
         // 15. 시험 지급: 주머니 탭의 보유 개수만큼 넣고, 도구막대 패널로 하나 더 넣고, 돌아오면 같은 항목·같은 스크롤
         yield return Select(clothId);
         Click("미리보기/주머니"); yield return Frames();
-        for(int n=0;n<20 && Count()!="1";n++) GameObject.Find("보유 개수/−").GetComponent<Button>().onClick.Invoke();
-        GameObject.Find("보유 개수/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        for(int n=0;n<20 && Count()!="1";n++) Press(Child<Button>("보유 개수","−"));
+        Press(Child<Button>("보유 개수","+")); yield return Frames();
         Require(Count()=="2","pouch preview count is two ("+Count()+")");
         GameObject.Find("Item detail").GetComponent<ScrollRect>().verticalNormalizedPosition=.5f; yield return Frames();
         float scrolled=((RectTransform)Detail()).anchoredPosition.y;
@@ -474,14 +496,14 @@ public static class WorkshopItemCheck
         // 16. 게임 콘텐츠 [화면 고르기]: 허브와 전용 화면 여덟이 목록 행이고, 목록으로 도메인을 오가도 미저장 초안이 남는다
         Click(RoomWorkshopWindow.ScreenPick); yield return Frames();
         var tabs=Object.FindObjectsByType<RoomWorkshopWindow>(FindObjectsSortMode.None).Single().CheckScreenMenu;
-        Require(tabs.SequenceEqual(new[]{"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드","탭/식당"}),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
+        Require(tabs.SequenceEqual(WorkshopStatusCheck.ScreenMenu),"the screen list holds the hub and the dedicated screens: "+string.Join(",",tabs));
         yield return WorkshopItemCheck.Press(UnityEngine.InputSystem.Key.Escape);
         int stack=cloth.MaxStack;
-        GameObject.Find("maxStack/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("maxStack","+")); yield return Frames();
         yield return WorkshopStatusCheck.Tab("탭/상태이상");
         Require(WorkshopStatusCheck.Find("상태이상/poison")?.gameObject.activeInHierarchy==true && Draft(cloth).Dirty,"status tab opens the status screen and keeps the item draft");
         Click("상태이상/poison"); yield return Frames();
-        GameObject.Find("poisonTickDamage/+").GetComponent<Button>().onClick.Invoke(); yield return Frames();
+        Press(Child<Button>("poisonTickDamage","+")); yield return Frames();
         var status=DraftStore.All.Single(d=>d.entry.source is StatusBalanceSO);
         yield return WorkshopStatusCheck.Tab("탭/아이템");
         Require(GameObject.Find("Item detail")!=null && Draft(cloth).live && Draft(cloth).Dirty && cloth.MaxStack==stack+1,"item tab reopens the same item with its unsaved edit");
@@ -540,29 +562,24 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
 
-    // 목록·표의 행 id: 원본 에셋이면 에셋 GUID, DATA 새 콘텐츠(CATALOG/VARIANTS)면 변형 id.
-    private static ItemSO Resolve(string id)=>(ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO) ?? Load(AssetDatabase.GUIDToAssetPath(id),true);
-    private static ItemSO Load(string name,bool path=false)
+    private static ItemSO Load(string name)
     {
-        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(path ? name : Items+name+".asset");
+        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(Items+name+".asset");
         Require(item!=null,"item asset "+name);
         return item;
     }
-    // 목록·표 행의 id: 원본 아이템은 에셋 GUID, 제작실에서 만든 새 아이템(변형)은 DATA/CATALOG/VARIANTS의 폴더 id다.
-    private static ItemSO RowItem(string id)
+    // 목록·표 행의 id: 원본은 에셋 GUID, 새 아이템(DATA CATALOG/VARIANTS)은 콘텐츠 id다.
+    private static ItemSO Item(string id)
     {
-        string path=AssetDatabase.GUIDToAssetPath(id);
-        if(!string.IsNullOrEmpty(path)) return Load(path,true);
-        var item=ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO;
+        var item=AssetDatabase.LoadAssetAtPath<ItemSO>(AssetDatabase.GUIDToAssetPath(id)) ?? ProjectContentVariants.Entries.FirstOrDefault(e=>e.id==id)?.source as ItemSO;
         Require(item!=null,"item row "+id);
         return item;
     }
     private static Transform Detail()=>GameObject.Find("Item detail").transform.Find("Content");
+    private static bool On(DraftStore.Draft d,string path)=>bool.TryParse(d.Value(d.byPath[path]),out bool on) && on;
     private static string Id(ItemSO item)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item));
-    private static DraftStore.Draft Draft(ItemSO item)=>DraftStore.All.Single(d=>d.entry.source==item);
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="아이템 목록").ToArray();
-    private static TMP_Text[] Texts()=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy).ToArray();
     // 행이 스크롤 창 안에 보이는지(세로, 0.5px 여유).
     private static bool InsideView(RectTransform row,RectTransform view)
     {
@@ -571,22 +588,13 @@ public static class WorkshopItemCheck
         return low>=r.yMin-.5f && high<=r.yMax+.5f;
     }
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
-    // 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다.
+    // 첫 쪽부터 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다(앞에서 연 아이템이 뒤 쪽이면 목록이 그 쪽에 머문다).
     private static IEnumerator Select(string id)
     {
-        // 목록이 두 쪽 이상이면(새 콘텐츠가 늘어난 경우) 앞 쪽도 찾는다. 다른 화면 검사의 Shown 패턴과 같다.
-        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 이전 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 이전 쪽"); yield return Frames(); }
-        for(int n=0;n<10 && !Rows().Any(r=>r.name=="아이템/"+id) && WorkshopStatusCheck.Find("아이템 다음 쪽")?.GetComponent<Button>()?.interactable==true;n++){ Click("아이템 다음 쪽"); yield return Frames(); }
+        yield return WorkshopStatusCheck.Page("아이템 이전 쪽","아이템 다음 쪽",()=>Rows().Any(r=>r.name=="아이템/"+id));
         Click("아이템/"+id); yield return Frames();
     }
-    // 이름에 '/'가 든 행(효과 경로)의 자식은 GameObject.Find로 찾지 못하고, "값"·"+"는 행마다 겹친다(R4).
-    private static T Child<T>(string parent,string child) where T:Component
-    {
-        var found=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t=>t.gameObject.activeInHierarchy && t.name==parent)
-            .SelectMany(t=>t.Cast<Transform>()).Where(c=>c.name==child && c.gameObject.activeInHierarchy).Select(c=>c.GetComponent<T>()).Where(c=>c!=null).ToArray();
-        Require(found.Length==1,found.Length+" '"+child+"' under '"+parent+"'");
-        return found[0];
-    }
+    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     internal static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
     private static IEnumerator MouseBack()=>Send<Mouse,MouseState>(new MouseState().WithButton(MouseButton.Back),new MouseState());
     // 가상 장치를 붙여 상태를 차례로 보낸다(보통 누름·뗌. 끌기는 누름·누른 채 이동·뗌). 상태마다 두 프레임을 기다린다.
@@ -604,8 +612,6 @@ public static class WorkshopItemCheck
         }
         finally { InputSystem.RemoveDevice(device); InputSystem.settings=previous; Object.Destroy(settings); }
     }
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop items] "+message);

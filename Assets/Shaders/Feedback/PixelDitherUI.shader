@@ -4,7 +4,7 @@ Shader "Necromancer/Pixel Dither UI"
     {
         [PerRendererData] _MainTex ("Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _PixelSize ("디더링 점 크기 (내부 픽셀)", Float) = 1
+        _PixelSize ("디더링 점 크기 (640×360 논리 픽셀)", Float) = 1
         _WipeSpread ("대각선 퍼짐 정도", Range(0,1)) = 0
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -56,7 +56,8 @@ Shader "Necromancer/Pixel Dither UI"
                 float pixelSize = max(1.0, floor(_PixelSize + 0.5));
                 float sweep = dot(saturate(i.vertex.xy / _ScreenParams.xy), float2(.7,.3));
                 float coverage = saturate(c.a * (1 + _WipeSpread) - sweep * _WipeSpread);
-                clip(coverage - PixelDitherThreshold(i.vertex.xy / pixelSize));
+                // 점 크기는 640×360 논리 픽셀 단위다(타깃 높이/360). 어느 해상도에서도 같은 논리 칸을 덮는다.
+                clip(coverage - PixelDitherThreshold(floor(i.vertex.xy / (_ScreenParams.y / 360.0)) / pixelSize));
                 c.a = 1;
                 return c;
             }

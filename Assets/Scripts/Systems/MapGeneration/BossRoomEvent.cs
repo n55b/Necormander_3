@@ -28,7 +28,7 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
     [SerializeField] private Transform rewardSpawnPoint;
 
     [Header("이벤트 연결")]
-    public UnityEvent OnBossCombatStart;
+    // 에디터 검사(DungeonLayoutCheck)와 렌더 벤치(PixelRenderBenchmark)가 보스 처치를 기다리는 데 구독한다.
     public UnityEvent OnBossCombatClear;
 
     private GameObject _activeBoss;
@@ -97,14 +97,13 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         // 플레이어 상태 업데이트 (전투 중)
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
 
-        OnBossCombatStart?.Invoke();
         Debug.Log($"<color=red>[BossRoom]</color> Warning! Boss Encounter in {room.gameObject.name}");
     }
 
     private IEnumerator DelayedSpawnBoss(RoomInstance room)
     {
         Vector3 entrance = room.transform.position + (Vector3)room.centerOffset;
-        if (NavMesh.SamplePosition(entrance, out var entranceHit, 5f, NavMesh.AllAreas)) entrance = entranceHit.position;
+        if (NavMesh.SamplePosition(entrance, out var entranceHit, 5f, Layers.GroundAreas)) entrance = entranceHit.position;
         PolishFeedback.Play(FeedbackCue.BossEntrance, entrance);
         yield return new WaitForSeconds(Mathf.Max(0f, spawnStartDelay)); // 카메라 워프가 안착하는 약 0.5초 동안만 대기 후 스폰
 
@@ -112,7 +111,8 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         // 풀고 스폰했다. 스폰이 실패하면(층에 배정된 보스가 없음 등) _activeBoss 가 null 인 채로
         // 감지가 열려서, 바로 다음 Update 가 "보스도 잡몹도 없음 = 클리어"로 판정하고 보상 상자와
         // 다음 층 포탈을 그냥 내줬다. 스폰 결과를 확인한 뒤에 감지를 연다.
-        SpawnBoss(room);
+        try { SpawnBoss(room); }
+        catch (System.Exception e) { Debug.LogException(e, this); }
 
         if (_activeBoss == null)
         {
@@ -138,42 +138,38 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
-
-        // 인스펙터에 할당된 상자를 방 정중앙에 생성
-        SpawnRoomRewardBox(room);
-
-        // 보스 방 클리어 시 포탈 활성화 또는 생성
-        if (portalObject != null)
+        // 최종 보스는 런을 끝낸다. 상자·다음 층 포탈 없이 클리어 창 하나만 연다.
+        bool finalBoss = IsFinalBoss();
+        if (!finalBoss)
         {
-            if (portalObject.scene.IsValid())
-            {
-                portalObject.SetActive(true);
-            }
-            else
-            {
-                Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-                Instantiate(portalObject, portalPos, Quaternion.identity);
-            }
-        }
-        else
-        {
-            Vector3 portalPos = room.transform.position + (Vector3)room.centerOffset;
-            GameObject portalObj = new GameObject("FloorProceedPortal");
-            portalObj.transform.position = portalPos;
-            portalObj.AddComponent<FloorProceedPortal>();
+            // 상자는 자리를 안 잡아뒀으면 방 중앙에서 2 유닛 아래. 다음 층 포탈이 방 중앙에 선다.
+            RoomRewardBox.SpawnFor(room, rewardBoxPrefab, rewardSpawnPoint, Vector3.down * 2f);
+            FloorProceedPortal.OpenFor(portalObject, room);
         }
 
         // 플레이어 상태 업데이트 (대기)
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnBossCombatClear?.Invoke();
-        // 야전식당: 스테이지 보스 처치 → 특산 재료·처치 기록, 음식 버프 해제(엘리트는 풀지 않는다).
+        // 야전식당: 스테이지 보스 처치 → 특산 재료·처치 기록, 음식 버프 해제(엘리트는 풀지 않는다). 최종이 아닌 층 보스도 센다.
         RestaurantRun.OnStageBossDefeated(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
-        Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated!");
+        Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated! (final: {finalBoss})");
 
-        // 보스를 잡으면 게임 클리어로 처리한다 (엘리트가 아닌 보스 처치가 클리어 조건)
-        if (!WorkshopTrial.Active) RestaurantRun.SettleRun(died: false);   // 야전식당 페소 정산(시험장 보스는 정산하지 않는다)
-        GameOverManager.Instance?.TriggerGameClear();
+        if (finalBoss)
+        {
+            // 런이 끝나는 최종 보스에서만 페소를 정산한다(층 보스 뒤에는 런이 이어진다). 시험장 보스는 정산하지 않는다.
+            if (!WorkshopTrial.Active) RestaurantRun.SettleRun(died: false);
+            GameOverManager.Instance?.TriggerGameClear();
+        }
+    }
+
+    /// <summary>보스가 있는 가장 높은 층(MapGenerationDataSO.LastBossFloor) 이상이면 최종 보스다. 층 정보가 없으면 예전처럼 클리어로 본다.</summary>
+    private static bool IsFinalBoss()
+    {
+        var gm = GameManager.Instance;
+        var map = gm != null ? gm.CurrentStageMapData : null;
+        if (map == null || map.floorBosses == null) return true;
+        return gm.currentFloor >= map.LastBossFloor;
     }
 
     /// <summary>
@@ -208,7 +204,7 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
 
         Vector3 spawnPos = room.transform.position + (Vector3)room.centerOffset;
 
-        if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 5.0f, NavMesh.AllAreas))
+        if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 5.0f, Layers.GroundAreas))
         {
             _activeBoss = GameManager.Instance.dataManager.CreateUnit(dataToSpawn, hit.position);
         }
@@ -219,55 +215,6 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         }
 
         finalBlow.Track(_activeBoss);
-        BindBossHPBar(dataToSpawn);   // ← 추가
-    }
-
-    private void BindBossHPBar(EnemyMinionDataSO data)
-    {
-        if (_activeBoss == null || BossHPBarUI.Instance == null) return;
-
-        // WorldHPBar 와 동일한 경로. CharacterHealth 는 자식 CharacterStatStuff 에 붙어 있다.
-        var stat = _activeBoss.GetComponent<CharacterStat>()
-                ?? _activeBoss.GetComponentInChildren<CharacterStat>(true);
-        if (stat == null) return;
-
-        if (stat.Health == null) stat.Setup();   // 스폰 직후 아직 Init 전일 수 있음
-        if (stat.Health == null) return;
-
-        string bossName = (data != null && !string.IsNullOrEmpty(data.minionName))
-            ? data.minionName : _activeBoss.name;
-
-        BossHPBarUI.Instance.Show(stat.Health, bossName);
-    }
-
-    private void SpawnRoomRewardBox(RoomInstance room)
-    {
-        if (rewardBoxPrefab == null)
-        {
-            // 상자가 없으면 예외 복구 조치로 즉시 UI 개방
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
-            return;
-        }
-
-        // 자리를 안 잡아뒀으면 방 정중앙
-        Vector3 spawnPos = rewardSpawnPoint != null
-            ? rewardSpawnPoint.position
-            : room.transform.position + (Vector3)room.centerOffset;
-        GameObject boxObj = Instantiate(rewardBoxPrefab, spawnPos, Quaternion.identity);
-        boxObj.name = $"RoomRewardBox_{room.roomType}_{room.name}";
-
-        RoomRewardBox rewardBox = boxObj.GetComponent<RoomRewardBox>();
-        if (rewardBox != null)
-        {
-            rewardBox.Initialize(room.roomType);
-            Debug.Log($"<color=magenta>[BossRoomEvent]</color> Spawned RoomRewardBox at {spawnPos}");
-        }
-        else
-        {
-            Debug.LogWarning("[BossRoomEvent] Spawned object lacks RoomRewardBox script. Triggering reward instantly.");
-            if (RewardManager.Instance != null)
-                RewardManager.Instance.RequestClearReward(room.roomType);
-        }
+        BossHPBarUI.ShowFor(_activeBoss, dataToSpawn);
     }
 }

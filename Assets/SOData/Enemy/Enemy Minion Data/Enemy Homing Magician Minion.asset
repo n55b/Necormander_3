@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 6
   minionName: Enemy Skeleton Homing Magician
   minionIcon: {fileID: 0}
-  shopCost: 150
   rewardItemData:
     itemName: 
     description: 
@@ -40,7 +39,6 @@ MonoBehaviour:
     icon: {fileID: 0}
     rarity: 0
   impactColor: {r: 0.9, g: 0.87, b: 0.75, a: 1}
-  baseEffectValue: 0
   attack: 10
   maxHP: 40
   attackSpeed: 0.3333

@@ -21,6 +21,17 @@ public static class DesignerInspectorLabels
         }
         return result;
     }
+    // 단어 사전에 두 번 나온 키(대소문자 무시, ParseWords와 같다). 뒤의 값이 이기므로 앞의 줄을 고쳐도 화면이 바뀌지 않는다(X25-22).
+    // DesignerInspectorCheck.RunWordKeys(-Suite Typography)가 비어 있는지 본다.
+    internal static IEnumerable<string> DuplicateWordKeys()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string pair in WordData.Split(new[] {';', '\n', '\r'}, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int eq = pair.IndexOf('=');
+            if (eq > 0 && !seen.Add(pair.Substring(0, eq).Trim())) yield return pair.Substring(0, eq).Trim();
+        }
+    }
     private static Dictionary<string, string[]> ParseSpecific()
     {
         var result = new Dictionary<string, string[]>();
@@ -49,9 +60,13 @@ public static class DesignerInspectorLabels
     }
     private static string Key(FieldInfo f) => f.DeclaringType.Name + "." + f.Name;
 
-    // 은퇴한 우클릭 가드 연출. 재생하는 코드가 없어 연출 설정 화면에서 숨긴다(번호·에셋 데이터는 호환을 위해 보존).
+    // 퇴역한 연출 번호(재생하는 코드 없음, X22-13·C-087). 카탈로그(FeedbackCatalog.asset)에 칸이 없고 FeedbackSetup의 누락 보충·
+    // 등록 검사도 건너뛴다. 열거형 멤버와 번호는 정수 직렬화 때문에 남긴다(번호를 당기면 다른 효과가 된다).
+    // 되살리려면 여기서 빼고 Tools/연출/프리팹 배선 확인 및 누락 연결을 실행한다(기본 칸이 다시 생긴다).
     public static readonly HashSet<FeedbackCue> RetiredCues = new HashSet<FeedbackCue>
     {
+        FeedbackCue.MinionReady, FeedbackCue.MinionReturn, FeedbackCue.ProjectileTrail, FeedbackCue.HomingTrail,
+        FeedbackCue.ReflectedTrail, FeedbackCue.SoundVariation, FeedbackCue.ProjectileReflect,
         FeedbackCue.PerfectGuardFlash, FeedbackCue.PerfectGuardRing, FeedbackCue.GuardRaise
     };
 
@@ -139,15 +154,12 @@ FeedbackRecipe.minimumTier|최소 성장 단계|0 기본 / 1 강화 / 2 진화 /
 FeedbackRecipe.scaleWithTier|성장에 따른 강약 적용|성장 단계의 입자 수·거리·강도를 곱합니다.
 FeedbackRecipe.interval|같은 효과 최소 간격|짧은 시간에 몰리는 동일 효과의 출력을 제한합니다.
 FeedbackRecipe.motion|움직임 곡선|가로는 수명 비율, 세로는 진행 비율입니다.
-FeedbackRecipe.sound|추가 효과음|프로젝트에 있는 소리만 연결합니다.
-FeedbackRecipe.volume|추가 효과음 크기|기존 효과음 위에 작게 덧붙입니다.
-FeedbackRecipe.pitchVariation|효과음 음높이 변화|80번을 켜면 이 범위에서 조금씩 달라집니다.
 FeedbackTier.intensity|연출 강도|0은 끄기, 1은 기본 강도입니다. 원본 그림은 확대하지 않습니다.
 FeedbackTier.title|이름|기획자가 찾는 표시 이름입니다.
 FeedbackTier.density|입자 수 배율|원본 프리팹 한도 안에서 적용합니다.
 FeedbackTier.reach|퍼지는 거리 배율|그림 배율은 바꾸지 않습니다.
 FeedbackCatalog.enabled|전체 연출 사용|기존·신규 연출을 함께 켜고 끕니다. 게임 판정과 로딩 완료 대기는 유지합니다.
-FeedbackCatalog.intensity|신규 연출 강도|번호별 연출(01~102) 전체 강도 배율. 0이면 시각 연출을 모두 끕니다. 단일 효과음(sound) 볼륨에도 곱하며, 오디오 묶음(audio) 소리에는 적용하지 않습니다. 기존 연출의 수치는 아래 원본 조절에서 변경합니다.
+FeedbackCatalog.intensity|신규 연출 강도|번호별 연출(01~102) 전체 강도 배율. 0이면 시각 연출을 모두 끕니다. 소리(효과의 소리 묶음)에는 적용하지 않습니다. 기존 연출의 수치는 아래 원본 조절에서 변경합니다.
 FeedbackCatalog.simultaneousBursts|동시에 남길 월드 효과 수|전투가 몰려도 이 수를 넘게 생성하지 않습니다.
 FeedbackCatalog.burstsPerFrame|프레임당 월드 효과 제한|한 프레임에 생성할 최대 효과 수입니다.
 FeedbackCatalog.soundsPerFrame|프레임당 추가 효과음 제한|기존 공격 소리 외에 덧붙이는 소리의 수입니다.
@@ -222,9 +234,8 @@ MinionActionSkillSO.teleportTargetDistance|근접 스킬의 대상과 간격 (�
 EliteChargerAIPatternSO.leapImpactDelay|착지 후 타격 예고 (초)|착지 공격 히트박스의 마지막 예고 시간입니다. 실제 타격 대기도 같은 값을 사용합니다.
 EliteChargerAIPatternSO.impactHitActiveDuration|휩쓸기·착지 판정 유지 (초)|휩쓸기와 착지 타격 히트박스가 활성 상태로 남아 있는 시간입니다.
 EliteChargerAIPatternSO.wallChargeMaxDuration|벽 돌진 최대 시간 (초)|벽을 향한 특수 돌진의 최대 진행 시간입니다. 먼저 벽을 만나면 기존 벽 충돌 처리가 적용됩니다.
-ArcherBossAIPatternSO.phaseTwoMoveSpeed|2페이즈 데이터가 없을 때 이동속도|2페이즈 전용 데이터가 없을 때만 사용하는 기본 이동속도입니다. 데이터가 연결되어 있으면 그 스탯을 따릅니다.
-ArcherBossAIPatternSO.centerReturnSpeedMultiplier|중앙 복귀 이동속도 배율|방 중앙으로 복귀할 때 기본 이동속도에 곱하는 배율입니다.
-ArcherBossAIPatternSO.arrowLifetime|화살 최대 생존 시간 (초)|보스가 발사하는 화살이 명중하지 않았을 때 유지되는 최대 시간입니다.
+TitleCrystalBallSettingsSO.layer1|어둠 원 1 (뒤쪽)|원 바깥을 어둡게 덮는 뒤쪽 원. 2겹이 겹친 안쪽이 가장 밝습니다.
+TitleCrystalBallSettingsSO.layer2|어둠 원 2 (앞쪽)|원 바깥을 어둡게 덮는 앞쪽 원. 마우스에 따라 더 많이 움직입니다.
 DashCooldownUI.usedPipAlpha|충전 중 대시 칸 불투명도|사용한 대시 칸의 밝기입니다. 0이면 보이지 않고 1이면 완전히 표시됩니다.
 PlayerController.uiIconGap|툴팁과 F 표시 간격 (유닛)|툴팁 위쪽 끝에서 F 아이콘 아래쪽 끝까지의 간격입니다. 상호작용 대상 선택에는 영향이 없습니다.
 PlayerStateUI.unavailableSkillAlpha|사용 불가 스킬 불투명도|사용할 수 없는 스킬 아이콘의 불투명도입니다. 0이면 숨기고 1이면 원래 밝기로 표시합니다.
@@ -315,13 +326,15 @@ ItemProjectileEffect.sprite|그림|날아가는 그림입니다. 오른쪽을 �
 MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
 EnemyMinionDataSO.maxHP|최대 체력||체력
 EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해
-EnemyMinionDataSO.attackSpeed|공격 속도|1초에 공격하는 횟수입니다. 1 = 1초에 1번.|회/초
+EnemyMinionDataSO.attackSpeed|공격 속도|공격이 끝난 뒤 다음 공격까지 1/값 초를 기다립니다. 실제 주기는 공격 모션 + 1/값 초입니다.|회/초
 EnemyMinionDataSO.defense|방어력|그 자체가 피해 감소율입니다. 75%에서 잘립니다.|%
 EnemyMinionDataSO.moveSpeed|이동 속도|1초에 움직이는 거리(유닛)입니다.
 EnemyMinionDataSO.attackRange|공격 사거리|이 거리 안이면 공격합니다.|유닛
 EnemyMinionDataSO.detectRange|감지 범위|이 거리 안의 플레이어를 발견하고 쫓아옵니다.|유닛
 EnemyMinionDataSO.baseEvasion|회피율|0이면 회피하지 않습니다.|%|100
 EnemyMinionDataSO.baseAccuracy|명중률|100%면 무조건 맞힙니다.|%|100
+EnemyMinionDataSO.onHitSlow|적중 감속|평타가 맞힌 대상의 이동 속도를 이만큼 줄입니다. 0이면 감속하지 않습니다.|%|100
+EnemyMinionDataSO.onHitSlowSeconds|적중 감속 시간|감속이 이어지는 시간입니다. 다시 맞으면 처음부터 다시 적용합니다.|초
 EnemyMinionDataSO.attackType|공격 속성|물리·마법 태그입니다. 피해는 공격력으로 계산합니다.
 EnemyMinionDataSO.tier|등급|피해 갈래·엘리트 방 추첨·미니맵 표시가 이 값으로 정해집니다.
 EnemyMinionDataSO.isPhaseVariant|2페이즈 데이터|켜져 있으면 스폰 추첨에서 빠집니다. 2페이즈 연결은 Unity에서 합니다.
@@ -381,14 +394,12 @@ SkillSO.cooldownTime|재사용 대기|우클릭 스킬의 쿨타임입니다(쿨
 SkillSO.skillSound|시전음|스킬을 쓸 때 냅니다.
 SkillSO.skillSoundVolume|시전음 볼륨||%|100
 PlayerAttackSoundData.attackClips|공격 소리|콤보 공격마다 이 중 하나를 냅니다(직전과 같은 파일은 피함).
-PlayerAttackSoundData.hitClips|적 피격 소리|플레이어 공격이 적에게 맞을 때 냅니다.
 PlayerAttackSoundData.playerHurtClips|플레이어 피격 소리|플레이어가 맞을 때 냅니다.
 PlayerAttackSoundData.pitchIncreasePerCombo|콤보당 음높이 상승|콤보 단계마다 공격 소리 음높이에 더합니다.
 PlayerAttackSoundData.maxPitch|최대 음높이|콤보 음높이 상승의 상한입니다.
 PlayerAttackSoundData.dodgeClips|구르기 소리|연출 '20 대시 출발'에 소리가 있으면 그것이 대신 납니다.
 PlayerAttackSoundData.dodgeVolume|구르기 볼륨|
 PlayerAttackSoundData.attackVolume|공격 볼륨|
-PlayerAttackSoundData.hitVolume|적 피격 볼륨|
 PlayerAttackSoundData.playerHurtVolume|플레이어 피격 볼륨|
 MinionActionSkillSO.hitBoxSize|판정 크기|스킬 판정 상자의 폭·높이(유닛)입니다.|유닛
 MinionActionSkillSO.damageMultiplier|타당 피해 배율|타당 피해 = 플레이어 공격력 × 이 값 × 강화.|배
@@ -398,8 +409,8 @@ PlayerController.movementAccelerationTime|출발 가속 시간 (초)|이동 입�
 PlayerController.movementSmoothTime|정지 감속 시간 (초)|입력을 놓았을 때 멈추는 부드러움. 작으면 단단하게 멈추고, 크면 미끄러지는 느낌입니다.
 PlayerController.movementTurnTime|방향 전환 시간 (초)|반대 방향 입력에 반응하는 시간. 작으면 빠르게 꺾입니다.
 PlayerController.cornerSlideDistance|모서리 비키기 거리 (유닛)|걷다가 벽·사물 모서리에 이 거리 이하로만 걸리면 멈추지 않고 옆으로 비켜 지나갑니다. 0이면 끕니다. 벽·물은 뚫지 않습니다.
-PlayerController.dashSpeed|일반 대시 속도 (유닛/초)|대시 이동 속도. 총 거리는 속도와 지속 시간의 영향을 함께 받습니다.
-PlayerController.dashDuration|일반 대시 지속 시간 (초)|대시 동작의 전체 시간. 속도와 함께 조절합니다.
+MeleeDodgeController.dashSpeed|일반 대시 속도 (유닛/초)|대시 이동 속도. 총 거리는 속도와 지속 시간의 영향을 함께 받습니다.
+MeleeDodgeController.dashDuration|일반 대시 지속 시간 (초)|대시 동작의 전체 시간. 속도와 함께 조절합니다.
 PlayerController.attackDashSpeed|평타 준비 이동 속도 (유닛/초)|공격 모션 전에 입력 방향으로 움직입니다. 속도와 시간을 곱하면 기본 이동 거리가 됩니다.
 PlayerController.attackDashDuration|평타 준비 이동 시간 (초)|이동 입력이 있는 평타에서 공격 모션 전 이동에 쓰는 시간입니다.
 MeleeCombatController.comboResetTime|콤보 유지 시간 (초)|다음 평타를 이어갈 수 있는 시간입니다. 끊기면 첫 타부터 다시 시작합니다.
@@ -412,7 +423,6 @@ Pulse.name|동작 이름 (호출 키)|Attack / Dash / Land / Hit / Guard / Appea
 Pulse.scale|최대 변형 배율 (가로 / 세로)|1,1 = 원래 모양. 1.2,0.8 = 가로 20% 늘리고 세로 20% 압축. 물리 판정은 변하지 않습니다. 최종 변형은 각 축 0.5~1.5로 제한됩니다.
 Pulse.curve|눌림·반동 곡선|X=전체 시간 중 진행률(0~1), Y=변형 적용량. 0=원래 모양, 1=설정한 최대 변형, 음수=반대 방향 반동. 양 끝은 0을 권장합니다.
 AnimPhase.tag|애니메이션 태그 (호출 키)|Aseprite/Animator의 실제 태그 이름과 정확히 일치해야 합니다. 한글로 번역하지 마세요.
-AnimPhase.offset|단계의 목표 위치 (로컬)|이 애니메이션 단계가 끝날 때 도달할 위치입니다. 이동 곡선으로 중간 속도를 조절합니다.
 ImpactFeedback.arcDelay|파동 사이 간격 (초)|원형 파동이 순차적으로 퍼지는 시간차. 0이면 동시에 재생합니다.
 ImpactFeedback.sparks|작은 빛 파편 목록|프리팹에 배치한 선 도형. 슬래시 원본 그림의 도트 크기와 독립적으로 움직입니다.
 ImpactFeedback.sparkDuration|빛 파편 수명 (초)|파편 하나가 사라질 때까지 걸리는 시간. 전체 이펙트 수명을 넘기지 않습니다.
@@ -453,28 +463,18 @@ StatEffect.statType|능력치|
 StatEffect.value|수치|
 StatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
 StatEffect.valuePerLevel|단계당 증가|강화 단계마다 더하는 값(수치와 같은 단위)입니다. 0이면 단계와 무관합니다.
-EquipmentStatusPassive.status|상태이상|
-EquipmentStatusPassive.applyChanceBonus|부여 확률 보너스||%p|100
-EquipmentStatusPassive.applyChancePerLevel|단계당 확률 증가||%p|100
-EquipmentStatusPassive.strengthBonus|강도 보너스||%|100
-EquipmentStatusPassive.strengthPerLevel|단계당 강도 증가||%|100
-EquipmentConditionBuffPassive.condition|발동 조건|
 EquipmentConditionBuffPassive.reapplyDelay|필요한 무피격 시간|이 시간 동안 맞지 않으면 버프가 켜집니다.|초
 EquipmentConditionBuffPassive.reapplyDelayPerLevel|단계당 시간 변화|음수면 단계가 오를수록 짧아집니다.|초
 EquipmentConditionBuffPassive.effects|버프 능력치|
-EquipmentTriggerBuffPassive.trigger|발동 계기|
 EquipmentTriggerBuffPassive.buffDuration|유지 시간|이 안에 타격하지 않으면 사라집니다.|초
 EquipmentTriggerBuffPassive.damageBonus|다음 타격 피해 증가||%|100
 EquipmentTriggerBuffPassive.damageBonusPerLevel|단계당 증가||%|100
 GrowthRegistrySO.startingEquipment|시작 장비|새 게임의 장비이자, 세이브의 장비를 찾지 못할 때 쓰는 장비입니다.
-BoneMasterAIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
-BoneMasterPhase2AIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 무제한. 마지막 조준 고정 구간에는 방향이 고정됩니다.
+BoneMasterBrainBase.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.executionCounterAttempts|집행 카운터 시도 횟수|성공 횟수가 아니라 카운터 기회를 준 횟수입니다. 이 횟수 후 집행을 끝냅니다.
 BoneMasterPhase2AIPatternSO.executionCastSpeedScale|집행 시전 시간 배율|1 = 원래 시간, 0.75 = 25% 짧은 시간. 작을수록 빨라집니다.
-BoneMasterAIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터의 확률. 0.3 = 30%. 페이크 확률과의 나머지는 일반(회색) 패턴입니다.
-BoneMasterPhase2AIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터 확률. 0.3 = 30%. 남은 비율은 일반 패턴입니다.
-BoneMasterAIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
-BoneMasterPhase2AIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 피격 시 보스가 회복합니다.
+BoneMasterBrainBase.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터의 확률. 0.3 = 30%. 페이크 확률과의 나머지는 일반(회색) 패턴입니다.
+BoneMasterBrainBase.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
 CameraSettingsSO.sunIntensity|빛 강도|F8 태양 › 빛 강도. 방 기본광·하이라이트·구름 그늘에 곱합니다.
 CameraSettingsSO.sunHighlight|하이라이트|F8 태양 › 하이라이트. 해를 향한 가장자리의 밝기입니다.
 CameraSettingsSO.sunColor|햇빛 색|F8 태양 › 빨강·초록·파랑. 방 기본광 색에 곱합니다.
@@ -565,12 +565,12 @@ ItemSO.consumable|소모품|켜면 다른 시스템이 써서 없애는 아이�
     private const string WordData = @"
 art=아트;budget=예산;coverage=가림 범위;decay=감쇠;emphasis=강조;fit=맞춤;fully=완전히;layout=배치;local=로컬;locator=방향 표시;logical=논리;merge=병합;ms=밀리초;occludes=가림;profiles=프리셋;seed=시드;stroke=선;tie=동일 깊이;triangles=삼각형;vector=벡터;vertices=꼭짓점
 feedback=연출;intensity=강도;low=낮음;minimum=최소;motion=움직임;shape=형태;sounds=소리;trail=잔광;water=물;with=함께;
-simultaneous=동시;bursts=효과;burst=효과;motes=빛조각;edges=가장자리;cue=효과번호;recipe=효과설정;recipes=효과설정;density=입자밀도;reach=거리;drift=이동;distortion=굴절;surface=지면;dirt=흙;stone=돌;foliage=풀;ambient=환경;catalog=전체설정;tiers=단계;variation=변화;material=재질;touch=접근;slow=감속;lines=선;bag=가방;kind=종류;simultaneous=동시;skills=스킬;combat=전투;
+bursts=효과;motes=빛조각;edges=가장자리;cue=효과번호;recipe=효과설정;recipes=효과설정;density=입자밀도;reach=거리;drift=이동;distortion=굴절;surface=지면;dirt=흙;stone=돌;foliage=풀;ambient=환경;catalog=전체설정;tiers=단계;variation=변화;touch=접근;bag=가방;simultaneous=동시;skills=스킬;
 Upward=위쪽;Downward=아래쪽;
 Alpha=불투명도;Immunity=내성;Impact=타격;Refresh=갱신;Return=복귀;Two=2;
-Inset=안쪽 여유;Flee=후퇴;Arrival=도착;Reference=기준;Fuse=폭발 예고;Vulnerable=취약;Crossfade=교차 전환;Triggered=활성;Unavailable=사용 불가;
+Flee=후퇴;Arrival=도착;Reference=기준;Crossfade=교차 전환;Triggered=활성;Unavailable=사용 불가;
 absorb=흡수;all=모든;assets=에셋;bob=떠다님;combine=합치기;cutoff=경계값;editor=에디터;excluded=제외;existing=기존;extra=추가;first=첫;frames=프레임 수;height=높이;ignore=무시;infusion=부여 효과;infusions=부여 효과 목록;leash=복귀;levels=단계 목록;link=연계;look=둘러보기;materialize=실체화;maximum=최대;orb=구슬;orthographic=직교 투영;outlines=외곽선 목록;outside=바깥;pan=이동 폭;parallax=시차 이동;period=주기;pillar=기둥;playback=재생;positions=위치 목록;ppu=PPU;preview=미리보기;prewarm=미리 준비;refill=보충;relative=상대;render=렌더링;resolution=해상도;rise=상승 높이;rows=행 목록;same=같은;search=탐색;select=선택;separation=분리;shader=셰이더;sources=원본 목록;standby=대기;swap=스왑;swings=적용 타;triggers=발동;upscale=업스케일;vanish=사라짐;voice=동시 재생 수;
-spark=빛 파편;sparks=빛 파편;travel=이동;duration=지속 시간;color=색상;prefab=프리팹;text=텍스트;time=시간;hit=타격;room=방;count=개수;speed=속도;telegraph=공격 예고;radius=반경;max=최대;state=상태;attack=공격;icon=아이콘;entity=개체;damage=피해;charge=돌진;base=기본;name=이름;slam=내려찍기;dash=대시;per=매;minion=소환수;anim=애니메이션;data=데이터;reward=보상;offset=위치 보정;sweep=휩쓸기;label=표시 문구;fill=채움;box=상자;player=플레이어;effect=효과;on=발생 시;volume=음량;is=여부;multiplier=배율;ui=UI;counter=카운터;sprite=스프라이트;panel=패널;spawn=생성;windup=준비 시간;dir=방향;type=종류;arrow=화살표;delay=지연;item=아이템;basic=평타;thrust=찌르기;pattern=패턴;curve=곡선;interval=간격;normal=일반;range=범위;leap=도약;debug=디버그;elite=엘리트;hp=체력;target=대상;armor=아머;super=슈퍼;execution=집행;description=설명;shop=상점;map=맵;current=현재;scale=배율;force=강제;skill=스킬;enhance=강화;level=단계;guard=가드;movement=이동;phase=단계;to=대상;layer=레이어;wall=벽;bonus=추가량;root=루트;width=너비;gauge=게이지;move=이동;line=선;image=이미지;door=문;sound=소리;slot=슬롯;angle=각도;distance=거리;origin=시작점;start=시작;source=원본;show=표시;cooldown=재사용 대기;default=기본값;enemy=적;size=크기;manager=관리자;button=버튼;tilemap=타일맵;custom=사용자 지정;use=사용;step=전진;chance=확률;break=파괴;outline=외곽선;clip=클립;min=최소;right=오른쪽;crit=치명타;explosion=폭발;fade=페이드;floor=층;visual=외형;title=제목;point=지점;fake=페이크;amount=양;end=종료;flash=섬광;lead=선행 시간;augment=증강;sfx=효과음;wave=파동;gold=골드;starting=시작 시;global=전체;clips=클립 목록;parry=패링;push=밀기;strength=강도;threshold=기준값;fallback=대체값;info=정보;close=근거리;recovery=회복;check=검사;heal=회복;boss=보스;combat=전투;id=ID;a=A;b=B;mini=짧은;pursuit=추격;seconds=시간;summon=소환;pool=풀;cursor=커서;shadow=그림자;hud=HUD;terrain=지형;projectile=투사체;entries=항목;dictionary=사전;object=오브젝트;card=카드;half=절반;length=길이;cast=시전;margin=여백;aim=조준;center=중앙;shake=흔들림;tint=덧칠 색;material=재질;slots=슬롯 목록;scene=씬;stab=찌르기;burst=순간 가속;override=덮어쓰기;equipment=장비;cost=비용;status=상태이상;out=사라짐;hold=유지;ally=아군;animator=애니메이터;tutorial=튜토리얼;rooms=방 목록;tile=타일;from=시작;active=활성;full=최대;punch=튀는 동작;fire=발사;spike=가시;indicator=인디케이터;direction=방향;timer=경과 시간;frame=프레임;tier=등급;gap=간격;turn=방향 전환;circle=원형;real=진짜;success=성공;groggy=그로기;jump=점프;part=부위;empty=없음;window=판정 시간;atk=공격력;pop=튀어오름;next=다음;vfx=시각 효과;keyword=키워드;registry=목록 데이터;cluster=몬스터 묶음;stack=중첩;enable=활성화;body=몸체;idle=대기;drop=드롭;n=N;open=열기;keep=유지;enemies=적 목록;value=값;canvas=캔버스;selection=선택;stage=단계;combo=콤보;reset=초기화;r=R;spacing=간격;renderer=렌더러;ground=바닥;items=아이템 목록;life=수명;main=메인;total=전체;overlay=덧그림;detail=상세;shot=발사;plate=판;loading=로딩;include=포함;bombardment=폭격;stun=기절;transform=트랜스폼;disable=비활성화;camera=카메라;rewards=보상 목록;stat=능력치;remaining=남은;x=X;y=Y;lock=고정;post=종료 후;reduction=감소;ratio=비율;pause=멈춤;ring=고리;lines=선 목록;kind=종류;portal=포탈;clear=클리어;reactions=신호별 반응;signal=신호;magic=마법;has=보유;blood=혈액;debuff=디버프;launch=발사;stop=정지;effects=효과 목록;world=월드;freeze=빙결;dialogue=대화;click=클릭;names=이름 목록;hitbox=타격 판정;upgrade=업그레이드;buff=강화 효과;percent=백분율;action=행동;inventory=인벤토리;pouch=주머니;candidate=후보;details=상세 내용;skip=건너뛰기;pulse=반동;evolve=진화;job=작업;grid=그리드;down=아래;generation=생성;light=약한;hide=숨기기;element=항목;zone=영역;opened=열림;so=SO;bgm=배경음;change=변경;parent=부모;scroll=스크롤;sort=정렬;group=그룹;container=컨테이너;template=원본;stats=능력치;amplitude=진폭;dot=지속 피해;warning=경고;arrows=화살표 목록;cards=카드 목록;no=없음;team=진영;detect=감지;last=마지막;finish=마무리;tick=주기;filling=채우는 중;particle=파티클;frozen=빙결 상태;style=방식;walk=걷기;mid=중거리;engage=공격 개시;chase=추격;limit=제한;warn=경고;lane=직선;none=없음;fall=낙하;tele=텔레포트;transition=전환;invincible=무적;bounds=영역;between=사이;attempts=시도 횟수;appear=등장;res=결과;thickness=두께;pips=표시 구슬;broken=파괴 상태;controller=컨트롤러;up=위;smooth=부드러움;left=왼쪽;evasion=회피율;accuracy=명중률;cdr=재사용 대기 감소;increase=증가;freezing=빙결;pulses=동작별 변형;head=머리;perfect=퍼펙트;ai=AI;table=표;bleed=출혈;poison=중독;hitstun=경직;play=재생;once=한 번만;complete=완료;chars=글자;second=초;speaker=화자;pixels=픽셀;input=입력;split=분할;slow=느림;ready=준비;special=특수;expand=확장;forced=강제;wait=대기;bubble=말풍선;reapply=재적용;rarity=등급;hand=손;weakness=약점;apply=적용;trigger=트리거;goal=목표;visible=보임;notice=알림;config=설정;mouse=마우스;test=테스트;mode=모드;auto=자동;game=게임;disassemble=분해;position=위치;localized=번역된;treasures=보물 목록;equipments=장비 목록;clicks=클릭 목록;anchor=기준점;required=필요;minions=소환수 목록;gain=획득;equipped=장착;exit=나가기;finisher=마무리 공격;steps=단계;waves=파동;corridor=복도;log=로그;unsteppable=이동 불가 바닥;needed=필요;depth=깊이;dist=거리;col=색상;caster=시전자;squash=눌림;e=E;face=바라보기;cell=칸;pos=위치;popup=팝업;sorting=표시 정렬;menu=메뉴;slider=슬라이더;index=순번;hurt=피격;pitch=음 높이;dodge=회피;fail=실패;invincibility=무적;interact=상호작용;silhouette=실루엣;layers=레이어 목록;regen=자연 회복;saved=저장된;passive=패시브;shield=보호막;content=내용;desc=설명;visited=방문한;icons=아이콘 목록;price=가격;buy=구매;summary=요약;brightness=밝기;jitter=흩어짐;rainbow=무지개;background=배경;priority=우선순위;unscaled=일시정지 무시;tag=태그;snap=즉시 맞춤;ramp=변화;fan=부채꼴;spread=퍼짐;archer=궁수;loop=반복;death=사망;colliders=충돌체 목록;behaviours=컴포넌트 목록;pooling=풀 재사용;flavor=분위기;risk=위험;guarantee=확정;p=P;allow=허용;penalties=불이익;my=자신;opponent=상대;destroy=제거;continuous=지속;rate=비율;receiver=수신 대상;smog=연무;foot=발;startup=시작;ratios=비율 목록;incoming=받는;helmet=투구;pauldron=견갑;chest=상자;colors=색상 목록;motions=동작;strike=타격;spin=회전;cycle=주기;volley=동시 발사;followup=후속;cone=부채꼴;mask=마스크;filled=채워진;result=결과;countered=카운터 성공;hijacked=중단;elapsed=경과;catch=추격;specific=지정;aiming=조준;lean=기울기;weight=가중치;cur=현재;dead=사망;spd=속도;def=방어;luck=행운;mult=배율;set=설정;done=완료;actions=행동 목록;missed=빗나간;terminal=표시 연결;rb=리지드바디;iron=강철;mountain=산;stacks=중첩;off=꺼짐;buffer=버퍼;stuck=끼임;pixel=픽셀;tooltip=설명 도움말;footer=하단;resource=리소스;path=경로;ghost=잔상;pip=표시 구슬;fills=채움 목록;growth=성장;vulnerable=취약;csv=CSV;files=파일 목록;locale=언어;entry=항목;skips=건너뛰기;typing=타이핑;highlight=강조;block=차단;every=매;key=키;placeholder=대체 표시;upright=세워두기;child=자식;dungeon=던전;decel=감속;deceleration=감속;font=글꼴;match=맞추기;overshoot=초과 전진;pre=직전;melee=근접;air=공중;found=찾은;maxed=최대 강화;clusters=몬스터 묶음 목록;outer=바깥;boundary=경계;defense=방어;variant=변형;dedicated=전용;psi=PSI;inv=무적;condition=조건;animation=애니메이션;passives=패시브 목록;options=선택지;only=전용;multipliers=배율 목록;hits=타수;contact=접촉;repeat=반복;exploits=공략;serendipity=뜻밖의 행운;guaranteed=확정;proc=발동;in=진입;deactivate=비활성화;numbers=숫자;vec=벡터;float=실수;subscribed=구독;globalvolume=전체 음량;offscreen=화면 밖;generator=생성기;battle=전투;unlimited=무제한;enhancements=강화 횟수;arena=전투장;over=초과;align=맞춤;recycle=재활용;datas=데이터 목록;owner=소유자;comparison=비교;replace=교체;single=단일;confirm=확인;lifetime=수명;slash=베기;streaks=선 파편;arcs=원형 파동;echoes=지연 잔상;echo=지연 잔상;expansion=확장;emission=발광;opacity=불투명도;quantities=수량 목록;format=형식;treasure=보물;shattered=파편;quantity=수량;copies=복제 수;available=사용 가능;as=용도;load=불러오기;modifier=보정;evolutions=진화 선택지;evolved=진화 후;form=형태;former=이전;asset=에셋;unit=유닛;isaac=아이작식;placement=배치;randomly=무작위;inward=안쪽;outward=바깥쪽;spreading=퍼뜨리기;velocity=속도;physics=물리;iteration=반복;straight=직선;avoid=회피;tuning=튜닝;bosses=보스 목록;encounter=전투;dump=상세 출력;timings=시간 목록;came=이전;messages=문구 목록;types=종류 목록;reached=도달;unreached=미도달;third=3타;fin=마무리;charges=충전 횟수;recharge=충전;mod=보정;forward=앞쪽;closest=가장 가까운;invoked=호출;zones=영역 목록;at=시점;pushes=밀기 횟수;internal=내부;causes=유발;knockback=밀치기;choices=선택지;span=구간;fired=발사;sequence=재생 순서;tf=트랜스폼;phases=단계 목록;texture=텍스처;hotspot=커서 기준점;hover=마우스 올림;detection=감지;scan=탐색;nearest=가장 가까운;stride=간격;system=시스템;enabled=활성화;edge=가장자리;order=순서;settings=설정;language=언어;dropdown=드롭다운;num=개수;blink=깜빡임;interactable=상호작용 대상;can=가능;acceleration=가속;occluder=가림막;message=문구;common=공통;totals=전체 값;copy=복사;buttons=버튼 목록;inactive=비활성;rotate=회전;sector=부채꼴;display=표시;used=사용된;anchors=기준점 목록;revealed=발견한;minimap=미니맵;cleared=클리어한;been=이력;objects=오브젝트 목록;save=저장;version=버전;option=설정;stock=재고;rt=렉트 트랜스폼;npc=NPC;mover=이동체;header=상단;linked=연결된;new=새;old=이전;mixer=믹서;parabola=포물선;purchase=구매;keys=키 목록;physical=물리;fixed=고정;miss=빗나감;property=속성;emphasize=강조;mesh=메시;displaytime=표시 시간;ciri=치명타;frequency=빈도;saturation=채도;parse=해석;own=자신;degrees=각도;tracking=추적;inset=안쪽 여백;raycast=광선 검사;padding=안쪽 여백;fuse=점화;boom=폭발;activation=활성화;area=영역;quest=목표;rect=표시 영역;instead=대신;unvisited=미방문;overlap=겹침;marker=표식;tiles=타일 목록;sync=동기화;z=Z;rotation=회전;tr=트랜스폼;teleport=텔레포트;cam=카메라;delta=변화량;esc=ESC;closable=닫기 허용;vibrato=진동 횟수;screen=화면;back=뒤;sprites=스프라이트 목록;progress=진행률;selected=선택한;m=연결;deform=변형;health=체력;bar=바;dynamic=동적;precision=정밀도;pivot=피벗;critical=치명타;vignette=화면 가장자리;streak=선 파편;arc=원형 파동;amp=증폭;and=및;bomber=폭탄병;compare=비교;conversion=변환;descend=다음 층;early=초반;epic=영웅;flat=고정값;follow=추적;legendary=전설;magician=마법사;metamorphosis=변이;modal=모달;or=또는;overflow=초과분;phys=물리;priest=사제;pull=당기기;rare=희귀;recent=최근;shieldbearer=방패병;skeleton=해골;spearman=창병;stunned=기절; taken=받은;targeting=대상 조준;thief=도적;transitioning=전환 중;trap=함정;uniform=균일;warrior=전사;persist=유지;across=전환 후에도;scenes=씬;event=이벤트;portraits=초상화 목록;prefabs=프리팹 목록;blend=이전 반동 혼합;ability=능력;address=주소;attacker=공격자;badge=표시 배지;bypass=무시;category=분류;evolution=진화;expression=표정;ranged=원거리;redirected=방향 변경;throw=던지기;horizontal=가로;vertical=세로;elasticity=반동;amplification=증폭
+spark=빛 파편;sparks=빛 파편;travel=이동;duration=지속 시간;color=색상;prefab=프리팹;text=텍스트;time=시간;hit=타격;room=방;count=개수;speed=속도;telegraph=공격 예고;radius=반경;max=최대;state=상태;attack=공격;icon=아이콘;entity=개체;damage=피해;charge=돌진;base=기본;name=이름;slam=내려찍기;dash=대시;per=매;minion=소환수;anim=애니메이션;data=데이터;reward=보상;offset=위치 보정;sweep=휩쓸기;label=표시 문구;fill=채움;box=상자;player=플레이어;effect=효과;on=발생 시;volume=음량;is=여부;multiplier=배율;ui=UI;counter=카운터;sprite=스프라이트;panel=패널;spawn=생성;windup=준비 시간;dir=방향;type=종류;arrow=화살표;delay=지연;item=아이템;basic=평타;thrust=찌르기;pattern=패턴;curve=곡선;interval=간격;normal=일반;range=범위;leap=도약;debug=디버그;elite=엘리트;hp=체력;target=대상;armor=아머;super=슈퍼;execution=집행;description=설명;shop=상점;map=맵;current=현재;scale=배율;force=강제;skill=스킬;enhance=강화;level=단계;guard=가드;movement=이동;phase=단계;to=대상;layer=레이어;wall=벽;bonus=추가량;root=루트;width=너비;gauge=게이지;move=이동;line=선;image=이미지;door=문;sound=소리;slot=슬롯;angle=각도;distance=거리;origin=시작점;start=시작;source=원본;show=표시;cooldown=재사용 대기;default=기본값;enemy=적;size=크기;manager=관리자;button=버튼;tilemap=타일맵;custom=사용자 지정;use=사용;step=전진;chance=확률;break=파괴;outline=외곽선;clip=클립;min=최소;right=오른쪽;crit=치명타;explosion=폭발;fade=페이드;floor=층;visual=외형;title=제목;point=지점;fake=페이크;amount=양;end=종료;flash=섬광;lead=선행 시간;augment=증강;sfx=효과음;wave=파동;gold=골드;starting=시작 시;global=전체;clips=클립 목록;parry=패링;push=밀기;strength=강도;threshold=기준값;fallback=대체값;info=정보;close=근거리;recovery=회복;check=검사;heal=회복;boss=보스;combat=전투;id=ID;a=A;b=B;mini=짧은;pursuit=추격;seconds=시간;summon=소환;pool=풀;cursor=커서;shadow=그림자;hud=HUD;terrain=지형;projectile=투사체;entries=항목;dictionary=사전;object=오브젝트;card=카드;half=절반;length=길이;cast=시전;margin=여백;aim=조준;center=중앙;shake=흔들림;tint=덧칠 색;material=재질;slots=슬롯 목록;scene=씬;stab=찌르기;burst=순간 가속;override=덮어쓰기;equipment=장비;cost=비용;status=상태이상;out=사라짐;hold=유지;ally=아군;animator=애니메이터;tutorial=튜토리얼;rooms=방 목록;tile=타일;from=시작;active=활성;full=최대;punch=튀는 동작;fire=발사;spike=가시;indicator=인디케이터;direction=방향;timer=경과 시간;frame=프레임;tier=등급;gap=간격;turn=방향 전환;circle=원형;real=진짜;success=성공;groggy=그로기;jump=점프;part=부위;empty=없음;window=판정 시간;atk=공격력;pop=튀어오름;next=다음;vfx=시각 효과;keyword=키워드;registry=목록 데이터;cluster=몬스터 묶음;stack=중첩;enable=활성화;body=몸체;idle=대기;drop=드롭;n=N;open=열기;keep=유지;enemies=적 목록;value=값;canvas=캔버스;selection=선택;stage=단계;combo=콤보;reset=초기화;r=R;spacing=간격;renderer=렌더러;ground=바닥;items=아이템 목록;life=수명;main=메인;total=전체;overlay=덧그림;detail=상세;shot=발사;plate=판;loading=로딩;include=포함;bombardment=폭격;stun=기절;transform=트랜스폼;disable=비활성화;camera=카메라;rewards=보상 목록;stat=능력치;remaining=남은;x=X;y=Y;lock=고정;post=종료 후;reduction=감소;ratio=비율;pause=멈춤;ring=고리;lines=선 목록;kind=종류;portal=포탈;clear=클리어;reactions=신호별 반응;signal=신호;magic=마법;has=보유;blood=혈액;debuff=디버프;launch=발사;stop=정지;effects=효과 목록;world=월드;freeze=빙결;dialogue=대화;click=클릭;names=이름 목록;hitbox=타격 판정;upgrade=업그레이드;buff=강화 효과;percent=백분율;action=행동;inventory=인벤토리;pouch=주머니;candidate=후보;details=상세 내용;skip=건너뛰기;pulse=반동;evolve=진화;job=작업;grid=그리드;down=아래;generation=생성;light=약한;hide=숨기기;element=항목;zone=영역;opened=열림;so=SO;bgm=배경음;change=변경;parent=부모;scroll=스크롤;sort=정렬;group=그룹;container=컨테이너;template=원본;stats=능력치;amplitude=진폭;dot=지속 피해;warning=경고;arrows=화살표 목록;cards=카드 목록;no=없음;team=진영;detect=감지;last=마지막;finish=마무리;tick=주기;filling=채우는 중;particle=파티클;frozen=빙결 상태;style=방식;walk=걷기;mid=중거리;engage=공격 개시;chase=추격;limit=제한;warn=경고;lane=직선;none=없음;fall=낙하;tele=텔레포트;transition=전환;invincible=무적;bounds=영역;between=사이;attempts=시도 횟수;appear=등장;res=결과;thickness=두께;pips=표시 구슬;broken=파괴 상태;controller=컨트롤러;up=위;smooth=부드러움;left=왼쪽;evasion=회피율;accuracy=명중률;cdr=재사용 대기 감소;increase=증가;freezing=빙결;pulses=동작별 변형;head=머리;perfect=퍼펙트;ai=AI;table=표;bleed=출혈;poison=중독;hitstun=경직;play=재생;once=한 번만;complete=완료;chars=글자;second=초;speaker=화자;pixels=픽셀;input=입력;split=분할;slow=느림;ready=준비;special=특수;expand=확장;forced=강제;wait=대기;bubble=말풍선;reapply=재적용;rarity=등급;hand=손;weakness=약점;apply=적용;trigger=트리거;goal=목표;visible=보임;notice=알림;config=설정;mouse=마우스;test=테스트;mode=모드;auto=자동;game=게임;disassemble=분해;position=위치;localized=번역된;treasures=보물 목록;equipments=장비 목록;clicks=클릭 목록;anchor=기준점;required=필요;minions=소환수 목록;gain=획득;equipped=장착;exit=나가기;finisher=마무리 공격;steps=단계;waves=파동;corridor=복도;log=로그;unsteppable=이동 불가 바닥;needed=필요;depth=깊이;dist=거리;col=색상;caster=시전자;squash=눌림;e=E;face=바라보기;cell=칸;pos=위치;popup=팝업;sorting=표시 정렬;menu=메뉴;slider=슬라이더;index=순번;hurt=피격;pitch=음 높이;dodge=회피;fail=실패;invincibility=무적;interact=상호작용;silhouette=실루엣;layers=레이어 목록;regen=자연 회복;saved=저장된;passive=패시브;shield=보호막;content=내용;desc=설명;visited=방문한;icons=아이콘 목록;price=가격;buy=구매;summary=요약;brightness=밝기;jitter=흩어짐;rainbow=무지개;background=배경;priority=우선순위;unscaled=일시정지 무시;tag=태그;snap=즉시 맞춤;ramp=변화;fan=부채꼴;spread=퍼짐;archer=궁수;loop=반복;death=사망;colliders=충돌체 목록;behaviours=컴포넌트 목록;pooling=풀 재사용;flavor=분위기;risk=위험;guarantee=확정;p=P;allow=허용;penalties=불이익;my=자신;opponent=상대;destroy=제거;continuous=지속;rate=비율;receiver=수신 대상;smog=연무;foot=발;startup=시작;ratios=비율 목록;incoming=받는;helmet=투구;pauldron=견갑;chest=상자;colors=색상 목록;motions=동작;strike=타격;spin=회전;cycle=주기;volley=동시 발사;followup=후속;cone=부채꼴;mask=마스크;filled=채워진;result=결과;countered=카운터 성공;hijacked=중단;elapsed=경과;catch=추격;specific=지정;aiming=조준;lean=기울기;weight=가중치;cur=현재;dead=사망;spd=속도;def=방어;luck=행운;mult=배율;set=설정;done=완료;actions=행동 목록;missed=빗나간;terminal=표시 연결;rb=리지드바디;iron=강철;mountain=산;stacks=중첩;off=꺼짐;buffer=버퍼;stuck=끼임;pixel=픽셀;tooltip=설명 도움말;footer=하단;resource=리소스;path=경로;ghost=잔상;pip=표시 구슬;fills=채움 목록;growth=성장;vulnerable=취약;csv=CSV;files=파일 목록;locale=언어;entry=항목;skips=건너뛰기;typing=타이핑;highlight=강조;block=차단;every=매;key=키;placeholder=대체 표시;upright=세워두기;child=자식;dungeon=던전;decel=감속;deceleration=감속;font=글꼴;match=맞추기;overshoot=초과 전진;pre=직전;melee=근접;air=공중;found=찾은;maxed=최대 강화;clusters=몬스터 묶음 목록;outer=바깥;boundary=경계;defense=방어;variant=변형;dedicated=전용;psi=PSI;inv=무적;condition=조건;animation=애니메이션;passives=패시브 목록;options=선택지;only=전용;multipliers=배율 목록;hits=타수;contact=접촉;repeat=반복;exploits=공략;serendipity=뜻밖의 행운;guaranteed=확정;proc=발동;in=진입;deactivate=비활성화;numbers=숫자;vec=벡터;float=실수;subscribed=구독;globalvolume=전체 음량;offscreen=화면 밖;generator=생성기;battle=전투;unlimited=무제한;enhancements=강화 횟수;arena=전투장;over=초과;align=맞춤;recycle=재활용;datas=데이터 목록;owner=소유자;comparison=비교;replace=교체;single=단일;confirm=확인;lifetime=수명;slash=베기;streaks=선 파편;arcs=원형 파동;echoes=지연 잔상;echo=지연 잔상;expansion=확장;emission=발광;opacity=불투명도;quantities=수량 목록;format=형식;treasure=보물;shattered=파편;quantity=수량;copies=복제 수;available=사용 가능;as=용도;load=불러오기;modifier=보정;evolutions=진화 선택지;evolved=진화 후;form=형태;former=이전;asset=에셋;unit=유닛;isaac=아이작식;placement=배치;randomly=무작위;inward=안쪽;outward=바깥쪽;spreading=퍼뜨리기;velocity=속도;physics=물리;iteration=반복;straight=직선;avoid=회피;tuning=튜닝;bosses=보스 목록;encounter=전투;dump=상세 출력;timings=시간 목록;came=이전;messages=문구 목록;types=종류 목록;reached=도달;unreached=미도달;third=3타;fin=마무리;charges=충전 횟수;recharge=충전;mod=보정;forward=앞쪽;closest=가장 가까운;invoked=호출;zones=영역 목록;at=시점;pushes=밀기 횟수;internal=내부;causes=유발;knockback=밀치기;choices=선택지;span=구간;fired=발사;sequence=재생 순서;tf=트랜스폼;phases=단계 목록;texture=텍스처;hotspot=커서 기준점;hover=마우스 올림;detection=감지;scan=탐색;nearest=가장 가까운;stride=간격;system=시스템;enabled=활성화;edge=가장자리;order=순서;settings=설정;language=언어;dropdown=드롭다운;num=개수;blink=깜빡임;interactable=상호작용 대상;can=가능;acceleration=가속;occluder=가림막;message=문구;common=공통;totals=전체 값;copy=복사;buttons=버튼 목록;inactive=비활성;rotate=회전;sector=부채꼴;display=표시;used=사용된;anchors=기준점 목록;revealed=발견한;minimap=미니맵;cleared=클리어한;been=이력;objects=오브젝트 목록;save=저장;version=버전;option=설정;stock=재고;rt=렉트 트랜스폼;npc=NPC;mover=이동체;header=상단;linked=연결된;new=새;old=이전;mixer=믹서;parabola=포물선;purchase=구매;keys=키 목록;physical=물리;fixed=고정;miss=빗나감;property=속성;emphasize=강조;mesh=메시;displaytime=표시 시간;frequency=빈도;saturation=채도;parse=해석;own=자신;degrees=각도;tracking=추적;inset=안쪽 여백;raycast=광선 검사;padding=안쪽 여백;fuse=점화;boom=폭발;activation=활성화;area=영역;quest=목표;rect=표시 영역;instead=대신;unvisited=미방문;overlap=겹침;marker=표식;tiles=타일 목록;sync=동기화;z=Z;rotation=회전;tr=트랜스폼;teleport=텔레포트;cam=카메라;delta=변화량;esc=ESC;closable=닫기 허용;vibrato=진동 횟수;screen=화면;back=뒤;sprites=스프라이트 목록;progress=진행률;selected=선택한;m=연결;deform=변형;health=체력;bar=바;dynamic=동적;precision=정밀도;pivot=피벗;critical=치명타;vignette=화면 가장자리;streak=선 파편;arc=원형 파동;amp=증폭;and=및;bomber=폭탄병;compare=비교;conversion=변환;descend=다음 층;early=초반;epic=영웅;flat=고정값;follow=추적;legendary=전설;magician=마법사;metamorphosis=변이;modal=모달;or=또는;overflow=초과분;phys=물리;priest=사제;pull=당기기;rare=희귀;recent=최근;shieldbearer=방패병;skeleton=해골;spearman=창병;stunned=기절; taken=받은;targeting=대상 조준;thief=도적;transitioning=전환 중;trap=함정;uniform=균일;warrior=전사;persist=유지;across=전환 후에도;scenes=씬;event=이벤트;portraits=초상화 목록;prefabs=프리팹 목록;blend=이전 반동 혼합;ability=능력;address=주소;attacker=공격자;badge=표시 배지;bypass=무시;category=분류;evolution=진화;expression=표정;ranged=원거리;redirected=방향 변경;throw=던지기;horizontal=가로;vertical=세로;elasticity=반동;amplification=증폭
 corner=모서리;slide=비키기
 ";
 }

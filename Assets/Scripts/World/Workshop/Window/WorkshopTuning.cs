@@ -6,7 +6,6 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Kind = ProjectPlayerTuning.Kind;
 
@@ -28,7 +27,10 @@ internal sealed class WorkshopTuning : MonoBehaviour
     private TMP_Text result, live;
     private int tab, playerGroup, logShown=-1;
     private ImpactKind impact;
-    private ProjectPlayerTuning player;
+    // F7 플레이어 값. 다시 시작·사망·다음 층의 새 플레이어(Awake가 디스크 값을 읽는다)에도 다시 쓰도록 시험 동안 정적으로 둔다. 제작실 창이 시작하면(시험 끝) 버린다.
+    private static ProjectPlayerTuning player;
+    internal static void ForgetPlayer()=>player=null;
+    private PlayerController tuned;                  // 이 장면에서 F7 값을 쓴 플레이어
     private float refreshAt;
     private readonly List<Action> refreshers=new();
     internal bool IsOpen=>frame!=null;
@@ -180,7 +182,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
         var panel=LightingDebugPanel.Instance;
         if(panel!=null && panel.IsOpen){ panel.SetOpen(false); panel.SetOpen(true); }
     }
-    // 지금 LightingPreview.Active를 카메라 설정 문서의 칸 19개로 저장한다(원본과 같은 칸은 키 없음). 미리보기가 없는 모든 씬의 기본값이 된다.
+    // 지금 LightingPreview.Active를 카메라 설정 문서의 칸 19개(LightingPreview.ToSettings)로 저장한다(원본과 같은 칸은 키 없음). 미리보기가 없는 모든 씬의 기본값이 된다.
     // 저장 대상 엔트리는 바인딩 색인에서 찾는다(제작판 시험 씬은 CreatorCatalog가 비고 DATA 문서가 없는 설정은 Published에 없다).
     private void SaveSceneLighting()
     {
@@ -192,16 +194,8 @@ internal sealed class WorkshopTuning : MonoBehaviour
         var d=DraftStore.Open(entry);
         if(d.Dirty){ Say("카메라 설정에 저장하지 않은 변경이 있습니다 · 제작실 화면·연출에서 먼저 저장하세요"); return; }
         if(d.Blocked is string reason){ Say(reason); return; }   // 저장이 거부될 문서에 조명 값을 미저장으로 남기지 않는다
-        // 미리보기는 float다. 정수 칸(외곽 폭·나무 바람)은 반올림해 쓴다(Parse가 "44.2"를 int로 바꾸지 못한다). 실수는 소수 4자리.
-        var values=new (string path,object value)[]
-        {
-            ("groundShadowAngle",Mathf.Repeat(look.azimuth,360)-180), ("groundShadowLength",Mathf.Clamp(1/Mathf.Tan(look.elevation*Mathf.Deg2Rad),0,2.75f)),
-            ("groundShadowStrength",look.shadows), ("bloomStrength",look.bloom), ("mistStrength",look.mist), ("canopyWindPixels",Mathf.RoundToInt(look.canopy)),
-            ("edgeMistOpacity",look.borderOpacity), ("edgeMistWidth",Mathf.RoundToInt(look.borderWidth)), ("edgeMistSpeed",look.borderSpeed),
-            ("sunIntensity",look.intensity), ("sunHighlight",look.highlight), ("sunColor",look.sun), ("bloomThreshold",look.threshold), ("bloomRadius",look.radius),
-            ("shaftScale",look.shafts), ("mistWindScale",look.wind), ("depthSuppression",look.depthSuppression), ("cloudSuppression",look.cloudSuppression),
-            ("airSuppression",look.airSuppression),
-        };
+        // 실수는 소수 4자리로 쓴다(정수 칸 반올림은 ToSettings가 한다).
+        var values=look.ToSettings();
         DraftStore.Edit(d,(_,json)=>{
             foreach(var (path,value) in values)
             {
@@ -295,7 +289,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
         if(tab==Lighting)
         {
             var panel=LightingDebugPanel.Instance;
-            live.text="지금: "+(LightingPreview.Active==null ? "장면 기본값" : "조정 중")+" · "+mood+"\nF8 패널 "+(panel==null ? "없음" : panel.IsOpen ? "열림" : "닫힘");
+            live.text="지금: "+(LightingPreview.Active!=null ? "조정 중" : LightingPreview.Base!=null ? "마을 기본값" : "장면 기본값")+" · "+mood+"\nF8 패널 "+(panel==null ? "없음" : panel.IsOpen ? "열림" : "닫힘");
             return;
         }
         var field=WorldSparkField.Current;
@@ -320,8 +314,7 @@ internal sealed class WorkshopTuning : MonoBehaviour
     private void Update()
     {
         var keys=Keyboard.current;
-        var selected=EventSystem.current!=null ? EventSystem.current.currentSelectedGameObject : null;
-        bool typing=selected!=null && selected.TryGetComponent<TMP_InputField>(out var input) && input.isFocused;
+        bool typing=RoomWorkshopWindow.InputFocused();
         if(keys!=null && !typing)
         {
             if(keys.f7Key.wasPressedThisFrame) Toggle();
@@ -329,8 +322,10 @@ internal sealed class WorkshopTuning : MonoBehaviour
             if(IsOpen && keys.ctrlKey.isPressed && keys.sKey.wasPressedThisFrame) Save();
         }
         if(IsOpen && Time.unscaledTime>=refreshAt){ refreshAt=Time.unscaledTime+.25f; RefreshLive(); }
+        var body=Player();
+        if(body!=tuned){ tuned=body; if(body!=null && player?.Dirty==true) Safe(()=>player.ApplyTo(body.gameObject)); }   // 새 플레이어에 저장하지 않은 F7 값을 다시 쓴다
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetPreview(){ PreviewCue=null; PreviewStyle=null; }
+    private static void ResetPreview(){ PreviewCue=null; PreviewStyle=null; player=null; }
 }
 #endif

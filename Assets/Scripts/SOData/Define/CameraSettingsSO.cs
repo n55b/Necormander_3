@@ -25,7 +25,7 @@ public class CameraSettingsSO : ScriptableObject
     [Header("Pixel Art")]
     [Tooltip("아트 원본의 PPU. 이 값에 맞는 렌즈 크기는 Sunyunie Panel에서 적용할 수 있습니다.")]
     [WorkshopReadOnly, Min(1)] public int assetsPPU = 32;
-    [Tooltip("빌드에 포함할 정수 확대 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
+    [Tooltip("게임 프레임 표시와 장면 팔레트 페이드 셰이더 (Hidden/PixelArt/IntegerUpscale).")]
     public Shader upscaleShader;
 
     [Header("벡터 이펙트")]
@@ -46,32 +46,40 @@ public class CameraSettingsSO : ScriptableObject
     [Header("표시 이동 단위")]
     public PixelMotionStep playerMotion = PixelMotionStep.Continuous;
     public PixelMotionStep cameraMotion = PixelMotionStep.Continuous;
+    public PixelMotionStep enemyMotion = PixelMotionStep.Continuous;
+    public PixelMotionStep summonMotion = PixelMotionStep.Continuous;
+
+    // 아래 네 Header는 제작실 화면 보기의 묶음(같은 Header = 한 묶음)을 가른다. 직렬화와 DATA 키는 칸 이름이라 순서를 바꿔도 값은 그대로다.
     [Header("월드 분위기")]
     [Range(0, .65f)] public float edgeMistOpacity = .34f;
     [Range(0, 48)] public int edgeMistWidth = 44;
     [Range(0, 2)] public float edgeMistSpeed = .65f;
     [Range(0, 1)] public float mistStrength = .26f;
     [Range(0, 2)] public float bloomStrength = .94f;
+    [Range(.65f, 1.6f)] public float occlusionMistSize = 1;
+
+    [Header("전투 손맛")]
     [Range(0f, 1f)] public float playerPoseStrength = .36f;
     [Range(0f, 1f)] public float enemyPoseStrength = .8f;
     [Range(0f, 1f)] public float singleEnemyContactRadius = .42f;
     [Range(0f, .5f)] public float contactKnockbackBonus = .15f;
     [Range(0f, 5f)] public float enemyRecoilPixels = 3;
     [Range(0f, 1.5f)] public float hudMotionStrength = 1;
+
+    [Header("스침·마무리 연출")]
     [Range(0f, .5f)] public float grazeDuration = .28f;
     [Range(.05f, 1f)] public float grazeTimeScale = .38f;
     [Range(.03f, .35f)] public float grazeMargin = .27f;
     [Range(.3f, 3f)] public float grazeCooldown = 1.4f;
     [Range(0f, 1.2f)] public float finalBlowDuration = .72f;
     [Range(.05f, 1f)] public float finalBlowTimeScale = .15f;
-    [Range(.65f, 1.6f)] public float occlusionMistSize = 1;
+
+    [Header("그림자·바람")]
     [Range(0, 1)] public float groundShadowStrength = .60f;
     [Range(-180, 180)] public float groundShadowAngle = -32f;
     // F8 고도 20°~90°(길이 = 1/tan(고도)). F7 [던전 조명 저장]이 그 범위를 그대로 쓴다.
     [Range(0f, 2.75f)] public float groundShadowLength = .56f;
     [Range(0, 4)] public int canopyWindPixels = 2;
-    public PixelMotionStep enemyMotion = PixelMotionStep.Continuous;
-    public PixelMotionStep summonMotion = PixelMotionStep.Continuous;
 
     // LightingPreview(F8)가 없을 때 렌더러가 쓰는 값. 기본값은 옛 상수라 칸이 없는 에셋은 전과 같다.
     // 마을 조명(WORLD/VILLAGES)을 저장하지 않은 씬은 모두 이 값을 쓴다. 범위는 F8 슬라이더와 같다.

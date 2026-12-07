@@ -27,7 +27,7 @@ public sealed partial class RoomWorkshopWindow
     private void DrawMinionCreate()
     {
         var box=WorkshopUI.Frame(content,"Minion create",DetailX,BodyY,DetailW,DetailH).rectTransform;
-        WorkshopUI.Label(box,"새 소환수 · 바탕 "+MonsterName(newMinionSource),8,6,DetailW-16,16,12).overflowMode=TMPro.TextOverflowModes.Truncate;
+        WorkshopUI.Label(box,"새 소환수 · 바탕 "+DisplayName(newMinionSource),8,6,DetailW-16,16,12).overflowMode=TMPro.TextOverflowModes.Truncate;
         WorkshopUI.Label(box,"이름",8,30,70,20,10);
         Input(box,"새 소환수 이름",newMinionTitle,82,30,DetailW-90,20).onValueChanged.AddListener(v=>newMinionTitle=v);
         int y=56;
@@ -38,7 +38,7 @@ public sealed partial class RoomWorkshopWindow
             WorkshopUI.Toggle(box,"마을·보상에 나옴",82,y,90,()=>newMinionShown,on=>{ newMinionShown=on; Draw(page); });
             y+=26;
         }
-        y=Note(box,y+2,basic && newMinionShown ? "켜짐: 보상 카드에 나옵니다. 마을 소환수 선택은 기본형 앞 3개만 보입니다." :
+        y=Note(box,y+2,basic && newMinionShown ? "켜짐: 보상 카드에 나옵니다. 마을 소환수 선택은 기본형 앞 "+RewardSelectionUI.CardCount+"개만 보입니다." :
             "진화로만 얻는 형태로 만듭니다. 다른 소환수의 진화 형태에 넣거나 '진화로만 얻음'을 끄면 나옵니다.");
         Note(box,y+2,"몸·연출·스킬은 바탕을 씁니다(새 몸은 Unity). 진화 형태는 비우고 시작합니다. 세이브 키는 content_<id>라 이름을 바꿔도 세이브가 깨지지 않습니다.");
         WorkshopUI.Button(box,"만들기",8,DetailH-30,80,22,()=>Safe(CreateMinion),true,"소환수 만들기");
@@ -82,21 +82,15 @@ public sealed partial class RoomWorkshopWindow
         return "마을·보상·진화 목록에서 빠졌습니다. 이 소환수를 든 세이브는 그대로 불러옵니다."+
             (orphans>0 ? " 진화형 "+orphans+"개를 얻을 수 없게 됩니다." : "")+(forms.Length>0 ? " 남은 세이브에서는 이 계열 판정이 풀립니다." : "")+" "+UnlinkedNote;
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다(스킬 PurgeSkill과 같다).
+    // [파일까지 지우기](PurgeContent). 지운 뒤 화면 상태를 비우고 카탈로그를 다시 만들어 연다.
     private void PurgeMinion(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingMinionPurge!=d.entry.Document){ pendingMinionPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        minionDraft=null; skillDraft=null; pendingMinionPurge=null; minionFilter="전체";
-        OpenMinions(null);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingMinionPurge,()=>{ minionDraft=null; skillDraft=null; minionFilter="전체"; OpenMinions(null); });
     }
     // 자동 짝: 바인딩된 성장 목록(삭제 표시는 빠짐)의 기본형 중 같은 계열이 아닌 첫 소환수. 계열 판정은 런타임 InventoryManager.IsSameFamily 그대로다.
     private Entry MinionPartner(Entry e)
     {
-        var partner=ItemGrowth?.minionDatas.OfType<MainMinionDataSO>().FirstOrDefault(c=>c!=null && !c.isEvolvedForm && !InventoryManager.IsSameFamily(c,Main(e)));
+        var partner=Growth?.minionDatas.OfType<MainMinionDataSO>().FirstOrDefault(c=>c!=null && !c.isEvolvedForm && !InventoryManager.IsSameFamily(c,Main(e)));
         return partner==null ? null : EnsureCatalog().FirstOrDefault(x=>x.source==partner);
     }
 
@@ -113,17 +107,17 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Blocker(content,UnityEngine.Color.clear,()=>{trialPairOpen=false;Draw(page);});
         var box=WorkshopUI.Frame(content,"Trial pair",276,ActionsY-74,224,70).rectTransform;
         WorkshopUI.Label(box,"시험 소환수 · 칸 1이 처음 활성입니다",6,4,212,14,8);
-        var list=Minions().Where(e=>!Removed(e)).OrderBy(MonsterName,StringComparer.Ordinal).ThenBy(e=>e.id,StringComparer.Ordinal).ToArray();
+        var list=Minions().Where(e=>!Removed(e)).OrderBy(DisplayName,StringComparer.Ordinal).ThenBy(e=>e.id,StringComparer.Ordinal).ToArray();
         var first=TrialFirst(); var second=TrialSecond(first);
-        string Name(Entry e)=>e==null ? "없음" : MonsterName(e);
+        string Name(Entry e)=>e==null ? "없음" : DisplayName(e);
         int Index(string id,int head)=>Array.FindIndex(list,e=>e.id==id) is int i && i>=0 ? i+head : 0;
         WorkshopUI.Label(box,"칸 1",6,22,28,20,8);
-        WorkshopUI.Picker(box,content,"시험 짝/1",36,22,182,new[]{"고른 소환수 · "+Name(minionDraft?.entry)}.Concat(list.Select(MonsterName)).ToArray(),
+        WorkshopUI.Picker(box,content,"시험 짝/1",36,22,182,new[]{"고른 소환수 · "+Name(minionDraft?.entry)}.Concat(list.Select(DisplayName)).ToArray(),
             ()=>WorkshopTrial.Pair[0]==null ? 0 : Index(WorkshopTrial.Pair[0],1),
             i=>{ WorkshopTrial.Pair[0]=i==0 ? null : list[i-1].id; Draw(page); },
             i=>i>0 && !string.IsNullOrEmpty(WorkshopTrial.Pair[1]) && SameFamily(list[i-1],second) ? "칸 2와 같은 계열입니다" : null);
         WorkshopUI.Label(box,"칸 2",6,44,28,20,8);
-        WorkshopUI.Picker(box,content,"시험 짝/2",36,44,182,new[]{"자동 짝 · "+Name(first==null ? null : MinionPartner(first)),"비움"}.Concat(list.Select(MonsterName)).ToArray(),
+        WorkshopUI.Picker(box,content,"시험 짝/2",36,44,182,new[]{"자동 짝 · "+Name(first==null ? null : MinionPartner(first)),"비움"}.Concat(list.Select(DisplayName)).ToArray(),
             ()=>WorkshopTrial.Pair[1]==null ? 0 : WorkshopTrial.Pair[1].Length==0 ? 1 : Index(WorkshopTrial.Pair[1],2),
             i=>{ WorkshopTrial.Pair[1]=i==0 ? null : i==1 ? "" : list[i-2].id; Draw(page); },
             i=>i>1 && SameFamily(list[i-2],first) ? "칸 1과 같은 계열입니다" : null);

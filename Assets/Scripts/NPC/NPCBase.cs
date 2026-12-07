@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// 모든 NPC의 베이스 클래스. IInteractable을 구현합니다.
@@ -10,7 +11,6 @@ using UnityEngine;
 /// 하위 클래스 사용법:
 ///   public class ShopNPC : NPCBase
 ///   {
-///       public override string InteractionPrompt => "E : 상점 열기";
 ///       public override bool Interact(GameObject interactor) { ... return true; }
 ///   }
 /// </summary>
@@ -20,7 +20,9 @@ public class NPCBase : MonoBehaviour, IInteractable
     [SerializeField] protected PopupSystem popupSystem;
 
     [Header("NPC 표시 이름")]
-    [SerializeField] public new string name = "";
+    // Object.name(게임오브젝트 이름)을 가리지 않도록 displayName이다. 씬에는 옛 키 'name'으로 저장돼 있다.
+    // 이 값이 UI 소리 창 키(PopupSystem.npcName)이므로 글자를 바꾸면 그 NPC 창 소리가 끊긴다.
+    [SerializeField, FormerlySerializedAs("name")] public string displayName = "";
 
     [SerializeField] private string workshopId;
     [SerializeField] private Transform workshopActor;
@@ -33,14 +35,12 @@ public class NPCBase : MonoBehaviour, IInteractable
         if (string.IsNullOrWhiteSpace(WorkshopGreeting) || DialogueUI.Instance == null)
             return Interact(interactor);
         if (DialogueUI.Instance.IsPlaying) return false;
-        DialogueUI.Instance.PlayGreeting(workshopActor.name, string.IsNullOrEmpty(name) ? workshopActor.name : name,
+        DialogueUI.Instance.PlayGreeting(workshopActor.name, string.IsNullOrEmpty(displayName) ? workshopActor.name : displayName,
             WorkshopGreeting, () => { if (this != null && interactor != null) Interact(interactor); });
         return true;
     }
 
     // ─── IInteractable ────────────────────────────────────────────────
-    public virtual string InteractionPrompt => "F : 상호작용";
-
     /// <summary>
     /// 플레이어가 E키를 눌렀을 때 호출됩니다.
     /// 서브클래스에서 override해서 대화/상점/스킬세팅 등 원하는 동작을 구현하세요.
@@ -68,8 +68,4 @@ public class NPCBase : MonoBehaviour, IInteractable
     {
         popupSystem?.HidePopup();
     }
-
-    // ─── 기존 호환 ────────────────────────────────────────────────────
-    /// <summary>기존 코드에서 InteractNPC()를 직접 호출하던 곳과의 호환.</summary>
-    public void InteractNPC() => Interact(null);
 }

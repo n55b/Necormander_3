@@ -108,10 +108,7 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(content, "흰 테두리 = 화면 한 장\n" + screen.x.ToString("0.##", CultureInfo.InvariantCulture) + "×" +
             screen.y.ToString("0.##", CultureInfo.InvariantCulture) + "칸" + fit, 497, 193, 129, 50);
 
-        undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
-        redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
-        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
-        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
+        DrawHistoryRow();
         HintOn(Btn("닫기", 497, 269, 128, 20, CloseCamera, false, "카메라 범위 닫기"), "카메라 범위 닫기  ·  Esc");
         detail = WorkshopUI.Label(content, "", 497, 292, 130, 32);
     }

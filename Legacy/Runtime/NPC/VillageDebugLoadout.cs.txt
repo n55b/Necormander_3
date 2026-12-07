@@ -1,0 +1,199 @@
+// 원래 위치: Assets/Scripts/NPC/VillageDebugLoadout.cs — 감사 5.3 VillageDebugLoadout(B-163·B-167), 사용자 결정 2026-12-07 퇴역. 제작실 시험 지급(WorkshopTrial.Loadout·지급 패널)이 대신한다.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.Events;
+using TMPro;
+
+/// <summary>
+/// 마을 NPC 창(F로 뜨는 ShopUI 패널)에 미니언/장비/주머니 아이템을 나열한다.
+///   - 장비         → 기존 장착 흐름
+///   - 미니언       → 핸드 슬롯 선택 UI(MainMinionSelectionUI). 마을 HUD에 없으면 빈 슬롯에 자동 장착.
+///   - 아이템       → NPC 앞에 GroundItem으로 드랍. F로 직접 주워야 주머니에 들어간다.
+/// 게임 시작 전에 원하는 조합을 미리 세팅해보는 디버그 용도.
+///
+/// UI를 '맨땅에서' 만들지 않는다 — 인스펙터에 지정한 기존 버튼(itemButtonTemplate)을 항목마다 복제만 한다.
+/// 창(이 오브젝트)이 켜질 때(OnEnable) 목록을 새로 채운다.
+/// </summary>
+public class VillageDebugLoadout : MonoBehaviour
+{
+    [Tooltip("항목 버튼들이 들어갈 부모(보통 ScrollView의 Content, GridLayoutGroup이 붙은 곳). 비우면 템플릿의 부모를 사용.")]
+    [SerializeField] private Transform contentParent;
+    [Tooltip("복제해 항목 버튼으로 쓸 템플릿 버튼(창에 이미 있는 Button_SkillSelect 등). 원본 자신은 숨겨진다.")]
+    [SerializeField] private Button itemButtonTemplate;
+    [SerializeField] private bool includeMinions = true;
+    [SerializeField] private bool includeEquipments = true;
+
+    [Header("주머니 아이템 지급")]
+    [SerializeField] private bool includeItems = true;
+    [Tooltip("아이템을 나눠주는 NPC의 월드 Transform. UI 패널의 Transform이 아니다.")]
+    [SerializeField] private Transform itemDropOrigin;
+    [Tooltip("NPC 기준 드랍 위치(월드 유닛). 아래쪽이 NPC 앞이며, 기존 드랍 방식대로 0.4유닛 이내에서 흩어진다.")]
+    [SerializeField] private Vector2 itemDropOffset = new Vector2(0f, -1.5f);
+
+    private readonly List<GameObject> _spawned = new List<GameObject>();
+
+    private void OnEnable() => Populate();
+
+    private void Populate()
+    {
+        if (itemButtonTemplate == null) { Debug.LogWarning("[VillageDebugLoadout] itemButtonTemplate이 지정되지 않았습니다."); return; }
+        if (contentParent == null) contentParent = itemButtonTemplate.transform.parent;
+
+        // 이전 복제본 정리 (창을 여러 번 열어도 중복 누적 방지)
+        for (int i = 0; i < _spawned.Count; i++) if (_spawned[i] != null) Destroy(_spawned[i]);
+        _spawned.Clear();
+
+        // 템플릿 원본은 숨김(복제 소스로만 사용)
+        itemButtonTemplate.gameObject.SetActive(false);
+
+        var gm = GameManager.Instance;
+        var registry = (gm != null && gm.dataManager != null) ? gm.dataManager.GET_GROWTH_REGISTRY() : null;
+        if (registry == null) { Debug.LogWarning("[VillageDebugLoadout] GrowthRegistry를 가져오지 못했습니다."); return; }
+
+        if (includeItems && registry.items != null)
+        {
+            foreach (var item in registry.items)
+            {
+                if (item == null) continue;
+                var selected = item;
+                AddButton($"[아이템] {selected.DisplayName}", selected.icon, selected.TooltipBody,
+                    () => DropItem(selected));
+            }
+        }
+
+        if (includeMinions && registry.minionDatas != null)
+        {
+            foreach (var minion in registry.minionDatas)
+            {
+                if (minion == null) continue;
+                var m = minion;
+                AddButton($"[미니언] {(string.IsNullOrEmpty(m.minionName) ? m.name : m.minionName)}", m.minionIcon, $"미니언 · {m.minionType}", () => EquipMinion(m));
+            }
+        }
+
+        if (includeEquipments && registry.equipments != null)
+        {
+            foreach (var equip in registry.equipments)
+            {
+                if (equip == null) continue;
+                var e = equip;
+                AddButton($"[장비] {(string.IsNullOrEmpty(e.equipmentName) ? e.name : e.equipmentName)}", e.icon, e.description, () => EquipEquipmentItem(e));
+            }
+        }
+
+    }
+
+    private void AddButton(string label, Sprite icon, string tooltipDesc, UnityAction onClick, bool interactable = true)
+    {
+        GameObject go = Instantiate(itemButtonTemplate.gameObject, contentParent);
+        go.SetActive(true);
+        _spawned.Add(go);
+
+        var tmp = go.GetComponentInChildren<TMP_Text>(true);
+        if (tmp != null) tmp.text = label;
+        else { var t = go.GetComponentInChildren<Text>(true); if (t != null) t.text = label; }
+
+        var btn = go.GetComponent<Button>();
+        SetIcon(go, btn, icon);
+
+        // 마우스 따라다니는 호버 툴팁 — 실제 HUD 스킬 슬롯과 동일하게 SkillTooltipTrigger + CommonTooltipUI 사용.
+        if (!go.TryGetComponent(out SkillTooltipTrigger trigger)) trigger = go.AddComponent<SkillTooltipTrigger>();
+        trigger.SetData(label, tooltipDesc);
+
+        if (btn != null)
+        {
+            // 템플릿에 인스펙터로 걸려 있던 onClick(창 닫기 등)은 복제본에도 붙어오므로 전부 끈다.
+            for (int i = btn.onClick.GetPersistentEventCount() - 1; i >= 0; i--)
+                btn.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+            btn.onClick.RemoveAllListeners();
+            // 잠긴 항목은 리스너 자체를 안 건다. interactable=false 만으로도 클릭은 막히지만,
+            // 나중에 버튼을 커스텀 입력으로 바꿨을 때 조용히 장착돼 버리는 걸 방지한다.
+            if (interactable) btn.onClick.AddListener(onClick);
+            btn.interactable = interactable;
+        }
+    }
+
+    /// <summary>아이콘을 행에 표시. 'Icon' 자식 Image가 있으면 거기, 없으면 버튼 배경이 아닌 자식 Image, 그것도 없으면 버튼 그래픽에 넣는다.</summary>
+    private void SetIcon(GameObject go, Button btn, Sprite icon)
+    {
+        if (icon == null) return;
+        Image target = null;
+
+        var iconTr = go.transform.Find("Icon");
+        if (iconTr != null) target = iconTr.GetComponent<Image>();
+
+        if (target == null)
+        {
+            Image btnGraphic = btn != null ? btn.targetGraphic as Image : null;
+            foreach (var img in go.GetComponentsInChildren<Image>(true))
+            {
+                if (img != btnGraphic) { target = img; break; }
+            }
+        }
+
+        if (target == null && btn != null) target = btn.targetGraphic as Image;
+
+        if (target != null)
+        {
+            target.sprite = icon;
+            target.enabled = true;
+            target.preserveAspect = true;
+            if (!target.gameObject.activeSelf) target.gameObject.SetActive(true);
+        }
+    }
+
+    /// <summary>NPC 창(ShopUI 팝업)을 닫는다. 슬롯 픽커(HUD)가 창에 가려지지 않도록.</summary>
+    private void CloseWindow()
+    {
+        // 이 창은 마을 안내 NPC의 PopupSystem 창이다. 매니저로 닫아야 onClosed가 닫힘 소리 이벤트를 낸다.
+        // 매니저 없이 켜진 경우(편집 모드 검사 VillageLoadoutCheck 등)에는 직접 끈다.
+        var mgr = UIPopUpManager.Instance;
+        if (mgr != null && mgr.IsOpen(gameObject)) mgr.Close(gameObject);
+        else gameObject.SetActive(false);
+    }
+
+    /// <summary>직접 지급하지 않고 공용 드랍 프리팹을 사용한다. 실패하면 선택창을 닫지 않는다.</summary>
+    private void DropItem(ItemSO item)
+    {
+        if (item == null) return;
+        if (itemDropOrigin == null)
+        {
+            Debug.LogWarning("[VillageDebugLoadout] 아이템 드랍 기준 NPC가 지정되지 않았습니다.", this);
+            return;
+        }
+
+        Vector3 position = itemDropOrigin.position + (Vector3)itemDropOffset;
+        if (GroundItem.Drop(item, position) != null) CloseWindow();
+    }
+
+    /// <summary>선택한 장비를 기존 장착 흐름으로 적용한다.</summary>
+    private void EquipEquipmentItem(EquipmentSO so)
+    {
+        if (EquipmentInventoryManager.Instance != null && so != null)
+            EquipmentInventoryManager.Instance.EquipEquipment(EquipmentInstance.Roll(so));
+        CloseWindow();
+    }
+
+    /// <summary>보상에서 미니언을 골랐을 때와 동일: 핸드 슬롯 선택 UI를 띄운다. 없으면 빈 슬롯에 자동 장착.</summary>
+    private void EquipMinion(MinionDataSO minion)
+    {
+        if (MainMinionSelectionUI.Instance != null)
+        {
+            CloseWindow(); // 창을 닫고 핸드 슬롯 픽커를 띄운다 (보상 흐름과 동일)
+            var candidate = new RewardCandidate
+            {
+                category = RewardCategory.Minion,
+                rawData = minion,
+                displayData = minion.rewardItemData
+            };
+            MainMinionSelectionUI.Instance.Show(candidate);
+        }
+        else
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.inventoryManager != null)
+                gm.inventoryManager.EquipMinion(minion); // 역할(메인/서브)에 맞는 슬롯으로 자동 장착
+        }
+    }
+}

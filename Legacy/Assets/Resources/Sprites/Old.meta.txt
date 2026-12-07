@@ -1,0 +1,9 @@
+# 원래 경로: Assets/Resources/Sprites/Old.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
+fileFormatVersion: 2
+guid: bf82214d020189540b7208e358785d0c
+folderAsset: yes
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

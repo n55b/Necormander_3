@@ -30,8 +30,6 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
     public MinionDataSO Minion => _minion;
     public bool IsAvailable => !_consumed && (_item != null || _minion != null);
     public float HoldSeconds => _minion != null ? disassembleHoldSeconds : 0f;
-    public string InteractionPrompt => _minion != null ? $"F: 미니언 확인 · 길게: 분해 (체력 +{minionRecycleHeal})"
-        : _item != null ? "F: 습득" : "";
 
     public static GroundItem Drop(ItemSO item, Vector3 pos, bool scatter = true)
     {
@@ -85,7 +83,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
     public static bool TryFindDropPoint(Vector3 desired, float searchRadius, out Vector3 point)
     {
         point = desired;
-        if (!NavMesh.SamplePosition(desired, out var hit, Mathf.Max(0.1f, searchRadius), NavMesh.AllAreas)) return false;
+        if (!NavMesh.SamplePosition(desired, out var hit, Mathf.Max(0.1f, searchRadius), Layers.GroundAreas)) return false;
         point = hit.position;
         if (MapGenerator.Instance != null && !MapGenerator.Instance.TryGetGroundLandingPoint(point, 0f, out _)) return false;
         return !Physics2D.OverlapCircle(point, 0.05f, Layers.WallMask);
@@ -103,7 +101,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
 
         // 먼저 원래 놓으려던 지점에서 가장 가까운 바닥을 고른다. 얇은 벽 너머 바닥은 제외한다.
         if (TryFindDropPoint(desired, distance, out Vector3 nearest) && Nearby(nearest)
-            && !NavMesh.Raycast(start, nearest, out _, NavMesh.AllAreas))
+            && !NavMesh.Raycast(start, nearest, out _, Layers.GroundAreas))
         {
             Vector2 travel = nearest - start;
             if (((Vector2)nearest - SkillCombatUtil.ClampToWall(start, travel, travel.magnitude, 0.1f)).sqrMagnitude < 0.0001f)
@@ -114,7 +112,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
         Vector2 delta = desired - start;
         Vector3 fallback = SkillCombatUtil.ClampToWall(start, delta, delta.magnitude, 0.1f);
         fallback.z = start.z;
-        if (NavMesh.Raycast(start, fallback, out var edge, NavMesh.AllAreas)) fallback = edge.position;
+        if (NavMesh.Raycast(start, fallback, out var edge, Layers.GroundAreas)) fallback = edge.position;
         if (TryFindDropPoint(fallback, 0.1f, out Vector3 safe) && Nearby(safe))
         { point = safe; return true; }
         if (!Nearby(start)) return false;
@@ -138,13 +136,13 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             PixelArtUpscaleRig.BindCanvas(canvas);
         if (info != null)
         {
-            if (info.name != null)
+            if (info.title != null)
             {
-                PixelText.Configure(info.name, 10);
-                var frame = info.GetComponent<GroundRewardLabel>() ?? info.gameObject.AddComponent<GroundRewardLabel>();
+                PixelText.Configure(info.title, 10);
+                if (!info.TryGetComponent(out GroundRewardLabel frame)) frame = info.gameObject.AddComponent<GroundRewardLabel>();
                 frame.Bind(info);
             }
-            if (info.price != null) PixelText.Configure(info.price, 8);
+            if (info.caption != null) PixelText.Configure(info.caption, 8);
         }
     }
 
@@ -202,8 +200,8 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
         if (!IsAvailable || infoCanvas == null || info == null) return;
         PrepareLabel();
         UIOpenMotion.SetVisible(infoCanvas, true);
-        if (info.name != null) info.name.text = _minion != null ? _minion.minionName : _item.DisplayName;
-        if (info.price != null) info.price.text = "";
+        if (info.title != null) info.title.text = _minion != null ? _minion.minionName : _item.DisplayName;
+        if (info.caption != null) info.caption.text = "";
     }
 
     public void OnLostFocus(GameObject interactor)
@@ -221,7 +219,7 @@ public class GroundItem : MonoBehaviour, IInteractable, IHoldInteractable
             tint.a = _sr.color.a;
             _sr.color = tint;
         }
-        if (info != null && info.price != null) info.price.text = progress <= 0f ? "" : $"분해 중… {progress:P0}";
+        if (info != null && info.caption != null) info.caption.text = progress <= 0f ? "" : $"분해 중… {progress * 100f:0}%";
     }
 
     public void OnHoldComplete(GameObject interactor)

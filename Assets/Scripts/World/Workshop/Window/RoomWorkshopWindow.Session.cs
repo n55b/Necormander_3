@@ -24,7 +24,6 @@ public sealed partial class RoomWorkshopWindow
         internal static bool FromContent;      // 콘텐츠 화면에서 시험을 시작했다. 시험이 실제로 시작된 뒤에만 켜고 Start()가 바로 소비한다
         internal static Spot Return;           // 그때 보던 화면
         internal static string Focus;          // FocusKey(부모 이름 + 이름)
-        internal static string Lost;           // 시험으로 창과 함께 사라진 Title 페이지 이름들. 돌아와서 알린다
         internal static readonly List<Spot> History=new();   // 뒤로가기 기록. 끝이 직전 화면이다
     }
     private const int HistoryLimit=32;
@@ -37,8 +36,13 @@ public sealed partial class RoomWorkshopWindow
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetSession()
     {
-        WorkshopSession.FromContent=false; WorkshopSession.Return=default; WorkshopSession.Focus=WorkshopSession.Lost=null;
+        WorkshopSession.FromContent=false; WorkshopSession.Return=default; WorkshopSession.Focus=null;
         WorkshopSession.History.Clear(); QuitApproved=false;
+        // 방 편집의 세션 상태(지도 기억·클립보드·최근 타일·도장·시험 상대·마지막 붓). 도메인 리로드가 켜져 있으면 바뀌는 것이 없지만
+        // 꺼져도 이전 플레이의 값이 새 플레이로 넘어가지 않게 같은 규약으로 둔다. 시험 왕복(씬 전환)에는 불리지 않아 그동안은 남는다.
+        // 보기 취향(brushSize·newRoomSize·showGrid·hiddenLayers·snapMode, Tools.cs)은 비우지 않는다.
+        dirty=false; rememberedSelection=Array.Empty<string>(); rememberedStart=null; rememberedTools=default; rememberedTile=null;
+        clipboard.Clear(); recentTiles.Clear(); stamp.Clear(); trialFoeChoice.Clear(); lastBrush=Tool.Paint;
     }
 
     // 등록표 Trial 칸(F6). 허수아비 없음·Validate 실패로 예외가 나거나 false면 기록하지 않으므로 FromContent가 남는 경로가 없다.
@@ -79,7 +83,7 @@ public sealed partial class RoomWorkshopWindow
             else if(monsterView==0 && monsterDraft?.entry.source is EnemyMinionDataSO foe)
             {
                 if(foe.isPhaseVariant){ Say("2페이즈 데이터는 그 보스·엘리트의 시험에서 체력을 깎아 확인합니다."); return; }
-                if(foe.tier!=EnemyTier.Normal){ if(WorkshopTrial.PlayFoe(foe)) RememberContent(); else Say("시험을 시작할 수 없습니다."); return; }
+                if(foe.tier!=EnemyTier.Normal){ ConfirmTrial(()=>{ if(WorkshopTrial.PlayFoe(foe)) RememberContent(); else Say("시험을 시작할 수 없습니다."); }); return; }
                 WorkshopTrial.Loadout.Add((monsterDraft.entry.id,1));
             }
         }
@@ -96,7 +100,7 @@ public sealed partial class RoomWorkshopWindow
         // 사운드 오브젝트 보기: 그 프로필을 쓰는 첫 소환수('쓰는 소환수')를 칸 1에. 없거나 다른 보기면 빈 시험장이다.
         if(page==Page.Sound && sound.view==ObjectView && sound.draft?.entry.source is EntitySoundProfile profile &&
             ProfileUsers(profile).FirstOrDefault() is ProjectParameterBindings.Entry user) WorkshopTrial.Loadout.Add((user.id,1));
-        if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); }
+        ConfirmTrial(()=>{ if(WorkshopTrial.PlayArena()) RememberContent(); else { WorkshopTrial.Loadout.Clear(); Say("시험을 시작할 수 없습니다."); } });
     }
     // PlayArena는 씬 로드를 요청만 하므로 같은 프레임의 창·선택·스크롤을 그 뒤에 기록해도 된다.
     private void RememberContent()

@@ -19,3 +19,4 @@ MonoBehaviour:
   bloodPopIcon: {fileID: 944605690, guid: aedce11dcb7506b42b92cec5806be709, type: 3}
   hitstunIcon: {fileID: 1190683440, guid: aedce11dcb7506b42b92cec5806be709, type: 3}
   vulnerableIcon: {fileID: 1190683440, guid: aedce11dcb7506b42b92cec5806be709, type: 3}
+  exposedIcon: {fileID: 0}

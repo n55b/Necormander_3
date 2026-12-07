@@ -19,6 +19,8 @@ public abstract class BaseEntity : MonoBehaviour
     private float attackHitActiveDuration = 0.2f;
     [SerializeField, Range(0f, 1f), Tooltip("유닛 공격 효과음의 볼륨입니다. 전체 효과음 볼륨과 곱해집니다.")]
     private float attackSoundVolume = 0.4f;
+    /// <summary>적 데이터 공격음(EnemyMinionDataSO.AttackSound)의 볼륨. 재생은 BaseAIPatternSO 공격 루틴의 타격 순간 한 곳이다.</summary>
+    internal float AttackSoundVolume => attackSoundVolume;
 
     [Header("팀 설정")]
     public Team team;
@@ -36,10 +38,10 @@ public abstract class BaseEntity : MonoBehaviour
     public EnemyMinionDataSO MinionData => minionData;
     protected Animator _animator;
     private VisualSquashStretch _visualSquash;
-    public void PlayAttackFeedback() => _visualSquash?.PlayAttack();
-    [SerializeField] protected AIState _lastState = (AIState)(-1); // 이전 상태 기록
-    [SerializeField] protected Transform _target = null;
-    [SerializeField] protected CharacterStat _targetStat = null;
+    public void PlayAttackFeedback() { if (_visualSquash != null) _visualSquash.PlayAttack(); }
+    protected AIState _lastState = (AIState)(-1); // 이전 상태 기록
+    protected Transform _target = null;
+    protected CharacterStat _targetStat = null;
     public Transform Target 
     {
         get => _target;
@@ -62,7 +64,7 @@ public abstract class BaseEntity : MonoBehaviour
     }
     public CharacterStat TargetStat => _targetStat;
 
-    [SerializeField] protected AIState _currentState = AIState.Idle;
+    protected AIState _currentState = AIState.Idle;
     public AIState CurrentState
     {
         get => _currentState;
@@ -72,7 +74,7 @@ public abstract class BaseEntity : MonoBehaviour
     public float AtkTimer { get; set; } = 0f;
     public NavMeshPath NavPath { get; set; }
 
-    // 새로운 통합 AI 브레인 (공유 인스턴스)
+    // 이 개체 전용 AI 브레인. Initialize 가 패턴 에셋을 Instantiate 한 클론이라 개체 사이에 상태를 공유하지 않는다.
     protected AIPatternSO _runtimeBrain;
 
     // 공통 컴포넌트 캐싱 및 노출
@@ -80,6 +82,8 @@ public abstract class BaseEntity : MonoBehaviour
     protected NearestTargetFinder _nearestFinder;
     protected Rigidbody2D _rb;
     protected NavMeshAgent _agent;
+    /// <summary>이 개체가 설 수 있는 NavMesh 영역. 이 개체의 착지·경로 질의는 이 마스크로 한다(Awake 전이나 에이전트가 없으면 땅 영역).</summary>
+    public int WalkableAreas => _agent != null ? _agent.areaMask : Layers.GroundAreas;
 
     /// <summary>
     /// <b>명령을 걸어도 되는</b> NavMeshAgent. 아니면 null.
@@ -133,45 +137,20 @@ public abstract class BaseEntity : MonoBehaviour
     // 향후 유니티 창에서 유닛의 공격(Attack) 애니메이션을 만들 때, 아래 두 개의 이벤트를 타임라인에 꼭 추가해 주세요!
     // 1. 공격 판정(Hit)이 들어가야 하는 프레임에 Add Event -> Function Name: OnHitEvent
     // 2. 무기를 다 휘두르고 원래 자세로 돌아가는(후딜레이 끝) 프레임에 Add Event -> Function Name: OnAttackEndEvent
-    // 만약 이벤트를 깜빡 잊고 안 넣으셔도 스크립트가 자동으로 감지해서 임시 타이머(0.3초/0.5초)로 Fallback 되니 에러가 나진 않습니다.
+    // OnHitEvent 가 없으면 BaseAIPatternSO 의 fallbackAttackWindup(공격 배속 반영) 뒤에 타격하고, OnAttackEndEvent 가 없으면 후딜 없이 끝납니다.
     // =======================================================================
 
     public virtual void OnHitEvent()
     {
         HasFiredHitEvent = true;
         PlayAttackFeedback();
-
-        if (minionData != null && minionData.AttackSound != null)
-        {
-            SoundManager.Instance.PlaySFX(minionData.AttackSound, attackSoundVolume);
-        }
+        // 공격음은 여기서 내지 않는다. 이벤트가 있는 적만 소리가 나고 공용 검격음과 겹쳐 두 번 울렸다(A-021).
+        // BaseAIPatternSO.AttackRoutine 의 타격 순간이 유일한 재생 지점이다.
     }
 
     public virtual void OnAttackEndEvent()
     {
         HasFiredAttackEndEvent = true;
-    }
-
-    /// <summary>
-    /// 현재 Animator에 연결된 특정 클립이 주어진 이벤트를 가지고 있는지 검사합니다.
-    /// (위에서 설명한 OnHitEvent, OnAttackEndEvent가 제대로 설정되어 있는지 검사하는 용도)
-    /// </summary>
-    public bool HasAnimationEvent(string clipName, string eventName)
-    {
-        if (_animator == null || _animator.runtimeAnimatorController == null) return false;
-
-        foreach (var clip in _animator.runtimeAnimatorController.animationClips)
-        {
-            // 클립 이름이 포함되어 있는지 확인 (Attack_Skeleton 등)
-            if (clip.name.Contains(clipName))
-            {
-                foreach (var ev in clip.events)
-                {
-                    if (ev.functionName == eventName) return true;
-                }
-            }
-        }
-        return false;
     }
 
     private bool _isAttacking;
@@ -191,7 +170,7 @@ public abstract class BaseEntity : MonoBehaviour
 
     protected virtual void Awake()
     {
-        _visualSquash = GetComponent<VisualSquashStretch>();
+        TryGetComponent(out _visualSquash); // 없으면 진짜 null이라 아래 != null 검사가 에디터·빌드에서 같다.
         _animator = GetComponentInChildren<Animator>();
 
         _stats = GetComponentInChildren<CharacterStat>();
@@ -209,13 +188,8 @@ public abstract class BaseEntity : MonoBehaviour
             _agent.updateRotation = false;
             _agent.updateUpAxis = false;
 
-            // UnsteppableArea (Index 3) 배제 설정 (Enemy_Flying 레이어가 아닐 경우)
-            int unsteppableArea = UnityEngine.AI.NavMesh.GetAreaFromName("UnsteppableArea");
-            int flyingLayer = Layers.EnemyFlying;
-            if (unsteppableArea != -1 && gameObject.layer != flyingLayer)
-            {
-                _agent.areaMask &= ~(1 << unsteppableArea);
-            }
+            // 땅으로 걷는 적은 물·구덩이 영역을 밟지 않는다. 날아다니는 적(Enemy_Flying)만 프리팹 마스크를 그대로 쓴다.
+            if (gameObject.layer != Layers.EnemyFlying) _agent.areaMask &= Layers.GroundAreas;
         }
 
         SetupLayers();
@@ -223,15 +197,6 @@ public abstract class BaseEntity : MonoBehaviour
 
     protected virtual void Start()
     {
-        // 오토배틀러 비활성화 상태에서는 적군의 모든 물리/타겟팅 판정(opponentLayer)에서 아군 미니언을 제외함
-        if (GameManager.Instance != null && GameManager.Instance.testMode_DisableAutoBattle)
-        {
-            if (team == Team.Enemy)
-            {
-                opponentLayer.value &= ~(1 << Layers.Army);
-            }
-        }
-
         // 직접 배치된 개체라면 스스로 초기화 (스탯 및 브레인 생성)
         if (minionData != null && _runtimeBrain == null)
         {
@@ -248,7 +213,7 @@ public abstract class BaseEntity : MonoBehaviour
 
     public void PlayArrival(EnemyTier tier)
     {
-        _visualSquash?.SetActorAmplitude(CameraSettingsSO.Instance?.enemyPoseStrength ?? .8f);
+        if (_visualSquash != null) _visualSquash.SetActorAmplitude(CameraSettingsSO.Instance?.enemyPoseStrength ?? .8f);
         _pictureMotion?.Descend(tier, _visualSquash, _sr, _stats != null ? _stats.Health : null);
     }
 
@@ -260,6 +225,9 @@ public abstract class BaseEntity : MonoBehaviour
             // [경직/기절/빙결 제동] 관성으로 인해 스르륵 미끄러지는 현상을 방지하기 위해 정지 처리
             if (_stats != null && _stats.Status != null && _stats.Status.IsActionBlocked)
             {
+                // 경직 없이 걸린 빙결·기절도 진행 중인 공격을 끊는다. CancelAttack 이 Idle 을 재생하므로 Stun 재생보다 앞에 둔다.
+                if (IsAttacking) CancelAttack();
+
                 var blockedAgent = NavAgent;
                 if (blockedAgent != null)
                 {
@@ -307,24 +275,19 @@ public abstract class BaseEntity : MonoBehaviour
         }
     }
 
+    // BaseEntity 는 적만 쓴다(EnemyController.Awake 가 team 을 Enemy 로 확정한다). team 칸은 히트박스 피아 인자와 검사가 읽어 남긴다.
     protected virtual void SetupLayers()
     {
-        if (team == Team.Ally)
-        {
-            myTeamLayer = Layers.PlayerArmy;
-            opponentLayer = Layers.EnemyMask;
-        }
-        else
-        {
-            myTeamLayer = Layers.EnemyMask;
-            opponentLayer = Layers.PlayerArmy;
-        }
+        myTeamLayer = Layers.EnemyMask;
+        opponentLayer = Layers.PlayerArmy;
     }
 
     protected virtual bool CanExecuteAI()
     {
         if (!enabled) return false;
-        
+        // 사망 후 시체 파괴까지 브레인을 멈춘다. 프리팹의 behavioursToDisable 배선과 무관하게 막는다.
+        if (_stats != null && _stats.IsDead) return false;
+
         // 공격 중(Telegraph 차오르는 중)일 때는 다른 행동 불가
         if (IsAttacking) return false;
 
@@ -372,29 +335,6 @@ public abstract class BaseEntity : MonoBehaviour
         if (_runtimeBrain != null) Destroy(_runtimeBrain);
     }
 
-    protected virtual void HandleAIUpdate() { }
-    protected bool IsTargetInvalid(Transform target)
-    {
-        if (target == null) return true;
-
-        CharacterStat stat;
-        if (target == _target && _targetStat != null)
-        {
-            stat = _targetStat; // 캐싱된 스탯 사용
-        }
-        else
-        {
-            stat = target.GetComponentInParent<CharacterStat>();
-            if (stat == null) stat = target.GetComponentInChildren<CharacterStat>();
-        }
-        
-        if (stat != null)
-        {
-            return stat.Health.IsDead || stat.Health.Invincible;
-        }
-        return false;
-    }
-
     public bool IsFacingRight => (_sr != null && _sr.flipX);
 
     /// <summary>
@@ -431,8 +371,6 @@ public abstract class BaseEntity : MonoBehaviour
             _sr.flipX = false;
         }
     }
-
-    protected abstract void HandleNoTarget();
 
     // 매 프레임 혹은 상태 변경 시 호출 할 함수
     public virtual void UpdateAnimation(AIState state)
@@ -483,15 +421,6 @@ public abstract class BaseEntity : MonoBehaviour
     protected BaseHitBox _activeHitbox;
     public BaseHitBox ActiveHitbox => _activeHitbox;
 
-    public virtual void SetActiveHitbox(BaseHitBox hitbox)
-    {
-        if (_activeHitbox != null && _activeHitbox != hitbox)
-        {
-            Destroy(_activeHitbox.gameObject);
-        }
-        _activeHitbox = hitbox;
-    }
-
     public virtual void StartTelegraph(Transform target, float windupTime = 0.5f)
     {
         if (target == null) return;
@@ -511,8 +440,8 @@ public abstract class BaseEntity : MonoBehaviour
                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
                 go.transform.localRotation = Quaternion.Euler(0, 0, angle);
 
-                DamageInfo info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), this.gameObject, 1f, "", false, false, 0f); 
-                
+                DamageInfo info = BasicAttackInfo();
+
                 // 몬스터는 localScale.x가 상시 양수이므로 스케일 X를 음수로 뒤집을 필요 없이 상시 양수 유지
                 go.transform.localScale = new Vector3(_stats.ATKRANGE, _stats.ATKRANGE, 1f);
 
@@ -538,46 +467,19 @@ public abstract class BaseEntity : MonoBehaviour
             _activeHitbox.ForceActivate();
             _activeHitbox = null;
         }
-        else if (telegraphPrefab == null)
-        {
-            // 리소스가 없으면 구형 방식으로 즉발 데미지
-            ExecuteLegacyDamage();
-        }
     }
 
-    public void ExecuteLegacyDamage()
+    /// <summary>평타 한 번의 피해(예고 장판). 적중 감속은 적 데이터(EnemyMinionDataSO.onHitSlow)에서 싣는다 —
+    /// CharacterHealth 가 공격자의 패턴 종류를 보지 않게 한다(X16-5a). 검사(DamagePipelineCheck)가 직접 부른다.</summary>
+    internal DamageInfo BasicAttackInfo()
     {
-        // 더 이상 애니메이션 이벤트로 불리지 않으므로 검사 코드 생략
-
-        if (_target == null)
+        var info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), gameObject, 1f);
+        if (minionData != null)
         {
-            Debug.LogWarning($"{gameObject.name}: 공격 대상이 없는 상태에서 이벤트가 호출됨!");
-            return;
+            info.slowReduction = minionData.onHitSlow;
+            info.slowDuration = minionData.onHitSlowSeconds;
         }
-
-        // 타깃 루트에 스탯이 없으면 FlyingObject 레이어를 제외한 자식에서 찾는다.
-        CharacterStat targetStat = _target.GetComponent<CharacterStat>();
-        if (targetStat == null)
-        {
-            int flyingLayer = Layers.FlyingObject;
-            foreach (var s in _target.GetComponentsInChildren<CharacterStat>())
-            {
-                if (s.gameObject.layer != flyingLayer)
-                {
-                    targetStat = s;
-                    break;
-                }
-            }
-        }
-
-        if (targetStat != null)
-        {
-            DamageInfo info = new DamageInfo(_stats.ATK, DamageRules.FromAttackType(_stats.ATTACK_TYPE), this.gameObject, 1f);
-            targetStat.Health.GetDamage(info);
-
-        }
-
-        _target = null;
+        return info;
     }
 
     // 공격 취소 (경직 시 호출)
@@ -594,6 +496,16 @@ public abstract class BaseEntity : MonoBehaviour
         // 예고 표시처럼 공격 루틴이 만든 월드 오브젝트를 브레인이 직접 치우게 한다.
         // StopCoroutine 으로 끊긴 루틴은 자체 정리 코드가 실행되지 않는다.
         if (_runtimeBrain != null) _runtimeBrain.OnAttackCancelled(this);
+
+        // 돌진처럼 공격 루틴이 꺼 둔 에이전트는 끊긴 루틴이 되살리지 못하므로 여기서 켠다.
+        // 넉백 중에는 ReenableAgentAfterKnockback 이, 사망 뒤에는 아무도 켜지 않는다.
+        // 공격 중이 아니면 에이전트를 끈 쪽이 따로 있다. ApplyKnockback 도 이 메서드를 부르므로, 여기서 켜면
+        // 넉백 직전에 몸을 NavMesh 위 Transform 자리로 되돌려 이번 타격의 위치(접촉 넉백 보너스)가 사라진다.
+        if (IsAttacking && _agent != null && !_agent.enabled && Time.time >= _knockbackExpiry && (_stats == null || !_stats.IsDead))
+        {
+            RestoreAgent();
+            if (_rb != null) _rb.linearVelocity = Vector2.zero; // 끊긴 돌진 속도로 미끄러지지 않게
+        }
 
         IsAttacking = false;
 
@@ -625,6 +537,10 @@ public abstract class BaseEntity : MonoBehaviour
         }
     }
 
+    // 넉백 경직과 넉백 만료(에이전트 재활성·방향 표시 정지)는 같은 시간이어야 한다 — 경직이 먼저 풀리면 밀리는 중에 AI 가 움직인다.
+    // CharacterHealth 의 피격 경직 0.2초·플레이어 피격 경직 0.245초는 다른 목적이라 따로 둔다(X16-7d).
+    private const float KnockbackRecover = 0.25f;
+
     // 넉백 적용
     public virtual void ApplyKnockback(Vector2 force)
     {
@@ -634,38 +550,42 @@ public abstract class BaseEntity : MonoBehaviour
         CancelAttack();
         if (_stats != null && _stats.Status != null)
         {
-            _stats.Status.ApplyStatus(StatusType.Hitstun, 0.25f);
+            _stats.Status.ApplyStatus(StatusType.Hitstun, KnockbackRecover);
         }
 
         if (_rb != null)
         {
-            // NavMeshAgent가 켜져 있으면 넉백을 방해하므로 임시 비활성화 처리
+            // 넉백 중에는 DirectionIndicator가 밀려나는 방향을 진행 방향으로 오인하지 않도록 방지. 연타로 이어져도 높은 만료 시각으로 덮여쓰이도록 Max 사용.
+            // 재활성 코루틴이 시작 즉시 이 값을 읽으므로 코루틴보다 먼저 갱신한다.
+            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + KnockbackRecover);
+
+            // NavMeshAgent가 켜져 있으면 넉백을 방해하므로 임시 비활성화 처리. 이미 꺼져 있으면 앞선 넉백의 코루틴이 늘어난 만료 시각까지 기다린다.
             if (_agent != null && _agent.enabled)
             {
                 _agent.enabled = false;
-                StartCoroutine(ReenableAgentAfterKnockback(0.25f));
+                StartCoroutine(ReenableAgentAfterKnockback());
             }
 
             _rb.linearVelocity = Vector2.zero; // 기존 속도 및 돌진 속도 리셋
             _rb.AddForce(force, ForceMode2D.Impulse);
-
-            // 넉백 중에는 DirectionIndicator가 밀려나는 방향을 진행 방향으로 오인하지 않도록 방지. 연타로 이어져도 높은 만료 시각으로 덮여쓰이도록 Max 사용
-            _knockbackExpiry = Mathf.Max(_knockbackExpiry, Time.time + 0.25f);
         }
     }
 
-    private System.Collections.IEnumerator ReenableAgentAfterKnockback(float delay)
+    private System.Collections.IEnumerator ReenableAgentAfterKnockback()
     {
-        yield return new WaitForSeconds(delay);
-        if (_agent != null && !_agent.enabled)
+        while (Time.time < _knockbackExpiry) yield return null;
+        if (_agent != null && !_agent.enabled) RestoreAgent();
+    }
+
+    /// <summary>꺼 둔 에이전트를 이 에이전트가 밟을 수 있는 가장 가까운 NavMesh 위(2유닛 안)로 옮겨 다시 켠다.</summary>
+    private void RestoreAgent()
+    {
+        if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 2.0f, _agent.areaMask))
         {
-            // NavMesh 영역 이탈로 인한 끼임(Stuck) 방지를 위해 재샘플링 보정
-            if (UnityEngine.AI.NavMesh.SamplePosition(transform.position, out UnityEngine.AI.NavMeshHit navHit, 2.0f, UnityEngine.AI.NavMesh.AllAreas))
-            {
-                transform.position = navHit.position;
-            }
-            _agent.enabled = true;
-            _agent.isStopped = false;
+            transform.position = navHit.position;
         }
+        _agent.enabled = true;
+        // 2유닛 밖으로 밀려났으면 에이전트가 NavMesh 에 올라가지 못한다. 그때 정지 명령은 경고만 낸다.
+        if (_agent.isOnNavMesh) _agent.isStopped = false;
     }
 }

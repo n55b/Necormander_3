@@ -5,9 +5,16 @@ using UnityEngine;
 
 public static class SaveSystem
 {
-    private const string SaveFileName = "save_data.json";
+    // 에디터와 설치한 빌드는 같은 persistentDataPath(회사·제품 이름)를 쓴다. 에디터 시험 씬이 빌드의 런을 덮지 않게 파일을 나눈다.
+    // 검사(SaveCompatibilityCheck·SceneLoadingTools)도 이 이름을 읽으므로 public이다(에디터 어셈블리는 internal을 못 본다).
+    public const string FileName =
+#if UNITY_EDITOR
+        "save_data.editor.json";
+#else
+        "save_data.json";
+#endif
     private static readonly object FileLock = new object();
-    private static string SavePath => Path.Combine(WorkshopTrial.Active ? WorkshopTrial.SaveFolder : Application.persistentDataPath, SaveFileName);
+    private static string SavePath => Path.Combine(WorkshopTrial.Active ? WorkshopTrial.SaveFolder : Application.persistentDataPath, FileName);
 
     private enum FileState { Missing, Current, Invalid, Unsupported, Unreadable }
 
@@ -35,7 +42,16 @@ public static class SaveSystem
                 if (PreventsOverwrite(primary) || PreventsOverwrite(Read(backup, out _)))
                     throw new InvalidOperationException("Existing save is unreadable or uses a different schema.");
 
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string folder = Path.GetDirectoryName(path);
+                Directory.CreateDirectory(folder);
+                // 쓰는 도중 꺼진 프로세스의 임시 파일을 치운다. FileLock 안이라 이 프로세스의 진행 중 쓰기는 없고,
+                // 에디터와 빌드는 FileName이 달라 서로의 임시 파일을 건드리지 않는다.
+                foreach (string stale in Directory.GetFiles(folder, FileName + ".*.tmp"))
+                {
+                    try { File.Delete(stale); }
+                    catch (IOException ex) { Debug.LogWarning($"[SaveSystem] Stale temporary file was not removed: {ex.Message}"); }
+                    catch (UnauthorizedAccessException ex) { Debug.LogWarning($"[SaveSystem] Stale temporary file was not removed: {ex.Message}"); }
+                }
                 byte[] payload = Encoding.UTF8.GetBytes(JsonUtility.ToJson(data, true));
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
@@ -70,17 +86,27 @@ public static class SaveSystem
     {
         lock (FileLock)
         {
-            try
+            string path = SavePath;
+            for (int attempt = 1; ; attempt++)
             {
-                string path = SavePath;
-                File.Delete(path + ".bak");
-                File.Delete(path);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[SaveSystem] Checkpoint deletion failed: {ex.Message}");
-                return false;
+                try
+                {
+                    File.Delete(path + ".bak");
+                    File.Delete(path);
+                    return true;
+                }
+                catch (DirectoryNotFoundException) { return true; } // 폴더가 없으면 지울 체크포인트도 없다.
+                catch (Exception ex) when (attempt == 1 && (ex is IOException || ex is UnauthorizedAccessException))
+                {
+                    // 백신·클라우드 동기화의 짧은 잠금은 잠시 뒤 다시 지우면 풀린다.
+                    System.Threading.Thread.Sleep(100);
+                }
+                catch (Exception ex)
+                {
+                    // 남은 체크포인트는 사망·클리어 뒤에도 이어하기로 되살아난다.
+                    Debug.LogError($"[SaveSystem] Checkpoint deletion failed: {ex.Message}");
+                    return false;
+                }
             }
         }
     }
@@ -137,5 +163,5 @@ public static class SaveSystem
     private static bool PreventsOverwrite(FileState state) => state == FileState.Unsupported || state == FileState.Unreadable;
 
     private static bool HasValidCheckpoint(SaveData data)
-        => data.currentFloor > 0 && data.playerHP >= 0f && !float.IsInfinity(data.playerHP);
+        => data.currentFloor > 0 && data.playerHP > 0f && !float.IsInfinity(data.playerHP); // HP 0이면 죽은 채 생성된다.
 }

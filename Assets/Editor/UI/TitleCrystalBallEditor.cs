@@ -10,9 +10,14 @@ using UnityEngine;
 [CustomEditor(typeof(TitleCrystalBall))]
 public class TitleCrystalBallEditor : Editor
 {
-    // 섹션 접기 상태 (에디터 세션 동안 유지)
+    // 설정 SO는 공용 한글 인스펙터(DesignerAssetInspector)로 그린다. 칸 이름·설명·범위는 SO 필드의 [KoLabel]·[Tooltip]이
+    // 한 벌로 가진다(D2-088). 캐시해 두어 그릴 때마다 SerializedObject를 새로 만들지 않는다.
+    private Editor _settingsEditor;
 
-    private static bool _foldImage = true, _foldOutside = true, _foldOrb = true, _foldLook = true, _foldLayer1 = true, _foldLayer2 = true;
+    private void OnDisable()
+    {
+        if (_settingsEditor != null) DestroyImmediate(_settingsEditor);
+    }
 
     public override void OnInspectorGUI()
     {
@@ -69,55 +74,11 @@ public class TitleCrystalBallEditor : Editor
         // ── 설정 에셋 내용 ────────────────────────────────────
         EditorGUILayout.Space(8);
         var settings = (TitleCrystalBallSettingsSO)settingsProp.objectReferenceValue;
-        var s = new SerializedObject(settings);
-        s.Update();
-
-        _foldImage = Section(_foldImage, "그림 / 색");
-        if (_foldImage)
-        {
-            Prop(s, "titleSprite", "그림", "구슬 안에 보일 그림 (Title_Image)");
-            Prop(s, "imageBrightness", "그림 밝기", "1 = 원본. 낮추면 어둡게, 높이면 밝게");
-            Prop(s, "imageTint", "그림 색조", "그림에 곱해지는 색. 흰색 = 원본");
-        }
-
-        _foldOutside = Section(_foldOutside, "구슬 바깥 (어둡게)");
-        if (_foldOutside)
-        {
-            Prop(s, "outsideBrightness", "테두리 바깥 밝기", "구슬 바로 바깥 그림 밝기. 0 = 바로 깜깜, 1 = 구슬 안과 같음");
-            Prop(s, "outsideFade", "어두워지는 거리", "구슬에서 이만큼 멀어지면 완전히 배경색이 됨. 작을수록 빨리 깜깜해짐");
-            Prop(s, "outsideFadeCurve", "어두워지는 곡선", "1 = 일정하게. 클수록 구슬 근처는 밝게 유지되다가 멀리서 급하게 어두워짐");
-            Prop(s, "backgroundColor", "가장 먼 곳 색", "구슬에서 멀어질수록 이 색으로 사라짐");
-        }
-
-        _foldOrb = Section(_foldOrb, "구슬 위치 / 크기");
-        if (_foldOrb)
-        {
-            var c = s.FindProperty("orbCenter");
-            Vector2 cv = c.vector2Value;
-            cv.x = EditorGUILayout.Slider(new GUIContent("가로 위치", "0 = 왼쪽 끝, 1 = 오른쪽 끝"), cv.x, -0.5f, 1.5f);
-            cv.y = EditorGUILayout.Slider(new GUIContent("세로 위치", "0 = 아래 끝, 1 = 위 끝"), cv.y, -0.5f, 1.5f);
-            c.vector2Value = cv;
-            Prop(s, "orbRadius", "크기 (반지름)", "0.5 = 화면 위아래에 딱 닿는 크기");
-        }
-
-        _foldLook = Section(_foldLook, "둘러보기 (마우스 따라 움직임)");
-        if (_foldLook)
-        {
-            Prop(s, "lookRadius", "반응 거리", "마우스가 구슬 중심에서 이만큼 떨어지면 최대로 움직임. 작을수록 예민");
-            Prop(s, "orbMove", "구슬 이동량", "구슬 테두리 자체가 움직이는 최대 거리");
-            Prop(s, "imagePan", "그림 이동량", "구슬 안 그림이 움직이는 최대 거리 (마우스 쪽 풍경이 드러남)");
-            Prop(s, "smoothTime", "따라오는 느긋함", "클수록 천천히 따라옴 (초)");
-            Prop(s, "idleBob", "떠다님 세기", "가만히 있어도 살짝 움직이는 정도. 0 = 끔");
-            Prop(s, "idleBobSpeed", "떠다님 속도", "");
-        }
-
-        _foldLayer1 = Section(_foldLayer1, "어둠 원 1 (원 바깥이 어두워짐, 뒤쪽)");
-        if (_foldLayer1) LayerGUI(s.FindProperty("layer1"));
-
-        _foldLayer2 = Section(_foldLayer2, "어둠 원 2 (원 바깥이 어두워짐, 앞쪽)");
-        if (_foldLayer2) LayerGUI(s.FindProperty("layer2"));
-
-        if (s.ApplyModifiedProperties()) ball.Refresh();
+        CreateCachedEditor(settings, null, ref _settingsEditor);
+        // 공용 인스펙터가 그 안에서 값을 적용하므로 끝난 뒤 바로 다시 그린다. Undo·Project 창 수정은 TitleCrystalBall.EditorTick이 맡는다.
+        EditorGUI.BeginChangeCheck();
+        _settingsEditor.OnInspectorGUI();
+        if (EditorGUI.EndChangeCheck()) ball.Refresh();
 
         EditorGUILayout.Space(10);
         using (new EditorGUILayout.HorizontalScope())
@@ -133,43 +94,6 @@ public class TitleCrystalBallEditor : Editor
                 ball.Refresh();
             }
         }
-    }
-
-    private static void LayerGUI(SerializedProperty layer)
-    {
-        Rel(layer, "enabled", "켜기", "");
-        using (new EditorGUI.DisabledScope(!layer.FindPropertyRelative("enabled").boolValue))
-        {
-            var off = layer.FindPropertyRelative("offset");
-            Vector2 o = off.vector2Value;
-            o.x = EditorGUILayout.Slider(new GUIContent("가로 위치", "구슬 중심 기준. - 왼쪽 / + 오른쪽 (구슬 반지름 대비)"), o.x, -1.5f, 1.5f);
-            o.y = EditorGUILayout.Slider(new GUIContent("세로 위치", "구슬 중심 기준. - 아래 / + 위 (구슬 반지름 대비)"), o.y, -1.5f, 1.5f);
-            off.vector2Value = o;
-            Rel(layer, "radius", "크기", "1 = 구슬과 같은 크기. 이 원 안쪽이 밝게 남는다");
-            Rel(layer, "color", "바깥 덮는 색", "원 바깥을 덮는 색. 보통 검정");
-            Rel(layer, "alpha", "바깥 어둡기", "원 바깥을 얼마나 어둡게 덮을지. 0 = 효과 없음, 1 = 완전히 덮음");
-            Rel(layer, "parallax", "이동량", "마우스에 따라 움직이는 최대 거리. 클수록 앞에 있는 느낌");
-        }
-    }
-
-    private static bool Section(bool open, string title)
-    {
-        EditorGUILayout.Space(4);
-        return EditorGUILayout.BeginFoldoutHeaderGroup(open, title) & EndHeader();
-    }
-
-    private static bool EndHeader() { EditorGUILayout.EndFoldoutHeaderGroup(); return true; }
-
-    private static void Prop(SerializedObject so, string name, string label, string tip)
-    {
-        var p = so.FindProperty(name);
-        if (p != null) EditorGUILayout.PropertyField(p, new GUIContent(label, tip));
-    }
-
-    private static void Rel(SerializedProperty parent, string name, string label, string tip)
-    {
-        var p = parent.FindPropertyRelative(name);
-        if (p != null) EditorGUILayout.PropertyField(p, new GUIContent(label, tip));
     }
 
     /// <summary>-1~1 2D 패드. 드래그로 값 지정.</summary>

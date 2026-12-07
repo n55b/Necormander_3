@@ -115,7 +115,8 @@ Shader "Necromancer/World Atmosphere"
                 // Interpolate the fraction of open sky across cell boundaries, in lighting only.
                 return SAMPLE_TEXTURE2D(_FloorMask,sampler_LinearClamp,uv).r * all(uv>=0) * all(uv<1);
             }
-            half3 SunHighlight(float2 uv,float2 world)
+            // logical = 렌더 타깃 픽셀 / 640×360 논리 픽셀. 테두리는 해상도와 무관하게 논리 1.5 px 옆을 본다.
+            half3 SunHighlight(float2 uv,float2 world,float logical)
             {
                 #ifdef SUN_HIGHLIGHT
                 // Project the world-space sun into this camera's pixel axes, including RT flips.
@@ -123,7 +124,7 @@ Shader "Necromancer/World Atmosphere"
                                 ddy(uv) * dot(_Sun.xy,normalize(ddy(world)));
                 float3 weights = float3(.2126,.7152,.0722);
                 float luma = dot(SAMPLE_TEXTURE2D(_CameraSortingLayerTexture,sampler_PointClamp,uv).rgb,weights);
-                float neighbor = dot(SAMPLE_TEXTURE2D(_CameraSortingLayerTexture,sampler_PointClamp,uv+stepUV*1.5).rgb,weights);
+                float neighbor = dot(SAMPLE_TEXTURE2D(_CameraSortingLayerTexture,sampler_PointClamp,uv+stepUV*1.5*logical).rgb,weights);
                 float rim = smoothstep(.025,.26,luma-neighbor) * sqrt(saturate(1-_Sun.z*_Sun.z));
                 float top = smoothstep(.42,.9,luma) * _Sun.z * .36;
                 return _SunTint.rgb * _Sun.w * (floor(saturate(rim+top)*5+.5)/5);
@@ -133,9 +134,11 @@ Shader "Necromancer/World Atmosphere"
             }
             half4 Frag(V i):SV_Target {
                 float2 px = rcp(_ScaledScreenParams.xy);
+                // 효과 폭은 640×360 논리 픽셀로 잰다(640×360 캡처에서는 1이라 그림이 같다). 그림 표본 uv는 그대로다.
+                float logical = _ScaledScreenParams.y / 360.0;
                 // The sorting-layer copy and this pass share the same render-target origin.
                 float2 uv = i.pos.xy * px;
-                float2 pixel = floor(i.world * 32);
+                float2 pixel = floor(i.world * 32); // 32 = CameraSettingsSO.assetsPPU
                 float2 p = (pixel+.5) / 32;
                 half3 incident;
                 half3 corona = SourceGlow(p,incident);
@@ -146,9 +149,9 @@ Shader "Necromancer/World Atmosphere"
                 #endif
                 half3 glow = 0;
                 UNITY_BRANCH if (_Bloom > 0)
-                    glow = _Bloom*(.70*PixelBloom(uv,px)+corona);
+                    glow = _Bloom*(.70*PixelBloom(uv,px*logical)+corona);
                 // Compress highlights before adding them to the sharp world. Preserve colour in bright cores.
-                half3 scattered = glow/(1+glow) * (1-.70*saturate(artwork)) + SunHighlight(uv,i.world);
+                half3 scattered = glow/(1+glow) * (1-.70*saturate(artwork)) + SunHighlight(uv,i.world,logical);
                 float t = _AtmosphereWindTime;
                 float2 maskUV = mul(_FloorUV, float4(p,0,1)).xy;
                 float floorCell = _HasFloorMask > .5 ? MistCell(maskUV) : 1;

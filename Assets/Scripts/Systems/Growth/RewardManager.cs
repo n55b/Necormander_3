@@ -35,7 +35,11 @@ public class RewardManager : MonoBehaviour
         Debug.Log("<color=cyan>[RewardManager]</color> Initialized.");
     }
 
-    public void RequestClearReward(RoomType type)
+    // 파괴된 주인을 정적 칸에 남기지 않는다(GameManager.OnDestroy와 같은 규약).
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    /// <param name="augment">증강 방 상자가 들고 있던 카드 보상. 다른 방은 null.</param>
+    public void RequestClearReward(RoomType type, AugmentReward augment = null)
     {
         // 증강 방은 '일반 전투 방 + 증강'이다. 그래서 기본 보상(골드)을 일반 방과 똑같이 받고,
         // 그 위에 전투 시작 전에 고른 카드의 보상이 얹힌다 — 둘 중 하나가 아니라 둘 다다.
@@ -45,7 +49,7 @@ public class RewardManager : MonoBehaviour
             // 기존 골드 보상은 유지한다. 일반방에는 아이템 하나를 추가한다.
             int goldAmount = NormalClearGold;
             // 증강 방 골드 보상이면 텍스트 없이 더하고, ActiveAugment 가 기본 + 추가를 합친 금액을 한 번만 띄운다.
-            if (type == RoomType.Augment && ActiveAugment.PendingRewardIsGold)
+            if (type == RoomType.Augment && augment != null && augment.kind == AugmentRewardKind.Gold)
                 GameManager.Instance.inventoryManager.AddGold(goldAmount);
             else
                 GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
@@ -58,7 +62,7 @@ public class RewardManager : MonoBehaviour
             {
                 // [증강 방 26/08/01] 전투 시작 전에 고른 카드에 딸린 보상을 그대로 준다.
                 // 카드 UI 는 이미 닫혔고, 여기서는 상자를 연 시점에 지급만 한다.
-                ActiveAugment.GrantPendingReward();
+                ActiveAugment.Grant(augment);
             }
             else
             {
@@ -86,7 +90,7 @@ public class RewardManager : MonoBehaviour
     {
         Debug.Log("<color=green>[Reward]</color> All reward sequences completed.");
 
-        if (pendingRewardRoom != null && !pendingRewardRoom.isCleared) pendingRewardRoom.MarkCleared();
+        if (pendingRewardRoom != null && !pendingRewardRoom.isCleared) pendingRewardRoom.MarkCleared(notify: false);
         pendingRewardRoom = null;
         // 모든 보상이 완료되면 시간 재개
         HitStopManager.SetPaused(false, HitStopManager.PauseOwner.Reward);
@@ -108,21 +112,16 @@ public class RewardManager : MonoBehaviour
             OpenMinionPicker(minion);
             return;
         }
-        if (selectionUI != null)
+        if (selectionUI == null)
         {
-            // 보상 창이 뜨면 시간 정지
-            HitStopManager.SetPaused(true, HitStopManager.PauseOwner.Reward);
-            
-            selectionUI.Show(candidates);
+            // 창 없이 조용히 넘어가면 상자만 사라진다. 씬 연결 누락이므로 에러로 남기고 보상 흐름은 끝낸다.
+            Debug.LogError("[Reward] selectionUI 미연결");
+            ProcessNextReward();
+            return;
         }
-    }
-
-    private void ShowItemSelectionUI(List<RewardCandidate> candidates)
-    {
-        if (selectionUI != null)
-        {
-            selectionUI.Show(candidates);
-        }
+        // 보상 창이 뜨면 시간 정지
+        HitStopManager.SetPaused(true, HitStopManager.PauseOwner.Reward);
+        selectionUI.Show(candidates);
     }
 
     public void ApplyReward(RewardCandidate candidate)
@@ -139,23 +138,15 @@ public class RewardManager : MonoBehaviour
         switch (candidate.category)
         {
             case RewardCategory.Minion:
-                // Metamorphosis is unused for now; every minion reward always opens the hand-slot picker (swap-based design)
                 MinionDataSO minion = (MinionDataSO)candidate.rawData;
+                if (handSlotUI != null)
                 {
-                    if (handSlotUI != null)
-                    {
-                        // 장착 UI가 뜨면 시간 정지 (상점 구매 등 직접 호출 케이스 대응)
-                        HitStopManager.SetPaused(true, HitStopManager.PauseOwner.Reward);
-
-                        if (selectionUI != null) selectionUI.Hide();
-                        OpenMinionPicker(minion);
-                    }
-                    else
-                    {
-                        inven.AddMinionOrIncreaseQuantity(minion.minionType, 1);
-                        ProcessNextReward();
-                    }
+                    // 장착 UI가 뜨면 시간 정지 (상점 구매 등 직접 호출 케이스 대응)
+                    HitStopManager.SetPaused(true, HitStopManager.PauseOwner.Reward);
+                    if (selectionUI != null) selectionUI.Hide();
                 }
+                // 비교창이 없으면 OpenMinionPicker가 바닥에 떨어뜨리고 보상 흐름을 끝낸다.
+                OpenMinionPicker(minion);
                 break;
 
 
@@ -171,11 +162,6 @@ public class RewardManager : MonoBehaviour
                 var evolveTarget = candidate.rawData as MainMinionDataSO;
                 if (evolveTarget != null && inven.EvolveMainSummon(evolveTarget))
                     FloatingTextManager.ShowOnPlayer($"{(string.IsNullOrEmpty(evolveTarget.minionName) ? evolveTarget.name : evolveTarget.minionName)}(으)로 진화!", Color.white);
-                ProcessNextReward();
-                break;
-
-            case RewardCategory.Metamorphosis:
-                // 변이/진화 시스템 폐지로 동작 생략
                 ProcessNextReward();
                 break;
 
@@ -205,11 +191,6 @@ public class RewardManager : MonoBehaviour
     {
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
         return player != null ? player.transform.position : Vector3.zero;
-    }
-
-    public void NotifyHandSlotSelectionComplete()
-    {
-        ProcessNextReward();
     }
 
     public void SkipReward()

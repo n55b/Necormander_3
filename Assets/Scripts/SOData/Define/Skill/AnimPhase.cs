@@ -2,27 +2,15 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 애니 페이즈 하나에 '위치'를 얹은 것. animSequence 의 특정 태그가 재생되는 '동안'
-/// 미니언 인형을 offset 으로 이동시킨다 (진입 지점 ≠ 종료 지점 연출).
-///
-/// - tag    : 이동을 걸 태그 이름. 이게 곧 '재생할 클립'이기도 하다(MinionAnimSet.sequence 항목).
-///            코드는 특정 네이밍에 하드 의존하지 않는다 — 여기 적은 이름이 aseprite 태그와 같기만 하면 된다.
-/// - offset : 이 페이즈가 '끝날 때' 인형의 위치(스폰 지점 기준 오프셋, 유닛). x 는 바라보는 방향에 맞춰 자동 반전
-///            (오른쪽을 볼 때 기준으로 적으면 됨). 0 이면 이 태그에선 안 움직인다(= 순수 재생).
-/// - snap   : true = 페이즈 시작 시 즉시 이동(순간이동), false = 이전 위치 → offset 부드럽게(lerp).
-///
-/// 여러 페이즈를 순서대로 이으면 스폰 → o1 → o2 … 로 연쇄 이동한다.
+/// 시퀀스의 한 단계 = 재생할 태그(클립) 이름 하나(MinionAnimSet.sequence 항목).
+/// 코드는 특정 네이밍에 하드 의존하지 않는다 — 여기 적은 이름이 aseprite 태그와 같기만 하면 된다.
+/// 단계별 위치 이동(offset·snap·movementCurve)은 쓰는 소환수가 없어 퇴역했다(Phase 3 X29 A15,
+/// Legacy/Runtime/Entities/Minion/MinionSkillCaster.UnusedModes.cs.txt). 에셋에 남은 그 키는 다음 저장 때 사라진다.
 /// </summary>
 [System.Serializable]
 public class AnimPhase
 {
     public string tag;
-    public Vector2 offset;
-    public bool snap = false;
-
-    [Tooltip("위치 이동 그래프. X=이 태그의 경과 시간(0~1), Y=이전 위치에서 offset까지의 이동량(0~1). " +
-             "직선은 등속, 초반을 가파르게 하면 빠르게 나갔다 감속한다. snap이면 사용하지 않는다. 그림/타격 이벤트 시간은 유지된다.")]
-    public AnimationCurve movementCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
 }
 
 /// <summary>
@@ -32,10 +20,9 @@ public class AnimPhase
 /// 있었다. 이제 미니언(MainMinionDataSO)이 skillAnim / basicAnim 두 벌을 들고, 스킬·마무리 로직은
 /// 여기서 읽는다 → 기획자가 애니메이션을 미니언 한 곳에서 전부 설정한다.
 ///
-/// [sequence] 재생할 태그 순서 + (태그별 선택적) 위치 이동을 '한 리스트'에 담는다.
-/// 예전의 animSequence(string[]) + movePhases(별도 리스트, 문자열 매칭)를 합친 것 — 태그 이름을
-/// 두 군데 적을 필요가 없어졌다. 1개면 그거 한 번, 여러 개면 순서대로 연속 재생.
+/// [sequence] 재생할 태그 순서. 1개면 그거 한 번, 여러 개면 순서대로 연속 재생.
 /// aseprite 임포터는 태그마다 상태를 만들고 트랜지션을 하나도 안 걸어, 여기 안 적은 태그는 영원히 안 나온다.
+/// 타격 타이밍은 클립의 OnHitEvent(+OnAttackEndEvent)가 정한다. 이벤트가 없으면 시퀀스 전체가 판정창이다(MinionSkillCaster.PlaySequenced).
 /// </summary>
 [System.Serializable]
 // 애니메이터 상태·이벤트 배선([WorkshopReadOnly])은 Unity가 원본이다. 제작실(DATA)은 duration만 고친다.
@@ -48,24 +35,12 @@ public class MinionAnimSet
              "0 이면 1초로 친다. 공속 등으로 시전이 빨라지면 이 값만 줄이면 애니와 타격이 같이 따라온다.")]
     public float duration = 0f;
 
-    [Tooltip("재생할 태그 순서 + (선택) 태그별 이동. 1개=한 번, 여러 개=순서대로 연속. " +
-             "여기 안 적은 태그는 영원히 재생되지 않는다. 각 항목 offset 이 0 이면 안 움직이고(순수 재생), " +
-             "값을 주면 그 태그가 재생되는 '동안' 그 위치로 이동한다(snap 체크 시 즉시).")]
+    [Tooltip("재생할 태그 순서. 1개=한 번, 여러 개=순서대로 연속. " +
+             "여기 안 적은 태그는 영원히 재생되지 않는다. 비우면 OnHitEvent 를 가진 클립(없으면 첫 클립)을 자동으로 고른다.")]
     [WorkshopReadOnly] public List<AnimPhase> sequence = new List<AnimPhase>();
 
-    [Tooltip("동시에 '겹쳐' 재생할 이펙트 태그 — 타이밍이 아니라 연출 레이어다. 코드가 visual 을 한 벌 더 복제해 " +
-             "본체 뒤에 깔고 시전시간에 맞춰 같이 굴린다. 예: DashDoll 의 Skill_Attack_Effect(본체 Skill_Attack 과 겹쳐 재생). " +
-             "숨은 기능: OnHitEvent 를 본체가 아니라 이 이펙트 클립에 박아도 타격 타이밍으로 인식한다. 이펙트 레이어 없으면 비움.")]
-    [WorkshopReadOnly] public string effectState = "";
-
-    [Tooltip("판정을 열 '타이밍'을 태그로 지정 — 이 태그가 재생되는 '동안'만 히트박스가 열린다. " +
-             "예: MeleeDoll 이 Start(준비)/Slash(때리는 중)/End(마무리)면 Slash 를 적는다(준비·마무리엔 안 맞음). " +
-             "★폴백용★ — hitEvent 를 클립에 실제로 박아뒀으면 그게 이기고 이 값은 무시된다. 이벤트를 아직 안 박았을 때만 쓴다. " +
-             "hitEvent·damageState 둘 다 비면 시퀀스 전체를 판정창으로 친다(부정확, 경고 뜸).")]
-    [WorkshopReadOnly] public string damageState = "";
-
-    [Tooltip("(이벤트 방식, 권장) 보통 OnHitEvent. Aseprite 타격 프레임 셀 user data 에 `event:OnHitEvent` 를 " +
-             "박아야 실제로 동작한다. OnHitEvent 하나 = 1타(2타면 2번 박음). 없으면 damageState(태그) 방식으로 폴백. 적으면 이쪽이 우선.")]
+    [Tooltip("보통 OnHitEvent. Aseprite 타격 프레임 셀 user data 에 `event:OnHitEvent` 를 " +
+             "박아야 실제로 동작한다. OnHitEvent 하나 = 1타(2타면 2번 박음). 클립에 없으면 시퀀스 전체를 판정창으로 친다(부정확, 경고 뜸).")]
     [WorkshopReadOnly] public string hitEvent = "";
 
     [Range(0f, 1f)]

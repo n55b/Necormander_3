@@ -5,7 +5,7 @@ using UnityEngine.Audio;
 /// <summary>
 /// 전역 사운드 매니저.
 /// SFX: 고정 AudioSource 풀 — 중요 소리를 보존하고 과도한 중복은 제한.
-/// PlaySFX 단일 진입점으로 중복 코드 제거.
+/// 효과음의 문은 SoundClipGroup.PlayClip 하나다(재생 기록·검사가 그 Played만 듣는다). 이 풀은 그 문 뒤에서만 쓴다.
 /// </summary>
 public class SoundManager : MonoBehaviour
 {
@@ -13,14 +13,17 @@ public class SoundManager : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("방 이동 시 이전 배경음에서 새 배경음으로 바뀌는 시간입니다. 0이면 즉시 전환합니다. 코드에서 시간을 명시하면 그 값이 우선합니다.")]
     private float bgmCrossfadeDuration = 1f;
 
-    public static SoundManager Instance;
+    public static SoundManager Instance { get; private set; }
+
+    /// <summary>옵션 음량의 PlayerPrefs 키. 옵션 창·제작실 판정도 이 상수를 쓴다(플레이어 저장값이 이 이름에 있다).</summary>
+    public const string BgmVolumeKey = "BGM_Volume", SfxVolumeKey = "SFX_Volume";
 
     [Header("배경음 소스")]
     public AudioSource sourceA;
     public AudioSource sourceB;
     private AudioSource _activeSource;
-    public  AudioSource newSource; // CrossFade 외부 참조 호환 유지
-    public  AudioSource oldSource;
+    private AudioSource newSource;   // CrossFade 진행 중인 두 소스(ChangeBGM이 매번 정한다)
+    private AudioSource oldSource;
 
     [Header("효과음 재사용 풀")]
     [Tooltip("동시 재생 허용 채널 수. 로딩 때 한 번 준비하고 전투 중 추가 생성하지 않습니다.")]
@@ -30,10 +33,6 @@ public class SoundManager : MonoBehaviour
     [SerializeField] private AudioMixerGroup sfxMixerGroup;
     private AudioSource[] _sfxPool;
     private int           _sfxPoolIndex;
-
-    [Header("재생 클립")]
-    [SerializeField] private AudioClip ParabolaClip;
-    [SerializeField] private AudioClip PurchaseClip;
 
     [Header("전체 볼륨")]
     /// <summary>옵션을 한 번도 저장하지 않은 플레이어에게 적용되는 기본 음량(0~1).</summary>
@@ -74,13 +73,7 @@ public class SoundManager : MonoBehaviour
         }
     }
 
-    // ─── 단일 진입점 (pitch 기본값 1f) ───────────────────────────────
-    public void PlaySFX(AudioClip clip, float volume = 1f, float pitch = 1f)
-    {
-        PlaySFXWithPitch(clip, volume, pitch);
-    }
-
-    /// <summary>음높이까지 적용해서 재생한다. (소리 묶음 SoundClipGroup · 대화 글자음용)</summary>
+    /// <summary>풀에 실제로 싣는다. SoundClipGroup.PlayClip만 부른다(다른 곳은 그 문을 거친다).</summary>
     public bool PlaySFXWithPitch(AudioClip clip, float volume, float pitch, int priority = 128)
     {
         if (clip == null || volume <= 0f || globalSfxVolume <= 0f) return false;
@@ -120,15 +113,11 @@ public class SoundManager : MonoBehaviour
         return _sfxPool[chosen];
     }
 
-    // ─── 기존 호환 ───────────────────────────────────────────────────
-    public void HITSoundPlay(bool isPurchase)
-        => PlaySFX(isPurchase ? PurchaseClip : ParabolaClip);
-
     // ─── 볼륨 ────────────────────────────────────────────────────────
     private void LoadSettings()
     {
-        globalBgmVolume = PlayerPrefs.GetFloat("BGM_Volume", DefaultVolume);
-        globalSfxVolume = PlayerPrefs.GetFloat("SFX_Volume", DefaultVolume);
+        globalBgmVolume = PlayerPrefs.GetFloat(BgmVolumeKey, DefaultVolume);
+        globalSfxVolume = PlayerPrefs.GetFloat(SfxVolumeKey, DefaultVolume);
         if (sourceA != null) sourceA.volume = globalBgmVolume;
         if (sourceB != null) sourceB.volume = globalBgmVolume;
     }
@@ -136,16 +125,14 @@ public class SoundManager : MonoBehaviour
     public void UpdateBgmVolume(float volume)
     {
         globalBgmVolume = volume;
-        PlayerPrefs.SetFloat("BGM_Volume", volume);
-        PlayerPrefs.Save();
+        PlayerPrefs.SetFloat(BgmVolumeKey, volume);   // 디스크 저장은 옵션 창이 닫힐 때 한 번(OptionManager.OnDestroy)
         if (_activeSource != null) _activeSource.volume = volume;
     }
 
     public void UpdateSfxVolume(float volume)
     {
         globalSfxVolume = volume;
-        PlayerPrefs.SetFloat("SFX_Volume", volume);
-        PlayerPrefs.Save();
+        PlayerPrefs.SetFloat(SfxVolumeKey, volume);
     }
 
     // ─── BGM CrossFade ───────────────────────────────────────────────
@@ -213,7 +200,7 @@ public class SoundManager : MonoBehaviour
 
         while (elapsed < duration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;   // ESC 정지·슬로모션 중에도 두 곡이 섞인 채 멈추지 않게
             float t = elapsed * invDuration; // 나눗셈 → 곱셈
             if (oldSource != null) oldSource.volume = Mathf.Lerp(startOldVol, 0f, t);
             newSource.volume = Mathf.Lerp(0f, globalBgmVolume, t);

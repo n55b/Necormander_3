@@ -88,7 +88,7 @@ internal sealed partial class WorkshopPreview
         if (ripple) foreach (var t in batch) reach = Mathf.Max(reach, Vector3Int.Distance(t.position, origin));
         foreach (var t in batch)
         {
-            var (a, b) = CellCornersOf(map, t.position);
+            var (a, b) = CellCorners(map, t.position);
             var center = (a + b) * .5f; var size = b - a;
             float delay = ripple && reach > 0 ? .08f * Vector3Int.Distance(t.position, origin) / reach : 0;
             if (t.tile == null) Spawn(center, size * .55f, size * 1.25f, ErasePuff, .16f, delay);
@@ -193,7 +193,7 @@ internal sealed partial class WorkshopPreview
             old.TryGetValue(key, out var x); now.TryGetValue(key, out var y);
             if (x == y || shown++ >= MaxBurst) continue;
             var map = maps[Mathf.Clamp(key.layer, 0, maps.Length - 1)] ?? Ground;
-            var (a, b) = CellCornersOf(map, (Vector3Int)key.at);
+            var (a, b) = CellCorners(map, (Vector3Int)key.at);
             Spawn((a + b) * .5f, b - a, b - a, UndoFlash, .2f, 0);
         }
         var oldPieces = before.pieces.ToDictionary(p => p.id);
@@ -259,13 +259,6 @@ internal sealed partial class WorkshopPreview
             var c = e.color; c.a *= 1 - p;
             e.node.GetComponent<SpriteRenderer>().color = c;
         }
-    }
-
-    private static (Vector3 low, Vector3 high) CellCornersOf(Tilemap map, Vector3Int cell)
-    {
-        var a = map.CellToWorld(cell);
-        var b = map.CellToWorld(cell + new Vector3Int(1, 1, 0));
-        return (Vector3.Min(a, b), Vector3.Max(a, b));
     }
 }
 #endif

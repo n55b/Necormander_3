@@ -27,8 +27,8 @@ public sealed partial class RoomWorkshopWindow
     }
     // 이 적이 한 마리 이상 든 군집(삭제 표시 뺌).
     private Entry[] MonsterClusters(EnemyMinionDataSO e)=>Clusters().Where(c=>!Removed(c) && ((EnemyClusterSO)c.source).enemies?.Any(r=>r.enemyData==e && r.count>0)==true).ToArray();
-    private string EnemyName(EnemyMinionDataSO m)=>m==null ? "(빈 칸)" : Enemies().FirstOrDefault(x=>x.source==m) is Entry e ? MonsterName(e) : m.name;
-    // 프리팹 배선 색인(카탈로그 배열이 바뀔 때까지 캐시): 패턴의 프리팹 칸 → 분열로 나오는 적, 패턴·적 프리팹 컴포넌트의 적 데이터 칸 → 2페이즈 사용처
+    private string EnemyName(EnemyMinionDataSO m)=>m==null ? "(빈 칸)" : Enemies().FirstOrDefault(x=>x.source==m) is Entry e ? DisplayName(e) : m.name;
+    // 프리팹 배선 색인(카탈로그 배열이 바뀔 때까지 캐시): 패턴의 프리팹 칸 → 분열로 나오는 적, 적 프리팹 컴포넌트의 적 데이터 칸 → 2페이즈 사용처
     // (BaseEntity.minionData는 그 프리팹의 1페이즈 데이터라 뺀다), 방 프리팹의 적 → 직접 배치, 방의 NormalRoomEvent 고정 웨이브 → 군집을 쓰는 방.
     private sealed class Wiring { internal Entry[] catalog; internal readonly Dictionary<ScriptableObject,List<string>> spawned=new(), phase=new(), rooms=new(), waves=new(); }
     private Wiring monsterWiring;
@@ -45,8 +45,7 @@ public sealed partial class RoomWorkshopWindow
         }
         foreach(var p in entries.Where(x=>x.source is AIPatternSO))
             foreach(var (_,value) in Serialized(p.source))
-                if(value is GameObject prefab && prefab!=null){ foreach(var b in prefab.GetComponentsInChildren<BaseEntity>(true)) Add(w.spawned,b.MinionData,ContentTitle(p)); }
-                else if(value is EnemyMinionDataSO data) Add(w.phase,data,ContentTitle(p)+" · 2페이즈 데이터");
+                if(value is GameObject prefab && prefab!=null) foreach(var b in prefab.GetComponentsInChildren<BaseEntity>(true)) Add(w.spawned,b.MinionData,ContentTitle(p));
         foreach(var prefab in entries.Select(x=>(x.source as EnemyMinionDataSO)?.minionPrefab).Where(x=>x!=null).Distinct())
             foreach(var c in prefab.GetComponentsInChildren<MonoBehaviour>(true))
                 if(c!=null) foreach(var (field,value) in Serialized(c))
@@ -88,7 +87,7 @@ public sealed partial class RoomWorkshopWindow
         {
             Section(detail,ref y,"2페이즈로 쓰는 곳");
             y=Note(detail,y,uses.phaseOf.Length>0 ? string.Join("\n",uses.phaseOf) : "이 데이터를 2페이즈로 쓰는 곳을 찾지 못했습니다 · Unity에서 연결");
-            return Note(detail,y+4,"문서 "+e.Document+" · 2페이즈 연결(패턴·프리팹의 phase2Data)은 Unity에서 고칩니다")+4;
+            return Note(detail,y+4,"문서 "+e.Document+" · 2페이즈 연결(프리팹의 phase2Data)은 Unity에서 고칩니다")+4;
         }
         if(m.tier==EnemyTier.Elite && minions!=null)
         {
@@ -117,7 +116,7 @@ public sealed partial class RoomWorkshopWindow
             {
                 var rows=((EnemyClusterSO)c.source).enemies;
                 int mine=rows.Where(r=>r.enemyData==m).Sum(r=>r.count), total=rows.Where(r=>r.enemyData!=null).Sum(r=>r.count);
-                var button=WorkshopUI.Button(detail,MonsterName(c)+" ×"+mine+" · 웨이브 합계 "+total+"마리",2,y,DetailW-6,18,()=>Safe(()=>OpenMonsters(c.Document)),false,"소속 군집/"+c.Document);
+                var button=WorkshopUI.Button(detail,DisplayName(c)+" ×"+mine+" · 웨이브 합계 "+total+"마리",2,y,DetailW-6,18,()=>Safe(()=>OpenMonsters(c.Document)),false,"소속 군집/"+c.Document);
                 var caption=button.GetComponentInChildren<TMP_Text>(); PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft;
                 WorkshopTip.Clipped(button);   // 긴 군집 이름은 이름표로
                 y+=20;
@@ -159,8 +158,9 @@ public sealed partial class RoomWorkshopWindow
         {
             int floor=b.floor;
             var row=WorkshopUI.Box(detail,"층 보스/"+floor,0,y,DetailW-6,20,Color.clear);
-            WorkshopUI.Label(row.transform,floor+"층 보스",2,0,116,20,10);
-            WorkshopUI.Button(row.transform,"해제",120,1,44,18,()=>Safe(()=>AssignBoss(e,floor,false)),false,"층 보스 해제/"+floor);
+            // 최종 판정은 런타임(BossRoomEvent.IsFinalBoss)과 같은 LastBossFloor 하나로 한다.
+            WorkshopUI.Label(row.transform,floor+"층 보스"+(floor==map.LastBossFloor ? " · 최종(게임 클리어)" : ""),2,0,198,20,10);
+            WorkshopUI.Button(row.transform,"해제",204,1,44,18,()=>Safe(()=>AssignBoss(e,floor,false)),false,"층 보스 해제/"+floor);
             y+=22;
         }
         if(!bosses.Any(b=>b.boss==m)) y=Note(detail,y,"어느 층의 보스도 아니라 보스 방에 나오지 않습니다");
@@ -169,7 +169,8 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Stepper(assign.transform,"층 배정",120,1,76,()=>bossFloorPick,v=>{ bossFloorPick=(int)Math.Round(v); pendingBossFloor=null; },1,1,99);
         var pick=WorkshopUI.Button(assign.transform,"이 층 보스로 지정",200,1,96,20,()=>Safe(()=>AssignBoss(e,bossFloorPick,true)),false,"층 보스 지정");
         PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
-        const string help="층 보스 · 그 층에는 보스 방이 생기고 이 보스가 나옵니다(엘리트 방 한 자리를 보스 방으로). 맵 생성 설정 문서에 바로 저장합니다.";
+        const string help="층 보스 · 그 층에는 보스 방이 생기고 이 보스가 나옵니다(엘리트 방 한 자리를 보스 방으로). "+
+            "가장 높은 층 보스를 잡으면 게임 클리어, 그 아래 층 보스는 보상 상자와 다음 층 포탈. 맵 생성 설정 문서에 바로 저장합니다.";
         WorkshopUI.Hover(assign,()=>ShowHelp(help,"WORLD/GENERATION · floorBosses"));
         y+=24;
         var others=bosses.Where(b=>b.boss!=m).ToArray();
@@ -223,11 +224,11 @@ public sealed partial class RoomWorkshopWindow
             var cluster=(EnemyClusterSO)c.source;
             int count=cluster.enemies.Where(r=>r.enemyData==m).Sum(r=>r.count);
             var pooled=ClusterFloors(cluster);
-            var free=ClusterCandidate(cluster) ? floors.Where(f=>map.GetTuningForFloor(f)?.clusterPool?.Exists(x=>x!=null)!=true).ToArray() : Array.Empty<int>();
+            var free=ClusterCandidate(cluster) ? floors.Where(f=>!map.HasClusterPool(f)).ToArray() : Array.Empty<int>();
             var where=new List<string>();
             if(free.Length>0) where.Add("층 풀이 없는 층("+Floors(free)+")의 일반 방");
             if(pooled.Length>0) where.Add(Floors(pooled)+" 지정 목록");
-            lines.Add(MonsterName(c)+" ×"+count+" — "+(where.Count>0 ? string.Join(", ",where) : "뽑히는 층 없음(군집 후보 아님)"));
+            lines.Add(DisplayName(c)+" ×"+count+" — "+(where.Count>0 ? string.Join(", ",where) : "뽑히는 층 없음(군집 후보 아님)"));
         }
         if(uses.clusters.Length>0)
             lines.Add("웨이브: "+string.Join(" · ",floors.Select(f=>f+"층 "+(ProjectFloorData.ForGame(f,false)?.waves is int w and >0 ? w : map.GetWavesForFloor(f)))));

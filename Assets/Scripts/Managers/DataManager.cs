@@ -107,6 +107,7 @@ public class DataManager : MonoBehaviour
                 AddPrepareTarget(footsteps.WalkEffectPrefab, catalog.prewarmMovementCount);
         }
         var tuning = generation != null ? generation.GetTuningForFloor(floor) : null;
+        // 예열은 배율이 1보다 작아도 줄이지 않는다(보수적). 모자라면 전투 중 Instantiate가 끊김을 낸다.
         float scale = tuning != null ? Mathf.Max(1f, tuning.enemyCountScale) : 1f;
         int randomRooms = 0;
         foreach (var room in map.AllRooms)
@@ -136,8 +137,7 @@ public class DataManager : MonoBehaviour
                 if (boss != null) AddPrepareTarget(boss.PrewarmBossData, 1);
             }
         }
-        var clusters = tuning != null && tuning.clusterPool != null && tuning.clusterPool.Exists(c => c != null)
-            ? tuning.clusterPool : ENEMY_CLUSTERS;
+        var clusters = generation != null ? generation.ClustersForFloor(floor, ENEMY_CLUSTERS) : ENEMY_CLUSTERS;
         int waves = generation != null ? Mathf.Max(1, generation.GetWavesForFloor(floor)) : 1;
         if (randomRooms > 0 && clusters != null)
         {
@@ -195,15 +195,16 @@ public class DataManager : MonoBehaviour
         return unit;
     }
 
-    public GameObject CreateUnit(EnemyMinionDataSO data, Vector3 position)
+    // body: 데이터의 minionPrefab과 다른 몸으로 낼 때(분열체 프리팹은 다른 적의 데이터를 공유한다). 비우면 data.minionPrefab.
+    public GameObject CreateUnit(EnemyMinionDataSO data, Vector3 position, GameObject body = null)
     {
-        if (data == null || data.minionPrefab == null) return null;
-        GameObject unitObj = TakePreparedObject(data.minionPrefab, position);
-        if (unitObj == null) unitObj = Instantiate(data.minionPrefab, position, Quaternion.identity);
+        if (body == null && data != null) body = data.minionPrefab;
+        if (data == null || body == null) return null;
+        GameObject unitObj = TakePreparedObject(body, position);
+        if (unitObj == null) unitObj = Instantiate(body, position, Quaternion.identity);
         if (unitObj.TryGetComponent<BaseEntity>(out var entity)) entity.Initialize(data);
 
-        // [증강 페널티] '적 체력/공격력 +N%'. 분열체는 이 길을 안 거쳐 DualSplitAIPatternSO 가 따로 건다.
-        // Initialize 가 Mods.Clear() 를 하므로 반드시 그 뒤여야 한다.
+        // [증강 페널티] '적 체력/공격력 +N%'. Initialize 가 Mods.Clear() 를 하므로 반드시 그 뒤여야 한다.
         ActiveAugment.ApplyToSpawnedEnemy(unitObj);
         if (Application.isPlaying && entity != null && entity.team == Team.Enemy) entity.PlayArrival(data.tier);
         return unitObj;

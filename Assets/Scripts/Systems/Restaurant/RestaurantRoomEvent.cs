@@ -32,7 +32,7 @@ public class RestaurantRoomEvent : MonoBehaviour, IRoomEvent
         EnsureCook();
         RestaurantRun.BeginFloor(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
         if (room != null && !room.isCleared) room.MarkCleared();   // 문이 닫히지 않게(상점과 같다)
-        _cook?.OnRoomEntered();
+        if (_cook != null) _cook.OnRoomEntered();
     }
 
     public void OnRoomCleared(RoomInstance room) { }
@@ -50,6 +50,6 @@ public class RestaurantRoomEvent : MonoBehaviour, IRoomEvent
         Vector3 center = room != null ? room.transform.position + (Vector3)room.centerOffset : transform.position;
         var go = Instantiate(rules.cookPrefab, center, Quaternion.identity, transform);
         go.name = "RestaurantCook";
-        _cook = go.GetComponent<RestaurantNPC>() ?? go.AddComponent<RestaurantNPC>();
+        if (!go.TryGetComponent(out _cook)) _cook = go.AddComponent<RestaurantNPC>();
     }
 }

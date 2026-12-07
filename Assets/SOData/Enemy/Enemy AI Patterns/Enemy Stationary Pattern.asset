@@ -12,8 +12,3 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 60edaa42ba6d56f47a58e13efc87eb48, type: 3}
   m_Name: Enemy Stationary Pattern
   m_EditorClassIdentifier: 
-  currentState: 0
-  pushRadius: 0.8
-  pushStrength: 2
-  target: {fileID: 0}
-  atkTimer: 0

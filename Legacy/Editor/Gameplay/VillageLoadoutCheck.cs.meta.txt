@@ -1,0 +1,3 @@
+# 원래 위치: Assets/Editor/Gameplay/VillageLoadoutCheck.cs.meta — 감사 5.3 VillageDebugLoadout 퇴역(2026-12-07)과 함께. 메뉴 'Tools/Items/Verify Village Item Drops' 전용 검사였다.
+fileFormatVersion: 2
+guid: d20795587abc4b289eea113b0af1a43d

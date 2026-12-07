@@ -12,12 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2cd14eb1b291724eafbfbdd57f82ac5, type: 3}
   m_Name: Enemy Magician Pattern
   m_EditorClassIdentifier: 
-  currentState: 0
-  pushRadius: 0.8
-  pushStrength: 2
-  target: {fileID: 0}
-  atkTimer: 0
+  attackRangeInset: 0.2
+  rangedFleeThreshold: 3
+  fleeTriggerDistance: 7
+  fleeStepDistance: 3.5
+  fleeArrivalDistance: 0.5
+  fleeSpreadAngle: 90
+  fallbackAttackWindup: 1
+  attackAnimationIntervalRatio: 0.9
+  chasePathRefreshInterval: 0.12
+  spawnTelegraph: 1
   magicCirclePrefab: {fileID: 4280725952711924581, guid: 3c6e7cb083b68474cbae292ffc6515d9, type: 3}
   explosionRadius: 2
   waitTime: 2
-  attackInterval: 5
+  hitActiveDuration: 0.2

@@ -16,7 +16,6 @@ public sealed partial class RoomWorkshopWindow
     private Vector3 dragStart, areaStart;
     private Vector2Int sampleStart;
     private bool selectingArea, sampling, dragStarted;
-    private TMP_InputField stampName;
     private readonly struct StampCell
     {
         public readonly Vector2Int Offset;
@@ -72,7 +71,8 @@ public sealed partial class RoomWorkshopWindow
         else if(moving && !first)
         {
             var delta=local-dragStart;
-            if(dragOrigins.Values.Any(home=>Mathf.Abs(home.x+delta.x)>512 || Mathf.Abs(home.y+delta.y)>512))
+            // 놓일 자리(자석을 거친 값)로 편집 범위를 본다. 방향키·붙여넣기와 같은 규칙(WorkshopRoom.ValidPoint)이다.
+            if(dragOrigins.Values.Any(home=>!WorkshopRoom.ValidPoint(SnapLocal(home+delta))))
                 return;
             foreach(var piece in preview.Pieces)
             {
@@ -122,7 +122,7 @@ public sealed partial class RoomWorkshopWindow
             changes[i]=new TileChangeData(positions[i],tile.tile,tile.color,matrix);
         }
         map.SetTiles(changes,true);
-        if (layer<=1) foreach (var at in positions) WorkshopTerrainTile.RefreshNeighbors(map,at);
+        if (layer<=1) WorkshopTerrainTile.RefreshNeighbors(map,positions);
     }
 
     private void DrawStampLibrary()
@@ -133,7 +133,7 @@ public sealed partial class RoomWorkshopWindow
         if(stamp.Count>0)
         {
             var field=WorkshopUI.Box(content,"도장 이름",18,98,282,24,WorkshopUI.ButtonColor);
-            var input=stampName=field.gameObject.AddComponent<TMP_InputField>();
+            var input=field.gameObject.AddComponent<TMP_InputField>();
             input.textViewport=field.rectTransform;
             input.textComponent=WorkshopUI.Label(field.transform,"",5,0,272,24,12);
             input.characterLimit=64;
@@ -208,17 +208,22 @@ public sealed partial class RoomWorkshopWindow
         var lo=Vector2Int.Min(sampleStart,end);
         var hi=Vector2Int.Max(sampleStart,end);
         if(hi.x-lo.x>=32 || hi.y-lo.y>=32) { Say("도장은 최대 32×32칸입니다."); return; }
+        // 카탈로그에 없는 타일은 뜨지 않는다: 문서에 null id로 남아 저장할 때 지우기로 처리되므로 화면과 저장 결과가 달라진다.
+        int unknown=0;
         for(int y=lo.y;y<=hi.y;y++)
         for(int x=lo.x;x<=hi.x;x++)
         {
             var cell=new Vector3Int(x,y,0);
             var tile=map.GetTile(cell);
             if(tile==null) continue;
+            string id=catalog.Id(tile);
+            if(id==null) { unknown++; continue; }
             var data=new TileChangeData(cell,tile,map.GetColor(cell),map.GetTransformMatrix(cell));
-            stamp.Add(new StampCell((Vector2Int)cell-lo,data,catalog.Id(tile)));
+            stamp.Add(new StampCell((Vector2Int)cell-lo,data,id));
         }
         Draw(page);
-        Say(stamp.Count==0 ? "선택한 범위에 타일이 없습니다." : "도장 가운데가 마우스 위치에 찍힙니다.  Z 회전 · X·Y 뒤집기");
+        string skipped=unknown>0 ? " · 원본 카탈로그에 없는 타일 "+unknown+"칸은 뺐습니다 (Tools > 제작실 > 원본 카탈로그 다시 굽기)" : "";
+        Say((stamp.Count==0 ? "선택한 범위에 타일이 없습니다." : "도장 가운데가 마우스 위치에 찍힙니다.  Z 회전 · X·Y 뒤집기")+skipped);
     }
 }
 #endif

@@ -42,14 +42,18 @@ public sealed partial class RoomWorkshopWindow
         if(count>0)
         {
             var line=conversation.lines[conversation.order[lineIndex]];
-            void Field(string title,string value,int x,int width,Action<string> assign)
+            TMP_InputField Field(string title,string value,int x,int width,Action<string> assign)
             {
                 WorkshopUI.Label(content,title,x,88,width,21);
                 var field=Input(title,value,x,112,width,24);
                 field.onValueChanged.AddListener(v=>{assign(v);dialogueDirty=true;});
+                return field;
             }
             Field("화자",line.speaker,12,152,v=>line.speaker=v);
-            Field("표시 이름",line.displayName,170,145,v=>line.displayName=v);
+            // 표시 이름은 게임 대화창에 그대로 나온다. 입력칸과 본문 사이(y135)에 글꼴 경고 줄을 둔다.
+            var shownName=Field("표시 이름",line.displayName,170,145,v=>line.displayName=v);
+            var nameGlyphs=WorkshopUI.GlyphLine(content,170,135,145,()=>shownName.text);
+            shownName.onValueChanged.AddListener(_=>nameGlyphs());
             Field("등장 인물 ( | 구분)",line.cast==null?"":string.Join("|",line.cast),321,299,v=>
                 line.cast=string.IsNullOrWhiteSpace(v)?null:v.Split('|').Select(part=>part.Trim()).ToArray());
             var body=Input("대사 본문",line.text,12,145,608,48,true);
@@ -71,7 +75,7 @@ public sealed partial class RoomWorkshopWindow
             conversation.order.Insert(lineIndex,key);
             conversation.lines.Add(key,new DialogueLine{id=conversation.id,text=""});dialogueDirty=true;Draw(page);
         });
-        Btn("변경 취소",89,299,99,23,()=>{conversation=null;dialogueDirty=false;Draw(page);});
+        Btn("변경 취소",89,299,99,23,()=>RevertTitle(()=>{conversation=null;dialogueDirty=false;Draw(page);}));
         Btn("프로젝트에 저장",460,299,160,23,SaveDialogue,true);
     }
 

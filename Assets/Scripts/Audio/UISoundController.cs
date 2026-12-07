@@ -28,6 +28,9 @@ public class UISoundController : MonoBehaviour
         _ready = false; // 로딩 완료 전까지 차단
     }
 
+    // 파괴된 주인을 정적 칸에 남기지 않는다(GameManager.OnDestroy와 같은 규약).
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
     private void OnEnable()
     {
         UIEventBus.OnUIOpen  += OnUIOpen;

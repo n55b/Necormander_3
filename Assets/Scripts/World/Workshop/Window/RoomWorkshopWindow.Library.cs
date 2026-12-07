@@ -297,11 +297,11 @@ public sealed partial class RoomWorkshopWindow
         if (size>=SlotSize)
         {
             var star=WorkshopUI.Label(slot,"★",size-12,0,12,12);
-            star.color=new Color32(252,203,103,255);
+            star.color=WorkshopUI.Caution;
             return;
         }
         Plain(slot,"Pinned edge",size-5,0,5,5,WorkshopUI.Ink);
-        Plain(slot,"Pinned",size-4,0,4,4,new Color32(252,203,103,255));
+        Plain(slot,"Pinned",size-4,0,4,4,WorkshopUI.Caution);
     }
 
     // Material art in a slot: the drawn part fitted at whole steps inside a 2-pixel margin (WorkshopUI.FitPicture).

@@ -17,7 +17,7 @@ public sealed partial class RoomWorkshopWindow
         new GroupView{name="연출",docs=new[]{typeof(FeedbackCatalog)},include=f=>!FeedbackSound(f),
             note="효과 수치는 다음 재생부터 반영됩니다. 시험(F6)에서 그 행동을 하거나 F7 › 미리보기로 이 효과를 재생해 확인합니다. 효과음은 [소리 열기](사운드 › 게임 행동)에서 고칩니다."},
         new GroupView{name="분위기",docs=new[]{typeof(AtmosphereLibrary),typeof(TerrainReliefProfile)},
-            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 방부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
+            note="방 종류별 분위기는 바로, 절벽 높이·밑단은 다음 층부터 반영됩니다. 시험 중 F7 › 조명에서 F8 조명 패널을 열고 장면 기본값으로 저장합니다."},
         new GroupView{name="입자",docs=new[]{typeof(ParticleLibrary)},
             note="입자 프리셋·밀도·예산은 바로 반영됩니다. 시험(F6)에서 전투 입자의 양을 보며 다듬습니다."},
         new GroupView{name="글자",docs=new[]{typeof(TextMotionLibrary),typeof(CombatTextLibrary),typeof(StatusEffectPalette)},
@@ -39,10 +39,10 @@ public sealed partial class RoomWorkshopWindow
     internal static bool FeedbackSound(ProjectParameters.Field f)
     {
         var p=f.path.Split('/');
-        return f.path=="soundsPerFrame" || p.Length>2 && p[0]=="effects" && p[2] is "audio" or "sound" or "volume" or "pitchVariation";
+        return f.path=="soundsPerFrame" || p.Length>2 && p[0]=="effects" && p[2]=="audio";
     }
-    // UI 스킨 역할을 쓰는 프리팹·씬(UI 키트 68334e74 뒤 범위 재조사, 명세 0.5). 개수는 적지 않는다(붙이기 메뉴로 부품이 늘어도 낡지 않게).
-    // 화면·연출 검사 9가 실제 프리팹·씬의 UISkinPart role과 '쓰는 곳 없음 / 있음'을 대조한다. 쓰는 곳 없는 역할도 붙이기 메뉴가 다시 붙일 수 있어 지우지 않는다.
+    // UI 스킨 역할을 쓰는 프리팹·씬(UI 키트 68334e74 뒤 범위 재조사, 명세 0.5). 개수는 적지 않는다(프리팹에 UISkinPart를 새로 붙여도 낡지 않게).
+    // 화면·연출 검사 9가 실제 프리팹·씬의 UISkinPart role과 '쓰는 곳 없음 / 있음'을 대조한다. 쓰는 곳 없는 역할도 프리팹에 UISkinPart('UI 스킨/스킨 이미지')로 다시 붙일 수 있어 지우지 않는다.
     internal const string SkinUnused="쓰는 곳 없음 · UI 키트 뒤";
     internal static readonly Dictionary<UISkinRole,string> SkinUses=new()
     {
@@ -75,8 +75,7 @@ public sealed partial class RoomWorkshopWindow
             i=>Safe(()=>{ if(i!=s.view) OpenPresentation(null,null,i); }));
         s.rows ??= GroupRows(s);
         SearchBox("연출 검색",s.search,430,33,132,18,v=>{ s.search=v; s.listPage=0; s.rows=null; Draw(page); },"묶음·칸 이름",s.rows.Count);
-        string pin="Workshop.Pinned."+s.draft.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"연출/고정");
+        PinButton(s.draft.entry.Document,"연출/고정");
         DrawGroups(s,PresentationAside,(detail,y,g)=>g.entry.source is UISkinSettings && SkinRole(g.key) is UISkinRole role ? Note(detail,y,"쓰는 곳: "+SkinUses[role]) : y);
     }
     // 미리보기 열(158×148): "미리보기" y2 · 역할 견본(4,22,150×60) / 글자 견본(4,24,150×40)과 [▶](4,70) / 본문(보기 안내, 연출 효과는 그 설명 먼저)

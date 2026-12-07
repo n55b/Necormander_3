@@ -1,0 +1,25 @@
+// 원본: Assets/Scripts/Entities/CharacterStat.cs — 감사 6.3 #2 보물 보너스(A-071·B-130, W3-growth-decisions). 사용자 결정 2026-12-07로 퇴역.
+// 옛 세이브에서 복원한 보물 스택이 아군(플레이어·소환수) ATK·MAXHP에 스택당 valuePerStack(+100%)을 더하던 항이다.
+// 보물을 얻는 경로가 없어 옛 세이브만 이 보너스를 받았다. 세이브 왕복(TreasureStacks·_keptTreasures·SaveData.treasures)은 남겼다.
+
+    public float ATK
+    {
+        get
+        {
+            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
+                        + Mods.Percent(StatType.Attack);
+            return (baseAtk + Mods.Flat(StatType.Attack)) * (1f + bonus);
+        }
+    }
+
+    // MAXHP getter 안:
+            float bonus = GetTreasureBonus(TreasureEffectType.GlobalMinionStats)
+                        + Mods.Percent(StatType.Health);
+            return (baseMaxHP + flat) * (1f + bonus);
+
+    // 플레이어와 소환수가 공유하는 기본 공격력에 아군 보물 효과를 적용한다.
+    private float GetTreasureBonus(TreasureEffectType type)
+    {
+        if (InventoryManager.Instance == null || !_isAlly) return 0f;
+        return InventoryManager.Instance.GetTreasureBonus(type);
+    }

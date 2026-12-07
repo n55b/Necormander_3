@@ -36,24 +36,24 @@ public static class ViperHandBindingSmokeTest
             Invoke(visual, "Awake"); Invoke(visual, "OnEnable");
             Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "initial/spawn equipment");
             Check(Mathf.Approximately(animator.speed, 1.7f), "speed preservation");
-            SetEquipment(inventory, ordinary); inventory.OnEquipmentUpdated?.Invoke();
+            SetEquipment(inventory, ordinary); Invoke(visual, "Update");
             Check(animator.runtimeAnimatorController == baseline, "switch back to unconfigured equipment");
-            SetEquipment(inventory, viper); inventory.OnEquipmentUpdated?.Invoke();
-            Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "equip Viper event");
+            SetEquipment(inventory, viper); Invoke(visual, "Update");
+            Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "equip Viper");
             var variants = new System.Collections.Generic.HashSet<AnimatorOverrideController> { viper.handAnimationOverride };
             foreach (string name in new[] { "ViperSC", "ViperAS" })
             {
                 var equipment = AssetDatabase.LoadAssetAtPath<EquipmentSO>("Assets/SOData/Equipment/Weapons/" + name + ".asset");
                 Check(equipment != null && equipment.handAnimationOverride != null && variants.Add(equipment.handAnimationOverride),
                     name + " has its own hand animation override");
-                SetEquipment(inventory, equipment); inventory.OnEquipmentUpdated?.Invoke();
+                SetEquipment(inventory, equipment); Invoke(visual, "Update");
                 Check(animator.runtimeAnimatorController == equipment.handAnimationOverride && Mathf.Approximately(animator.speed, 1.7f),
                     name + " equip/speed");
             }
-            SetEquipment(inventory, viper); inventory.OnEquipmentUpdated?.Invoke();
+            SetEquipment(inventory, viper); Invoke(visual, "Update");
             Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "switch back from upgrades to Prototype");
             Invoke(visual, "OnDisable");
-            Check(animator.runtimeAnimatorController == baseline && inventory.OnEquipmentUpdated == null, "disable restoration/unsubscribe");
+            Check(animator.runtimeAnimatorController == baseline, "disable restoration");
             EquipmentInventoryManager.Instance = null;
             Invoke(visual, "OnEnable");
             Check(animator.runtimeAnimatorController == baseline, "missing inventory fallback");
@@ -62,12 +62,12 @@ public static class ViperHandBindingSmokeTest
             replacementObject = Hidden("Viper binding replacement inventory");
             var replacement = replacementObject.AddComponent<EquipmentInventoryManager>();
             SetEquipment(replacement, ordinary); replacement.Initialize(); Invoke(visual, "Update");
-            Check(animator.runtimeAnimatorController == baseline && inventory.OnEquipmentUpdated == null, "manager replacement and old subscription cleanup");
-            SetEquipment(replacement, viper); replacement.OnEquipmentUpdated?.Invoke();
-            Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "replacement manager event");
-            SetEquipment(replacement, null); replacement.OnEquipmentUpdated?.Invoke();
+            Check(animator.runtimeAnimatorController == baseline, "manager replacement");
+            SetEquipment(replacement, viper); Invoke(visual, "Update");
+            Check(animator.runtimeAnimatorController == viper.handAnimationOverride, "replacement manager equip");
+            SetEquipment(replacement, null); Invoke(visual, "Update");
             Check(animator.runtimeAnimatorController == baseline, "unequipped fallback");
-            Debug.Log("[Viper] Isolated binding smoke check passed: all three distinct variants, initial equipment, switch-back, events, disable/re-enable, late initialization, manager replacement, null equipment and speed. This is not a Play Mode/animation evaluation test.");
+            Debug.Log("[Viper] Isolated binding smoke check passed: all three distinct variants, initial equipment, switch-back, polling, disable/re-enable, late initialization, manager replacement, null equipment and speed. This is not a Play Mode/animation evaluation test.");
         }
         finally
         {

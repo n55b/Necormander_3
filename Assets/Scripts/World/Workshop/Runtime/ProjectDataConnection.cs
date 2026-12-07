@@ -38,7 +38,7 @@ internal static class ProjectDataConnection
 #if LEVEL_WORKSHOP && !UNITY_EDITOR
         root=Path.GetFullPath(root.Trim().Trim('"'));
         if(!Valid(root)) throw new IOException("Necromander 프로젝트 루트 폴더를 지정하세요.");
-        WorkshopFiles.WriteAtomic(Config,root); selected=root; loaded=true;
+        ProjectContentStore.ReplaceFile(Config,root); selected=root; loaded=true;
         ProjectParameterBindings.ReloadCheckout();
         ProjectTranslations.ReloadCheckout();
 #else

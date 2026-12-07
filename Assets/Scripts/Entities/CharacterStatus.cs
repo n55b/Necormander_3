@@ -4,16 +4,13 @@ using UnityEngine;
 public class CharacterStatus : MonoBehaviour
 {
     private class SlowInstance { public string EffectId; public float Reduction; public float EndTime; }
-    private class SpeedBuffInstance { public string EffectId; public float Increase; public float EndTime; }
     private class ShieldInstance { public float RemainingAmount; public float EndTime; public object Source; public ShieldInstance(float amount, float duration){ RemainingAmount = amount; EndTime = Time.time + duration; }}
 
     private List<SlowInstance> _activeSlows = new List<SlowInstance>();
-    private List<SpeedBuffInstance> _activeSpeedBuffs = new List<SpeedBuffInstance>();
     private List<ShieldInstance> _shieldInstances = new List<ShieldInstance>();
     private float _cachedMoveSpeedMultiplier = 1f;
     private float _cachedTotalShield = 0f;
 
-    public bool LastAttackMissed = false; // 궁수 발이부중 기믹용 (이전 기본 공격이 빗나갔는지 여부)
     public float MoveSpeedMultiplier => _cachedMoveSpeedMultiplier;
     public float TotalShield => _cachedTotalShield;
     /// <summary>유닛 등급. EnemyMinionDataSO.tier 에서 주입되고, 데이터가 없는 유닛은 Normal 로 남는다.
@@ -84,11 +81,13 @@ public class CharacterStatus : MonoBehaviour
     internal BaseHitBox BenchmarkExplosion => bloodPopExplosionPrefab;
 #endif
 
-    [SerializeField] private Base_DebuffUITerminal debuffTerminal;
+    [SerializeField] private EnemyDebuffTerminal debuffTerminal; // 머리 위 아이콘은 적만 쓴다. 플레이어 프리팹은 비워 둔다(C-051).
 
     private CharacterStat _stat;
-    public static List<CharacterStatus> ActiveEnemies = new List<CharacterStatus>();
-    public static List<CharacterStatus> ActiveAllies = new List<CharacterStatus>();
+    /// <summary>같은 몸의 체력. CharacterStat.Setup 이 묶은 참조라 ActiveEnemies 를 도는 쪽이 계층을 다시 뒤지지 않는다(Init 전이면 null).</summary>
+    public CharacterHealth Health => _stat != null ? _stat.Health : null;
+    public static readonly List<CharacterStatus> ActiveEnemies = new List<CharacterStatus>();
+    public static readonly List<CharacterStatus> ActiveAllies = new List<CharacterStatus>();
 
     public void Init(CharacterStat stat)
     {
@@ -102,12 +101,14 @@ public class CharacterStatus : MonoBehaviour
 
     private void Register()
     {
-        if (_stat == null) return;
+        // 죽은 대상은 CharacterHealth.Die 가 빼낸다. 사체가 다시 켜져도(OnEnable) 돌아오지 않게 한다.
+        if (_stat == null || _stat.IsDead) return;
         var active = IsEnemyTarget ? ActiveEnemies : ActiveAllies;
         if (!active.Contains(this)) active.Add(this);
     }
 
-    private void Unregister()
+    /// <summary>활성 목록에서 뺀다. CharacterHealth.Die 가 죽는 순간 부른다(Destroy 를 기다리지 않음).</summary>
+    internal void Unregister()
     {
         ActiveEnemies.Remove(this);
         ActiveAllies.Remove(this);
@@ -150,25 +151,16 @@ public class CharacterStatus : MonoBehaviour
             if (Time.time > _activeSlows[i].EndTime) { _activeSlows.RemoveAt(i); continue; }
             multiplier *= (1.0f - _activeSlows[i].Reduction);
         }
-        for (int i = _activeSpeedBuffs.Count - 1; i >= 0; i--)
-        {
-            if (Time.time > _activeSpeedBuffs[i].EndTime) { _activeSpeedBuffs.RemoveAt(i); continue; }
-            multiplier *= (1.0f + _activeSpeedBuffs[i].Increase);
-        }
 
         _cachedMoveSpeedMultiplier = Mathf.Max(0.1f, multiplier);
 
         float sum = 0;
         for (int i = _shieldInstances.Count - 1; i >= 0; i--)
         {
-            if (Time.time > _shieldInstances[i].EndTime || _shieldInstances[i].RemainingAmount <= 0) 
-            { 
-                if (Time.time > _shieldInstances[i].EndTime && _shieldInstances[i].RemainingAmount > 0)
-                {
-                    ExplodeExpiredShield(_shieldInstances[i].RemainingAmount);
-                }
-                _shieldInstances.RemoveAt(i); 
-                continue; 
+            if (Time.time > _shieldInstances[i].EndTime || _shieldInstances[i].RemainingAmount <= 0)
+            {
+                _shieldInstances.RemoveAt(i);
+                continue;
             }
             sum += _shieldInstances[i].RemainingAmount;
         }
@@ -221,9 +213,9 @@ public class CharacterStatus : MonoBehaviour
     /// <summary>자기 자신에게 상태이상 피해를 넣는다. 공격자는 없다(도트라 귀속이 애매함).</summary>
     private void DealSelfDamage(float amount, DamageType type, string popup)
     {
-        var health = GetComponent<CharacterHealth>() ?? GetComponentInChildren<CharacterHealth>();
+        var health = Health;
         if (health != null && !health.IsDead)
-            health.GetDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
+            health.TakeDamage(new DamageInfo(amount, type, null, 1f, popup, category: DamageCategory.Debuff));
     }
 
     public void ApplySlow(string id, float reduction, float duration)
@@ -231,13 +223,6 @@ public class CharacterStatus : MonoBehaviour
         var existing = _activeSlows.Find(s => s.EffectId == id);
         if (existing != null) { existing.Reduction = Mathf.Max(existing.Reduction, reduction); existing.EndTime = Time.time + duration; }
         else { _activeSlows.Add(new SlowInstance { EffectId = id, Reduction = reduction, EndTime = Time.time + duration }); }
-    }
-
-    public void ApplySpeedBuff(string id, float increase, float duration)
-    {
-        var existing = _activeSpeedBuffs.Find(s => s.EffectId == id);
-        if (existing != null) { existing.Increase = Mathf.Max(existing.Increase, increase); existing.EndTime = Time.time + duration; }
-        else { _activeSpeedBuffs.Add(new SpeedBuffInstance { EffectId = id, Increase = increase, EndTime = Time.time + duration }); }
     }
 
     public void AddShield(float amount, float duration) { _shieldInstances.Add(new ShieldInstance(amount, duration)); UpdateInstances(); }
@@ -249,13 +234,6 @@ public class CharacterStatus : MonoBehaviour
         _shieldInstances.RemoveAll(shield => ReferenceEquals(shield.Source, source));
         if (amount > 0f) _shieldInstances.Add(new ShieldInstance(amount, float.PositiveInfinity) { Source = source });
         UpdateInstances();
-    }
-
-    private void ExplodeExpiredShield(float amount)
-    {
-        if (IsEnemyTarget || InventoryManager.Instance == null) return;
-        
-        // [이벤트 버스] 쉴드 폭발 시 추가 이펙트 처리 (추후 연동 시 여기에 이벤트 추가)
     }
 
     public float ConsumeShield(float amount)
@@ -362,7 +340,8 @@ if (isNewlyApplied)
             inst.TickDamage = isNewlyApplied ? tick : Mathf.Max(inst.TickDamage, tick);
         }
 
-        inst.EndTime = Time.time + duration; // 재적중 = 지속시간만 갱신
+        // 재적중은 더 긴 쪽을 남긴다(출혈 틱 피해와 같은 '센 쪽 유지' 규칙). 짧은 재적중(0.5초 기절)이 남은 2초 그로기를 자르면 안 된다. 새 인스턴스는 EndTime 0 이라 전체 지속을 받는다.
+        inst.EndTime = Mathf.Max(inst.EndTime, Time.time + duration);
 
         // 반응형 스택: 동작당 한 번, 상한까지. 지속시간이 끝나면 인스턴스째 사라지므로 스택도 함께 소멸한다.
         if (StatusRules.IsReactive(type) && (actionId == 0 || inst.LastActionId != actionId))
@@ -385,7 +364,8 @@ if (isNewlyApplied)
             }
         }
 
-        debuffTerminal?.UpdateUI(type, inst.Stacks);
+        // 직렬화 칸이라 비어 있으면 에디터에서 가짜 null이다. ?.는 그것을 못 걸러 낸다.
+        if (debuffTerminal != null) debuffTerminal.UpdateUI(type, inst.Stacks);
 
         // 걸린 순간의 알림 텍스트. 비폭은 여기 못 온다 — 위 임계치 분기에서 return 되고,
         // 터질 때 DetonateBloodPop 이 따로 띄운다.
@@ -412,6 +392,7 @@ if (isNewlyApplied)
     /// 교대 진입 일격의 반응(26/12/04). 이 대상에 걸린 반응형 상태이상 중 incoming 과 다른 것을 전부 터뜨리고 지운다.
     /// 진입 소환수의 상태이상 부여는 호출한 쪽이 이 뒤에 한다(터짐 → 부여). incoming 이 None(전사)이면 아무것도 터지지 않는다.
     /// 같은 상태이상은 터지지 않는다 — 부여 쪽에서 스택 +1·지속 갱신만 된다.
+    /// 터지는 순서는 StatusRules.ReactiveTypes(출혈 → 취약)다: 출혈 터짐은 같은 일격의 약점 노출을 받지 않는다. 0스택은 터지지 않고 지워진다.
     /// </summary>
     /// <param name="power">출혈 터짐에 쓰는 공격력(물리 증폭 포함, 출혈 틱과 같은 값).</param>
     /// <param name="attacker">피해의 공격자(진입 일격을 낸 플레이어). 치명타·연출 귀속에만 쓴다.</param>
@@ -425,6 +406,7 @@ if (isNewlyApplied)
             if (type == incoming || !_statuses.TryGetValue(type, out var inst)) continue;
             int stacks = inst.Stacks;
             RemoveStatus(type);   // 먼저 지운다: 터짐 피해가 같은 상태이상을 다시 건드리지 않게
+            if (stacks <= 0) continue; // 0스택(동작당 스택 0 설정)은 조용히 지운다: 피해·글자·연출·이벤트 없음
             Burst(type, stacks, power, attacker);
             bursts++;
             // 터짐 전용 글자(StatusEffectPalette: 출혈 터짐 / 약점 노출)와 연출(스택 최대 연출 재사용).
@@ -443,9 +425,9 @@ if (isNewlyApplied)
             case StatusType.Bleed:
                 // 스택 x 공격력 x 계수. DamageType.Burst + 갈래 Debuff = 방어 무시·치명타 없음·취약 보너스 없음, 약점 노출은 받는다.
                 float damage = stacks * Mathf.Max(0f, power) * StatusRules.BLEED_BURST_ATK_RATIO;
-                var health = GetComponent<CharacterHealth>() ?? GetComponentInChildren<CharacterHealth>();
+                var health = Health;
                 if (damage > 0f && health != null && !health.IsDead)
-                    health.GetDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
+                    health.TakeDamage(new DamageInfo(damage, DamageType.Burst, attacker, 1f, "출혈 터짐", category: DamageCategory.Debuff));
                 break;
             case StatusType.Vulnerable:
                 // 사라지면서 약점 노출(받는 모든 피해 +스택 x 비율). 반응형이 아니라 다시 터지지 않는다.
@@ -466,7 +448,7 @@ if (isNewlyApplied)
     public void RemoveStatus(StatusType type)
     {
         if (!_statuses.Remove(type)) return;
-        debuffTerminal?.RemoveIcon(type);
+        if (debuffTerminal != null) debuffTerminal.RemoveIcon(type);
     }
 
     /// <summary>걸린 상태이상과 그 내성만 푼다(제작실 시험의 [모두 풀기]). 감속·보호막·슈퍼아머는 상태이상이 아니라 그대로 둔다(ClearStatus와 다르다).</summary>
@@ -490,12 +472,13 @@ if (isNewlyApplied)
     // ── 피격 훅 (CharacterHealth 가 부른다) ───────────────────────────
 
     /// <summary>
-    /// 직접 피해를 받았을 때 상태이상이 반응하는 지점. 빙결 해제가 여기서 나간다.
-    /// ([26/11] 출혈은 '피격당 추가 피해'에서 '틱 피해'로 바뀌어 여기서 빠졌다 — UpdateStatuses 참조.)
+    /// 직접 피해를 받았을 때 상태이상이 반응하는 지점. 지금은 빙결 해제(파쇄) 하나뿐이다.
+    /// 출혈·취약의 터짐은 여기가 아니라 교대 진입 일격의 TriggerReaction 이 정한다(26/12/04 반응 규칙).
     ///
-    /// [철칙] 상태이상 피해(Fixed 계열)는 여기 못 들어온다 — DamageRules.TriggersBleed 가 막는다.
-    /// 안 그러면 출혈의 +2 가 스스로를 트리거해서 무한 재귀가 난다.
+    /// [철칙] 상태이상 피해(Fixed 계열)는 여기 못 들어온다 — DamageRules.BreaksFreeze 가 막는다.
+    /// 안 그러면 파쇄 자해 피해가 다시 파쇄를 부르는 재귀가 난다.
     /// 같은 이유로 중독 틱이 빙결을 깨지도 않는다(얼려놓자마자 도트가 깨버리면 이상하다).
+    /// 이 타격에 죽은 대상은 CharacterHealth 가 부르지 않는다(막타의 공격자를 지키려고).
     /// </summary>
     public void OnDirectDamageTaken()
     {
@@ -542,7 +525,7 @@ if (isNewlyApplied)
 
     public void ClearStatus()
     {
-        _activeSlows.Clear(); _activeSpeedBuffs.Clear(); _shieldInstances.Clear();
+        _activeSlows.Clear(); _shieldInstances.Clear();
         _statuses.Clear();
         _immuneUntil.Clear(); // 오브젝트 재사용 시 이전 유닛의 내성을 물려받지 않도록
         _cachedMoveSpeedMultiplier = 1f; _cachedTotalShield = 0f;
@@ -552,6 +535,6 @@ if (isNewlyApplied)
         _hasSuperArmor = false; _superArmorGauge = 0f;
 
         // UI 갱신
-        debuffTerminal?.RemoveAll();
+        if (debuffTerminal != null) debuffTerminal.RemoveAll();
     }
 }

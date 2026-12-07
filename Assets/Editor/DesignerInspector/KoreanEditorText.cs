@@ -45,6 +45,7 @@ internal static class KoreanEditorText
     internal static void Help(string message, MessageType type)
     {
         var icon = type == MessageType.Error ? EditorGUIUtility.IconContent("console.erroricon.sml").image :
+            type == MessageType.Warning ? EditorGUIUtility.IconContent("console.warnicon.sml").image :
             type == MessageType.Info ? EditorGUIUtility.IconContent("console.infoicon.sml").image : null;
         GUILayout.Label(new GUIContent(message, icon), Style(EditorStyles.helpBox));
     }

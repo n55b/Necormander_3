@@ -18,7 +18,6 @@ public class ShopNPC : NPCBase, IShopVendor
 
     // ─── 공개 API ────────────────────────────────────────────────────
     public IReadOnlyList<ShopOffer> Stock => _stock;
-    public override string InteractionPrompt => "F : 진열된 상품을 확인하세요";
     // IShopVendor: 프리팹 제목·보유 골드 그대로.
     public string Title => null;
     public int Balance => InventoryManager.Instance != null ? InventoryManager.Instance.GOLD : 0;
@@ -51,9 +50,6 @@ public class ShopNPC : NPCBase, IShopVendor
         _stockInitialized = true;
         Debug.Log($"<color=yellow>[ShopNPC]</color> Initialized shop with {_stock.Count} items.");
     }
-
-    /// <summary>새 런/새 층 등에서 재고를 다시 굴리고 싶을 때 호출.</summary>
-    public void ResetStock() => _stockInitialized = false;
 
     /// <summary>상점 창의 구매 버튼에서 호출. 골드 차감 → 지급, 지급 실패 시 환불하고 false.</summary>
     public bool TryPurchase(ShopOffer offer)

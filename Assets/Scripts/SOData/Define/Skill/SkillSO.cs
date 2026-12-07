@@ -28,8 +28,8 @@ public abstract class SkillSO : ScriptableObject
 
     protected void PlaySkillSound()
     {
-        if (skillSound != null && SoundManager.Instance != null)
-            SoundManager.Instance.PlaySFX(skillSound, skillSoundVolume);
+        // 재생 기록에 (이 스킬, 스킬 이름)으로 실린다.
+        SoundClipGroup.PlayClip(skillSound, skillSoundVolume, 1f, 128, this, skillName);
     }
 
 

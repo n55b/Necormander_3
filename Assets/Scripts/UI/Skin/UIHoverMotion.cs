@@ -15,6 +15,31 @@ public sealed class UIHoverMotion : MonoBehaviour, IPointerEnterHandler, IPointe
     private float focus, inset;
     private bool hovered, selected, pressed;
 
+    private static Selectable[] controls = new Selectable[64];
+    private static float nextControlRefresh;
+
+    // 모든 조작부에 같은 포커스 표시를 붙인다(프리팹마다 붙이지 않는다). PixelArtUpscaleRig.Update가 플레이 중에만 부른다 —
+    // 스스로 정적 구독하면 플레이를 끝낸 Edit Mode에도 남아 열린 씬·프리팹 편집 화면에 이 컴포넌트를 찍는다.
+    // 생성과 파괴가 같은 0.2초에 겹치면 수가 같아도 새 조작부가 생기므로 개수 변화가 아니라 매번 훑는다.
+    internal static void AttachToAllControls()
+    {
+        if (Time.unscaledTime < nextControlRefresh) return;
+        nextControlRefresh = Time.unscaledTime + .2f;
+        int total = Selectable.allSelectableCount;
+        if (total > controls.Length) System.Array.Resize(ref controls, Mathf.NextPowerOfTwo(total));
+        int count = Selectable.AllSelectablesNoAlloc(controls);
+        for (int i = 0; i < count; i++)
+        {
+            var control = controls[i];
+            if (control != null && !control.TryGetComponent<UIHoverMotion>(out _))
+                control.gameObject.AddComponent<UIHoverMotion>();
+            controls[i] = null;
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetScan() => nextControlRefresh = 0f;
+
     private void Awake()
     {
         control = GetComponent<Selectable>();
@@ -40,8 +65,20 @@ public sealed class UIHoverMotion : MonoBehaviour, IPointerEnterHandler, IPointe
         }
     }
 
-    public void OnPointerEnter(PointerEventData e) { hovered = true; Refresh(); }
-    public void OnPointerExit(PointerEventData e) { hovered = false; Refresh(); }
+    // 고르기 창(ChoiceFocus) 안에서는 마우스 올림이 곧 선택이라 호버를 따로 그리지 않는다. 마우스가 머문 카드와
+    // 방향키로 고른 카드가 함께 강조되지 않는다.
+    public void OnPointerEnter(PointerEventData e)
+    {
+        var choice = GetComponentInParent<ChoiceFocus>();
+        if (choice != null) { choice.Hover(control); return; }
+        hovered = true; Refresh();
+    }
+    public void OnPointerExit(PointerEventData e)
+    {
+        var choice = GetComponentInParent<ChoiceFocus>();
+        if (choice != null) choice.Leave(gameObject);
+        hovered = false; Refresh();
+    }
     public void OnSelect(BaseEventData e) { selected = true; Refresh(); }
     public void OnDeselect(BaseEventData e) { selected = false; Refresh(); }
     public void OnPointerDown(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) { pressed = true; Refresh(); } }

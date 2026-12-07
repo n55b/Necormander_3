@@ -57,7 +57,6 @@ public static class RoomPrefabCheck
                 var candidates = data.GetValidPrefabs(type);
                 Check(candidates.Count == 1 && candidates[0] == valid, $"{type}: 필터/폴백");
                 candidates.Clear();
-                Check(data.GetRandomPrefab(type) == valid, $"{type}: 무작위 선택");
             }
             Check(source.Count == 3 && ReferenceEquals(source[1], destroyed), "원본 등록 목록 보존");
 
@@ -65,7 +64,8 @@ public static class RoomPrefabCheck
             tuning.minNormalRooms = 2;
             tuning.shopCount = 1;
             tuning.augmentRoomCount = 1;
-            tuning.enhanceShopCount = tuning.eliteCount = tuning.rewardCount = 0;
+            // 방 5칸(시작·일반 2·상점·증강)만 세는 검사다. 식당 칸(기본 1, 보상방 모양을 빌림)은 이 목록에 보상방이 없어 놓을 자리가 없으니 뺀다.
+            tuning.enhanceShopCount = tuning.eliteCount = tuning.rewardCount = tuning.restaurantCount = 0;
             var planner = new DungeonLayoutPlanner(tuning, data);
             for (int seed = 0; seed < 16; seed++)
             {
@@ -115,9 +115,9 @@ public static class RoomPrefabCheck
             Check(reuseWarnings == 0, "맵이 충분하면 재사용 경고 없음");
 
             data.roomEntries = null;
-            Check(data.GetRandomPrefab(RoomType.Spawn) == null, "등록 목록 null");
+            Check(data.GetValidPrefabs(RoomType.Spawn).Count == 0, "등록 목록 null");
             data.roomEntries = new List<RoomPrefabEntry> { new RoomPrefabEntry { roomType = RoomType.Spawn } };
-            Check(data.GetRandomPrefab(RoomType.Spawn) == null, "프리팹 목록 null");
+            Check(data.GetValidPrefabs(RoomType.Spawn).Count == 0, "프리팹 목록 null");
             Check(diagnostics.Any(s => s.Contains("prefabs[0] state=Null")) &&
                 diagnostics.Any(s => s.Contains("prefabs[1] state=Missing/Destroyed")) &&
                 diagnostics.Any(s => s.Contains("floor=") && s.Contains("attempt=") && s.Contains("frame=")),

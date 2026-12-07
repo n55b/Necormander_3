@@ -1,103 +1,69 @@
 using UnityEngine;
 
 /// <summary>
-/// 모든 보스 AI 패턴의 기반이 되는 클래스입니다.
-/// 페이즈 전환 등 보스 공통 로직을 관리합니다.
+/// 보스·엘리트 브레인(본마스터 1·2페이즈, 돌진 엘리트)의 공통 기반.
+/// 조준 고정, 방향·이동(Warp), 현재 방, 애니메이션 스테이트 재생 헬퍼를 한 벌로 둔다.
+/// 페이즈 전환은 BoneMasterController 가 브레인을 갈아 끼운다(궁수 엘리트의 자체 isPhase2 는 2026-12-07 퇴역).
 ///
-/// BaseAIPatternSO 를 상속한다 — AIPatternSO 의 훅(UpdateTargeting/UpdateStateTransitions/OnIdle/
-/// OnFollow/OnAttack)은 전부 빈 몸통이라, 여기서 AIPatternSO 를 직접 상속하면 보스는 Execute() 를
-/// 통째로 override 하고 NavMesh 추격·공격 루틴을 각자 복붙하는 것 말고는 선택지가 없다(차저/워리어/
-/// 아처/서머너가 실제로 그렇다). BaseAIPatternSO 를 끼워 두면 새 보스는 필요한 훅만 골라 덮어쓸 수
-/// 있고, Execute() 를 override 하는 기존 보스들은 이 훅이 아예 호출되지 않으므로 동작이 바뀌지 않는다.
+/// BaseAIPatternSO 를 상속한다 — 본마스터는 그 훅(UpdateTargeting/UpdateStateTransitions/OnAttack)만 덮어쓰고
+/// 추격(OnFollow)은 그대로 쓴다. 돌진 엘리트는 Execute() 를 통째로 덮어써 그 훅이 호출되지 않는다
+/// (그래서 돌진 엘리트가 읽지 않는 상속 칸은 ProjectParameters.HiddenFor 가 제작실에서 뺀다).
 /// </summary>
 public abstract class BossAIPatternSO : BaseAIPatternSO
 {
-    [Header("보스 페이즈 설정")]
-    public float phase2Threshold = 0.5f; // 페이즈 2 전환 체력 비율
-    protected int currentPhase = 1;
-
     [Header("조준 고정")]
     [Min(0f), Tooltip("인디케이터 완료 몇 초 전부터 조준을 고정할지. 예고가 이보다 짧으면 처음부터 고정한다.")]
     public float aimLockLeadTime = 0.5f;
 
-    public bool CanTrackAim(float elapsed, float duration, BaseEntity entity = null)
+    /// <summary>
+    /// 예고 duration 중 elapsed 시점에 아직 조준을 따라가도 되는가. 순수 질의다 — 조준 고정 신호(AimLock)는
+    /// 호출측이 지역 bool 로 '처음 false 가 된 순간'을 잡아 <see cref="PlayAimLock"/> 으로 낸다.
+    /// 예전엔 여기서 직전 프레임(elapsed - deltaTime)을 추정해 신호를 냈는데, 도약처럼 lockAt 이
+    /// 추적 루프 밖에 있으면 한 번도 울리지 않았고, 신호 시점이 호출 빈도에 따라 달라졌다.
+    /// </summary>
+    public bool CanTrackAim(float elapsed, float duration)
     {
         float lockAt = Mathf.Max(0f, duration - Mathf.Max(0f, aimLockLeadTime));
-        if (entity != null && elapsed >= lockAt && (elapsed == 0f || elapsed - Time.deltaTime < lockAt))
-            PolishFeedback.Play(FeedbackCue.AimLock, entity.transform.position, Vector2.up)?.FollowOrigin(entity.transform);
         return elapsed < lockAt;
     }
 
-    public override void Init(BaseEntity entity)
+    /// <summary>조준 확정 신호. 예고 하나에 한 번만 부른다(호출측의 locked 플래그가 보장한다).</summary>
+    protected static void PlayAimLock(BaseEntity entity)
     {
-        base.Init(entity);
-        currentPhase = 1;
+        if (entity == null) return;
+        var burst = PolishFeedback.Play(FeedbackCue.AimLock, entity.transform.position, Vector2.up);
+        if (burst != null) burst.FollowOrigin(entity.transform);
     }
 
-    protected void UpdatePhase(BaseEntity entity)
+    /// <summary>
+    /// origin 에서 target 쪽 단위 방향. 대상이 없거나 겹쳐 있으면 보이는 방향(스프라이트 flipX)을 쓴다 —
+    /// transform.right 는 늘 +x 라 왼쪽을 보는 보스가 오른쪽으로 공격하던 문제가 있었다.
+    /// </summary>
+    protected static Vector2 SafeDirTo(BaseEntity entity, Vector2 origin, Transform target)
     {
-        if (entity.Stats == null || entity.Stats.Health == null) return;
-
-        float hpRatio = entity.Stats.Health.CurHP / entity.Stats.Health.MaxHP;
-        if (currentPhase == 1 && hpRatio <= phase2Threshold)
-        {
-            currentPhase = 2;
-            OnPhaseChanged(entity, 2);
-        }
+        Vector2 facing = entity.IsFacingRight ? Vector2.right : Vector2.left;
+        if (target == null) return facing;
+        Vector2 raw = (Vector2)target.position - origin;
+        return raw.sqrMagnitude < 0.01f ? facing : raw.normalized;
     }
 
-    protected virtual void OnPhaseChanged(BaseEntity entity, int newPhase)
+    /// <summary>
+    /// 패턴 이동은 전부 여기를 거친다. 본 마스터는 WarpTo(방 사각형 clamp + NavMesh 보정)로, 그 밖은 위치 대입.
+    /// 예고 중 제자리 고정은 매 프레임 불리므로 이미 그 자리면 건너뛴다 — NavMesh.SamplePosition + Warp 를
+    /// 프레임마다 돌릴 이유가 없다. 넉백 등으로 밀렸으면 위치가 달라져 그대로 되돌린다.
+    /// </summary>
+    protected static void Warp(BaseEntity entity, Vector3 pos)
     {
-        Debug.Log($"<color=red>[Boss]</color> Phase Changed to <b>{newPhase}</b>!");
+        if (((Vector2)entity.transform.position - (Vector2)pos).sqrMagnitude < 1e-4f) return;
+        if (entity is BoneMasterController boss) boss.WarpTo(pos);
+        else entity.transform.position = pos;
     }
 
     protected RoomInstance GetCurrentRoom(BaseEntity entity)
     {
-        foreach (var room in FindObjectsByType<RoomInstance>(FindObjectsSortMode.None))
-        {
-            Bounds bounds = new Bounds((Vector2)room.transform.position + room.centerOffset, new Vector3(room.roomSize.x, room.roomSize.y, 100f));
-            if (bounds.Contains(entity.transform.position))
-            {
-                return room;
-            }
-        }
-        return null;
-    }
-
-    protected Vector2 GetTacticalPosition(BaseEntity entity, Transform target)
-    {
-        RoomInstance room = GetCurrentRoom(entity);
-        if (room == null) return entity.transform.position;
-
-        Vector2 roomCenter = (Vector2)room.transform.position + room.centerOffset;
-        Vector2 extents = new Vector2(Mathf.Max(0, room.roomSize.x / 2f - 2f), Mathf.Max(0, room.roomSize.y / 2f - 2f)); // 벽에서 2만큼 띄움
-
-        Vector2 bestPos = entity.transform.position;
-        float maxDist = -1f;
-
-        // 방 안의 랜덤한 위치 5개를 뽑아서 그 중 플레이어와 가장 먼 위치를 선택
-        for (int i = 0; i < 5; i++)
-        {
-            float randX = Random.Range(-extents.x, extents.x);
-            float randY = Random.Range(-extents.y, extents.y);
-            Vector2 candidate = roomCenter + new Vector2(randX, randY);
-
-            float distToPlayer = Vector2.Distance(candidate, entity.Target.position);
-            if (distToPlayer > maxDist)
-            {
-                maxDist = distToPlayer;
-                bestPos = candidate;
-            }
-        }
-        
-        // 갈 수 있는 경로인지 확인(NavMesh)
-        UnityEngine.AI.NavMeshHit hit;
-        if (UnityEngine.AI.NavMesh.SamplePosition(bestPos, out hit, 2f, UnityEngine.AI.NavMesh.AllAreas))
-        {
-            return hit.position;
-        }
-
-        return bestPos;
+        // 방 찾기는 MapGenerator.RoomAt 한 곳이 맡는다(월드 단위 WorldBounds). 예전 씬 전체 스캔은
+        // roomSize(타일맵 셀 = 월드 2배)로 경계를 만들어 이웃 방을 돌려주곤 했다.
+        return MapGenerator.Instance != null ? MapGenerator.Instance.RoomAt(entity.transform.position) : null;
     }
 
     // ==============================================================
@@ -181,29 +147,6 @@ public abstract class BossAIPatternSO : BaseAIPatternSO
     /// 클립 이름 == 스테이트 이름 규칙에 기대는 건 StateClipLength 와 같다. 이름이 어긋나면
     /// (Attack/Follow/Die 처럼) 조용히 0 이 나오고 예전 동작(클립 끝 기준)으로 떨어진다.
     /// </summary>
-    /// <summary>
-    /// 이 스테이트 클립의 <b>마지막</b> OnHitEvent 시각(초). 없으면 0.
-    ///
-    /// 한 클립에 동작이 둘 들어 있고(회전 베기 + 내려찍기 / 2연격) 코드가 그 둘을 따로 굴릴 때,
-    /// 뒷동작을 '늦게 틀어서' 판정과 겹치게 하려면 뒤쪽 타격 프레임의 시각이 필요하다.
-    /// 배속을 건드리지 않으므로 뒷동작이 느려지지 않는다.
-    /// </summary>
-    public static float StateLastHitEventTime(Animator anim, string stateName)
-    {
-        if (anim == null) return 0f;
-        var rac = anim.runtimeAnimatorController;
-        if (rac == null) return 0f;
-        foreach (var c in rac.animationClips)
-        {
-            if (c == null || c.name != stateName) continue;
-            float best = 0f;
-            foreach (var e in c.events)
-                if (e.functionName == "OnHitEvent" && e.time > best) best = e.time;
-            return best;
-        }
-        return 0f;
-    }
-
     public static float StateHitEventTime(Animator anim, string stateName)
     {
         var rac = anim.runtimeAnimatorController;

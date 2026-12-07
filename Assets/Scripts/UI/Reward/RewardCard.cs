@@ -17,7 +17,7 @@ public class RewardCard : MonoBehaviour
     [SerializeField] private ScrollRect descriptionScroll;
 
     [Header("키워드 하위 설명")]
-    [Tooltip("설명에 포함된 키워드(예: 취약)를 감지해 아래에 추가 설명을 붙여줍니다. CommonTooltipUI와 동일한 사전을 연결하세요.")]
+    [Tooltip("설명에 포함된 키워드(예: 취약)에 밑줄 링크를 겁니다. 호버 툴팁은 설명 글자의 KeywordTooltipController가 띄웁니다. 같은 사전을 연결하세요.")]
     [SerializeField] private AstroNuts.Localization.KeywordDictionary keywordDictionary;
     
     // 카드 자체에 Button 컴포넌트가 있는 경우를 위해 캐싱
@@ -29,7 +29,6 @@ public class RewardCard : MonoBehaviour
     private readonly LocalizedString equippedLabel = new("UI Text Table", "Choice_Equipped");
     private string title, equipped;
     private bool markEquipped;
-    private string _lastHoveredKeywordId; // 현재 마우스가 올라가 있는 키워드 링크 id (호버 툴팁용)
 
     private void Awake()
     {
@@ -121,83 +120,13 @@ public class RewardCard : MonoBehaviour
 
     /// <summary>
     /// 설명 텍스트 안에서 키워드 사전에 등록된 단어를 찾아 밑줄 + 사전 색상(badgeColor)의 TMP 링크 태그로 감쌉니다.
-    /// 감싸진 키워드는 Update()에서 마우스 호버를 감지해 CommonTooltipUI로 설명을 보여줍니다.
+    /// 호버 툴팁은 설명 글자에 붙은 KeywordTooltipController가 맡는다(X24-13). 카드가 매 프레임 마우스를 보지 않는다.
     /// </summary>
     private string ApplyKeywordHighlighting(string text)
     {
         return AstroNuts.Localization.KeywordHighlighter.ApplyTags(text, keywordDictionary);
     }
 
-    /// <summary>
-    /// 매 프레임 마우스가 설명 텍스트 안의 키워드 링크 위에 있는지 검사하여 툴팁을 표시/숨김 처리합니다.
-    /// </summary>
-    private void Update()
-    {
-        if (descText == null || keywordDictionary == null) return;
-
-        var canvas = descText.canvas;
-        var cam = PixelViewport.CanvasCamera(canvas);
-
-        // 마스크 밖으로 스크롤된 키워드는 보이지 않으므로 툴팁도 띄우지 않는다.
-        Vector2 pointer = PixelViewport.PointerForCanvas(canvas, Input.mousePosition);
-        bool inViewport = descriptionScroll == null || RectTransformUtility.RectangleContainsScreenPoint(
-            descriptionScroll.viewport, pointer, cam);
-        int linkIndex = inViewport ? TMP_TextUtilities.FindIntersectingLink(descText, pointer, cam) : -1;
-
-        if (linkIndex != -1)
-        {
-            string keywordId = descText.textInfo.linkInfo[linkIndex].GetLinkID();
-
-            if (keywordId != _lastHoveredKeywordId)
-            {
-                _lastHoveredKeywordId = keywordId;
-                ShowKeywordTooltip(keywordId);
-            }
-        }
-        else if (_lastHoveredKeywordId != null)
-        {
-            _lastHoveredKeywordId = null;
-            if (CommonTooltipUI.Instance != null) CommonTooltipUI.Instance.Hide();
-        }
-    }
-
-    private void ShowKeywordTooltip(string keywordId)
-    {
-        var entry = keywordDictionary.GetById(keywordId);
-        if (entry == null || CommonTooltipUI.Instance == null) return;
-
-        string keywordName = ResolveLocalizedString(entry.displayName);
-        string keywordDesc = ResolveLocalizedString(entry.description);
-
-        string title = $"[{keywordName}]";
-
-        // 사전(KeywordDictionary)에 등록된 badgeColor의 알파값이 0으로 저장되어 있으면
-        // 타이틀 텍스트가 완전 투명해져 안 보이는 문제가 있어, 알파를 항상 1로 강제합니다.
-        Color titleColor = entry.badgeColor;
-        titleColor.a = 1f;
-
-        TooltipData data = new TooltipData(title, keywordDesc);
-        data.titleColor = titleColor;
-        CommonTooltipUI.Instance.Show(data);
-    }
-
-    private string ResolveLocalizedString(UnityEngine.Localization.LocalizedString localizedString)
-    {
-        if (localizedString == null || localizedString.IsEmpty) return string.Empty;
-
-        var op = localizedString.GetLocalizedStringAsync();
-        if (op.IsDone) return op.Result;
-
-        var handle = op;
-        handle.WaitForCompletion();
-        return handle.Result;
-    }
-
-    private void OnDisable()
-    {
-        UnbindStrings();
-        _lastHoveredKeywordId = null;
-        if (CommonTooltipUI.Instance != null)
-            CommonTooltipUI.Instance.Hide();
-    }
+    // 툴팁은 설명 글자의 KeywordTooltipController.OnDisable이 자기 것일 때만 닫는다.
+    private void OnDisable() => UnbindStrings();
 }

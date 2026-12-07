@@ -8,22 +8,40 @@ using UnityEngine.UI;
 
 public sealed partial class RoomWorkshopWindow
 {
-    private void OpenComparison()
+    // 분할 보기(비교·출입구 연결 미리보기)의 공통 열기. make는 획을 끝낸 뒤 만든다(연결 미리보기는 Doc을 그린다).
+    // 편집 보기(editView)는 CloseSplit이 되돌린다.
+    private void OpenSplit(System.Func<WorkshopPreview> make)
     {
         EndStroke();
-        var template=catalog.FindRoom(Doc.template);
-        // The saved prefab itself, without the edits in progress.
-        var saved=WorkshopRoom.Create(template);
         comparison?.Dispose();
-        comparison=new WorkshopPreview(template,saved,catalog,true);
-        // The edit view is put back on return; the comparison starts from the whole room on both sides.
+        comparison=make();
         editView=(preview.Center,preview.Zoom);
         preview.ResizeFrame(310,176);
         comparison.ResizeFrame(310,176);
-        CompareOverview();
         preview.HighlightSelection(System.Array.Empty<string>());
         preview.Hover(null,Vector3.zero,false,Color.clear);
         preview.MarkStart(null);
+    }
+    // 분할 보기의 공통 닫기([편집으로]·뒤로가기(Session.cs Back)·연결 미리보기 닫기). 두 화면 중 하나만 바꾼 상태(표시·출입구 표시)도
+    // 지도 기본으로 돌리므로 어느 쪽에서 닫아도 같다.
+    private void CloseSplit()
+    {
+        comparison.Dispose();comparison=null;comparePan=null;compareLeft=compareRight=null;compareZoom=null;
+        preview.ShowOverlay(false);
+        preview.ShowDoorMarkers(true);
+        preview.ResizeFrame(MapWidth,WorkshopPreview.Height);
+        // Back to the scale and spot the author was editing at before the split view.
+        // 전체 보기(zoom 0)는 Overview로 맞춤 배율을 다시 잡은 뒤 끌어 둔 자리까지 되돌린다.
+        if(editView.zoom==0) preview.Overview();
+        preview.Center=editView.center; preview.Zoom=editView.zoom; preview.SetView(); preview.PositionOutlines();
+        RefreshSelection();preview.MarkStart(start);Draw(Page.Map);
+    }
+    private void OpenComparison()
+    {
+        var template=catalog.FindRoom(Doc.template);
+        // The saved prefab itself, without the edits in progress. Both sides start from the whole room.
+        OpenSplit(()=>new WorkshopPreview(template,WorkshopRoom.Create(template),catalog,true));
+        CompareOverview();
         Draw(Page.Compare);
     }
     private void DrawComparison()
@@ -107,16 +125,7 @@ public sealed partial class RoomWorkshopWindow
             zoomReady=Time.unscaledTime+.08f;
         }
     }
-    // [편집으로]와 뒤로가기(Session.cs Back)가 같이 쓴다.
-    private void CloseComparison()
-    {
-        comparison.Dispose();comparison=null;comparePan=null;compareLeft=compareRight=null;compareZoom=null;
-        preview.ResizeFrame(MapWidth,WorkshopPreview.Height);
-        // Back to the scale and spot the author was editing at before the comparison.
-        if(editView.zoom==0) preview.Overview();
-        else { preview.Center=editView.center; preview.Zoom=editView.zoom; preview.SetView(); preview.PositionOutlines(); }
-        RefreshSelection();preview.MarkStart(start);Draw(Page.Map);
-    }
+    private void CloseComparison()=>CloseSplit();
     private void SelectedObject()
     {
         if(selection.Count!=1){Say("지도에서 배치물 하나를 선택하세요.");return;}
@@ -143,7 +152,7 @@ public sealed partial class RoomWorkshopWindow
                 if(ok) value=(float)computed;
                 bool formula=WorkshopMath.IsFormula(field.text);
                 result.text=!ok ? (formula ? "식 입력 중" : "-512 ~ 512") : formula ? "= "+value.ToString("0.###",CultureInfo.InvariantCulture) : "";
-                result.color=ok ? (Color)WorkshopUI.Mint : new Color32(252,203,103,255);
+                result.color=ok ? WorkshopUI.Mint : WorkshopUI.Caution;
                 return ok;
             }
             bool Read(out Vector3 value)
@@ -151,7 +160,7 @@ public sealed partial class RoomWorkshopWindow
                 value=original;
                 bool formula=WorkshopMath.IsFormula(x.text) || WorkshopMath.IsFormula(y.text);
                 help.text=(formula ? "Enter 계산 → 한 번 더 Enter 적용" : "Enter 적용 · 계산식 가능")+" · Tab X↔Y"+(snapMode>0 ? " · "+SnapLabel : "");
-                help.color=formula ? new Color32(252,203,103,255) : WorkshopUI.Paper;
+                help.color=formula ? WorkshopUI.Caution : WorkshopUI.Paper;
                 bool okX=Axis(x,xResult,out float px), okY=Axis(y,yResult,out float py);
                 if(!okX || !okY) return false;
                 value=SnapLocal(new Vector3(px,py,original.z));

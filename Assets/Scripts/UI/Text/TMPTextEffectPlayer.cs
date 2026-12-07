@@ -12,6 +12,8 @@ public class TMPTextEffectPlayer : MonoBehaviour
     private Vector2[] offsets=Array.Empty<Vector2>();
     private readonly List<TextEffectRange> parsed = new();
     private readonly List<Span> spans = new();
+    // 재생 중인 첫 효과의 프리셋. Span은 비공개라 검사에는 프리셋만 연다.
+    internal TextMotionLibrary.Preset PlayingPreset => spans.Count > 0 ? spans[0].preset : null;
     private string authoredMarkup;
     private bool revealComplete;
     private bool ownsPose;
@@ -128,7 +130,7 @@ public class TMPTextEffectPlayer : MonoBehaviour
 
     private void AddSpan(TextEffectRange range, bool cue)
     {
-        var preset = TextMotionLibrary.Instance?.Find(range.preset ?? range.type.ToString());
+        var preset = TextMotionLibrary.Instance?.Find(range.preset);
         if (preset != null)
             spans.Add(new Span { range = range, preset = preset, cue = cue,
                 start = preset.useGameplayTime ? Time.time : Time.unscaledTime });
@@ -242,6 +244,8 @@ public class TMPTextEffectPlayer : MonoBehaviour
             Vector3 delta = native ? grid.LocalOffset(offsets[i]) : (Vector3)offsets[i];
             for(int j=0;j<4;j++) mesh.vertices[ch.vertexIndex+j]+=delta;
         }
+        // 재생기가 VectorUiInlineIcons보다 먼저 붙으면 Awake가 null을 기억한다. 비어 있을 때만 다시 찾는다(할당 없음).
+        if (inlineIcons == null) TryGetComponent(out inlineIcons);
         if (inlineIcons != null)
         {
             // Vector sprites have their own graphic. Keep TMP's textured quad hidden on every upload.

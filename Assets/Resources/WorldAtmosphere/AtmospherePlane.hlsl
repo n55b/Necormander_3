@@ -1,5 +1,6 @@
 #ifndef NECROMANCER_ATMOSPHERE_PLANE
 #define NECROMANCER_ATMOSPHERE_PLANE
+#include "Assets/Shaders/PixelArt/PixelCommon.hlsl"
 TEXTURE2D(_Palette);
 float _WorldDepthStrength;
 struct A { float3 pos:POSITION; };
@@ -12,17 +13,8 @@ V Vert(A a) {
     o.world = world.xy;
     return o;
 }
-float Hash(float2 p) {
-    float3 q = frac(p.xyx * .1031);
-    q += dot(q, q.yzx + 33.33); return frac((q.x+q.y)*q.z);
-}
-float Noise(float2 p) {
-    float2 i=floor(p), f=frac(p); f=f*f*(3-2*f);
-    return lerp(lerp(Hash(i),Hash(i+float2(1,0)),f.x),
-                lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
-}
 half3 Swatch(float col,float row) {
-    return SAMPLE_TEXTURE2D(_Palette,sampler_PointClamp,float2((col+.5)/16,1-(row+.5)/9)).rgb;
+    return SAMPLE_TEXTURE2D(_Palette,sampler_PointClamp,PaletteUV(col,row)).rgb;
 }
 // One glimmer per world-space cell. The same positions survive scrolling, zoom and room blends.
 float Glimmers(float2 pixel, float cellWidth, float t, float salt)

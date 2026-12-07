@@ -32,6 +32,7 @@ public class MapUIManager : MonoBehaviour
 
     private void OnMapTogglePressed(InputAction.CallbackContext context)
     {
+        if (UnityNote.SceneLoader.IsLoading) return;
         ToggleFullMap(!IsMapOpen);
     }
     public void ToggleFullMap(bool isOpen)
@@ -61,6 +62,6 @@ public class MapUIManager : MonoBehaviour
     private void OnMapClosed()
     {
         UIEventBus.NotifyClose("Map");
-        UIBasedMiniMap.Instance?.SetHudVisible(true);
+        if (UIBasedMiniMap.Instance != null) UIBasedMiniMap.Instance.SetHudVisible(true);
     }
 }

@@ -11,15 +11,15 @@ internal sealed partial class WorkshopPreview
     internal static readonly Color32 ExitFrameColor = new(246, 96, 84, 235);
     internal static readonly Color32 ExitGapColor = new(246, 96, 84, 110);
     internal static readonly Color32 ExitLandingColor = new(255, 212, 103, 235);
-    private readonly List<Transform> exitEdges = new();
-    private readonly List<Transform> exitMarks = new();
+    private readonly MarkerPool exitEdges = new("Exit passage frame");
+    private readonly MarkerPool exitMarks = new("Exit passage cell");
     private bool exitsHidden;
 
     private Tilemap PassageGrid => maps[1] != null ? maps[1] : Ground;
 
     private RoomAnchor ExitAnchor(Vector2Int direction, Transform node)
     {
-        var anchor = node.GetComponent<RoomAnchor>() ?? node.gameObject.AddComponent<RoomAnchor>();
+        if (!node.TryGetComponent(out RoomAnchor anchor)) anchor = node.gameObject.AddComponent<RoomAnchor>();
         anchor.direction = direction;
         return anchor;
     }
@@ -57,7 +57,7 @@ internal sealed partial class WorkshopPreview
     // Thin red frame around each passage, translucent red on cells still without floor, a small mark where players land.
     internal void UpdateExitPassages()
     {
-        int edge = 0, mark = 0;
+        exitEdges.Begin(this); exitMarks.Begin(this);
         if (!exitsHidden)
         {
             float pixel = 1f / Density;
@@ -66,7 +66,7 @@ internal sealed partial class WorkshopPreview
                 Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
                 foreach (var cell in exit.cells)
                 {
-                    var (a, b) = CellCorners(cell);
+                    var (a, b) = CellCorners(Ground, cell);
                     lo = Vector3.Min(lo, a); hi = Vector3.Max(hi, b);
                 }
                 float w = hi.x - lo.x, h = hi.y - lo.y;
@@ -76,52 +76,17 @@ internal sealed partial class WorkshopPreview
                 Edge(new Vector3(hi.x - pixel * .5f, (lo.y + hi.y) * .5f), pixel, h);
                 foreach (var cell in exit.missing)
                 {
-                    var (a, b) = CellCorners(cell);
+                    var (a, b) = CellCorners(Ground, cell);
                     Mark((a + b) * .5f, b - a, ExitGapColor, 14965);
                 }
-                var (la, lb) = CellCorners(exit.landing);
+                var (la, lb) = CellCorners(Ground, exit.landing);
                 Mark((la + lb) * .5f, (lb - la) * .4f, ExitLandingColor, 14986);
             }
         }
-        for (int i = edge; i < exitEdges.Count; i++) exitEdges[i].gameObject.SetActive(false);
-        for (int i = mark; i < exitMarks.Count; i++) exitMarks[i].gameObject.SetActive(false);
+        exitEdges.End(); exitMarks.End();
 
-        void Edge(Vector3 center, float width, float height)
-        {
-            if (edge == exitEdges.Count)
-            {
-                var line = AddMarker(stage.transform, ExitFrameColor, 1);
-                line.name = "Exit passage frame";
-                line.GetComponent<SpriteRenderer>().sortingOrder = 14985;
-                exitEdges.Add(line);
-            }
-            var node = exitEdges[edge++];
-            node.gameObject.SetActive(true);
-            node.position = center;
-            node.localScale = new Vector3(Mathf.Abs(width), Mathf.Abs(height), 1);
-        }
-        void Mark(Vector3 center, Vector3 size, Color32 color, int order)
-        {
-            if (mark == exitMarks.Count)
-            {
-                var node = AddMarker(stage.transform, Color.white, 1);
-                node.name = "Exit passage cell";
-                exitMarks.Add(node);
-            }
-            var m = exitMarks[mark++];
-            m.gameObject.SetActive(true);
-            m.position = center;
-            m.localScale = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), 1);
-            var r = m.GetComponent<SpriteRenderer>();
-            r.color = color; r.sortingOrder = order;
-        }
-    }
-
-    private (Vector3 low, Vector3 high) CellCorners(Vector3Int cell)
-    {
-        var a = Ground.CellToWorld(cell);
-        var b = Ground.CellToWorld(cell + new Vector3Int(1, 1, 0));
-        return (Vector3.Min(a, b), Vector3.Max(a, b));
+        void Edge(Vector3 center, float width, float height) => exitEdges.Next(center, width, height, ExitFrameColor, 14985);
+        void Mark(Vector3 center, Vector3 size, Color32 color, int order) => exitMarks.Next(center, size.x, size.y, color, order);
     }
 }
 #endif

@@ -28,7 +28,7 @@ public sealed class FrameEdgeMist : Graphic
         graphic.rectTransform.anchorMax = Vector2.one;
         graphic.rectTransform.offsetMin = graphic.rectTransform.offsetMax = Vector2.zero;
         graphic.veil = new Material(Resources.Load<Shader>("WorldAtmosphere/EdgeMist"));
-        graphic.veil.SetTexture("_Palette",Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+        graphic.veil.SetTexture("_Palette",Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
         graphic.material = graphic.veil;
         return graphic;
     }
@@ -37,7 +37,7 @@ public sealed class FrameEdgeMist : Graphic
     {
         var settings = CameraSettingsSO.Instance;
         if (settings == null || veil == null) return;
-        var preview = LightingPreview.Active;
+        var preview = LightingPreview.Current;
         float opacity = preview?.borderOpacity ?? settings.edgeMistOpacity;
         int nextWidth = opacity > 0 ? Mathf.RoundToInt(preview?.borderWidth ?? settings.edgeMistWidth) : 0;
         if (nextWidth != width) { width = nextWidth; SetVerticesDirty(); }

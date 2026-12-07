@@ -82,8 +82,8 @@ public sealed class ItemProjectile : MonoBehaviour
             var health = buffer[i].collider.GetComponentInParent<CharacterHealth>();
             if (health == null) health = buffer[i].collider.GetComponentInChildren<CharacterHealth>();
             if (health == null || health.IsDead || !struck.Add(health)) continue;
-            health.GetDamage(new DamageInfo(damage, DamageType.Physical, shooter, category: DamageCategory.Item,
-                isRanged: true, hitFrom: at - direction * 2f));
+            health.TakeDamage(new DamageInfo(damage, DamageType.Physical, shooter, category: DamageCategory.Item,
+                hitFrom: at - direction * 2f));
             PolishFeedback.Play(FeedbackCue.PierceHit, buffer[i].point, direction);
             if (!pierce) { Destroy(gameObject); return false; }
         }

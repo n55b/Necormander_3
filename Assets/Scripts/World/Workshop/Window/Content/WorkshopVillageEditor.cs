@@ -28,17 +28,25 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
         actors = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<NPCBase>(true))
             .Where(npc => npc.WorkshopActor != null && !string.IsNullOrEmpty(npc.WorkshopId))
             .OrderByDescending(npc => npc.WorkshopActor.gameObject.activeSelf).ThenBy(npc => npc.WorkshopId,StringComparer.Ordinal).ToArray();
+        var unique = new List<NPCBase>(actors.Length);
         foreach (var npc in actors)
         {
+            // ID가 겹치면 그 NPC만 빼고 알린다. 예외로 끝나면 마을 편집 버튼과 마을 조명이 말없이 사라진다.
+            if (!originals.TryAdd(npc.WorkshopId,npc.WorkshopActor.position))
+            {
+                Debug.LogWarning($"[마을 편집] NPC ID '{npc.WorkshopId}'가 겹쳐 '{npc.displayName}'을(를) 편집 목록에서 뺍니다.", npc);
+                continue;
+            }
             originallyVisible.Add(npc.WorkshopId,npc.WorkshopActor.gameObject.activeSelf);
-            originals.Add(npc.WorkshopId,npc.WorkshopActor.position);
+            unique.Add(npc);
             var saved = doc.actors.Find(actor => actor.id == npc.WorkshopId);
             if (saved == null) continue;
             npc.WorkshopActor.gameObject.SetActive(!saved.hidden);
             Position(npc,saved.position);
             npc.WorkshopGreeting = saved.greeting;
         }
-        LightingPreview.Active = doc.useLighting ? doc.lighting : null;
+        actors = unique.ToArray();
+        LightingPreview.Base = doc.useLighting ? doc.lighting : null;   // 저장된 마을 조명은 기본 모습이다. 시험이 끝나면 WorkshopTrial이 되돌린다
         WorkshopReturn.Block((RectTransform)WorkshopUI.Button(canvas.transform,"마을 편집",8,4,84,19,Toggle).transform);   // 패널은 열면 입력을 막으므로 토글만 등록한다
     }
 
@@ -54,7 +62,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
         var player = GameManager.Instance?.PLAYERCONTROLLER;
         if (player == null || player.IsInputBlocked || UnityNote.SceneLoader.IsLoading ||
             DialogueUI.Instance != null && DialogueUI.Instance.IsPlaying) return;
-        player.SetInputBlocked(true);
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Workshop);
         heldInput = true;
         Draw();
     }
@@ -70,7 +78,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
             WorkshopUI.Button(panel,"이전 NPC",8,32,65,20,()=>Select(-1));
             WorkshopUI.Button(panel,"다음 NPC",156,32,65,20,()=>Select(1));
             WorkshopUI.Label(panel,(index+1)+" / "+actors.Length,91,32,65,20);
-            string actorName = string.IsNullOrWhiteSpace(Selected.name) ? Selected.WorkshopActor.name : Selected.name;
+            string actorName = string.IsNullOrWhiteSpace(Selected.displayName) ? Selected.WorkshopActor.name : Selected.displayName;
             WorkshopUI.Label(panel,actorName,8,59,96,19,12);
             coordinates = WorkshopUI.Label(panel,"",106,59,115,19);
             UpdateCoordinates();
@@ -85,10 +93,11 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
                 Selected.WorkshopActor.gameObject.SetActive(!Selected.WorkshopActor.gameObject.activeSelf);
                 Draw();
             });
-            var field = WorkshopUI.Box(panel,"NPC 인사말",8,132,213,54,WorkshopUI.ButtonColor);
+            // 상자를 10px 줄여 그 아래 y176에 글꼴 경고 줄을 둔다(배포판은 인사말을 정적 비트맵 글꼴로 그린다, D1-047). [대사 미리보기]는 y190.
+            var field = WorkshopUI.Box(panel,"NPC 인사말",8,132,213,44,WorkshopUI.ButtonColor);
             greeting=field.gameObject.AddComponent<TMP_InputField>();
             greeting.textViewport=field.rectTransform;
-            var body=WorkshopUI.Label(field.transform,"",4,1,204,51,10);
+            var body=WorkshopUI.Label(field.transform,"",4,1,204,41,10);
             body.GetComponent<PixelText>().UseFaceResolver(WorkshopTrial.Library.FontForInput);
             body.alignment=TextAlignmentOptions.TopLeft;
             body.textWrappingMode=TextWrappingModes.Normal;
@@ -97,6 +106,8 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
             greeting.SetTextWithoutNotify(Selected.WorkshopGreeting ?? "");
             WorkshopUI.StyleInput(greeting);
             greeting.onValueChanged.AddListener(value=>Selected.WorkshopGreeting=value);
+            var glyphs=WorkshopUI.GlyphLine(panel,8,176,213,()=>greeting.text);
+            greeting.onValueChanged.AddListener(_=>glyphs());
             WorkshopUI.Button(panel,"대사 미리보기",8,190,213,19,()=>{
                 if (string.IsNullOrWhiteSpace(Selected.WorkshopGreeting)) { status.text="인사말을 입력하세요."; return; }
                 if (DialogueUI.Instance==null) { status.text="대화창이 준비되지 않았습니다."; return; }
@@ -124,9 +135,13 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
                 doc.actors.Add(new WorkshopVillage.Actor { id=npc.WorkshopId,position=point,greeting=npc.WorkshopGreeting,
                     hidden=!npc.WorkshopActor.gameObject.activeSelf });
             }
-            doc.lighting=LightingPreview.Active;
+            // 조정이 없으면 지금 기본 모습을 그대로 다시 저장한다. 복사본이어야 F8 초안을 계속 고쳐도 저장한 기본 모습(Base)이 같이 바뀌지 않는다.
+            doc.lighting=LightingPreview.Current?.Copy();
             doc.useLighting=doc.lighting!=null;
-            doc.Save(); status.text="마을 설정을 저장했습니다.";
+            doc.Save();
+            // 저장한 조명이 새 기본 모습이다. 조정을 지워야 상태가 '조정 중'에 남지 않고 F7·F8 복원이 이 값으로 돌아온다.
+            LightingPreview.Base=doc.lighting; LightingPreview.Active=null;
+            status.text="마을 설정을 저장했습니다.";
         }
         catch (Exception ex) { status.text=ex.Message; }
     }
@@ -167,7 +182,7 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
     {
         placing=false;
         if (panel!=null) { panel.gameObject.SetActive(false); Destroy(panel.gameObject); panel=null; }
-        if (heldInput) GameManager.Instance?.PLAYERCONTROLLER?.SetInputBlocked(false);
+        if (heldInput) GameManager.Instance?.PLAYERCONTROLLER?.SetInputBlocked(false, PlayerController.InputBlockOwner.Workshop);
         heldInput=false;
     }
 

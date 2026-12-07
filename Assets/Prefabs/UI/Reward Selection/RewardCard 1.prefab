@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 2794587285492520540}
   - component: {fileID: 4083090275353681722}
   - component: {fileID: 8000000000000000000}
+  - component: {fileID: 5281946370158243719}
   m_Layer: 5
   m_Name: Description
   m_TagString: Untagged
@@ -61,7 +62,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
+  m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
@@ -167,6 +168,20 @@ MonoBehaviour:
   logicalSize: 12
   emphasis: 0
   fit: 0
+--- !u!114 &5281946370158243719
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 466396582849977344}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b649a50146221642a9ef55abe2ea9db, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  dictionary: {fileID: 11400000, guid: b7b974fe952173c4bbbadf26da8ffa6b, type: 2}
+  uiCamera: {fileID: 0}
 --- !u!1 &990232766392860361
 GameObject:
   m_ObjectHideFlags: 0

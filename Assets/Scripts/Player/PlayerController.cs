@@ -23,7 +23,7 @@ public partial class PlayerController : MonoBehaviour
 
     [Header("무적 (i-Frame) 설정")]
     [SerializeField] private float invincibilityDuration = 1.0f;
-    [SerializeField] private float invincibilityBlinkInterval = 0.1f;
+    [SerializeField, Min(0.01f)] private float invincibilityBlinkInterval = 0.1f;
 
     [Header("플레이어 상태")]
     [SerializeField] PlayerStates P_State = PlayerStates.Idle;
@@ -33,15 +33,6 @@ public partial class PlayerController : MonoBehaviour
     // 상태에 따른 Action 이벤트
     public event Action OnEnterIdle;
     public event Action OnEnterBattle;
-
-    // 비전투 상태 추적
-    private float lastCombatTime = 0f;
-    public bool IsOutOfCombat => (Time.time - lastCombatTime) > 5.0f;
-
-    public void RecordCombatAction()
-    {
-        lastCombatTime = Time.time;
-    }
 
     [Header("상호작용 설정")]
     [SerializeField] private float interactRange = 1.5f;
@@ -60,10 +51,12 @@ public partial class PlayerController : MonoBehaviour
     [SerializeField] Animator BodyAnimator;
     [SerializeField] private VisualSquashStretch visualSquash;
     public void PlayVisualPulse(string pulseName) => visualSquash?.Play(pulseName);
-    [SerializeField] PlayerAnimationState currentAnimState;
 
-    private bool _inputBlocked = false; // 맵 생성 중 입력 차단용
-    public bool IsInputBlocked => _inputBlocked;
+    /// <summary>입력을 막는 쪽. 각 소유자는 SetInputBlocked 로 자기 비트만 켜고 끈다.</summary>
+    [Flags]
+    public enum InputBlockOwner { Spawn = 1, SceneLoad = 2, Door = 4, Dialogue = 8, Workshop = 16, MapTeleport = 32 }
+    private InputBlockOwner _inputBlockOwners;
+    public bool IsInputBlocked => _inputBlockOwners != 0;
 
     /// <summary>시간 정지와 모달 창의 입력 차단 상태. 정보 오버레이는 포인터 입력에서 별도로 처리한다.</summary>
     public static bool IsGameplayPaused =>
@@ -73,12 +66,10 @@ public partial class PlayerController : MonoBehaviour
     /// <summary>기절·빙결·경직으로 행동이 차단된 상태.</summary>
     public bool IsCCed => stat != null && stat.Status != null && stat.Status.IsActionBlocked;
 
-    /// <summary>
-    /// 애니메이션 캐싱 변수
-    /// </summary>
-    public IdleState idleState;
-    public WalkState walkState;
-
+    // 걷기/대기 자동 전환 캐시. null이면 다음 SetWalkingAnim이 반드시 재생한다(공격·대쉬가 PlayAllAnim으로 직접 덮은 뒤).
+    // 런타임 캐시라 직렬화하지 않는다.
+    private bool? _walking;
+    internal bool? WalkingAnim => _walking;
 
     private Coroutine _animStateLockTimeoutCoroutine; // safety net so canChangeState never gets stuck false forever
     public bool canChangeState = true;
@@ -100,22 +91,11 @@ public partial class PlayerController : MonoBehaviour
     [Range(0f, .3f), SerializeField] private float cornerSlideDistance = .2f;
     private PlayerLocomotion _locomotion;
 
-    [Header("구르기(대쉬) 설정")]
-    [SerializeField] private float dashSpeed = 15f;
-    [SerializeField] private float dashDuration = 0.2f;
-    [SerializeField] private float dashCooldown = 1.0f;
-    [Tooltip("대시 이동 그래프(두 대시 경로 공용). X=시간 0~1, Y=거리 0~1. 직선은 등속. " +
+    // 대쉬 속도·시간·충전은 MeleeDodgeController가 가진다. 옛 1스택 대쉬 수치는 Legacy/Runtime/Player/PlayerController.OldDash.cs.txt.
+    [Header("대쉬 이동 그래프")]
+    [Tooltip("대시 이동 그래프. X=시간 0~1, Y=거리 0~1. 직선은 등속. " +
              "거리·전체 시간·벽 검사는 유지하고 가속/감속만 바꾼다. 내려가는 구간은 대기 처리하여 역주행을 막는다.")]
     [SerializeField] private AnimationCurve dashMovementCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
-    private bool _isDashing = false;
-    private float _dashTimeLeft;
-    private Vector2 _dashStartPosition;
-    private float _dashTravelDuration;
-    private float _dashElapsed;
-    private float _dashProgress;
-    private Vector2 _dashEndPosition;
-    private float _lastDashTime;
-    private Vector2 _dashDir;
     private int _originalLayer;
     private int _dashLayer;
 
@@ -130,18 +110,8 @@ public partial class PlayerController : MonoBehaviour
     private float _attackDashSpeedVal;
     private float _attackDashProgress;
 
-    public bool IsDashing => _isDashing || (_dodgeController != null && _dodgeController.IsDashing);
-
-    /// <summary>대쉬 쿨감을 먹인 최종 쿨타임(초). 대쉬 쿨감은 스킬 쿨감과 별개 스탯이다.</summary>
-    public float DashCooldown => stat != null ? stat.ApplyDashCooldown(dashCooldown) : dashCooldown;
-    public float DashCooldownProgress
-    {
-        get
-        {
-            float cd = DashCooldown;
-            return cd > 0f ? Mathf.Clamp01((Time.time - _lastDashTime) / cd) : 1f;
-        }
-    }
+    // 대쉬가 없는 플레이어(검사 픽스처)는 대쉬하지 않는다. RequireComponent 대신 이 null 가드가 계약이다(X18 D4).
+    public bool IsDashing => _dodgeController != null && _dodgeController.IsDashing;
 
     private Rigidbody2D _rb;
     private MeleeDodgeController _dodgeController;
@@ -174,20 +144,8 @@ public partial class PlayerController : MonoBehaviour
             stat.Setup();
         }
 
-        CachingAnim();
-        currentAnimState = null;
         // 애니메이션 기본으로 설정
-        TransitionToState(idleState);
-    }
-
-
-
-    // 애니메이션 캐싱
-    private void CachingAnim()
-    {
-        idleState = new IdleState(this);
-        walkState = new WalkState(this);
-
+        SetWalkingAnim(false);
     }
 
     private void Start()
@@ -198,6 +156,7 @@ public partial class PlayerController : MonoBehaviour
             if (stat.Health != null)
             {
                 stat.Health.OnDamageTaken += HandleDamageTaken;
+                stat.Health.OnDeath += HandleDeath;
             }
         }
     }
@@ -209,6 +168,7 @@ public partial class PlayerController : MonoBehaviour
         if (stat != null && stat.Health != null)
         {
             stat.Health.OnDamageTaken -= HandleDamageTaken;
+            stat.Health.OnDeath -= HandleDeath;
         }
     }
 
@@ -217,8 +177,6 @@ public partial class PlayerController : MonoBehaviour
 
     private void HandleDamageTaken(float damage)
     {
-        if (damage > 0) RecordCombatAction(); // 피격 시 전투 상태 갱신
-
         // 데미지를 받았을 때 1초 무적 & 깜빡임 처리
         if (damage > 0)
         {
@@ -228,52 +186,65 @@ public partial class PlayerController : MonoBehaviour
         }
     }
 
+    // 사망 색은 CharacterVisualFeedback.PlayDeathVisual 이 몸통(HitBody)에 칠하므로 몸통 알파는 되돌리지 않는다.
+    private void HandleDeath()
+    {
+        if (_invincibilityCoroutine != null) EndInvincibility(stat.Health.HitBody);
+        // 죽은 몸이 남은 대쉬를 미끄러지지 않게 그 자리에서 끝낸다(무적·대쉬 레이어도 회수).
+        if (_dodgeController != null) _dodgeController.CancelDash();
+    }
+
+    /// <summary>진행 중인 플레이어 평타만 끊는다. 이미 나간 소환수 행동은 남는다. 대쉬·피격·스킬·교대가 부른다.</summary>
+    internal void InterruptAttack()
+    {
+        if (_melee != null && _melee.IsAttacking) _melee.CancelPlayerAttack();
+    }
+
     private System.Collections.IEnumerator InvincibilitySequence()
     {
         if (stat == null || stat.Health == null) yield break;
 
-        stat.Health.Invincible = true;
+        stat.Health.AddInvulnerable(this);
 
         GetComponentsInChildren(false, _invincibilityRenderers);
-        var srs = _invincibilityRenderers;
-        float elapsed = 0f;
-        float duration = invincibilityDuration;
-        float blinkInterval = invincibilityBlinkInterval;
+        float end = Time.time + invincibilityDuration;
         bool isVisible = true;
-        var wait = new WaitForSeconds(blinkInterval);
+        var wait = new WaitForSeconds(invincibilityBlinkInterval);
 
-        while (elapsed < duration)
+        while (Time.time < end)
         {
-            elapsed += blinkInterval;
             isVisible = !isVisible;
-
-            foreach (var sr in srs)
-            {
-                if (sr == null) continue;
-                Color c = sr.color;
-                c.a = isVisible ? 1.0f : 0.2f;
-                sr.color = c;
-            }
+            SetBlinkAlpha(isVisible ? 1.0f : 0.2f);
             yield return wait;
         }
 
-        foreach (var sr in srs)
-        {
-            if (sr == null) continue;
-            Color finalC = sr.color;
-            finalC.a = 1.0f;
-            sr.color = finalC;
-        }
-
-        stat.Health.Invincible = false;
         _invincibilityCoroutine = null;
+        EndInvincibility();
+    }
+
+    private void EndInvincibility(SpriteRenderer keepAlpha = null)
+    {
+        if (_invincibilityCoroutine != null) { StopCoroutine(_invincibilityCoroutine); _invincibilityCoroutine = null; }
+        SetBlinkAlpha(1.0f, keepAlpha);
+        if (stat != null && stat.Health != null) stat.Health.RemoveInvulnerable(this);
+    }
+
+    private void SetBlinkAlpha(float alpha, SpriteRenderer skip = null)
+    {
+        foreach (var sr in _invincibilityRenderers)
+        {
+            if (sr == null || sr == skip) continue;
+            Color c = sr.color;
+            c.a = alpha;
+            sr.color = c;
+        }
     }
 
     private void Update()
     {
         if (stat != null && stat.Health != null && stat.Health.IsDead) { visualSquash?.ResetVisual(); StopLocomotion(); return; }
 
-        if (_inputBlocked) return;
+        if (IsInputBlocked) return;
 
         // 입력 보간만 비운다. 넉백/대시가 소유한 물리 속도를 렌더 Update에서 덮어쓰지 않는다.
         if (IsGameplayPaused || IsCCed) StopLocomotion(false);
@@ -319,9 +290,10 @@ public partial class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// 현재 이동 속도와 캐릭터의 기본 이동 속도를 비교하여 애니메이션 재생 속도를 동적으로 업데이트합니다.
+    /// 몸 Animator의 재생 배속을 직접 정한다. 공격(공속 배속)·대쉬(1배속)·공격 취소(1배속)가 부른다.
+    /// 걷기 배속 캐시(_lastAnimSpeed)도 같이 바꿔, 걷기로 돌아올 때 UpdateWalkAnimSpeed가 다시 맞춘다.
     /// </summary>
-    /// <param name="currentSpeed">현재 실제 캐릭터 이동 속도</param>
+    /// <param name="speed">Animator.speed에 넣을 배속</param>
     public void SetAttackAnimSpeed(float speed)
     {
         _lastAnimSpeed = speed;
@@ -341,26 +313,17 @@ public partial class PlayerController : MonoBehaviour
 
     /// <summary>
     /// 외부(예: MeleeDodgeController 등)에서 PlayAllAnim으로 애니메이션을 직접 강제 재생했을 때 호출합니다.
-    /// 현재 애니메이션 상태 캐시를 해제하여, 다음 TransitionToState 호출이 정상적으로 적용되도록 합니다.
+    /// 걷기/대기 캐시를 비워 다음 SetWalkingAnim 호출이 같은 값이어도 다시 재생하게 합니다.
     /// </summary>
-    public void ResetAnimStateCache()
+    public void ResetAnimStateCache() => _walking = null;
+
+    /// <summary>걷기(true)·대기(false) 모션으로 바꾼다. 캐시와 같으면 다시 재생하지 않는다. 걷기 클립이 없으면 Idle을 재생한다.</summary>
+    internal void SetWalkingAnim(bool walking)
     {
-        currentAnimState = null;
-    }
-
-    /// <summary>
-    /// 새로운 애니메이션 상태(State)로 전환합니다. 기존 상태의 Exit()와 새 상태의 Enter()를 처리합니다.
-    /// </summary>
-    /// <param name="newState">전환할 새로운 애니메이션 상태</param>
-    public void TransitionToState(PlayerAnimationState newState)
-    {
-        if (currentAnimState == newState) return;
-
-        currentAnimState?.Exit();
-
-        currentAnimState = newState;
-
-        currentAnimState.Enter();
+        if (_walking == walking) return;
+        _walking = walking;
+        if (walking) PlayAllAnim("Walk", "Idle");
+        else PlayAllAnim("Idle");
     }
 
     /// <summary>
@@ -368,8 +331,7 @@ public partial class PlayerController : MonoBehaviour
     /// </summary>
     public void CanChangeAnimState()
     {
-        var melee = GetComponent<MeleeCombatController>();
-        if (melee != null && !melee.TryFinishAttackAnimation()) return;
+        if (_melee != null && !_melee.TryFinishAttackAnimation()) return;
         canChangeState = true;
 
         if (_animStateLockTimeoutCoroutine != null)

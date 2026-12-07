@@ -22,12 +22,14 @@ public class GameOverManager : Singleton<GameOverManager>
     }
 
     /// <summary>
-    /// 던전 마지막 층(3층) 보스를 클리어했을 때 호출됩니다.
-    /// 기존 GameOverUI(gameOverPanel)를 그대로 재사용하되, 자식 Text (TMP)의 문구만
-    /// "GameClear!"로 바꿔서 띄웁니다.
+    /// 최종 보스(MapGenerationDataSO.floorBosses의 가장 높은 층)를 잡았을 때 BossRoomEvent가 호출한다.
+    /// 사망처럼 런을 끝낸다: 체크포인트를 지우고 시간을 멈춘다. 패널은 GameOverUI를 재사용하고 문구만 바꾼다.
     /// </summary>
     public void TriggerGameClear()
     {
+        if (WorkshopTrial.Active && WorkshopTrial.Open()) return;
+        SaveSystem.DeleteSave(); // 남기면 재시작·이어하기가 클리어한 런의 장비와 보스 층을 다시 연다.
+        HitStopManager.SetPaused(true, HitStopManager.PauseOwner.GameOver);
         ClearCombatWarnings();
         if (gameOverPanel != null)
         {
@@ -59,7 +61,8 @@ public class GameOverManager : Singleton<GameOverManager>
     public void RestartGame()
     {
         HitStopManager.SetPaused(false, HitStopManager.PauseOwner.GameOver); // 게임 시간 재개
-        UnityNote.SceneLoader.Load("VillageScene");
+        // 튜토리얼에서 죽었으면 튜토리얼을 다시 연다. 마을로 가면 남은 IsRunning 때문에 던전 입구가 0층 저장을 거부한다.
+        UnityNote.SceneLoader.Load(TutorialFlow.IsRunning ? SceneManager.GetActiveScene().name : "VillageScene");
     }
 
     public void GoToMainMenu()

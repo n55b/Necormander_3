@@ -23,53 +23,48 @@ public static class RoomConnectivity
         return anchorA != null && anchorB != null;
     }
 
-    public static Dictionary<RoomInstance, List<RoomInstance>> PreviewDoorGraph(IReadOnlyList<RoomInstance> rooms)
+    /// <summary>배치 계획의 문 짝짓기. 두 방이 맞닿고 서로 마주 보는 문 방향을 가졌을 때만 문 하나가 된다.
+    /// 생성(DungeonLayoutPlanner)과 검사(RoomTilemapCheck)가 같은 규칙을 쓴다.</summary>
+    internal static List<DungeonLayout.Door> PairDoors(IReadOnlyList<DungeonLayout.Room> rooms)
     {
-        var graph = new Dictionary<RoomInstance, List<RoomInstance>>();
-        foreach (var room in rooms)
-            if (room != null) graph[room] = new List<RoomInstance>();
-
+        var doors = new List<DungeonLayout.Door>();
         for (int i = 0; i < rooms.Count; i++)
         {
             for (int j = i + 1; j < rooms.Count; j++)
             {
-                if (!TryGetFacingAnchors(rooms[i], rooms[j], requireUnused: false, out _, out _)) continue;
-                graph[rooms[i]].Add(rooms[j]);
-                graph[rooms[j]].Add(rooms[i]);
+                var direction = rooms[j].Cell - rooms[i].Cell;
+                if (IsCardinal(direction) && rooms[i].Doors.Contains(direction) &&
+                    rooms[j].Doors.Contains(-direction))
+                    doors.Add(new DungeonLayout.Door(i, j));
             }
         }
-        return graph;
+        return doors;
     }
 
-    public static bool HasRequiredAccess(IReadOnlyList<RoomInstance> rooms,
-        IReadOnlyDictionary<RoomInstance, List<RoomInstance>> graph, bool requiresBoss)
+    /// <summary>0번(스폰) 방에서 문을 따라 모든 방에 닿는지. stopAtEncounters면 엘리트·보스 방에는 닿되
+    /// 그 너머로는 지나가지 않는다(일반·보스 층). 튜토리얼·엘리트 아레나는 끊지 않는다.</summary>
+    internal static bool HasAccess(IReadOnlyList<DungeonLayout.Room> rooms, IReadOnlyList<DungeonLayout.Door> doors,
+        bool stopAtEncounters)
     {
-        var spawn = rooms.FirstOrDefault(room => room != null && room.roomType == RoomType.Spawn);
-        if (spawn == null) return false;
-
-        var visited = new HashSet<RoomInstance> { spawn };
-        var queue = new Queue<RoomInstance>();
-        queue.Enqueue(spawn);
+        var neighbors = rooms.Select(_ => new List<int>()).ToArray();
+        foreach (var door in doors)
+        {
+            neighbors[door.From].Add(door.To);
+            neighbors[door.To].Add(door.From);
+        }
+        var visited = new HashSet<int> { 0 };
+        var queue = new Queue<int>();
+        queue.Enqueue(0);
         while (queue.Count > 0)
         {
-            if (!graph.TryGetValue(queue.Dequeue(), out var neighbors)) continue;
-            foreach (var neighbor in neighbors)
-            {
-                if (neighbor == null || !visited.Add(neighbor)) continue;
-                // Elite and boss rooms can be reached. Required routes cannot pass through them.
-                if (IsTerminalEncounter(neighbor.roomType)) continue;
-                queue.Enqueue(neighbor);
-            }
+            int index = queue.Dequeue();
+            if (stopAtEncounters && IsTerminalEncounter(rooms[index].Type)) continue;
+            foreach (int next in neighbors[index])
+                if (visited.Add(next)) queue.Enqueue(next);
         }
-
-        int bossCount = 0;
-        foreach (var room in rooms)
-        {
-            if (room == null) continue;
-            if (room.roomType == RoomType.Boss) bossCount++;
-            if ((requiresBoss || room.roomType is RoomType.Shop or RoomType.EnhanceShop or RoomType.Reward) &&
-                !visited.Contains(room)) return false;
-        }
-        return !requiresBoss || bossCount == 1;
+        return visited.Count == rooms.Count;
     }
+
+    /// <summary>들어가면 전투가 걸리는 방(중앙 전투 트리거를 다는 방). 나머지(생성·상점·강화 상점·보상)는 입장 즉시 이벤트를 연다.</summary>
+    internal static bool IsCombat(RoomType type) => type is RoomType.Normal or RoomType.Elite or RoomType.Boss or RoomType.Augment;
 }

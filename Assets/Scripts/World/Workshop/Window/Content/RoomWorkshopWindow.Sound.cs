@@ -104,8 +104,7 @@ public sealed partial class RoomWorkshopWindow
         s.rows ??= GroupRows(s);
         SearchBox("소리 검색",s.search,372,33,190,18,v=>{ s.search=v; s.listPage=0; s.rows=null; Draw(page); },"소리·음원 이름",s.rows.Count);
         var d=s.draft;
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"소리/고정");
+        PinButton(d.entry.Document,"소리/고정");
         DrawGroupList(s);
         bool objects=s.view==ObjectView;
         if(objects)
@@ -133,16 +132,19 @@ public sealed partial class RoomWorkshopWindow
         if(ProjectStructure.IsRemoved(d.files)) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"프로필 복원"),"복원  ·  삭제 표시를 걷습니다");
         else HintOn(Btn("삭제",84,ActionsY,60,22,()=>DeleteProfile(d),false,"프로필 삭제"),"삭제  ·  새 프로필만 · 저장하면 소환수 선택지와 목록에서 빠집니다");
     }
-    // 상세 맨 위: 오브젝트 보기는 삭제 안내·(새 프로필) 이름 칸·'쓰는 소환수', 플레이어 보기의 구르기 묶음은 연출 소리가 대신하는지.
+    // 상세 맨 위: 오브젝트 보기는 삭제 안내·(새 프로필) 이름 칸·'쓰는 소환수', 플레이어 보기의 공격 묶음은 적중음이 있는 곳, 구르기 묶음은 연출 소리가 대신하는지.
     private int SoundNote(RectTransform detail,int y,Group g)
     {
         var d=sound.draft;
         if(d.entry.source is EntitySoundProfile profile)
         {
             y=RemovedBlock(detail,y,d);
-            if(IsItemVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
+            if(IsVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
+            if(IsTrapProfile(d)) return Note(detail,y,"함정 프리팹("+profile.name+")이 씁니다 · 함정 코드가 소리 이름으로 부르므로 이름과 소리 삭제는 Unity에서 코드와 함께 바꿉니다");
             return ProfileUsersRow(detail,y,profile);
         }
+        if(d.entry.source is PlayerAttackSoundData && g.paths.Contains("attackClips"))
+            return Note(detail,y,"적을 맞힌 소리는 게임 행동 › 79 타격음 층 분리에 있습니다(적중마다 한 겹, 소환수는 자기 적중음)");
         if(d.entry.source is PlayerAttackSoundData && g.paths.Contains("dodgeClips"))
         {
             var dash=PolishFeedback.Catalog!=null ? PolishFeedback.Catalog.Find(FeedbackCue.DashStart) : null;
@@ -208,12 +210,15 @@ public sealed partial class RoomWorkshopWindow
             WorkshopAudition.Play(group);
         }),false,prefix+"/테스트"),"▶ 테스트  ·  지금 초안 값(파일·볼륨·음높이)으로 미리 듣습니다(게임 볼륨과 무관)");
         WorkshopUI.Button(card,"■",entry ? 182 : 240,2,18,16,WorkshopAudition.Stop,false,prefix+"/정지");
+        // 함정 프로필의 소리는 함정 코드가 이름 상수로 부른다(EntitySoundSet.PlayNamed). 이름 바꾸기·카드 삭제는 그 소리를 조용히 끄므로 여기서 막는다.
+        // DATA는 플레이 시작에야 SO에 들어가 편집 모드 검사(FeedbackSetup.Validate)가 보지 못한다 — 막는 곳은 이 화면 하나다.
+        bool trapCall=entry && IsTrapProfile(d);
         if(element!=null && d.entry.source is EntitySoundProfile profile)
         {
             void Structure(Action<Dictionary<string,string>,JObject> change)=>Safe(()=>{ DraftStore.Edit(d,change); Draw(page); });
             WorkshopUI.Button(card,"▲",244,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,profile,"sounds",element,-1)),false,"소리/"+element+"/위").interactable=index>0;
             WorkshopUI.Button(card,"▼",262,2,16,16,()=>Structure((f,_)=>ProjectStructure.MoveElement(f,profile,"sounds",element,1)),false,"소리/"+element+"/아래").interactable=index<count-1;
-            WorkshopUI.Button(card,"×",280,2,16,16,()=>Structure((f,v)=>ProjectStructure.RemoveElement(f,v,profile,"sounds",element)),false,"소리/"+element+"/삭제");
+            WorkshopUI.Button(card,"×",280,2,16,16,()=>Structure((f,v)=>ProjectStructure.RemoveElement(f,v,profile,"sounds",element)),false,"소리/"+element+"/삭제").interactable=!trapCall;
         }
         var why=WorkshopUI.Label(card,"",4,20,288,12,8); why.name=prefix+"/이유"; why.overflowMode=TextOverflowModes.Truncate;
         void Why()
@@ -225,7 +230,17 @@ public sealed partial class RoomWorkshopWindow
         Why(); refreshers.Add(Why);
         y+=34;
         foreach(string leaf in (entry ? EntryLeaves : Array.Empty<string>()).Concat(GroupLeaves))
-            if(d.byPath.TryGetValue(prefix+"/"+leaf,out var f)) y=FieldRow(detail,y,d,f.path,label:Leaf(f));
+        {
+            if(!d.byPath.TryGetValue(prefix+"/"+leaf,out var f)) continue;
+            if(trapCall && leaf=="name")
+            {
+                WorkshopUI.Label(detail,Leaf(f),0,y,118,22,10);
+                WorkshopUI.Label(detail,d.Value(f),120,y,116,22,10).overflowMode=TextOverflowModes.Truncate;
+                WorkshopUI.Label(detail,"함정 코드",238,y,58,22,8);
+                y+=24; continue;
+            }
+            y=FieldRow(detail,y,d,f.path,label:Leaf(f));
+        }
         card.sizeDelta=new Vector2(DetailW-6,y-top+2);
         return y+6;
     }
@@ -263,7 +278,7 @@ public sealed partial class RoomWorkshopWindow
         string V(string path)=>d.byPath.TryGetValue(path,out var f) ? d.Value(f) : null;
         if(d.entry.source is UISoundSettings && !On(V("soundEnabled"))) return "UI 소리 전체가 꺼져 있습니다";
         if(d.entry.source is FeedbackCatalog && (!On(V("enabled")) || !On(V(EffectKey(prefix)+"/enabled")))) return "연출이 꺼져 있어 소리도 나지 않습니다";
-        if(PlayerPrefs.GetFloat("SFX_Volume",SoundManager.DefaultVolume)<=0) return "옵션 효과음 볼륨이 0입니다";
+        if(PlayerPrefs.GetFloat(SoundManager.SfxVolumeKey,SoundManager.DefaultVolume)<=0) return "옵션 효과음 볼륨이 0입니다";
         return null;
     }
     private static string EffectKey(string path){ var p=path.Split('/'); return p.Length>1 ? p[0]+"/"+p[1] : path; }
@@ -277,7 +292,7 @@ public sealed partial class RoomWorkshopWindow
         string V(string leaf)=>d.byPath.TryGetValue(prefix+"/"+leaf,out var f) ? d.Value(f) : null;
         if(EmptyWindow(d,prefix)) return "비어 있어 기본 "+(prefix.EndsWith("/open",StringComparison.Ordinal) ? "열림" : "닫힘")+" 소리가 납니다";
         string trigger=V("trigger");
-        if(trigger==nameof(SoundTrigger.Manual)) return "애니메이션 이벤트 PlaySound(\""+V("name")+"\")이 있어야 납니다";
+        if(trigger==nameof(SoundTrigger.Manual)) return IsTrapProfile(d) ? "함정 코드가 이 이름(\""+V("name")+"\")으로 부릅니다" : "애니메이션 이벤트 PlaySound(\""+V("name")+"\")이 있어야 납니다";
         if(trigger is nameof(SoundTrigger.OnAttackHit) or nameof(SoundTrigger.OnAttackEnd) && V("animationState") is {Length:>0} state) return "'"+state+"' 상태에서만 납니다";
         if(Number(V("audibleRange"))>0) return "플레이어에서 "+WorkshopUI.Shown(Number(V("audibleRange")))+" 유닛 밖은 들리지 않습니다";
         if(d.entry.source is UISoundSettings) return "로딩이 끝나기 전에는 나지 않습니다";
@@ -320,6 +335,11 @@ public sealed partial class RoomWorkshopWindow
             PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
         }
     }
+    // 함정 프로필: 원본 이름 = 함정 프리팹 이름. 직접 호출 소리를 애니메이션 이벤트가 아니라 함정 코드(TrapArrow 등의 이름 상수)가 부른다.
+    // 제작실은 이 프로필의 소리 이름 칸과 소리 카드 [×]를 막는다(SoundCard). 원본 .asset의 프리팹 연결과 이름은 FeedbackSetup.Validate(Baseline·World)가 본다.
+    // 이름 목록은 FeedbackSetup.ValidateSound의 함정 표와 같다 — 함정을 더하면 둘 다 고친다. 복사본은 함정이 쓰지 않아 보통 프로필로 보인다.
+    private static bool IsTrapProfile(DraftStore.Draft d)=>d.entry.source is EntitySoundProfile p && !IsVariant(d.entry) &&
+        p.name is nameof(TrapArrow) or nameof(TrapBombBarrel) or nameof(TrapSpike);
     // '쓰는 소환수'(명세 7.4): 살아 있는 메인 소환수 중 소리 프로필이 이 프로필이거나, 비어 있고 그림 프리팹(스킬·자동 공격·대쉬)의 사운드 세트가 이 프로필인 것.
     private IEnumerable<Entry> ProfileUsers(EntitySoundProfile profile)=>EnsureCatalog().Where(e=>e.source is MainMinionDataSO m && !Removed(e) &&
         (m.soundProfile!=null ? m.soundProfile==profile : new[]{m.skillAnim?.visual,m.basicAnim?.visual,m.dashAnim?.visual}.Any(v=>PrefabProfile(v)==profile)));
@@ -378,7 +398,7 @@ public sealed partial class RoomWorkshopWindow
     // 원본은 막는다(소환수 그림 프리팹이 쓴다). 새 프로필은 소환수의 소리 프로필이 가리키면 설명 칸 자리에 보이고, 없으면 removed.json(Ctrl+Z로 되돌림).
     private void DeleteProfile(DraftStore.Draft d)
     {
-        if(!IsItemVariant(d.entry)){ Say("원본 프로필은 소환수 그림 프리팹이 씁니다(Unity) · 새 프로필만 지울 수 있습니다"); return; }
+        if(!IsVariant(d.entry)){ Say((IsTrapProfile(d) ? "원본 프로필은 함정 프리팹이 씁니다" : "원본 프로필은 소환수 그림 프리팹이 씁니다")+"(Unity) · 새 프로필만 지울 수 있습니다"); return; }
         var rows=ProjectStructure.References(d.entry.source,EnsureCatalog()).Select(r=>(r.owner+" · "+r.label,r.document,r.path)).ToArray();
         if(rows.Length>0)
         {
@@ -390,16 +410,10 @@ public sealed partial class RoomWorkshopWindow
         Draw(page);
         Say("삭제 표시 · 저장하면 소환수 선택지와 이 목록에서 빠집니다(Ctrl+Z로 되돌림).");
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 오브젝트 보기를 다시 연다.
+    // [파일까지 지우기](PurgeContent). 지운 뒤 오브젝트 보기를 다시 연다.
     private void PurgeProfile(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingProfilePurge!=d.entry.Document){ pendingProfilePurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        sound.draft=null; sound.group=null; sound.last.Remove(ObjectView); sound.removed=false;
-        OpenSound(null,null,ObjectView);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingProfilePurge,()=>{ sound.draft=null; sound.group=null; sound.last.Remove(ObjectView); sound.removed=false; OpenSound(null,null,ObjectView); });
     }
 
     // ── UI 보기: 창 추가 ──
@@ -439,35 +453,15 @@ public sealed partial class RoomWorkshopWindow
     }
 
     // ── 게임 행동 보기 ──
-    // 효과 하나: 소리 카드(audio) · '단일 효과음' 줄 셋(옛 sound·volume·pitchVariation)과 그 이유 줄 "<효과>/단일/이유" · 지금 무엇이 나는지 "<효과>/지금" · [연출 열기].
+    // 효과 하나: 소리 카드(audio) · [연출 열기]. 효과의 소리는 이 묶음 하나뿐이다(옛 단일 효과음 칸은 퇴역).
     private int EffectSound(RectTransform detail,int y,DraftStore.Draft d,string key)
     {
         y=SoundCard(detail,y,d,key+"/audio");
-        Section(detail,ref y,"단일 효과음");
-        var why=WorkshopUI.Label(detail,"",2,y,DetailW-6,12,8); why.name=key+"/단일/이유"; why.overflowMode=TextOverflowModes.Truncate;
-        void Why(){ string reason=SingleBlocked(d,key); why.text=reason ?? ""; why.color=Warn; }
-        Why(); refreshers.Add(Why);
-        y+=14;
-        y=FieldRow(detail,y,d,key+"/sound",label:"효과음");
-        y=FieldRow(detail,y,d,key+"/volume",label:"볼륨");
-        y=FieldRow(detail,y,d,key+"/pitchVariation",label:"음높이 변화");
-        bool group=(d.Value(d.byPath[key+"/audio/clips"]) ?? "").Split(',').Any(k=>k.Length>0);
-        y=Note(detail,y,"묶음에 파일이 하나라도 있으면 단일 효과음 대신 묶음만 납니다 · 지금: "+(group ? "묶음" : "단일"),key+"/지금");
         WorkshopUI.Button(detail,"연출 열기",2,y,90,18,()=>Safe(()=>OpenPresentation(d.entry.Document+"|"+key,null,Array.FindIndex(PresentationViews,v=>v.name=="연출"))),false,"소리/연출");
         return y+24;
     }
-    // 단일 효과음의 첫 막는 까닭(묶음이 대신 나는 경우 포함). 없으면 null.
-    private static string SingleBlocked(DraftStore.Draft d,string key)
-    {
-        if((d.Value(d.byPath[key+"/sound"]) ?? "").Length==0) return "파일이 없어 소리가 나지 않습니다";
-        if((d.Value(d.byPath[key+"/audio/clips"]) ?? "").Split(',').Any(k=>k.Length>0)) return "묶음이 대신 납니다";
-        if(Number(d.Value(d.byPath[key+"/volume"]))<=0) return "볼륨이 0입니다";
-        return SharedBlock(d,key);
-    }
-    // 목록 순서: 묶음 또는 단일 효과음에 파일이 있는 효과.
-    private static bool EffectHasSound(DraftStore.Draft d,string key)=>
-        d.byPath.TryGetValue(key+"/audio/clips",out var clips) && (d.Value(clips) ?? "").Split(',').Any(k=>k.Length>0) ||
-        d.byPath.TryGetValue(key+"/sound",out var single) && (d.Value(single) ?? "").Length>0;
+    // 목록 순서: 소리 묶음에 파일이 있는 효과.
+    private static bool EffectHasSound(DraftStore.Draft d,string key)=>HasFiles(d,key+"/audio");
 
     // ── 미리보기 열: 재생 기록 · 미리듣기 볼륨 ──
     // "재생 기록"(4,2) · [지우기](110,2, id "기록 지우기") · 본문 "재생 기록 본문"(4,20,150×98, Micro 8, 앞 9줄, 화면 키가 SoundLog.Version을 보고 고친다) · "미리듣기" + 슬라이더(46,121,108).

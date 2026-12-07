@@ -1,0 +1,155 @@
+// 보관: PlayerController의 옛 1스택 대쉬 경로(MeleeDodgeController가 없을 때의 폴백).
+// 원래 위치(커밋 8c7aba45 기준):
+//   Assets/Scripts/Player/PlayerController.cs:106-147 (필드·IsDashing·DashCooldown·DashCooldownProgress)
+//   Assets/Scripts/Player/PlayerController.Movement.cs:138-145 (FixedUpdate 분기), 283-285 (TryStartDodge 폴백), 352-401 (StartDash·EndDash)
+//   Assets/Scripts/UI/State/DashCooldownUI.cs:135-137 (발밑 핀 폴백), 189-209 (UpdateBasicMode), 225-235 (ForceRefresh else 분기)
+//   Assets/Prefabs/Player Melee.prefab:1293-1295 (dashSpeed: 15 / dashDuration: 0.2 / dashCooldown: 1)
+// 퇴역 사유(감사 X18-5, A-058·A-162): Player Melee에는 MeleeDodgeController가 있어 이 경로에 닿지 않았다.
+// 그런데도 플레이어 쪽에 남은 유일한 Invincible 직접 대입과 두 번째 대쉬 수치(15, 실제 대쉬는 dodge 20)를 들고 있었다.
+// 현재 대쉬: MeleeDodgeController(시작 StartDash, 정리 StopDash·EndDash·CancelDash). 이동 그래프 dashMovementCurve와
+// 레이어 전환(_originalLayer·_dashLayer, SetDashLayer)은 PlayerController에 남아 있다.
+
+// ── PlayerController.cs ─────────────────────────────────────────────
+    [Header("구르기(대쉬) 설정")]
+    [SerializeField] private float dashSpeed = 15f;
+    [SerializeField] private float dashDuration = 0.2f;
+    [SerializeField] private float dashCooldown = 1.0f;
+    private bool _isDashing = false;
+    private float _dashTimeLeft;
+    private Vector2 _dashStartPosition;
+    private float _dashTravelDuration;
+    private float _dashElapsed;
+    private float _dashProgress;
+    private Vector2 _dashEndPosition;
+    private float _lastDashTime;
+    private Vector2 _dashDir;
+
+    public bool IsDashing => _isDashing || (_dodgeController != null && _dodgeController.IsDashing);
+
+    /// <summary>대쉬 쿨감을 먹인 최종 쿨타임(초). 대쉬 쿨감은 스킬 쿨감과 별개 스탯이다.</summary>
+    public float DashCooldown => stat != null ? stat.ApplyDashCooldown(dashCooldown) : dashCooldown;
+    public float DashCooldownProgress
+    {
+        get
+        {
+            float cd = DashCooldown;
+            return cd > 0f ? Mathf.Clamp01((Time.time - _lastDashTime) / cd) : 1f;
+        }
+    }
+
+// ── PlayerController.Movement.cs FixedUpdate ────────────────────────
+        if (_isDashing)
+        {
+            _dashElapsed += Time.fixedDeltaTime;
+            bool finished = AdvanceDash(_dashStartPosition, _dashEndPosition, _dashElapsed, _dashTravelDuration, ref _dashProgress);
+            _dashTimeLeft -= Time.fixedDeltaTime;
+            if (finished || _dashTimeLeft <= 0f) EndDash();
+            return;
+        }
+
+// ── PlayerController.Movement.cs TryStartDodge의 폴백 ────────────────
+        if (_isDashing || Time.time < _lastDashTime + DashCooldown) return;
+        StartDash();
+        visualSquash?.PlayDash();
+
+// ── PlayerController.Movement.cs StartDash·EndDash ──────────────────
+    private void StartDash()
+    {
+        if (_melee != null && _melee.IsAttacking) _melee.CancelPlayerAttack();
+
+        _isDashing = true;
+        _lastDashTime = Time.time;
+
+        SetDashLayer(true);
+
+        // 이동 입력이 있으면 그 방향으로, 없으면 현재 바라보는 방향(또는 우측)으로 대쉬
+        _dashDir = moveInput.normalized;
+        if (_dashDir == Vector2.zero)
+        {
+            _dashDir = new Vector2(-transform.localScale.x, 0).normalized; // x scale이 -1이면 오른쪽
+        }
+
+        // Unsteppable 안전 체크 및 대시 도달 범위 축소
+        float originalDist = dashSpeed * dashDuration * (stat != null ? stat.DASH_DISTANCE_MULTIPLIER : 1f);
+        Vector2 start = _rb.position;
+        if (MapGenerator.Instance != null && MapGenerator.Instance.HasUnsteppableBetween(start, _dashDir, originalDist))
+            originalDist *= 1.5f; // 기본 회피 경로도 물을 넘을 때만 연장. Wall 제한은 그대로 유지.
+        Vector2 safePos = GetSafeDashPosition(start, _dashDir, originalDist);
+        _dashEndPosition = safePos;
+        float actualDist = Vector2.Distance(start, safePos);
+        if (actualDist > 0.0001f) _dashDir = (safePos - start).normalized;
+        _dashStartPosition = _rb.position;
+        _dashTravelDuration = actualDist / Mathf.Max(0.01f, dashSpeed);
+        _dashElapsed = _dashProgress = 0f;
+        _dashTimeLeft = _dashTravelDuration + 0.1f; // 물리 충돌로 이동 불가할 때의 안전 종료
+
+        if (stat != null && stat.Health != null)
+        {
+            stat.Health.Invincible = true; // 대쉬 무적 시작
+        }
+
+    }
+
+    private void EndDash()
+    {
+        _isDashing = false;
+
+        SetDashLayer(false);
+
+        ResumeLocomotionAfterDash();
+
+        if (stat != null && stat.Health != null)
+        {
+            stat.Health.Invincible = false; // 대쉬 무적 종료
+        }
+    }
+
+// ── DashCooldownUI.cs ───────────────────────────────────────────────
+    // UpdateWorldPips의 폴백
+        int current = _dodge != null ? _dodge.CurrentCharges : (_player.DashCooldownProgress >= 1f ? 1 : 0);
+        int max = _dodge != null ? _dodge.MaxCharges : 1;
+        float progress = _dodge != null ? _dodge.RechargeProgress : _player.DashCooldownProgress;
+
+    // Update의 분기
+        if (_dodge != null)
+            UpdateMeleeMode();
+        else
+            UpdateBasicMode();
+
+    // ─── 기본 1스택 구르기 모드 ──────────────────────────────────────
+    private void UpdateBasicMode()
+    {
+        float progress = _player.DashCooldownProgress; // 0=쿨직후, 1=사용가능
+        bool  ready    = progress >= 1f;
+        int   charge   = ready ? 1 : 0;
+        float fill     = ready ? 0f : 1f - progress;
+
+        // 스택 숫자: 0 또는 1만 바뀜 → 정수 비교
+        if (charge != _lastCharges)
+        {
+            _lastCharges = charge;
+        }
+
+        // Fill
+        if (Mathf.Abs(fill - _lastFill) > FILL_THRESHOLD)
+        {
+            _lastFill = fill;
+            if (cooldownFill != null)
+                cooldownFill.fillAmount = fill;
+        }
+        UpdatePips(charge, 1);
+    }
+
+    // ForceRefresh의 else 분기
+        else if (_player != null)
+        {
+            float progress = _player.DashCooldownProgress;
+            bool  ready    = progress >= 1f;
+            int   charge   = ready ? 1 : 0;
+            float fill     = ready ? 0f : 1f - progress;
+
+            _lastCharges = charge;
+            _lastFill    = fill;
+            if (cooldownFill != null) cooldownFill.fillAmount = fill;
+            UpdatePips(charge, 1);
+        }

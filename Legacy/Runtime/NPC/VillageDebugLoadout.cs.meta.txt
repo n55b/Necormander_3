@@ -1,0 +1,3 @@
+# 원래 위치: Assets/Scripts/NPC/VillageDebugLoadout.cs.meta — 감사 5.3 VillageDebugLoadout(B-163·B-167), 사용자 결정 2026-12-07 퇴역. 제작실 시험 지급(WorkshopTrial.Loadout·지급 패널)이 대신한다.
+fileFormatVersion: 2
+guid: ba863d8d747020643b3fe284a7083d99

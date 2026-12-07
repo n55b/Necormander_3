@@ -88,13 +88,6 @@ public sealed class ViperHandVisualSetup : EditorWindow
         }
     }
 
-    /// <summary>Explicit batch entry point: -executeMethod ViperHandVisualSetup.SetupBatch.
-    /// Uses the reviewed pixel-preview calibration; never invoked automatically.</summary>
-    public static void SetupBatch()
-    {
-        ApplyFamily();
-    }
-
     [MenuItem("Tools/Necromander/Apply Viper Family Visuals")]
     public static void ApplyFamily()
     {
@@ -199,8 +192,11 @@ public sealed class ViperHandVisualSetup : EditorWindow
     {
         var recordAsset = RequireAsset<TextAsset>(target.OutputFolder + "/ViperSetupRecord.json");
         var record = JsonUtility.FromJson<SetupRecord>(recordAsset.text);
-        if (record == null || record.sourceDependencyHash != AssetDatabase.GetAssetDependencyHash(target.SourcePath).ToString())
-            throw new InvalidOperationException("Viper source/importer changed after generation. Derived sprite rectangles may be stale; inspect and deliberately regenerate, do not reuse blindly.");
+        if (record == null) throw new InvalidOperationException("Viper setup record is unreadable: " + target.Name);
+        // 의존 해시는 .meta 저장·임포터 버전(PixelSpriteImportPolicy.GetVersion)·Unity 버전만 바뀌어도 달라져 스위트에서 늘 실패했다(2026-11-25 .meta 저장 뒤).
+        // 오래된 사각형 여부는 아래에서 파생 스프라이트의 rect·pivot·PPU를 원본과 직접 비교해 판정하므로, 해시는 경고로만 남긴다.
+        if (record.sourceDependencyHash != AssetDatabase.GetAssetDependencyHash(target.SourcePath).ToString())
+            Debug.LogWarning($"[Viper] {target.Name}: source/importer changed after generation. Checking derived sprites against the current source.");
         var controller = RequireAsset<AnimatorOverrideController>(target.OverridePath);
         if (controller.runtimeAnimatorController != RequireAsset<RuntimeAnimatorController>(ControllerPath))
             throw new InvalidOperationException("Generated override uses a different base controller.");
@@ -305,10 +301,6 @@ public sealed class ViperHandVisualSetup : EditorWindow
                 throw new InvalidOperationException(copy.name + " changed a non-hand object curve.");
         }
     }
-
-    /// <summary>Called deliberately from the window or a reviewed Editor validation script.</summary>
-    public static void Generate(float outputPixelsPerUnit, Vector2 pivotOffset)
-        => Generate(Targets[0], outputPixelsPerUnit, pivotOffset);
 
     private static void Generate(VisualTarget target, float outputPixelsPerUnit, Vector2 pivotOffset)
     {

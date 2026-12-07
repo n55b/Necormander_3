@@ -31,9 +31,6 @@ public partial class GameManager : MonoBehaviour
     [SerializeField] public CameraManager cameraManager;
     [SerializeField] public HitStopManager hitStopManager;
 
-    [SerializeField] public MouseManager mouseManager;
-    [SerializeField] public MouseCursorManager mouseCursorManager;
-
     [Header("성장 시스템")]
     [SerializeField] public InventoryManager inventoryManager;
     [SerializeField] public EquipmentInventoryManager playerSkillInventoryManager;
@@ -47,25 +44,12 @@ public partial class GameManager : MonoBehaviour
 
     [Header("UI 연결")]
     [SerializeField] public PlayerStateUI playerStateUI;
-    [Header("전투 효과음")]
-    [SerializeField] private PlayerAttackSoundData playerAttackSoundData;
-
 
     [Header("맵 생성")]
     [SerializeField] public MapGenerator mapGenerator;
     [SerializeField] private MapGenerationDataSO currentStageMapData;
     public MapGenerationDataSO CurrentStageMapData => currentStageMapData;
     [SerializeField] private RoomPrefabDataSO currentStageRoomData;
-
-    public bool IsTimeStopped => HitStopManager.IsPaused;
-
-    public void SetTimeStop(bool stop)
-    {
-        HitStopManager.SetPaused(stop);
-        Debug.Log($"<color=yellow>[TimeSystem]</color> Time Scale set to: {Time.timeScale}");
-    }
-
-
 
     private MapGenerationDataSO workshopMapData;
     internal WorkshopFloor projectFloor;
@@ -115,6 +99,8 @@ public partial class GameManager : MonoBehaviour
     // 게임오버 처리 메서드
     public void Gameover()
     {
+        // 메뉴 이탈·층 이동 로딩 중의 사망은 무시한다. 이미 쓴 체크포인트를 지우면 다음 씬이 빈 런으로 열린다.
+        if (UnityNote.SceneLoader.IsLoading) return;
         if (WorkshopTrial.Active && WorkshopTrial.Open()) return;
         StopAllCoroutines(); // 모든 코루틴 정지
         HitStopManager.SetPaused(true, HitStopManager.PauseOwner.GameOver);
@@ -129,13 +115,12 @@ public partial class GameManager : MonoBehaviour
 
 
     [Header("테스트 옵션")]
-    [SerializeField] public bool testMode_DisableAutoBattle = false;
-    [Tooltip("디버그: 같은 상점에서도 장비를 여러 번 강화할 수 있다. 골드 비용, 강화 분기, 최종 단계 제한은 유지한다. 배포 시 꺼둘 것.")]
+    [Tooltip("디버그: 같은 상점에서도 장비를 여러 번 강화할 수 있다. 골드 비용, 강화 분기, 최종 단계 제한은 유지한다. 에디터·개발 빌드에서만 적용되고, 켠 채로는 검증 빌드가 실패한다.")]
     [SerializeField] public bool testMode_UnlimitedShopEnhancements = false;
 
     [Header("층 정보")]
     [SerializeField] public int currentFloor = 1;
-    [Tooltip("0이면 꺼짐. 1 이상이면 던전 첫 진입 시 세이브의 층수를 무시하고 그 층에서 시작한다. " +
+    [Tooltip("0이면 꺼짐. 1 이상이면 에디터·개발 빌드의 던전 첫 진입 시 세이브의 층수를 무시하고 그 층에서 시작한다(켠 채로는 검증 빌드가 실패한다). " +
              "다음 층 포탈로 이동할 때는 이 값을 다시 적용하지 않고 현재 층 + 1로 진행한다. " +
              "MapGenerationData의 Floor Bosses에 등록된 층에서는 보스 방이 포함된 던전을 생성한다.")]
     [SerializeField] public int debugStartFloor = 0;
@@ -169,22 +154,32 @@ public partial class GameManager : MonoBehaviour
             Debug.Log("<b>[GameManager]</b> No save data found. Starting from Floor 1.");
         }
 
-        if (WorkshopTrial.Active)
+        // DATA 층 설정이 없는 방을 가리키면 CreateSettings가 던진다. Awake 밖으로 새면 InitializeGame을 건너뛰고
+        // 안내 없이 반쯤 초기화되므로 InitializationError로 SceneLoader의 실패 출구에 넘긴다(애셋 설정으로 조용히 대체하지 않는다).
+        try
         {
-            currentFloor = WorkshopTrial.FloorTest?.FloorNumber ?? 1;
-            debugForcedElite = WorkshopTrial.PlannedElite;
-            debugEliteArena = WorkshopTrial.FloorTest?.scenario == WorkshopFloor.Scenario.Elite;
-            if (WorkshopTrial.FloorTest != null && currentStageMapData != null)
-                currentStageMapData = workshopMapData = WorkshopTrial.FloorTest.CreateSettings(currentStageMapData, WorkshopTrial.Library);
-        }
-        else
-        {
-            currentFloor = ResolveStartingFloor(currentFloor);
-            if(currentStageMapData!=null && gameObject.scene.name=="BattleScene")
+            if (WorkshopTrial.Active)
             {
-                projectFloor=ProjectFloorData.ForGame(currentFloor,debugEliteArena);
-                if(projectFloor!=null) currentStageMapData=workshopMapData=projectFloor.CreateSettings(currentStageMapData,Resources.Load<WorkshopCatalog>("WorkshopCatalog"));
+                currentFloor = WorkshopTrial.FloorTest?.FloorNumber ?? 1;
+                debugForcedElite = WorkshopTrial.PlannedElite;
+                debugEliteArena = WorkshopTrial.FloorTest?.scenario == WorkshopFloor.Scenario.Elite;
+                if (WorkshopTrial.FloorTest != null && currentStageMapData != null)
+                    currentStageMapData = workshopMapData = WorkshopTrial.FloorTest.CreateSettings(currentStageMapData, WorkshopTrial.Library);
             }
+            else
+            {
+                currentFloor = ResolveStartingFloor(currentFloor);
+                if(currentStageMapData!=null && gameObject.scene.name=="BattleScene")
+                {
+                    projectFloor=ProjectFloorData.ForGame(currentFloor,debugEliteArena);
+                    if(projectFloor!=null) currentStageMapData=workshopMapData=projectFloor.CreateSettings(currentStageMapData,WorkshopCatalog.Shared);
+                }
+            }
+        }
+        catch (System.Exception e)
+        {
+            InitializationError = "층 설정을 만들지 못해 씬 입장을 중단합니다: " + e.Message;
+            Debug.LogException(e, this);
         }
 
         InitializeGame();
@@ -206,7 +201,8 @@ public partial class GameManager : MonoBehaviour
             Debug.Log($"<color=green>[GameManager]</color> 층 이동 — Debug Start Floor를 재적용하지 않고 {nextFloor}층으로 진행합니다.");
             return nextFloor;
         }
-        if (debugStartFloor > 0)
+        // 배포판(비개발 빌드)은 프리팹 값과 무관하게 저장 층에서 이어한다.
+        if (Debug.isDebugBuild && debugStartFloor > 0)
         {
             Debug.Log($"<color=yellow>[GameManager]</color> Debug Start Floor — 첫 진입은 {debugStartFloor}층에서 시작합니다.");
             return debugStartFloor;
@@ -222,8 +218,6 @@ public partial class GameManager : MonoBehaviour
         if (cameraManager == null) cameraManager = GetComponentInChildren<CameraManager>();
         if (hitStopManager == null) hitStopManager = GetComponentInChildren<HitStopManager>();
 
-        if (mouseManager == null) mouseManager = GetComponentInChildren<MouseManager>();
-        if (mouseCursorManager == null) mouseCursorManager = GetComponentInChildren<MouseCursorManager>();
         if (inventoryManager == null) inventoryManager = GetComponentInChildren<InventoryManager>();
         if (playerSkillInventoryManager == null) playerSkillInventoryManager = GetComponentInChildren<EquipmentInventoryManager>();
         if (itemPouch == null) itemPouch = GetComponentInChildren<ItemPouch>();
@@ -253,6 +247,8 @@ public partial class GameManager : MonoBehaviour
 
     private IEnumerator Start()
     {
+        // Awake의 층 설정이 실패했으면 덮어쓰지 않은 애셋 값으로 맵을 만들지 않는다. SceneLoader가 오류를 보고 돌아간다.
+        if (!string.IsNullOrEmpty(InitializationError)) yield break;
         // Let Unity finish activating the incoming scene before the first room prefab is submitted.
         if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
         if (mapGenerator == null)
@@ -287,22 +283,12 @@ public partial class GameManager : MonoBehaviour
         _loadingProgress = 0.85f;
 
         RestoreRunHealth();
+        // UI 소리는 HUD와 무관하게 연다(HUD 없는 씬에서도 창 소리가 나야 한다). 전투 소리 데이터는 플레이어 프리팹이 직접 든다.
+        UISoundController.SetReady();
         if (playerStateUI != null)
         {
             playerStateUI.Initialize(_runPlayerHealth);
             playerStateUI.RefreshSkillIcons();
-
-            // 전투 사운드 콘트롤러 연결
-            var combatSound = playerController.GetComponent<PlayerCombatSoundController>();
-            if (combatSound != null && playerAttackSoundData != null)
-                combatSound.SetSoundData(playerAttackSoundData);
-
-            // 로딩 완료 → UI 사운드 연다
-            UISoundController.SetReady();
-
-
-
-
             Debug.Log("<color=cyan>[GameManager]</color> Player HUD Initialized.");
         }
 
@@ -325,12 +311,10 @@ public partial class GameManager : MonoBehaviour
                 yield return StartCoroutine(dataManager.PrewarmEncounter(mapGenerator, currentStageMapData, currentFloor));
         }
         _loadingProgress = 0.95f;
-        // 첫 피격 프레임에 오디오 데이터를 불러오지 않도록 로딩 화면에서 준비한다.
-        if (playerAttackSoundData != null)
-        {
-            yield return PrepareClips(playerAttackSoundData.playerHurtClips);
-            yield return PrepareClips(playerAttackSoundData.hitClips);
-        }
+        // 첫 피격 프레임에 오디오 데이터를 불러오지 않도록 로딩 화면에서 준비한다. 적중음은 연출 카탈로그(Prewarm)가 준비한다.
+        var combatSound = playerController.GetComponent<PlayerCombatSoundController>();
+        if (combatSound != null && combatSound.Data != null)
+            yield return PrepareClips(combatSound.Data.playerHurtClips);
         // 첫 적중 때 무거운 연출 프리팹이 한꺼번에 생성되지 않도록 로딩 중 분산한다.
         yield return StartCoroutine(PolishFeedback.Prewarm());
         // 스폰 직후가 아니라 HUD 초기화와 카메라 LateUpdate까지 마친 뒤에만 완료한다.
@@ -338,7 +322,7 @@ public partial class GameManager : MonoBehaviour
         yield return null;
         _loadingProgress = 1f;
         IsPlayerReady = true;
-        if (!UnityNote.SceneLoader.IsLoading) playerController.SetInputBlocked(false);
+        playerController.SetInputBlocked(false);
         Debug.Log("<color=green>[GameManager]</color> All Systems Ready!");
     }
 
@@ -368,6 +352,8 @@ public partial class GameManager : MonoBehaviour
         {
             PixelActorMotion.Attach(playerObj, PixelActorMotion.Actor.Player);
             playerController.SetInputBlocked(true);
+            // 로딩 화면 아래에서 스폰되면 SceneLoader 가 페이드를 걷을 때까지 SceneLoad 차단도 건다.
+            if (UnityNote.SceneLoader.IsLoading) playerController.SetInputBlocked(true, PlayerController.InputBlockOwner.SceneLoad);
 
             // [장비] 로드 시엔 플레이어가 아직 없어서 장비 스탯 패시브가 스킵됐다. 이제 스폰됐으니 재적용.
             if (playerSkillInventoryManager != null)

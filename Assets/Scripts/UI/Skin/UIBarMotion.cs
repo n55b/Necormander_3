@@ -99,6 +99,17 @@ public class UIBarMotion : MonoBehaviour
 
     private void Punch(float amount, float time) => _punch.Play(amount, time);
 
+    /// <summary>
+    /// 바의 눈금(분모)이 바뀌어 같은 값이 다른 비율로 보일 때 기억한 값도 같은 비율로 옮긴다(ratio = 이전 눈금 / 새 눈금).
+    /// 보호막이 눈금을 늘리거나 줄일 때 피격 잔상·회복 번쩍임으로 읽히지 않게 한다. 같은 프레임의 실제 체력 변화는 그대로 감지된다.
+    /// 소유자(PlayerStateUI)가 Update 에서 부르고 이 연출은 LateUpdate 에서 읽으므로 바뀐 채움과 같은 프레임에 맞춰진다.
+    /// </summary>
+    public void Rescale(float ratio)
+    {
+        if (_last < 0f) return;
+        _last *= ratio; _trail *= ratio; _shrinkFrom *= ratio;
+    }
+
     private void LateUpdate()
     {
         if (fill == null) return;

@@ -49,9 +49,8 @@ internal sealed class PixelFramePresentation : IDisposable
         display.depth = 100;
         display.allowHDR = false;
         display.allowMSAA = false;
-        // UniversalRP's second renderer clears the backbuffer and draws overlay UI only.
+        // 표시 카메라는 기본 렌더러(Renderer2D)를 쓴다. 예전 두 번째 렌더러는 저장소에 없는 에셋이라 지웠다(X15-5).
         var displayData = display.GetUniversalAdditionalCameraData();
-        displayData.SetRenderer(1);
         displayData.renderShadows = false;
 
         var image = new GameObject("Game Frame", typeof(RectTransform)).AddComponent<RawImage>();
@@ -61,7 +60,7 @@ internal sealed class PixelFramePresentation : IDisposable
         if (upscaleShader != null)
         {
             material = new Material(upscaleShader);
-            material.SetTexture("_Palette", Resources.Load<Texture2D>("WorldAtmosphere/necrohanderPalette"));
+            material.SetTexture("_Palette", Resources.Load<Texture2D>(WorldAtmosphere.PalettePath));
             image.material = material;
         }
         picture = image.rectTransform;

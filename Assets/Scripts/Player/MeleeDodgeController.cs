@@ -66,10 +66,12 @@ public class MeleeDodgeController : MonoBehaviour
     private DashAfterimage _afterimage;
 
     public int CurrentCharges => _currentCharges;
+    // 검사가 대시를 연달아 낼 수 있게 충전만 가득 채운다. 회복 타이머는 건드리지 않는다.
+    internal void RefillCharges() => _currentCharges = MaxCharges;
 
     private void Awake()
     {
-        _afterimage = GetComponent<DashAfterimage>();
+        TryGetComponent(out _afterimage);
         _player = GetComponent<PlayerController>();
         _rb = GetComponent<Rigidbody2D>();
         _currentCharges = _lastMaxCharges = MaxCharges;
@@ -142,13 +144,8 @@ public class MeleeDodgeController : MonoBehaviour
 
     private void StartDash(Vector2 moveInput, float currentFacingSign)
     {
-        // 플레이어 평타만 캔슬한다 — 미니언 마무리는 남긴다(미니언은 R끼리만 회수). 스킬 시전도 취소.
-        var meleeCtrl = _player.GetComponent<MeleeCombatController>();
-        if (meleeCtrl != null && meleeCtrl.IsAttacking)
-        {
-            meleeCtrl.CancelPlayerAttack();
-        }
-
+        // 플레이어 평타만 캔슬한다. 이미 나간 소환수 행동은 남는다.
+        _player.InterruptAttack();
 
         _isDashing = true;
 
@@ -181,7 +178,7 @@ public class MeleeDodgeController : MonoBehaviour
         _dashTravelDuration = actualDist / Mathf.Max(0.01f, dashSpeed);
         _dashElapsed = _dashProgress = 0f;
         _dashTimeLeft = _dashTravelDuration + 0.1f; // 충돌로 도착 불가할 때만 쓰는 안전 종료
-        _afterimage?.BeginDash(_dashTimeLeft);
+        if (_afterimage != null) _afterimage.BeginDash(_dashTimeLeft);
 
         // 대쉬 공격: 플레이어 대쉬 경로(실제 이동 거리 그대로)에 소환수의 대쉬 판정·연출을 깐다.
         // 기본은 필드에 현현한 소환수의 대쉬 공격이다. 거리 배율은 쓰지 않는다.
@@ -189,15 +186,16 @@ public class MeleeDodgeController : MonoBehaviour
 
         if (_player.Stat != null && _player.Stat.Health != null)
         {
-            _player.Stat.Health.Invincible = true; // 대쉬 무적
+            _player.Stat.Health.AddInvulnerable(this); // 대쉬 무적. 피격 깜빡임 무적과 따로 건다.
         }
 
-        _player.SetDashLayer(true); // set dash layer
+        _player.SetDashLayer(true); // 대쉬 중에는 Player_Dash 레이어를 쓴다. 무엇과 부딪히는지는 레이어 충돌 표가 정한다
 
-        // Lock the Idle/Walk auto-transition for the ACTUAL dash duration, otherwise
-        // PlayerController.Update() overwrites the Dash pose one frame later.
+        // 실제 대쉬 시간 동안 Idle/Walk 자동 전환을 잠근다. 잠그지 않으면 다음 프레임 PlayerController.Update가 대쉬 포즈를 덮는다.
         _player.LockAnimState(_dashTimeLeft + 0.1f);
         _player.ResetAnimStateCache();
+        // 잠금 중에는 걷기 배속 갱신이 멈추므로(UpdateLocomotionAnimation) 직전 걷기·공격 배속이 대쉬 모션에 남지 않게 1배속으로 둔다.
+        _player.SetAttackAnimSpeed(1f);
         _player.PlayAllAnim("Dash", "Idle");
         OnDodgeStarted?.Invoke();
     }
@@ -343,16 +341,8 @@ public class MeleeDodgeController : MonoBehaviour
         info.minionSource = caster;
         // 대시 1회 = 반응형 스택 1회(2타여도 대상마다 한 번).
         info.statusActionId = DamageInfo.NewStatusAction();
-
-        System.Action<CharacterHealth> onHit = null;
-        if (mod.pushesEnemies)
-        {
-            onHit = (health) =>
-            {
-                var entity = health.GetComponentInParent<BaseEntity>();
-                if (entity != null) entity.ApplyKnockback(dir * mod.pushForce);
-            };
-        }
+        // 밀기 방향은 대쉬 방향이다. CharacterHealth 가 knockbackForce 로 한 번만 민다(슈퍼아머·무적·회피도 거기서 거른다).
+        if (mod.pushesEnemies) info.knockbackDir = dir;
 
         BaseHitBox box;
         float life;
@@ -374,7 +364,7 @@ public class MeleeDodgeController : MonoBehaviour
         box.isContinuousDamage = mod.hitCount > 1;
         if (mod.hitCount > 1) box.damageTickRate = life / mod.hitCount;
         main.ApplyHitEffect(box);
-        box.Init(info, Layers.EnemyMask, life, 0f, true, onHit);
+        box.Init(info, Layers.EnemyMask, life, 0f, true, null);
         return life;
     }
 
@@ -404,29 +394,43 @@ public class MeleeDodgeController : MonoBehaviour
         return true;
     }
 
-    private void EndDash()
+    // 대쉬 정리는 이 한 벌이다. 정상 종료(EndDash)와 중단(CancelDash) 모두 여기를 지나 무적·레이어·애니메이션 잠금을 돌려준다.
+    private void StopDash()
     {
-        _afterimage?.EndDash();
+        if (_afterimage != null) _afterimage.EndDash();
         _isDashing = false;
 
-        if (_rb != null)
-        {
-            _rb.linearVelocity = Vector2.zero;
-            // 목적지를 향해 매 물리 틱 제한 이동한다. 종료 시 목적지로 순간이동하지 않는다.
-        }
+        // 목적지를 향해 매 물리 틱 제한 이동한다. 종료 시 목적지로 순간이동하지 않는다.
+        if (_rb != null) _rb.linearVelocity = Vector2.zero;
 
         if (_player.Stat != null && _player.Stat.Health != null)
-        {
-            _player.Stat.Health.Invincible = false;
-        }
+            _player.Stat.Health.RemoveInvulnerable(this);
 
-        _player.SetDashLayer(false); // restore original layer
+        // 원래 레이어로 되돌린다. 물 위에서 끊기면 지나온 안전 지점으로 내려놓는다(RestoreDashLanding).
+        _player.SetDashLayer(false);
 
-        _player.CanChangeAnimState(); // unlocks canChangeState and cancels the LockAnimState timeout
+        _player.CanChangeAnimState(); // 대쉬 잠금과 LockAnimState 안전장치 타이머를 함께 푼다
         _player.ResetAnimStateCache();
+    }
+
+    // 이름은 SummonCombatPlaytest가 리플렉션으로 부르므로 바꾸지 않는다.
+    private void EndDash()
+    {
+        StopDash();
         _player.PlayAllAnim("Idle");
         _player.ResumeLocomotionAfterDash();
     }
+
+    /// <summary>
+    /// 진행 중인 대쉬를 그 자리에서 끝낸다. 입력 차단(문·대화·제작실)·사망·비활성화가 부른다.
+    /// 걷기 재개는 하지 않는다. 다음 걷기 애니메이션은 부른 쪽(차단 시 Idle 전환, 해제 뒤 Update)이 정한다.
+    /// </summary>
+    internal void CancelDash()
+    {
+        if (_isDashing && _player != null) StopDash();
+    }
+
+    private void OnDisable() => CancelDash();
 
 
 public int   MaxCharges      => Mathf.Max(1, maxCharges + (_player != null && _player.Stat != null

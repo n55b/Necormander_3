@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 
 /// <summary>
@@ -29,6 +30,16 @@ public sealed class CameraRoomBounds : CinemachineExtension
         compressed.Clear();
         RoomInstance.OnPlayerEnteredRoom -= Enter;
         RoomInstance.OnPlayerEnteredRoom += Enter;
+        SceneManager.sceneUnloaded -= Purge;
+        SceneManager.sceneUnloaded += Purge;
+    }
+
+    // 떠난 씬의 파괴된 타일맵·방 래퍼만 놓는다. 전부 비우면 던전 위에 Additive로 얹힌 OptionScene이
+    // 내려갈 때도 살아 있는 현재 방을 잃어, 다음 Enter·Locate까지 카메라 범위가 풀린다.
+    private static void Purge(Scene _)
+    {
+        compressed.RemoveWhere(m => m == null);
+        if (current == null) current = null; // Unity 가짜 null(파괴된 방)을 진짜 null로 바꿔 래퍼를 놓는다.
     }
 
     private static void Enter(RoomInstance room)

@@ -142,8 +142,16 @@ public static class StatusRules
     /// 반응형 상태이상인가(26/12/04 회의). 교대 진입 일격으로만 터지고, 깔기 경로(평타 현현·대시·우클릭)에서는 공존하며 스택만 쌓는다.
     /// 지금은 출혈·취약 두 가지다. 기절·경직·빙결·비폭·중독은 반응에 참여하지 않는다.
     /// </summary>
-    public static bool IsReactive(StatusType t) => t == StatusType.Bleed || t == StatusType.Vulnerable;
-    /// <summary>반응형 상태이상 목록(터짐 처리 순서). IsReactive 와 같은 집합이다.</summary>
+    public static bool IsReactive(StatusType t)
+    {
+        // 목록 하나에서 판정한다. 배열 foreach 라 타격·HUD 프레임마다 할당이 없다(IReadOnlyList 로 바꾸면 할당이 생긴다).
+        foreach (var r in ReactiveTypes) if (r == t) return true;
+        return false;
+    }
+    /// <summary>
+    /// 반응형 상태이상 목록이자 터짐 처리 순서(CharacterStatus.TriggerReaction). 출혈이 먼저 터지므로
+    /// 출혈 터짐은 같은 일격으로 생기는 약점 노출(취약 터짐)을 받지 않는다. 순서를 바꾸면 출혈 터짐 피해가 오르는 밸런스 변경이다.
+    /// </summary>
     public static readonly StatusType[] ReactiveTypes = { StatusType.Bleed, StatusType.Vulnerable };
 
     /// <summary>반응형 스택 상한. 지속시간이 끝나면 스택은 전부 사라진다.</summary>

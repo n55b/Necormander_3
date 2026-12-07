@@ -28,23 +28,20 @@ public class ShopRoomEvent : MonoBehaviour, IRoomEvent
 
         TryInitializeShop();
 
-        // 상점 진입 시 클리어 처리 (문이 닫히지 않도록)
-        if (room != null) room.MarkCleared();
+        // 상점 진입 시 클리어 처리 (문이 닫히지 않도록). 전투 클리어가 아니므로 클리어 알림(회복·연출)은 내지 않는다.
+        if (room != null) room.MarkCleared(notify: false);
     }
 
     private void TryInitializeShop()
     {
-        if (shopNPC == null)
-        {
-            shopNPC = GetComponentInChildren<ShopNPC>(true);
-            if (shopNPC == null) shopNPC = Object.FindFirstObjectByType<ShopNPC>();
-        }
+        // 자기 방 안에서만 찾는다. 씬 전체를 뒤지면 다른 상점 방의 NPC를 초기화한다.
+        if (shopNPC == null) shopNPC = GetComponentInChildren<ShopNPC>(true);
 
         if (shopNPC != null)
         {
             shopNPC.Initialize();
         }
-        else if (GetComponentInChildren<EnhanceShopNPC>(true) == null && Object.FindFirstObjectByType<EnhanceShopNPC>() == null)
+        else if (GetComponentInChildren<EnhanceShopNPC>(true) == null)
         {
             Debug.LogWarning($"[ShopRoomEvent] {gameObject.name}: 상점 NPC를 찾을 수 없습니다!");
         }

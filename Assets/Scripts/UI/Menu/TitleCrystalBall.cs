@@ -30,7 +30,6 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
     private Vector2 _look;          // -1~1 (둘러보기 방향/세기)
     private Vector2 _lookVelocity;
     private Vector2 _cover = Vector2.one;
-    private TitleCrystalBallSettingsSO _subscribed;
 
     private static readonly int SpriteRectId = Shader.PropertyToID("_SpriteRect");
     private static readonly int ArtPxId = Shader.PropertyToID("_ArtPx");
@@ -49,7 +48,6 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
     {
         _image = GetComponent<RawImage>();
         if (Application.isPlaying) _image.raycastTarget = false;
-        Subscribe();
         _look = Application.isPlaying ? Vector2.zero : editorPreviewLook;
         _image.SetMaterialDirty();
 #if UNITY_EDITOR
@@ -80,7 +78,6 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.update -= EditorTick;
 #endif
-        Unsubscribe();
         if (_image != null) _image.SetMaterialDirty();
     }
 
@@ -89,20 +86,6 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
         if (_mat == null) return;
         if (Application.isPlaying) Destroy(_mat); else DestroyImmediate(_mat);
         _mat = null;
-    }
-
-    private void Subscribe()
-    {
-        if (_subscribed == settings) return;
-        Unsubscribe();
-        _subscribed = settings;
-        if (_subscribed != null) _subscribed.Changed += Refresh;
-    }
-
-    private void Unsubscribe()
-    {
-        if (_subscribed != null) _subscribed.Changed -= Refresh;
-        _subscribed = null;
     }
 
     // UI 가 그릴 머티리얼을 우리 복사본으로 바꿔 끼운다 (머티리얼 에셋/씬은 수정되지 않음)
@@ -119,11 +102,14 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
         return _mat;
     }
 
-    /// <summary>설정이 바뀌었을 때 즉시 다시 그린다.</summary>
+    /// <summary>
+    /// 설정이 바뀌었을 때 즉시 다시 그린다. 갱신 경로는 두 개뿐이다(C-131):
+    /// Play 중에는 Update가 매 프레임 Apply하고, 에디터에서는 EditorTick의 dirty 카운트 폴링과
+    /// TitleCrystalBallEditor의 직접 호출이 이 메서드를 부른다(설정 SO에 구독을 두지 않는다).
+    /// </summary>
     public void Refresh()
     {
         if (_image == null) _image = GetComponent<RawImage>();
-        Subscribe();
         if (!Application.isPlaying) _look = editorPreviewLook;
         Apply();
         _image.SetMaterialDirty();
@@ -135,7 +121,6 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
     private void Update()
     {
         if (settings == null) return;
-        Subscribe();
 
         if (Application.isPlaying)
         {
@@ -236,11 +221,4 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
         artPx = new Vector2(artUV.x * art.x, artUV.y * art.y);
         return true;
     }
-
-#if UNITY_EDITOR
-    private void OnValidate()
-    {
-        if (isActiveAndEnabled) UnityEditor.EditorApplication.delayCall += () => { if (this != null) Refresh(); };
-    }
-#endif
 }

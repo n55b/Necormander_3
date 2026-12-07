@@ -24,7 +24,8 @@ public sealed partial class RoomWorkshopWindow
         {
             var locales=LocalizationSettings.AvailableLocales.Locales;
             int y=48;
-            foreach(string tableName in new[]{"UI Text Table","Reward Text Table"})
+            // 키워드 사전(KeywordDictionary)도 LocalizedString이라 DATA 번역이 런타임에 덮는다(ProjectTranslations.PostprocessTable). 표마다 한 줄.
+            foreach(string tableName in new[]{"UI Text Table","Reward Text Table","KeywordTextTable"})
             {
                 int x=12;
                 foreach(var locale in locales)
@@ -57,7 +58,7 @@ public sealed partial class RoomWorkshopWindow
             translationInput=Input("번역 본문",translationDraft,12,88,608,85,true);
             WorkshopUI.TextPreview(translationInput,content,179,56);
             translationInput.onValueChanged.AddListener(value=>translationDraft=value);
-            Btn("변경 취소",12,246,100,25,()=>{translation=null;Draw(page);});
+            Btn("변경 취소",12,246,100,25,()=>RevertTitle(()=>{translation=null;Draw(page);}));
             Btn("프로젝트에 저장",460,246,160,25,SaveTranslation,true);
             return;
         }

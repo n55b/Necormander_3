@@ -22,6 +22,10 @@ public partial class MeleeCombatController : MonoBehaviour
 
     private PlayerController _player;
     private float _lastAttackTime;
+
+    // 에디터 검사가 조절값 리터럴 대신 지금 로드된 값으로 단언하도록 연다(제작실 노브를 바꿔도 거짓 실패가 나지 않게).
+    internal float AttackWalkSpeedMultiplier => attackWalkSpeedMultiplier;
+    internal float LightAttackStep => _player.AttackStepDistance * lightAttackDashMultiplier;
     // 0/1/2 = 플레이어 3연타. 소환수 일격은 별도 내부 쿨타임으로 어떤 타수에도 붙는다.
     private int _comboStep = 0;
 
@@ -50,10 +54,6 @@ public partial class MeleeCombatController : MonoBehaviour
     [Header("평타 범위 표시(텔레그래프) 숨김")]
     [Tooltip("평타(기본 공격)의 범위 표시용 히트박스 시각효과를 숨깁니다. 데미지 판정은 그대로 유지됩니다. (스킬/적 텔레그래프에는 영향 없음)")]
     [SerializeField] private bool hideBasicAttackTelegraph = true;
-
-    [Tooltip("소환수 마무리 일격의 범위 표시도 숨길지. 기본은 '보임' — 마무리는 선딜(HitDelay)이 있어서 " +
-             "차오르는 바가 '어디를 언제 치는지'를 알려주는 게 평타보다 중요합니다.")]
-    [SerializeField] private bool hideFinisherTelegraph = false;
 
     [Header("현현 소환수 효과 (평타)")]
     [Tooltip("필드에 현현해 있는(활성) 소환수의 '현현 효과'(빙결·출혈·취약 등)를 플레이어 평타에 묻힌다.\n" +
@@ -126,6 +126,8 @@ public partial class MeleeCombatController : MonoBehaviour
     private BaseHitBox _activeHitbox;
     private bool _preparingAttack;
     private bool _attackAnimationPlaying;
+    // 공격 애니메이션 잠금만 본다(IsAttacking은 준비 이동·히트박스까지 포함). SummonCombatPlaytest가 읽는다.
+    internal bool AttackAnimationPlaying => _attackAnimationPlaying;
     private bool _ownsAnimationLock;
 
     // 콤보 스텝을 함께 전달하는 공격 시작 이벤트 (int = comboStep 0/1/2)
@@ -135,14 +137,6 @@ public partial class MeleeCombatController : MonoBehaviour
     public bool IsAttacking => _preparingAttack || _attackAnimationPlaying || _activeHitbox != null ||
                                (Time.time - _lastAttackTime) < attackCooldown;
     public bool IsAimingAttack => _ownsAnimationLock;
-
-    /// <summary>
-    /// 취소해야 할 '진행 중 공격'이 있는가 — 평캔/대쉬의 캔슬 게이트 전용.
-    /// 플레이어 모션/히트박스/최소 간격에 소환수와는 무관하다.
-    /// 소환수 일격이 플레이어 평타보다 오래 남아도 Space 재사용 시 회수할 수 있어야 한다.
-    /// 콤보 진행에는 IsAttacking만 사용한다 — 이 속성은 캔슬 게이트 전용이다.
-    /// </summary>
-    public bool IsInAttackAction => IsAttacking;
 
     public Vector2 CurrentAttackDir { get; private set; } = Vector2.right;
 
@@ -182,19 +176,12 @@ public partial class MeleeCombatController : MonoBehaviour
         // 자주 나오는 공격이라 나타나는 연출은 생략한다.
         var caster = MinionSkillCaster.Spawn(main, casterPos, quiet: true);
 
-        // 이펙트 오버레이(예: DashDoll 의 Skill_Attack_Effect)는 이제 PlaySequenced 가 effectState 로 직접
-        // 겹쳐 재생한다 — 타격 이벤트가 이펙트 클립에 박힌 경우 그쪽에 relay 를 붙여야 하기 때문이다.
-
         // 프리팹: 소환수 SO(finisher)가 자기 것을 지정했으면 그걸, 아니면 컨트롤러의 Telegraph Prefab 으로 폴백.
         var finBoxPrefab = fin.hitBoxPrefab != null ? fin.hitBoxPrefab : telegraphPrefab;
         if (finBoxPrefab == null) return caster;
 
         GameObject go = Instantiate(finBoxPrefab, spawnPos, Quaternion.identity, caster.transform);
-        if (hideFinisherTelegraph)
-        {
-            foreach (var vis in go.GetComponentsInChildren<SpriteRenderer>(true)) vis.enabled = false;
-            foreach (var mask in go.GetComponentsInChildren<SpriteMask>(true)) mask.enabled = false;
-        }
+        // 마무리 범위의 보임·숨김은 아래 ApplyTeamColor(true) → AllyRangeDisplay.Register가 정한다.
 
         var box = go.GetComponent<BaseHitBox>();
         if (box == null) return caster;
@@ -220,12 +207,15 @@ public partial class MeleeCombatController : MonoBehaviour
         box.ContactHitInterval = weapon != null ? weapon.basicRepeatHitInterval : 0f;
         var summonCtrl = _player.GetComponent<PlayerSkillController>();
         float autoMult = summonCtrl != null ? summonCtrl.AutoAttackDamageMultiplier : 1f;
-        var info = new DamageInfo(_player.Stat.ATK * fin.damageMultiplier * enhanceMult * autoMult, fin.element, _player.gameObject, 1f, !string.IsNullOrEmpty(main.minionName) ? $"{main.minionName} 마무리" : "Finisher", false, causesHitstun: fin.causesHitstun, knockbackForce: fin.knockbackForce, superArmorDamage: fin.superArmorDamage, category: DamageCategory.BasicAttack, applyStatus: fin.onHitStatus == StatusType.None ? (StatusType?)null : fin.onHitStatus); // 소환수 마무리 일격도 평타 갈래
+        var info = new DamageInfo(_player.Stat.ATK * fin.damageMultiplier * enhanceMult * autoMult, fin.element, _player.gameObject, 1f, !string.IsNullOrEmpty(main.minionName) ? $"{main.minionName} 마무리" : "Finisher", causesHitstun: fin.causesHitstun, knockbackForce: fin.knockbackForce, superArmorDamage: fin.superArmorDamage, category: DamageCategory.BasicAttack, applyStatus: fin.onHitStatus == StatusType.None ? (StatusType?)null : fin.onHitStatus); // 소환수 마무리 일격도 평타 갈래
         info.minionSource = caster;
+        // 휘두름 1회 = 반응형 동작 1회. DamageInfo 는 구조체라 상자(Init)가 복사해 가므로, 이 휘두름의 틱·추가 타격이 모두 이 번호를 나눠 스택을 한 번만 쌓는다.
+        info.statusActionId = DamageInfo.NewStatusAction();
 
         // 판정은 '언제 열지'를 애니메이션이 정한다 — 초로 박지 않는다.
-        //  · damageState 를 쓰면 그 태그가 재생되는 동안만 열린다 (MeleeDoll: Slash).
-        //  · hitEvent 를 쓰면 Aseprite 셀에 심어둔 event: 프레임에 열린다 (DashDoll).
+        //  · 클립에 OnHitEvent 와 OnAttackEndEvent 가 둘 다 있으면 그 사이를 창으로 hitCount 를 균등 틱한다.
+        //  · hitEvent(OnHitEvent)만 있으면 이벤트 프레임마다 1타 펄스다 (DashDoll).
+        //  · 둘 다 없으면 시퀀스 전체를 창으로 잡는 폴백이다(PlaySequenced 가 경고를 남긴다).
         // 그때까지는 콜라이더를 꺼둔 채로 기다린다. 히트박스를 미리 만들어두는 이유는
         // 텔레그래프(차오르는 바)가 '어디를 칠지'를 그동안 보여줘야 하기 때문이다.
         var col = go.GetComponent<Collider2D>();
@@ -234,24 +224,7 @@ public partial class MeleeCombatController : MonoBehaviour
         caster.PlaySequenced(
             animSet, castDuration, hitWindow, fin.hitCount, faceRight,
             // 판정 열기. useContinuous=true 면 창 동안 hitCount 균등 틱, false(이벤트당 모드)면 단발+펄스.
-            (window, useContinuous) =>
-            {
-                if (box == null) return;
-                if (useContinuous && fin.hitCount > 1)
-                {
-                    // 균등 지속: 판정창(window) 동안 hitCount 를 균등 배분(OnHit~OnAttackEnd / 태그 / 시퀀스 전체).
-                    box.isContinuousDamage = true;
-                    box.damageTickRate = window / fin.hitCount;
-                }
-                else
-                {
-                    // 단발/이벤트당: 창이 열리는 순간부터 OnHitEvent 펄스가 타격을 만든다.
-                    box.isContinuousDamage = false;
-                }
-                box.SetManualHitOnly(!useContinuous); // 이벤트당 모드면 펄스로만 타격(OnTriggerStay/sleep 비의존)
-                if (col != null) col.enabled = true;
-                box.Init(info, Layers.EnemyMask, window, 0f, true);
-            },
+            MinionSkillCaster.HitWindowOpener(box, col, info, fin.hitCount),
             // OnHitEvent 마다 겹친 대상을 확정 1타. 적 공격 클립이 2타면 OnHitEvent 를 2번 박는 것과 같은 계약.
             onHitPulse: () => { if (box != null) box.PulseDamageOverlapping(); },
             // OnAttackEndEvent: 후딜까지 끝났으니 판정을 닫는다.

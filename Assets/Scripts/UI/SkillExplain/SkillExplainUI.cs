@@ -104,6 +104,7 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
                 overlayPriority: 1, visualRoot: transform)) return; }
             else panelRoot.SetActive(true);
             _isOpen = true;
+            Subscribe();
             UIEventBus.NotifyOpen(UIName);
             SetExpanded(false);
             CommonTooltipUI.Instance?.Hide();
@@ -114,8 +115,28 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
         else { panelRoot.SetActive(false); OnPanelClosed(); }
     }
 
+    // 열려 있는 동안 교대·장착·진화·장비 변경을 바로 반영한다. 교대(SetActiveSummonSlot)도 OnMinionUpdated 를 낸다.
+    // 매니저의 OnDestroy 가 대리자를 비우므로 해제는 인스턴스가 살아 있을 때만 한다.
+    private InventoryManager _boundInventory;
+    private EquipmentInventoryManager _boundEquipment;
+    private void Subscribe()
+    {
+        Unsubscribe();
+        _boundInventory = InventoryManager.Instance;
+        _boundEquipment = EquipmentInventoryManager.Instance;
+        if (_boundInventory != null) _boundInventory.OnMinionUpdated += RefreshUI;
+        if (_boundEquipment != null) _boundEquipment.OnEquipmentUpdated += RefreshUI;
+    }
+    private void Unsubscribe()
+    {
+        if (_boundInventory != null) _boundInventory.OnMinionUpdated -= RefreshUI;
+        if (_boundEquipment != null) _boundEquipment.OnEquipmentUpdated -= RefreshUI;
+        _boundInventory = null; _boundEquipment = null;
+    }
+
     private void OnPanelClosed()
     {
+        Unsubscribe();
         if (_isOpen) UIEventBus.NotifyClose(UIName); // UI 소리: 닫힘
         _isOpen = false;
         SetExpanded(false);
@@ -124,6 +145,7 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
 
     private void OnDisable()
     {
+        Unsubscribe();
         if (_isOpen) UIPopUpManager.Instance?.Forget(panelRoot);
         _isOpen = false;
         SetExpanded(false);
@@ -151,8 +173,11 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
     public bool IsPointerOverPanel()
     {
         if (!_isOpen) return false;
+        // 새 입력 시스템의 마우스(게임 창 실제 해상도 좌표). 마우스가 없으면 패널 위가 아니다.
+        var mouse = UnityEngine.InputSystem.Mouse.current;
+        if (mouse == null) return false;
         var canvas = GetComponentInParent<Canvas>();
-        return ContainsScreenPoint(PixelViewport.PointerForCanvas(canvas, Input.mousePosition),
+        return ContainsScreenPoint(PixelViewport.PointerForCanvas(canvas, mouse.position.ReadValue()),
             PixelViewport.CanvasCamera(canvas));
     }
 
@@ -177,11 +202,12 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
 
         RefreshEquipmentSlots();
         RefreshPlayerStats();
-        RefreshLinkedSkillSlots(skillController);
+        RefreshLinkedSkillSlots();
         // 옛 가드 칸은 대기 중인(필드에 없는) 소환수 칸으로 쓴다. 현현 효과는 교대해 현현해야 발동한다.
+        // 활성·대기 소환수는 각각 인벤토리(MainSummon)와 교대 규칙(StandbySummon) 한 곳에서만 읽는다.
         var inventory = InventoryManager.Instance;
         var main = inventory != null ? inventory.MainSummon : null;
-        var standby = inventory != null ? inventory.GetSummonAt(1 - inventory.ActiveSummonSlot) : null;
+        var standby = skillController != null ? skillController.StandbySummon : null;
         string swapPresence = PresenceLine(standby);
         standbySummonSlot?.SetData(standby != null ? standby.minionIcon : null, standby != null ? standby.minionName : "대기 소환수 없음",
             standby != null
@@ -284,11 +310,13 @@ public class SkillExplainUI : Singleton<SkillExplainUI>
         slot.SetData(so.icon, title, ApplyKeywordHighlighting(desc));
     }
 
-    private void RefreshLinkedSkillSlots(PlayerSkillController skillController)
+    private void RefreshLinkedSkillSlots()
     {
         // 오른쪽 패널 = 장착 중인 메인 소환수의 3가지 공격 설명.
         //   [0] 자동 공격(finisher)  [1] 대쉬 공격(dashModifier, LShift·스왑)  [2] 우클릭 스킬(minionSkill)
-        MainMinionDataSO main = skillController != null ? skillController.MainSummon : null;
+        // 제목 칸과 같은 출처(인벤토리 활성 칸)다. PlayerSkillController.mainSummon 은 같은 이벤트로 동기화되지만 구독 순서에 기대지 않는다.
+        var inventory = InventoryManager.Instance;
+        MainMinionDataSO main = inventory != null ? inventory.MainSummon : null;
 
         if (main == null)
         {

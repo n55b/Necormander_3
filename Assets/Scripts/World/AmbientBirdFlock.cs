@@ -136,7 +136,7 @@ public sealed class AmbientBirdFlock : MonoBehaviour
         }
         if (points.Count < 3) return;
         var prefab = Resources.Load<GameObject>(BirdPath);
-        var controller = prefab != null ? prefab.GetComponent<Animator>()?.runtimeAnimatorController : null;
+        var controller = prefab != null && prefab.TryGetComponent(out Animator animator) ? animator.runtimeAnimatorController : null;
         if (controller == null) { Debug.LogError("Bird animation prefab missing: " + BirdPath, this); enabled = false; return; }
         foreach (var clip in controller.animationClips)
             if (Enum.TryParse(clip.name, out Pose pose) && (uint)pose < lengths.Length) lengths[(int)pose] = clip.length;

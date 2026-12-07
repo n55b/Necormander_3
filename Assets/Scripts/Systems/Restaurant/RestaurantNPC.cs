@@ -20,7 +20,6 @@ public class RestaurantNPC : NPCBase, IShopVendor
     private readonly List<ShopOffer> _stock = new List<ShopOffer>();
     private TextMeshPro _mark;
 
-    public override string InteractionPrompt => RestaurantRun.PendingUnlocks().Any() ? "F : 요리사에게 말 걸기" : "F : 메뉴 보기";
     public IReadOnlyList<ShopOffer> Stock { get { Rebuild(); return _stock; } }
     public string Title => (RestaurantData.Rules != null && !string.IsNullOrWhiteSpace(RestaurantData.Rules.cookName) ? RestaurantData.Rules.cookName + " · " : "")
         + (_page == Page.Special ? "특산 메뉴" : "야전식당");

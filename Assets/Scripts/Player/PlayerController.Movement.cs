@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public partial class PlayerController
@@ -23,7 +22,7 @@ public partial class PlayerController
     {
         if (stat != null && stat.IsDead) return;
         if (!canChangeState) return; // 공격/대시의 모션과 재생 속도는 해당 행동이 소유한다.
-        bool blocked = _inputBlocked || IsGameplayPaused || IsCCed;
+        bool blocked = IsInputBlocked || IsGameplayPaused || IsCCed;
         Vector2 input = blocked ? Vector2.zero : moveInput;
         bool moving = !blocked && (input.sqrMagnitude > PlayerLocomotion.InputDeadZoneSquared || _locomotion.Direction.sqrMagnitude >= PlayerLocomotion.StopThresholdSquared);
         if (visualSquash != null)
@@ -33,14 +32,14 @@ public partial class PlayerController
         }
         if (moving)
         {
-            TransitionToState(walkState);
+            SetWalkingAnim(true);
             float speed = stat != null ? stat.MOVESPEED * SpeedMultiplier * roomWalkScale : 5f;
             UpdateWalkAnimSpeed(_locomotion.Direction.magnitude * speed);
         }
         else
         {
             ResetWalkAnimSpeed();
-            TransitionToState(idleState);
+            SetWalkingAnim(false);
         }
         // 감속 벡터가 이전 방향을 가리켜도 새 입력 방향으로 즉시 돌아본다.
         if (input.x > 0.1f) transform.localScale = new Vector3(-1f, transform.localScale.y, transform.localScale.z);
@@ -52,48 +51,27 @@ public partial class PlayerController
     {
         StopAttackDash();
         StopLocomotion();
-        if (_inputBlocked || IsGameplayPaused || IsCCed || (stat != null && stat.IsDead)) return;
+        if (IsInputBlocked || IsGameplayPaused || IsCCed || (stat != null && stat.IsDead)) return;
         visualSquash?.PlayLand();
         ResetLocomotion(Vector2.ClampMagnitude(moveInput, 1f));
         if (_rb != null && stat != null) _rb.linearVelocity = _locomotion.Direction * stat.MOVESPEED * SpeedMultiplier * roomWalkScale;
         UpdateLocomotionAnimation();
     }
 
-    public enum SpeedModifierSource
+    // 걷기 배율을 거는 곳은 평타(MeleeCombatController) 하나다. 슬로우 같은 디버프는 CharacterStatus.MoveSpeedMultiplier가
+    // stat.MOVESPEED에 따로 곱한다. 값이 있는 동안은 공격 중이라 방 질주도 막는다.
+    private float? _attackWalkScale;
+
+    /// <summary>평타 준비·휘두름 동안의 걷기 배율. 0 이하는 걷기를 바로 멈춘다(준비 한 걸음 동안).</summary>
+    public void SetAttackWalkScale(float scale)
     {
-        [UnityEngine.InspectorName("근접 공격")] MeleeAttack,
-        [UnityEngine.InspectorName("스킬")] Skill,
-        [UnityEngine.InspectorName("디버프")] Debuff
+        _attackWalkScale = scale;
+        if (scale <= 0f) StopLocomotion();
     }
 
-    private Dictionary<SpeedModifierSource, float> _speedModifiers = new Dictionary<SpeedModifierSource, float>();
+    public void ClearAttackWalkScale() => _attackWalkScale = null;
 
-    public void SetSpeedModifier(SpeedModifierSource source, float multiplier)
-    {
-        _speedModifiers[source] = multiplier;
-        if (multiplier <= 0f) StopLocomotion();
-    }
-
-    public void RemoveSpeedModifier(SpeedModifierSource source)
-    {
-        if (_speedModifiers.ContainsKey(source))
-        {
-            _speedModifiers.Remove(source);
-        }
-    }
-
-    public float SpeedMultiplier
-    {
-        get
-        {
-            float total = 1.0f;
-            foreach (var mult in _speedModifiers.Values)
-            {
-                total *= mult;
-            }
-            return total;
-        }
-    }
+    public float SpeedMultiplier => _attackWalkScale ?? 1f;
 
     [SerializeField, Range(1f, 2f)] private float clearedRoomSprint = 1.45f;
     private float roomWalkScale = 1f, nextSprintTrail;
@@ -105,25 +83,26 @@ public partial class PlayerController
 
     internal bool ReactToHit(Vector2 direction)
     {
-        if (_rb == null || IsDashing || _inputBlocked) return false;
-        if (_melee != null && _melee.IsAttacking) _melee.CancelPlayerAttack();
+        if (_rb == null || IsDashing || IsInputBlocked) return false;
+        InterruptAttack();
         hurtDirection = direction.normalized;
         hurtTime = HurtTravelTime;
         return true;
     }
 
-    private const float KnockbackSpeedSquared = 200f;
-
     private void FixedUpdate()
     {
         // 걷기 밖의 분기(피격 밀림·공격 한 걸음·대시)에서도 흘러야 그 뒤 걷기에 남지 않는다.
         if (cornerStepTime > 0f) cornerStepTime -= Time.fixedDeltaTime;
-        if (_inputBlocked || stat == null || stat.Health == null || stat.Health.IsDead)
+        if (IsInputBlocked || stat == null || stat.Health == null || stat.Health.IsDead)
         {
             StopLocomotion();
             return;
         }
 
+        // 대쉬(MeleeDodgeController)가 무적·레이어와 함께 속도를 가진다. 피격 밀림은 대쉬를 이기지 못하므로 남은 밀림은 버린다
+        // (ReactToHit도 대쉬 중에는 밀림을 시작하지 않는다). 두 FixedUpdate의 실행 순서와 무관하게 같은 결과가 되도록 여기서 끊는다.
+        if (IsDashing) { hurtTime = 0f; return; }
         if (hurtTime > 0)
         {
             float dt = Mathf.Min(hurtTime, Time.fixedDeltaTime);
@@ -135,17 +114,6 @@ public partial class PlayerController
             _rb.linearVelocity = (next - _rb.position) / Time.fixedDeltaTime;
             return;
         }
-        if (_isDashing)
-        {
-            _dashElapsed += Time.fixedDeltaTime;
-            bool finished = AdvanceDash(_dashStartPosition, _dashEndPosition, _dashElapsed, _dashTravelDuration, ref _dashProgress);
-            _dashTimeLeft -= Time.fixedDeltaTime;
-            if (finished || _dashTimeLeft <= 0f) EndDash();
-            return;
-        }
-
-        // The two-charge dodge owns velocity, invulnerability and layer until it finishes.
-        if (IsDashing) return;
         if (_isAttackDashing)
         {
             if (IsCCed) StopAttackDash();
@@ -154,10 +122,10 @@ public partial class PlayerController
             return;
         }
 
-        // Preserve an externally applied knockback velocity.
-        if (_rb == null || _rb.linearVelocity.sqrMagnitude >= KnockbackSpeedSquared) return;
+        // 플레이어 rb에 외부에서 속도를 쓰는 코드는 없다(피격 밀림은 위 hurtTime 분기). 남은 속도는 걷기가 매 틱 덮는다.
+        if (_rb == null) return;
         var room = MapGenerator.Instance != null ? MapGenerator.Instance.CurrentRoom : null;
-        bool sprint = room != null && room.CanSprintAt(_rb.position) && !_speedModifiers.ContainsKey(SpeedModifierSource.MeleeAttack);
+        bool sprint = room != null && room.CanSprintAt(_rb.position) && !_attackWalkScale.HasValue;
         roomWalkScale = sprint ? Mathf.MoveTowards(roomWalkScale, clearedRoomSprint, Time.fixedDeltaTime * 3f) : 1f;
         float speed = stat.MOVESPEED * SpeedMultiplier * roomWalkScale;
         if (IsGameplayPaused || IsCCed || speed <= 0f)
@@ -274,15 +242,7 @@ public partial class PlayerController
 
     private void TryStartDodge()
     {
-        if (_dodgeController != null)
-        {
-            if (_dodgeController.TryDash(moveInput, transform.localScale.x)) visualSquash?.PlayDash();
-            return;
-        }
-
-        if (_isDashing || Time.time < _lastDashTime + DashCooldown) return;
-        StartDash();
-        visualSquash?.PlayDash();
+        if (_dodgeController != null && _dodgeController.TryDash(moveInput, transform.localScale.x) && visualSquash != null) visualSquash.PlayDash();
     }
 
     /// <summary>
@@ -314,7 +274,7 @@ public partial class PlayerController
 
     public bool ApplyAttackDash(Vector2 direction, float forceMultiplier = 1.0f)
     {
-        if (_rb == null || _inputBlocked || (stat != null && stat.IsDead) || IsDashing ||
+        if (_rb == null || IsInputBlocked || (stat != null && stat.IsDead) || IsDashing ||
             direction.sqrMagnitude <= .001f || attackDashDuration <= 0f ||
             attackDashSpeed <= 0f || forceMultiplier <= 0f) return false;
 
@@ -349,57 +309,6 @@ public partial class PlayerController
         }
     }
 
-    private void StartDash()
-    {
-        if (_melee != null && _melee.IsAttacking) _melee.CancelPlayerAttack();
-
-        _isDashing = true;
-        _lastDashTime = Time.time;
-
-        SetDashLayer(true);
-
-        // 이동 입력이 있으면 그 방향으로, 없으면 현재 바라보는 방향(또는 우측)으로 대쉬
-        _dashDir = moveInput.normalized;
-        if (_dashDir == Vector2.zero)
-        {
-            _dashDir = new Vector2(-transform.localScale.x, 0).normalized; // x scale이 -1이면 오른쪽
-        }
-
-        // Unsteppable 안전 체크 및 대시 도달 범위 축소
-        float originalDist = dashSpeed * dashDuration * (stat != null ? stat.DASH_DISTANCE_MULTIPLIER : 1f);
-        Vector2 start = _rb.position;
-        if (MapGenerator.Instance != null && MapGenerator.Instance.HasUnsteppableBetween(start, _dashDir, originalDist))
-            originalDist *= 1.5f; // 기본 회피 경로도 물을 넘을 때만 연장. Wall 제한은 그대로 유지.
-        Vector2 safePos = GetSafeDashPosition(start, _dashDir, originalDist);
-        _dashEndPosition = safePos;
-        float actualDist = Vector2.Distance(start, safePos);
-        if (actualDist > 0.0001f) _dashDir = (safePos - start).normalized;
-        _dashStartPosition = _rb.position;
-        _dashTravelDuration = actualDist / Mathf.Max(0.01f, dashSpeed);
-        _dashElapsed = _dashProgress = 0f;
-        _dashTimeLeft = _dashTravelDuration + 0.1f; // 물리 충돌로 이동 불가할 때의 안전 종료
-
-        if (stat != null && stat.Health != null)
-        {
-            stat.Health.Invincible = true; // 대쉬 무적 시작
-        }
-
-    }
-
-    private void EndDash()
-    {
-        _isDashing = false;
-
-        SetDashLayer(false);
-
-        ResumeLocomotionAfterDash();
-
-        if (stat != null && stat.Health != null)
-        {
-            stat.Health.Invincible = false; // 대쉬 무적 종료
-        }
-    }
-
     public Vector2 GetSafeDashPosition(Vector2 startPos, Vector2 direction, float maxDistance)
     {
         _lastSafeDashPosition = startPos;
@@ -412,6 +321,29 @@ public partial class PlayerController
     // 둘을 빼면 FixedUpdate/강제 이동 직후 발 오프셋이 흔들리므로 로컬 콜라이더 오프셋을 사용한다.
     private Vector2 DashBodyOffset => _dashBody != null ? (Vector2)transform.TransformVector(_dashBody.offset) : Vector2.zero;
     private Vector2 DashBodySize => _dashBody != null ? (Vector2)_dashBody.bounds.size : Vector2.one * .4f;
+
+    /// <summary>이 자리(플레이어 위치 기준)에 몸 상자가 설 수 있는가. 대시 착지와 같은 판정(땅 위, 벽·물·항아리와 겹치지 않음).</summary>
+    public bool IsSafeStandPoint(Vector2 position) => SkillCombatUtil.IsSafeBoxLanding(position + DashBodyOffset, DashBodySize);
+
+    /// <summary>
+    /// 문·지도 이동·배치가 플레이어를 옮기는 한 길. 보간 몸과 Physics2D 자동 동기화 끔이라 transform만 쓰면 충돌체가 다음 물리 단계까지
+    /// 옛 자리에 남는다(X19-8). 진행 중인 대쉬를 먼저 끝낸다: 끝낼 때 RestoreDashLanding이 옛 방의 안전 지점으로 되돌리므로 위치보다 앞에 둔다.
+    /// 카메라 워프는 부른 쪽이 한다(문과 지도는 따라갈 대상이 다르다).
+    /// </summary>
+    public void TeleportTo(Vector2 position)
+    {
+        if (_dodgeController != null) _dodgeController.CancelDash();
+        StopAttackDash();
+        hurtTime = 0f;
+        _dashLandingTracked = false;
+        StopLocomotion();
+        if (_rb != null)
+        {
+            _rb.position = position;
+            _rb.linearVelocity = Vector2.zero;
+        }
+        transform.position = new Vector3(position.x, position.y, transform.position.z);
+    }
 
     private void TrackDashLanding(Vector2 position)
     {
@@ -457,7 +389,7 @@ public partial class PlayerController
         }
     }
 
-    /// <summary>두 대쉬 컨트롤러 공용. 물리 한 틱의 이동도 Wall/최종 착지점을 넘지 않게 제한한다.</summary>
+    /// <summary>직선 등속 대쉬 한 틱. 물리 한 틱의 이동도 Wall/최종 착지점을 넘지 않게 제한한다. 지금은 검사(CombatMovementCheck·PlaytestRegressionCheck)만 부른다.</summary>
     public bool AdvanceDash(Vector2 destination, float speed)
     {
         if (_rb == null) return true;
@@ -470,7 +402,7 @@ public partial class PlayerController
         return (next - from).sqrMagnitude < 0.000001f;
     }
 
-    /// <summary>곡선 대시. 평평한 구간은 정지/종료가 아니라 대기이며, 실제 벽에 막혔을 때만 조기 종료한다.</summary>
+    /// <summary>MeleeDodgeController의 곡선 대시 한 틱(그래프는 dashMovementCurve). 평평한 구간은 정지/종료가 아니라 대기이며, 실제 벽에 막혔을 때만 조기 종료한다.</summary>
     public bool AdvanceDash(Vector2 start, Vector2 destination, float elapsed, float duration, ref float progress)
     {
         if (_rb == null) return true;

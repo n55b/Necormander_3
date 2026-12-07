@@ -35,6 +35,7 @@ MonoBehaviour:
   icon: {fileID: 0}
   rarity: 0
   shopCost: 100
+  formerAssetNames: []
   effectType: 0
   valuePerStack: 1
   references:

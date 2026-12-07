@@ -30,19 +30,8 @@ public sealed class DungeonLayoutPlanner
             : PlaceFloor(mode, floor, elitePrefab, random, diagnosticContext, rooms, occupied);
         if (error != null) return false;
 
-        var doors = new List<DungeonLayout.Door>();
-        for (int i = 0; i < rooms.Count; i++)
-        {
-            for (int j = i + 1; j < rooms.Count; j++)
-            {
-                var direction = rooms[j].Cell - rooms[i].Cell;
-                if (RoomConnectivity.IsCardinal(direction) && rooms[i].Doors.Contains(direction) &&
-                    rooms[j].Doors.Contains(-direction))
-                    doors.Add(new DungeonLayout.Door(i, j));
-            }
-        }
-
-        if (!HasAccess(rooms, doors, stopAtEncounters: mode is DungeonLayoutMode.Normal or DungeonLayoutMode.Boss))
+        var doors = RoomConnectivity.PairDoors(rooms);
+        if (!RoomConnectivity.HasAccess(rooms, doors, stopAtEncounters: mode is DungeonLayoutMode.Normal or DungeonLayoutMode.Boss))
         {
             error = "A planned room cannot be reached from the spawn through paired doors.";
             return false;
@@ -194,26 +183,5 @@ public sealed class DungeonLayoutPlanner
     {
         occupied.Add(cell);
         rooms.Add(new DungeonLayout.Room(cell, type, prefab, Directions(prefab)));
-    }
-
-    private static bool HasAccess(List<DungeonLayout.Room> rooms, List<DungeonLayout.Door> doors, bool stopAtEncounters)
-    {
-        var neighbors = rooms.Select(_ => new List<int>()).ToArray();
-        foreach (var door in doors)
-        {
-            neighbors[door.From].Add(door.To);
-            neighbors[door.To].Add(door.From);
-        }
-        var visited = new HashSet<int> { 0 };
-        var queue = new Queue<int>();
-        queue.Enqueue(0);
-        while (queue.Count > 0)
-        {
-            int index = queue.Dequeue();
-            if (stopAtEncounters && RoomConnectivity.IsTerminalEncounter(rooms[index].Type)) continue;
-            foreach (int next in neighbors[index])
-                if (visited.Add(next)) queue.Enqueue(next);
-        }
-        return visited.Count == rooms.Count;
     }
 }

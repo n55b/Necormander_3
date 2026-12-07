@@ -54,6 +54,12 @@ public class CommonTooltipUI : Singleton<CommonTooltipUI>
     [SerializeField] private Vector2 offset = new Vector2(15, -15);
 
     private Canvas _canvas;
+    // 지금 툴팁을 띄운 호출자(X24-16). 다른 아이콘이 꺼지거나 포인터가 나가도 남의 툴팁은 닫지 않는다.
+    private Object _owner;
+    // 마지막으로 배치한 마우스(실제 화면 좌표)와 패널 크기(X24-17). 둘 다 그대로면 다시 계산하지 않는다.
+    private Vector2 _placedMouse;
+    private Vector2 _placedSize;
+    private bool _placed;
 
     protected override void OnAwake()
     {
@@ -78,8 +84,11 @@ public class CommonTooltipUI : Singleton<CommonTooltipUI>
         }
     }
 
-    public void Show(TooltipData data)
+    /// <param name="owner">띄운 쪽. Hide(owner)는 이 호출자일 때만 닫는다. 비우면 누구의 Hide(owner)로도 닫히지 않는다.</param>
+    public void Show(TooltipData data, Object owner = null)
     {
+        _owner = owner;
+        _placed = false;
         // 다른 UI(보상 카드 등)가 나중에 활성화되면서 툴팁보다 앞쪽 sibling으로 그려져
         // 툴팁이 그 뒤에 가려지는 문제를 방지하기 위해, 표시할 때마다 항상 맨 앞으로 올립니다.
         transform.SetAsLastSibling();
@@ -132,6 +141,11 @@ public class CommonTooltipUI : Singleton<CommonTooltipUI>
                 var locEvent = descriptionText.GetComponent<LocalizeStringEvent>();
                 if (locEvent != null) locEvent.StringReference = null;
                 descriptionText.text = data.description;
+                // 평문 설명(스킬 아이콘 등) 아래에 처음 나오는 키워드 하나의 설명을 붙인다(X24 D2).
+                // 하이라이터와 같은 단어 경계 규칙과 사전 색을 쓴다. 지역화 경로는 키워드 툴팁 자신이라 붙이지 않는다.
+                var entry = AstroNuts.Localization.KeywordHighlighter.FirstKeyword(data.description, keywordDictionary);
+                if (entry != null)
+                    descriptionText.text += $"\n\n<color=#{ColorUtility.ToHtmlStringRGB(entry.badgeColor)}>[{entry.displayName.GetLocalizedString()}]</color>\n{entry.description.GetLocalizedString()}";
             }
         }
 
@@ -155,41 +169,43 @@ public class CommonTooltipUI : Singleton<CommonTooltipUI>
             footerText.gameObject.SetActive(false);
         }
 
-        if (keywordDictionary != null && !string.IsNullOrEmpty(data.description))
-        {
-            foreach (var entry in keywordDictionary.entries)
-            {
-                if (entry == null || entry.displayName == null || entry.displayName.IsEmpty) continue;
-                string keyword = entry.displayName.GetLocalizedString();
-
-                if (!string.IsNullOrEmpty(keyword) && data.description.Contains(keyword))
-                {
-                    // 스킬 설명 아래에 현재 키워드 설명을 추가한다.
-                    string kTitle = keyword;
-                    string kDesc = entry.description.GetLocalizedString();
-
-                    descriptionText.text += $"\n\n<color=#E24B4A>[{kTitle}]</color>\n{kDesc}";
-                    break;
-                }
-            }
-        }
-
         UIOpenMotion.SetVisible(tooltipPanel.gameObject, true);
         LayoutRebuilder.ForceRebuildLayoutImmediate(tooltipPanel);
         UpdatePosition();
     }
 
+    /// <summary>누가 띄웠든 닫는다. 창 전환(주머니·능력치·소환수 선택)이 일부러 쓴다.</summary>
     public void Hide()
     {
+        _owner = null;
         if (tooltipPanel != null)
             UIOpenMotion.SetVisible(tooltipPanel.gameObject, false);
     }
 
+    /// <summary>owner가 띄운 툴팁일 때만 닫는다. 아이콘·키워드의 포인터 나감과 비활성화가 쓴다.</summary>
+    public void Hide(Object owner)
+    {
+        if (owner != null && owner == _owner) Hide();
+    }
+
+    internal bool IsShownBy(Object owner) =>
+        owner != null && owner == _owner && tooltipPanel != null && UIOpenMotion.IsShown(tooltipPanel.gameObject);
+
     private void UpdatePosition()
     {
         if (_canvas == null || tooltipPanel == null) return;
+        // 마우스가 없으면(배치·패드만) 마지막 자리에 둔다. 가상 장치도 Input System 마우스로 들어온다(X04-3).
+        var mouse = UnityEngine.InputSystem.Mouse.current;
+        if (mouse == null) return;
+        Vector2 screen = mouse.position.ReadValue();
+        Vector2 size = tooltipPanel.rect.size;
+        // ponytail: 마우스가 멈춘 채 창 크기만 바뀌면 마우스가 움직일 때까지 옛 자리에 있다. 보이면 Screen 크기를 키에 더한다.
+        if (_placed && screen == _placedMouse && size == _placedSize) return;
+        _placed = true;
+        _placedMouse = screen;
+        _placedSize = size;
         var canvasRect = (RectTransform)_canvas.rootCanvas.transform;
-        var mousePos = PixelViewport.ScreenToGamePoint(Input.mousePosition);
+        var mousePos = PixelViewport.ScreenToGamePoint(screen);
         if (!PixelViewport.TryGamePointToCanvas(mousePos, _canvas, canvasRect, out var localPos)) return;
 
         var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(canvasRect, tooltipPanel);

@@ -58,15 +58,26 @@ public class DoorController : MonoBehaviour
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (!_isEnabled || _isTeleporting) return;
-
         if (!other.CompareTag("Player")) return;
+        // 씬 준비 중(GameManager.Start가 IsPlayerReady를 켜기 전)에는 문을 열지 않는다. 제작실 시험장(원점 = Spawn 원본의 서쪽 문 트리거)에서
+        // 첫 물리 단계에 플레이어가 이 문에 닿아 로딩 아래에서 옆 방으로 순간이동했다.
+        // ponytail: 증상 막기. 몸을 배치 위치로 옮겨도(body.position) 문이 열렸으므로 왜 겹치는지는 아직 모른다. 경고의 좌표로 원인을 찾으면
+        // 그 자리(예: 플레이어를 원점 대신 배치 위치에 생성)에서 고치고 이 줄을 뺀다. 준비가 켜질 때 이미 문 안에 서 있으면 Enter가 다시 오지 않아
+        // 나갔다 들어와야 문이 열린다.
+        if (GameManager.Instance != null && !GameManager.Instance.IsPlayerReady)
+        {
+            Debug.LogWarning($"[Door] 준비 전 문 진입을 무시했다 · 문 {name} 판정 {_teleportTrigger.bounds.center} · {other.name} 판정 {other.bounds.center}" +
+                $" 몸 {(other.attachedRigidbody != null ? other.attachedRigidbody.position.ToString() : "-")} transform {other.transform.position}");
+            return;
+        }
 
-        PlayerController player = other.GetComponentInParent<PlayerController>() ?? other.GetComponent<PlayerController>();
+        // GetComponentInParent는 자기 자신부터 본다. 예전 ?? GetComponent 폴백은 같은 대상을 다시 찾았고 UnityEngine.Object에 ??를 썼다.
+        PlayerController player = other.GetComponentInParent<PlayerController>();
         if (player == null || _destinationDoor == null) return;
 
         _isTeleporting = true;
-        player.SetInputBlocked(true);
-        player.GetComponent<VisualSquashStretch>()?.Dematerialize();
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.Door);
+        if (player.TryGetComponent(out VisualSquashStretch squash)) squash.Dematerialize();
         PolishFeedback.PlaySound(FeedbackCue.PortalArrive, player.transform.position);
 
         // 문은 양(시간/색)을 안 들고 있다. '방이동' 이라는 신호 이름만 넘기면
@@ -98,12 +109,13 @@ public class DoorController : MonoBehaviour
         Vector3 targetWorldPos = _arrivalPoint ?? (_destinationDoor.transform.position +
             (Vector3)(Vector2)_roomEntranceDirection * RoomAnchor.ArrivalDistance);
 
-        player.transform.position = targetWorldPos;
+        // 몸(rb)·표시·속도를 함께 옮긴다. transform만 쓰면 충돌체가 다음 물리 단계까지 옛 방에 남는다(X19-8).
+        player.TeleportTo(targetWorldPos);
 
-        // 카메라 즉시 이동 (Warp)
+        // 카메라 즉시 이동 (Warp). 플레이어 z는 그대로라 실제로 옮긴 양을 쓴다.
         if (CameraManager.Instance != null)
         {
-            CameraManager.Instance.WarpCamera(player.transform, targetWorldPos - prevPos);
+            CameraManager.Instance.WarpCamera(player.transform, player.transform.position - prevPos);
         }
 
         // 목적지 방의 촘촘한 미니맵 좌표로 카메라 초점 실시간 정렬
@@ -118,9 +130,9 @@ public class DoorController : MonoBehaviour
     /// <summary>페이드 인까지 끝난 뒤: 조작 복구.</summary>
     private void FinishTeleport(PlayerController player, bool arrived)
     {
-        if (player != null) player.GetComponent<VisualSquashStretch>()?.Materialize();
+        if (player != null && player.TryGetComponent(out VisualSquashStretch squash)) squash.Materialize();
         if (player != null && arrived) PolishFeedback.PlaySound(FeedbackCue.DoorEmerge, player.transform.position);
-        if (player != null) player.SetInputBlocked(false);
+        if (player != null) player.SetInputBlocked(false, PlayerController.InputBlockOwner.Door);
         _isTeleporting = false;
     }
 }

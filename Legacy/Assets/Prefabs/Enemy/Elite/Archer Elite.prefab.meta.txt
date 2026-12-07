@@ -1,0 +1,8 @@
+# 원래 위치: Assets/Prefabs/Enemy/Elite/Archer Elite.prefab.meta · 퇴역 2026-12-07 · 궁수 엘리트(감사 6.3 #1, 사용자 결정 2: 되살림 전제 철회)
+fileFormatVersion: 2
+guid: a443053a9f2c19047baea371f6e55ee5
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

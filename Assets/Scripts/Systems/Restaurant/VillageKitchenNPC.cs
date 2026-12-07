@@ -18,7 +18,6 @@ public class VillageKitchenNPC : NPCBase, IShopVendor
     private int _sheet;
     private readonly List<ShopOffer> _stock = new List<ShopOffer>();
 
-    public override string InteractionPrompt => "F : 요리사와 이야기하기";
     public IReadOnlyList<ShopOffer> Stock { get { Rebuild(); return _stock; } }
     public string Title => _page == Page.Expand ? "메뉴 늘리기" : _page == Page.Research ? "연구" : _page == Page.Book ? "레시피북" : "야전식당";
     public int Balance => RestaurantMeta.Coins;

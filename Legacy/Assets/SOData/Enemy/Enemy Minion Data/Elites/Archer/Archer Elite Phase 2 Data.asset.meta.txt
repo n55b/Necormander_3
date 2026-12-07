@@ -1,0 +1,9 @@
+# 원래 위치: Assets/SOData/Enemy/Enemy Minion Data/Elites/Archer/Archer Elite Phase 2 Data.asset.meta · 퇴역 2026-12-07 · 궁수 엘리트(감사 6.3 #1, 사용자 결정 2: 되살림 전제 철회)
+fileFormatVersion: 2
+guid: e22fed12cededa84c8ad3705b1219fc3
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

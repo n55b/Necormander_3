@@ -1,7 +1,6 @@
 #if UNITY_EDITOR || LEVEL_WORKSHOP
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -31,24 +30,24 @@ public sealed partial class RoomWorkshopWindow
     private int ItemsPerPage=>itemTable ? 9 : ListH/RowH;      // 표 보기는 머리글 줄 아래 9행
 
     private IEnumerable<Entry> Items()=>EnsureCatalog().Where(e=>e.source is ItemSO);
-    private static GrowthRegistrySO ItemGrowth=>ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().FirstOrDefault();
     private static ShopRegistrySO ItemShop=>ProjectParameterBindings.Registries().OfType<ShopRegistrySO>().FirstOrDefault();
-    private static bool IsItemVariant(Entry e)=>e.group==ProjectContentVariants.Folder;
-    // 삭제 표시: 연 초안이 있으면 초안, 없으면 디스크.
-    private static bool Removed(Entry e)=>DraftStore.Find(e.Document) is DraftStore.Draft d ? ProjectStructure.IsRemoved(d.files) :
-        File.Exists(Path.Combine(ProjectContentStore.Root,e.Document,ProjectStructure.RemovedFile));
+    // 상점 구매가: 바인딩된 상점 레지스트리(DATA 적용분). 제작실에는 GameManager가 없어 ItemSO.Price는 옛 기본표(ItemTierRules.PRICE)로 떨어진다.
+    private static int ItemPrice(ItemTier tier)=>ItemShop is ShopRegistrySO shop ? shop.ItemPrice(tier) : ItemTierRules.Price(tier);
+    // 등장·최대 보유·상점 진열(초안 먼저, X25-4). 표에서 고른 행 밖의 항목을 고치면 그 초안은 live가 아니어서 SO는 저장값이다.
+    private static bool ItemReward(Entry e)=>PendingOn(e,"availableAsReward",((ItemSO)e.source).availableAsReward);
+    private static bool ItemInShop(Entry e)
+    {
+        var shop=ItemShop; if(shop==null) return false;
+        return DraftStore.Find(e.Document) is DraftStore.Draft d ? ProjectStructure.IsMember(d.files,e.source,shop,"itemPool") : shop.itemPool.Contains((ItemSO)e.source);
+    }
     // ItemAuthoring의 경고 + 화면 글꼴(정적 아틀라스)에 없는 글자.
     private static List<ItemAuthoring.Warning> ItemWarnings(Entry e)
     {
         var item=(ItemSO)e.source;
-        var list=ItemAuthoring.Warnings(item,ItemGrowth,ItemShop);
-        void Glyphs(string field,string text)
-        {
-            string missing=PixelText.MissingGlyphs(text);
-            if(missing.Length>0) list.Add(new ItemAuthoring.Warning(field,"글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-                "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
-        }
-        Glyphs(IsItemVariant(e) ? "title" : "itemName",item.DisplayName);
+        int? maxStack=DraftStore.Pending(e.Document,"maxStack") is string stack ? Math.Max(1,(int)Number(stack)) : null;
+        var list=ItemAuthoring.Warnings(item,Growth,ItemShop,ItemReward(e),maxStack,ItemInShop(e));
+        void Glyphs(string field,string text){ if(GlyphWarning(text) is var (title,body)) list.Add(new ItemAuthoring.Warning(field,title,body)); }
+        Glyphs(IsVariant(e) ? "title" : "itemName",item.DisplayName);
         Glyphs("description",item.description); Glyphs("shopDescription",item.shopDescription);
         foreach(var effect in item.effects ?? new List<ItemEffect>()) if(effect!=null) Glyphs(ItemAuthoring.EffectPath(effect)+"/displayText",effect.displayText);
         return list;
@@ -97,8 +96,7 @@ public sealed partial class RoomWorkshopWindow
     private void SelectItem(Entry e)
     {
         itemDraft=DraftStore.Open(e); DraftStore.Live(itemDraft);
-        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,e.Document,ContentTitle(e));
+        RecordOpened(e);
         itemFocus=null; itemBlockers=null; pendingPurge=null; creatingItem=false;
     }
     private void SaveItem()
@@ -139,8 +137,7 @@ public sealed partial class RoomWorkshopWindow
         SearchBox("아이템 검색",itemSearch,76,33,128,18,v=>{ itemSearch=v; itemPage=0; itemRows=null; Draw(page); },"이름·설명 검색",itemRows.Length);
         WorkshopUI.Choice(content,"아이템 필터",208,33,300,18,ItemFilters,()=>Array.IndexOf(ItemFilters,itemFilter),
             i=>Safe(()=>{ itemFilter=ItemFilters[i]; itemPage=0; itemRows=null; Draw(page); }));
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"아이템/고정");
+        PinButton(d.entry.Document,"아이템/고정");
 
         int pages=Math.Max(1,(itemRows.Length+ItemsPerPage-1)/ItemsPerPage);
         itemPage=Mathf.Clamp(itemPage,0,pages-1);
@@ -152,7 +149,7 @@ public sealed partial class RoomWorkshopWindow
             for(int n=itemPage*ItemsPerPage;n<Math.Min(itemRows.Length,(itemPage+1)*ItemsPerPage);n++)
             {
                 var e=itemRows[n]; var i=(ItemSO)e.source;
-                ListRow(itemList,n%ItemsPerPage,"아이템/"+e.id,i.DisplayName,()=>ItemSummary(e),i.TierColor,()=>ItemBadge(e),e.Document==d.entry.Document,()=>{
+                ListRow(itemList,n%ItemsPerPage,"아이템/"+e.id,i.DisplayName,()=>ItemSummary(e),i.TierColor,()=>DraftBadge(e),e.Document==d.entry.Document,()=>{
                     SelectItem(e); Draw(page);
                     if(itemDraft.Blocked is string reason) Say(reason+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
                 },i.icon);
@@ -185,17 +182,7 @@ public sealed partial class RoomWorkshopWindow
         DrawItemAside(d);
         if(itemBlockers!=null) DrawItemBlockers();
         else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
-        if(itemFocus.HasValue)
-        {
-            var (path,text)=itemFocus.Value;
-            if(ChildNamed(detail,path) is RectTransform target)
-            {   // 그 줄이 상세 맨 위에 오게 스크롤한다(정수 y)
-                detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-DetailH));
-                detail.anchoredPosition=new Vector2(0,detailScrollY);
-            }
-            if(itemBlockers==null) ShowHelp(text ?? (d.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
-        }
-        itemFocus=null;
+        ScrollToFocus(detail,ref itemFocus,d,itemBlockers==null);
 
         bool removed=ProjectStructure.IsRemoved(d.files);
         HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);itemBlockers=null;Draw(page);}),RevertHint);
@@ -209,20 +196,16 @@ public sealed partial class RoomWorkshopWindow
         var save=Btn("프로젝트에 저장",504,ActionsY,128,22,SaveItem,true);
         save.interactable=d.Blocked==null; HintOn(save,SaveHint);
     }
-    // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작 > 꺼짐(보상·상점 모두 없음) > 새(새 콘텐츠).
+    // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작 > 꺼짐(등장 꺼짐: 보상·상점 모두 안 나옴 = RewardProcessor.CanOfferItem) > 새(새 콘텐츠).
+    // 상점 진열인데 등장이 꺼졌으면 ItemAuthoring 경고가 먼저 ⚠로 보인다. 주머니 한도는 CanOfferItem과 달리 보지 않는다(시험 중 깜빡이지 않게).
     private static string ItemSummary(Entry e)
     {
-        var i=(ItemSO)e.source; var shop=ItemShop;
+        var i=(ItemSO)e.source;
         int warnings=ItemWarnings(e).Count;
         if(warnings>0) return "⚠"+warnings;
-        if(ItemGrowth?.startingItem==i) return "시작";
-        if(!i.availableAsReward && (shop==null || !shop.itemPool.Contains(i))) return "꺼짐";
-        return IsItemVariant(e) ? "새" : "";
-    }
-    private static (bool,bool) ItemBadge(Entry e)
-    {
-        var d=DraftStore.Find(e.Document);
-        return (d?.Dirty==true,d!=null && (d.values.Count>0 || d.StructureChanged));
+        if(Growth?.startingItem==i) return "시작";
+        if(!ItemReward(e)) return "꺼짐";
+        return IsVariant(e) ? "새" : "";
     }
     private static RectTransform ChildNamed(Transform parent,string name)
     {
@@ -269,8 +252,8 @@ public sealed partial class RoomWorkshopWindow
     // 상세 열: 기본 · 등장 · 효과 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawItemDetail(RectTransform detail,DraftStore.Draft d,ItemSO item)
     {
-        var e=d.entry; var growth=ItemGrowth; var shop=ItemShop;
-        bool variant=IsItemVariant(e), removed=ProjectStructure.IsRemoved(d.files);
+        var e=d.entry; var growth=Growth; var shop=ItemShop;
+        bool variant=IsVariant(e), removed=ProjectStructure.IsRemoved(d.files);
         int y=2;
         Section(detail,ref y,"기본");
         y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,
@@ -279,7 +262,7 @@ public sealed partial class RoomWorkshopWindow
         y=FieldRow(detail,y,d,"tier",choices:new[]{"1","2","3","4"},redraw:true);
         if(ChildNamed(detail,"tier") is RectTransform tierRow)
         {
-            var price=WorkshopUI.Label(tierRow,item.Price+" G",212,0,26,22,8);
+            var price=WorkshopUI.Label(tierRow,ItemPrice(item.tier)+" G",212,0,26,22,8);
             price.color=item.TierColor; price.overflowMode=TextOverflowModes.Overflow;
         }
         y=FieldRow(detail,y,d,"priceOverride",note:item.priceOverride>=0 ? null : "등급 가격 "+item.Price+" G");
@@ -537,14 +520,17 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.SetContentHeight(scroll,y);
     }
     // 성장 레지스트리의 시작 칸(startingItem·startingEquipment)을 e로 바꾸고 바로 저장한다(e가 null이면 비운다). 그 문서에 다른 미저장 변경이 있으면 함께 저장되지 않게 막는다.
+    // 저장이 실패하면 초안을 바꾸기 전으로 되돌린다([군집에 넣기]와 같다). 숨은 미저장 초안이 다음 [시작 아이템으로]를 막지 않게.
     private void SaveGrowthStart(string path,Entry e)
     {
-        var growth=ItemGrowth;
+        var growth=Growth;
         var entry=EnsureCatalog().FirstOrDefault(x=>x.source==growth) ?? throw new InvalidOperationException("성장 레지스트리를 찾을 수 없습니다.");
         var g=DraftStore.Open(entry);
         if(g.Dirty) throw new InvalidOperationException("성장 레지스트리에 저장하지 않은 변경이 있습니다 · 모든 수치에서 정리하세요");
+        int undo=g.undo.Count;
         DraftStore.Set(g,g.byPath[path],e?.id ?? "");
-        DraftStore.Save(g);
+        try{ DraftStore.Save(g); }
+        catch{ DraftStore.Revert(g); while(g.undo.Count>undo) g.undo.Pop(); throw; }
     }
     private void MakeStartingItem(Entry e)
     {
@@ -601,7 +587,7 @@ public sealed partial class RoomWorkshopWindow
     private void BeginNewItem(bool duplicate)
     {
         if(duplicate && itemDraft.Dirty) throw new InvalidOperationException("변경값을 저장한 뒤 복제하세요");
-        newItemSource=itemDraft?.entry ?? Items().First(e=>!IsItemVariant(e));
+        newItemSource=itemDraft?.entry ?? Items().First(e=>!IsVariant(e));
         newItemBlank=!duplicate; newItemReward=false;
         newItemTitle=duplicate ? ((ItemSO)newItemSource.source).DisplayName+" (사본)" : "새 아이템";
         if(itemTable){ itemTable=false; itemRows=null; }
@@ -642,16 +628,10 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(purge),armed,id).interactable=reason==null;
         return Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. "+warning);
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다.
+    // [파일까지 지우기](PurgeContent). 지운 뒤 화면 상태를 비우고 카탈로그를 다시 만들어 연다.
     private void PurgeItem(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingPurge!=d.entry.Document){ pendingPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        itemDraft=null; pendingPurge=null; itemFilter="전체";
-        OpenItems(null);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingPurge,()=>{ itemDraft=null; itemFilter="전체"; OpenItems(null); });
     }
 
     // ── 표 보기: 머리글 y56(14) · 9행 y72~270 · 쪽 넘김은 목록과 같은 y280. 칸 편집은 그 항목의 초안에 쓴다(살아 있는 적용은 상세에서 고른 항목만). ──
@@ -668,36 +648,22 @@ public sealed partial class RoomWorkshopWindow
     }
     private void DrawItemTable(DraftStore.Draft selected)
     {
-        foreach(var (head,x,w,sort) in ItemColumns)
-        {
-            if(sort==null){ if(head.Length>0) WorkshopUI.Label(content,head,x+2,BodyY,w-4,14,8); continue; }
-            string column=sort;
-            var b=Btn(head+(itemSort==sort ? itemSortDesc ? " ▼" : " ▲" : ""),x,BodyY,w-2,14,()=>{
-                itemSortDesc=itemSort==column && !itemSortDesc; itemSort=column; itemRows=null; itemPage=0; Draw(page);
-            },itemSort==sort,"정렬/"+sort);
-            PixelText.Configure(b.GetComponentInChildren<TMP_Text>(),8);
-        }
+        TableHead(ItemColumns,itemSort,itemSortDesc,column=>{ itemSortDesc=itemSort==column && !itemSortDesc; itemSort=column; itemRows=null; itemPage=0; Draw(page); });
         var shop=ItemShop; var tiers=Enum.GetNames(typeof(ItemTier));
         for(int n=itemPage*ItemsPerPage;n<Math.Min(itemRows.Length,(itemPage+1)*ItemsPerPage);n++)
         {
             var e=itemRows[n]; var item=(ItemSO)e.source; int y=BodyY+16+n%ItemsPerPage*RowH;
             var d=e.Document==selected.entry.Document ? selected : DraftStore.Find(e.Document) ?? DraftStore.Open(e);
             void Write(string path,string value)=>Safe(()=>{ DraftStore.Set(d,d.byPath[path],value); Draw(page); });
-            WorkshopUI.FitPicture(content,"Icon",item.icon,8,y+2,16);
-            var name=Btn(item.DisplayName,26,y,108,20,()=>{
+            TableName(e,y,item.DisplayName,item.icon,108,d==selected,d.Dirty,()=>{
                 itemTable=false; SelectItem(e); itemRows=ItemRows();
                 itemPage=Math.Max(0,Array.FindIndex(itemRows,r=>r.Document==e.Document))/ItemsPerPage; Draw(page);
-            },d==selected,"표/"+e.id);
-            var caption=name.GetComponentInChildren<TMP_Text>();
-            PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft; caption.overflowMode=TextOverflowModes.Truncate;
-            caption.rectTransform.sizeDelta=new Vector2(92,20);
-            var dot=WorkshopUI.Label(name.transform,"●",98,0,8,20,8); dot.name="●"; dot.gameObject.SetActive(d.Dirty);
+            });
             var tier=(ItemTier)Enum.Parse(typeof(ItemTier),d.Value(d.byPath["tier"]));
-            WorkshopUI.Choice(content,"표/"+e.id+"/tier",136,y+1,90,18,new[]{"1","2","3","4"},()=>Array.IndexOf(tiers,tier.ToString()),i=>Write("tier",tiers[i]));
-            var group=content.GetChild(content.childCount-1);   // 방금 만든 묶음(이름에 '/'가 있어 Find로 찾지 않는다). 고르지 않은 칸은 등급 색 글자
-            for(int t=0;t<group.childCount;t++)
-                if(tiers[t]!=tier.ToString()) group.GetChild(t).GetComponentInChildren<TMP_Text>().color=ItemTierRules.TierColor((ItemTier)Enum.Parse(typeof(ItemTier),tiers[t]));
-            WorkshopUI.Label(content,ItemTierRules.Price(tier)+" G",230,y,36,20,8);
+            int Tier()=>Array.IndexOf(tiers,d.Value(d.byPath["tier"]));
+            WorkshopUI.Choice(content,"표/"+e.id+"/tier",136,y+1,90,18,new[]{"1","2","3","4"},Tier,i=>Write("tier",tiers[i]),
+                i=>i!=Tier() ? ItemTierRules.TierColor((ItemTier)Enum.Parse(typeof(ItemTier),tiers[i])) : null);   // 고르지 않은 칸은 등급 색 글자
+            WorkshopUI.Label(content,ItemPrice(tier)+" G",230,y,36,20,8);
             var max=d.byPath["maxStack"];
             WorkshopUI.Stepper(content,"표/"+e.id+"/maxStack",268,y+1,68,()=>Number(d.Value(max)),v=>Write("maxStack",Format(max,v)),1,max.min,max.max);
             WorkshopUI.Toggle(content,"표/"+e.id+"/availableAsReward",338,y+1,42,()=>On(d.Value(d.byPath["availableAsReward"])),on=>Write("availableAsReward",on.ToString()));
@@ -706,8 +672,7 @@ public sealed partial class RoomWorkshopWindow
                     DraftStore.Edit(d,(files,_)=>ProjectStructure.SetMember(files,item,shop,"itemPool",on)); Draw(page);
                 }));
             WorkshopUI.Label(content,item.EffectSummary(1).Replace("\n"," · "),428,y,164,20,8).overflowMode=TextOverflowModes.Truncate;
-            int warnings=ItemWarnings(e).Count;
-            WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",596,y,22,20,8).alignment=TextAlignmentOptions.Center;
+            TableWarnings(e,596,y,22,ItemWarnings(e).Count);
         }
     }
 

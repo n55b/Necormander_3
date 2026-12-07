@@ -1,0 +1,187 @@
+// 원본: Assets/Scripts/SOData/AIPatterns/ChargerAIPatternSO.cs·RangedAIPatternSO.cs (HEAD d0e44d89). A12(A-108) 퇴역, 2026-12-07 사용자 결정 1.
+// 차저·원거리 AI 패턴의 꺼진 조준선(0 피해 더미 히트박스, entity.SetActiveHitbox 등록)과 차저 돌진 예고 레인(BossTelegraph.SpawnRect/UpdateRectWithFill).
+// 머리 위 예고 게이지(BossAttackIndicator)와 원거리 발사 예고 레인이 대신한다. 플레이어가 보는 동작은 같다(둘 다 기본 꺼짐이었다).
+// 퇴역 시점 에셋 값:
+//   Enemy Charger Pattern.asset: aimLinePrefab = Telegraph Line Hitbox Prefab {fileID: 4280725952711924581, guid: cab592efd7b92504fb55c3c437314bc3}, showAimLine 0,
+//     showChargeTelegraph 0, chargeTelegraphColor (1,0,0,0.22), chargeTelegraphFillColor (1,0.3,0.1,0.7), chargeTelegraphWidth 0.9
+//   Ranged Pattern.asset: aimLinePrefab = 같은 프리팹(guid cab592ef...), showAimLine 0
+// 프리팹은 본마스터 1·2페이즈 laneTelegraphPrefab이 계속 써서 Assets에 남았다.
+// 블록 단위 보관이라 .meta.txt 없음. 아래 줄 번호는 HEAD 원본 기준이다.
+
+// ======== ChargerAIPatternSO.cs ========
+// ---- L5-5 ----
+/// 플레이어를 포착하면 궁수의 조준선 프리팹을 띄워 락온을 한 뒤 고속 돌진하는 몬스터 AI 패턴입니다.
+// ---- L12-15 ----
+    [SerializeField] private GameObject aimLinePrefab; // 궁수용 aimLinePrefab 재사용
+    [Tooltip("기존 조준선(락온 연출). 예고 레인이 같은 역할을 더 잘 하므로 기본 꺼짐. 0 데미지 더미 히트박스라 꺼도 판정에는 영향 없다.")]
+    [SerializeField] private bool showAimLine = false;
+
+// ---- L19-28 ----
+    [Header("돌진 예고 레인")]
+    [Tooltip("돌진 경로를 바닥에 깔고, 두께가 차오르며 개시 타이밍을 알린다. 머리 위 예고 게이지(보스와 동일)로 대체해서 기본 꺼짐.")]
+    [SerializeField] private bool showChargeTelegraph = false;
+    [Tooltip("배경 레인 색. '어디로 올지'를 알린다.")]
+    [SerializeField] private Color chargeTelegraphColor = new Color(1f, 0f, 0f, 0.22f);
+    [Tooltip("두께로 차오르는 게이지 색. '언제 올지'를 알린다. 배경보다 진해야 읽힌다.")]
+    [SerializeField] private Color chargeTelegraphFillColor = new Color(1f, 0.3f, 0.1f, 0.7f);
+    [Tooltip("레인 두께(월드 단위). 돌진 히트 판정 폭에 맞추면 예고가 정직해진다.")]
+    [SerializeField] private float chargeTelegraphWidth = 0.9f;
+    [Tooltip("돌진 안전 타임아웃. 최대 돌진 거리(= 돌진속도 x 이 시간) 계산에도 쓰인다.")]
+// ---- L36-47 ----
+    private GameObject _chargeTelegraph;
+
+    /// <summary>돌진 예고 레인 제거. 정상 종료/취소 양쪽에서 호출된다.</summary>
+    private void ClearChargeTelegraph()
+    {
+        if (_chargeTelegraph != null)
+        {
+            Destroy(_chargeTelegraph);
+            _chargeTelegraph = null;
+        }
+    }
+
+// ---- L52-52 ----
+        ClearChargeTelegraph();
+// ---- L56-61 ----
+    // 엔티티 사망/씬 언로드로 브레인 클론이 파괴될 때.
+    private void OnDisable()
+    {
+        ClearChargeTelegraph();
+    }
+
+// ---- L113-132 ----
+        GameObject aimLine = null;
+        BaseHitBox aimHitbox = null;
+
+        // [1] 돌진 방향 조준선 생성 (락온 연출)
+        if (showAimLine && aimLinePrefab != null && entity.Target != null)
+        {
+            // 월드가 아닌 시전자(entity) 자식으로 매달아 몬스터가 이동/넉백되어도 오프셋 지점에 조준선이 따라붙도록 처리
+            aimLine = Instantiate(aimLinePrefab, entity.transform.position, Quaternion.identity, entity.transform);
+            aimLine.transform.localPosition = Vector3.up * launchOffset;
+            
+            aimHitbox = aimLine.GetComponent<BaseHitBox>();
+            if (aimHitbox != null)
+            {
+                DamageInfo dummyInfo = new DamageInfo(0f, DamageType.Physical, entity.gameObject, 0f);
+                aimHitbox.Init(dummyInfo, 0, 0.1f, windupTime);
+                entity.SetActiveHitbox(aimHitbox);
+            }
+        }
+
+        // [2] 선딜레이 대기 (플레이어를 실시간으로 조준 록온)
+// ---- L137-140 ----
+        // 스턴 등으로 코루틴이 끊겨도 OnAttackCancelled 에서 치울 수 있도록 인스턴스 필드에 보관.
+        // (엔티티별 클론이라 몹끼리 섞이지 않는다 — BaseEntity._runtimeBrain)
+        ClearChargeTelegraph(); // 이전 시도가 남긴 게 있으면 먼저 정리
+
+// ---- L144-144 ----
+        LayerMask telegraphWallMask = Layers.WallObjectMask;
+// ---- L168-168 ----
+            Vector2 spawnPos = aimHitbox != null ? (Vector2)aimHitbox.transform.position : (Vector2)entity.transform.position + (Vector2.up * launchOffset);
+// ---- L176-211 ----
+            // 돌진 예고 레인: 경로는 배경으로 계속 보여주고, 개시 타이밍은 두께 게이지로 알린다.
+            // 조준선(aimHitbox)은 길이가 대상과의 거리라 타이밍을 읽을 수 없었다.
+            // 폭은 상수라 게이지가 항상 같은 속도로 차오르므로 회피 타이밍이 학습된다.
+            if (showChargeTelegraph)
+            {
+                if (_chargeTelegraph == null)
+                    _chargeTelegraph = BossTelegraph.SpawnRect(chargeTelegraphColor);
+
+                // 레인은 플레이어에서 끊지 않고 통과시킨다.
+                // 어디까지 위험한지 다 보여야 '어느 쪽으로 피할지'를 판단할 수 있다.
+                // 벽/장애물에 막히는 지점까지, 막는 게 없으면 최대 돌진 거리까지.
+                // (돌진 루프와 동일한 마스크·반지름이라 예고와 실제 정지 지점이 항상 일치한다)
+                float laneLength = entity.Stats.MOVESPEED * chargeSpeedMultiplier * maxChargeDuration;
+                RaycastHit2D laneBlock = Physics2D.CircleCast(
+                    entity.transform.position,
+                    wallStopRadiusRatio,
+                    chargeDir,
+                    laneLength,
+                    telegraphWallMask);
+                if (laneBlock.collider != null)
+                    laneLength = laneBlock.distance;
+                float chargeProgress = windupTime > 0f ? 1f - Mathf.Clamp01(timeout / windupTime) : 1f;
+                BossTelegraph.UpdateRectWithFill(_chargeTelegraph, spawnPos, chargeDir, laneLength, chargeTelegraphWidth, chargeProgress, chargeTelegraphFillColor, windupTime);
+            }
+
+            if (aimHitbox != null)
+            {
+                // 1. 회전 업데이트 (타겟 추적 회전)
+                float angle = Mathf.Atan2(chargeDir.y, chargeDir.x) * Mathf.Rad2Deg;
+                aimHitbox.transform.localRotation = Quaternion.Euler(0, 0, angle);
+
+                // 2. 박스 크기(길이) 업데이트 (현재 타겟 위치까지 조준선 신장)
+                float currentDist = Vector2.Distance(spawnPos, entity.Target.position);
+                aimHitbox.transform.localScale = new Vector3(currentDist, 1f, 1f);
+            }
+
+// ---- L215-217 ----
+        // 조준 종료 후 조준선 정리
+        if (aimLine != null) Destroy(aimLine);
+        ClearChargeTelegraph();
+// ---- L219-219 ----
+        entity.SetActiveHitbox(null);
+// ---- L221-221 ----
+        // [3] 돌진 돌입
+// ---- L235-235 ----
+        // maxChargeDuration 은 예고 레인 길이 계산과 공유하기 위해 필드로 올렸다.
+
+// ======== RangedAIPatternSO.cs ========
+// ---- L15-21 ----
+    [Header("원거리 조준선 설정")]
+    [Tooltip("화살을 쏘기 전 궤적을 보여줄 조준선 프리팹 (콜라이더가 없는 얇은 BaseHitBox를 권장합니다)")]
+    [SerializeField] private GameObject aimLinePrefab;
+    [Tooltip("기존 조준선(락온 연출). 예고 레인이 같은 역할을 하므로 기본 꺼짐. 발사 방향은 레인과 동일하게 유지된다.")]
+    [SerializeField] private bool showAimLine = false;
+
+    // 윈드업 동안 갱신되는 록온 방향. 조준선을 꺼도 발사 방향이 유지되도록 여기에 보관한다.
+// ---- L25-25 ----
+    [Tooltip("발사 경로를 바닥에 깔고, 두께가 차오르며 발사 타이밍을 알린다. 조준선은 발사 방향 결정에 쓰이므로 그대로 유지된다.")]
+// ---- L47-67 ----
+
+        if (showAimLine && aimLinePrefab != null && entity.Target != null)
+        {
+            // 월드가 아닌 시전자(entity) 자식으로 매달아 몬스터가 이동/넉백되어도 오프셋 지점에 록온 가이드 라인이 따라붙도록 처리
+            GameObject aimLine = Instantiate(aimLinePrefab, entity.transform.position, Quaternion.identity, entity.transform);
+            aimLine.transform.localPosition = Vector3.up * launchOffset;
+
+            var hitbox = aimLine.GetComponent<BaseHitBox>();
+            if (hitbox != null)
+            {
+                // 데미지 0짜리 가짜 페이로드 (시각적 표시 용도)
+                DamageInfo dummyInfo = new DamageInfo(0f, DamageType.Physical, entity.gameObject, 0f);
+
+                // windupTime 동안 차오르도록 설정
+                // 발사 즉시 사라져야 하므로 duration을 매우 짧게 주거나 0으로 설정
+                hitbox.Init(dummyInfo, 0, 0.1f, windupTime, entity.team == Team.Ally);
+
+                // 취소 시 같이 지워질 수 있도록 엔티티에 등록
+                entity.SetActiveHitbox(hitbox);
+            }
+        }
+// ---- L80-80 ----
+        // 조준선을 꺼도 동작해야 하므로 발사 위치를 엔티티 기준으로 직접 계산한다.
+// ---- L85-94 ----
+        // 조준선이 켜져 있을 때만 기존 회전/길이 갱신 유지
+        if (entity.ActiveHitbox != null)
+        {
+            float angle = Mathf.Atan2(_aimDir.y, _aimDir.x) * Mathf.Rad2Deg;
+            entity.ActiveHitbox.transform.localRotation = Quaternion.Euler(0, 0, angle);
+
+            float currentDistToTarget = Vector2.Distance(spawnPos, entity.Target.position);
+            entity.ActiveHitbox.transform.localScale = new Vector3(currentDistToTarget, 1f, 1f);
+        }
+
+// ---- L131-131 ----
+        // 조준선 오브젝트에 의존하지 않으므로 조준선을 꺼도 락온 동작이 그대로 유지된다.
+
+// ---- 같이 퇴역(통합 2026-12-07): Assets/Scripts/Entities/BaseEntity.cs L424-431 SetActiveHitbox — 호출처가 위 조준선 블록뿐이었다 ----
+    public virtual void SetActiveHitbox(BaseHitBox hitbox)
+    {
+        if (_activeHitbox != null && _activeHitbox != hitbox)
+        {
+            Destroy(_activeHitbox.gameObject);
+        }
+        _activeHitbox = hitbox;
+    }

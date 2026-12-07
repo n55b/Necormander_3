@@ -3733,7 +3733,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &306033610
 RectTransform:
   m_ObjectHideFlags: 0
@@ -3840,18 +3840,6 @@ MonoBehaviour:
         m_TargetAssemblyTypeName: UnityEngine.GameObject, UnityEngine
         m_MethodName: SetActive
         m_Mode: 6
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
-      - m_Target: {fileID: 320471397}
-        m_TargetAssemblyTypeName: PlayerStateUI, Assembly-CSharp
-        m_MethodName: OpenChangeSkillUI
-        m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
@@ -32601,7 +32589,7 @@ PrefabInstance:
       objectReference: {fileID: 320471397}
     - target: {fileID: 3438047193681337848, guid: 2852a750e56539d4486ab281aded78e6, type: 3}
       propertyPath: useDebugStartingInventory
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3438047193681337848, guid: 2852a750e56539d4486ab281aded78e6, type: 3}
       propertyPath: debugStartingMinions.Array.size
@@ -134775,7 +134763,6 @@ GameObject:
   - component: {fileID: 2092677387}
   - component: {fileID: 2092677389}
   - component: {fileID: 2092677388}
-  - component: {fileID: 2092677390}
   m_Layer: 5
   m_Name: ShopUI
   m_TagString: Untagged
@@ -134843,25 +134830,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2092677386}
   m_CullTransparentMesh: 1
---- !u!114 &2092677390
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2092677386}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ba863d8d747020643b3fe284a7083d99, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  contentParent: {fileID: 0}
-  itemButtonTemplate: {fileID: 306033613}
-  includeMinions: 1
-  includeEquipments: 1
-  includeItems: 1
-  itemDropOrigin: {fileID: 1366847584}
-  itemDropOffset: {x: 0, y: -1.5}
 --- !u!1 &2096842257
 GameObject:
   m_ObjectHideFlags: 0

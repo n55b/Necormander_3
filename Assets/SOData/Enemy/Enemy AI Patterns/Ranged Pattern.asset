@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bb649159ed09a049a53b57d14bc9f0b, type: 3}
+  m_Name: Ranged Pattern
+  m_EditorClassIdentifier: 
+  attackRangeInset: 0.2
+  rangedFleeThreshold: 3
+  fleeTriggerDistance: 7
+  fleeStepDistance: 3.5
+  fleeArrivalDistance: 0.5
+  fleeSpreadAngle: 90
+  fallbackAttackWindup: 1
+  attackAnimationIntervalRatio: 0.9
+  chasePathRefreshInterval: 0.12
+  spawnTelegraph: 0
+  projectilePrefab: {fileID: 4462788868339787736, guid: 2c59f161d0857ff4a8126fa2db7df8e0, type: 3}
+  projectileSpeed: 15
+  lifeTime: 3
+  launchOffset: 0.5
+  aimLinePrefab: {fileID: 4280725952711924581, guid: cab592efd7b92504fb55c3c437314bc3, type: 3}
+  showAimLine: 0
+  showShotTelegraph: 1
+  shotTelegraphColor: {r: 1, g: 0.85, b: 0.2, a: 0.18}
+  shotTelegraphFillColor: {r: 1, g: 0.6, b: 0.1, a: 0.65}
+  shotTelegraphWidth: 0.35

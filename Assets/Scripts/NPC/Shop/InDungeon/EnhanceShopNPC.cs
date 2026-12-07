@@ -25,12 +25,9 @@ public class EnhanceShopNPC : NPCBase
     private Tooltip _tooltip;
     private EquipmentInventoryManager observedInventory;
 
-    private bool UnlimitedEnhancements => GameManager.Instance != null && GameManager.Instance.testMode_UnlimitedShopEnhancements;
+    // 배포판(비개발 빌드)은 씬 값과 무관하게 상점당 1회다.
+    private bool UnlimitedEnhancements => Debug.isDebugBuild && GameManager.Instance != null && GameManager.Instance.testMode_UnlimitedShopEnhancements;
     private bool UpgradeLimitReached => _used && !UnlimitedEnhancements;
-
-    public override string InteractionPrompt => EquippedOrNull()?.baseData == null ? "장비 없음" :
-        !EquipmentInventoryManager.Instance.CanEnhanceEquipped() ? "최종 장비" :
-        UpgradeLimitReached ? "강화 완료" : $"F : 장비 강화 ({CurrentCost()}G)";
 
     // ─── 강화 ─────────────────────────────────────────────────────────
     public override bool Interact(GameObject interactor)
@@ -114,8 +111,7 @@ public class EnhanceShopNPC : NPCBase
     }
 
     /// <summary>
-    /// 강화 비용 = enhanceCost + 현재 강화레벨 × enhanceCostPerLevel.
-    /// 둘 다 ShopRegistrySO 에 있으므로 밸런싱은 에셋에서 끝난다.
+    /// 강화 비용 = ShopRegistrySO.EnhanceCost(현재 강화레벨). 제작실 장비 요약도 같은 식을 읽는다.
     /// </summary>
     public int CurrentCost()
     {
@@ -125,7 +121,7 @@ public class EnhanceShopNPC : NPCBase
 
         var eq = EquippedOrNull();
         int level = eq != null ? eq.enhanceLevel : 0;
-        return reg.enhanceCost + level * reg.enhanceCostPerLevel;
+        return reg.EnhanceCost(level);
     }
 
     private static EquipmentInstance EquippedOrNull()
@@ -159,7 +155,7 @@ public class EnhanceShopNPC : NPCBase
             var rect = (RectTransform)_bubble.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
             rect.anchoredPosition = Vector2.zero;
-            PixelText.Configure(_tooltip.name, 12);
+            PixelText.Configure(_tooltip.title, 12);
             _bubble.AddComponent<GroundRewardLabel>().Bind(_tooltip, GetComponent<SpriteRenderer>());
         }
         if (observedInventory == null && EquipmentInventoryManager.Instance != null)
@@ -192,6 +188,6 @@ public class EnhanceShopNPC : NPCBase
         string title = equipped ? eq.baseData.equipmentName : "장비 강화";
         string status = !equipped ? "장비 없음" : !psi.CanEnhanceEquipped() ? "최종 장비" :
             UpgradeLimitReached ? "강화 완료" : $"{CurrentCost()}G";
-        _tooltip.name.text = $"{title}\n{status}";
+        _tooltip.title.text = $"{title}\n{status}";
     }
 }

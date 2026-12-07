@@ -60,9 +60,13 @@ internal sealed class WorkshopTooltip : MonoBehaviour
         tag.Follow();
     }
 
+    // 캔버스 전체 탐색(GetComponentInChildren) 횟수. 자동 점검의 '그리기 · <화면>' 줄이 다시 그리기 한 번당 값을 남긴다.
+    internal static int Lookups;
+
     internal static void Hide(WorkshopTip source)
     {
         var root = source != null ? source.GetComponentInParent<Canvas>(true)?.rootCanvas : null;
+        if (root != null) Lookups++;
         var tag = root != null ? root.GetComponentInChildren<WorkshopTooltip>(true) : null;
         if (tag != null && tag.owner == source) tag.Hide();
     }

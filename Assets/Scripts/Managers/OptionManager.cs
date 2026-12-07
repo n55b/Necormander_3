@@ -1,9 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
-using UnityEngine.Localization.Settings;
 using System.Collections;
-using System.Linq;
 
 public class OptionManager : MonoBehaviour
 {
@@ -18,8 +15,8 @@ public class OptionManager : MonoBehaviour
     public Slider bgmSlider;
     public Slider sfxSlider;
 
-    [Header("다국어")]
-    public TMP_Dropdown languageDropdown;
+    // 언어 선택 줄은 뺐다(X26-5 A, 한국어 우선). 영어는 메뉴·보상만 번역돼 화면이 섞인다. 번역이 갖춰지기 전에는
+    // '-language=en' 실행 인수로만 미리 본다(Localization Settings의 시작 선택기).
 
     private void Start()
     {
@@ -38,8 +35,8 @@ public class OptionManager : MonoBehaviour
         }
 
         // 초기 볼륨 설정 (SoundManager가 있으면 거기서, 없으면 PlayerPrefs에서 직접)
-        float currentBgmVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalBgmVolume : PlayerPrefs.GetFloat("BGM_Volume", SoundManager.DefaultVolume);
-        float currentSfxVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalSfxVolume : PlayerPrefs.GetFloat("SFX_Volume", SoundManager.DefaultVolume);
+        float currentBgmVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalBgmVolume : PlayerPrefs.GetFloat(SoundManager.BgmVolumeKey, SoundManager.DefaultVolume);
+        float currentSfxVolume = (SoundManager.Instance != null) ? SoundManager.Instance.globalSfxVolume : PlayerPrefs.GetFloat(SoundManager.SfxVolumeKey, SoundManager.DefaultVolume);
 
         if (bgmSlider != null)
         {
@@ -51,53 +48,6 @@ public class OptionManager : MonoBehaviour
         {
             sfxSlider.value = currentSfxVolume;
             sfxSlider.onValueChanged.AddListener(OnSfxSliderChanged);
-        }
-
-        StartCoroutine(InitLanguageDropdown());
-    }
-
-    private IEnumerator InitLanguageDropdown()
-    {
-        // 로컬라이제이션 초기화 대기
-        yield return LocalizationSettings.InitializationOperation;
-
-        if (languageDropdown != null)
-        {
-            // 현재 선택된 언어의 인덱스를 찾아 드롭다운에 설정
-            var locales = LocalizationSettings.AvailableLocales.Locales;
-            var currentLocale = LocalizationSettings.SelectedLocale;
-
-            // 항목을 언어 목록으로 다시 만들어 i번째 항목 == locales[i]를 보장한다 (한국어 / English).
-            languageDropdown.ClearOptions();
-            languageDropdown.AddOptions(locales.Select(l => l.Identifier.CultureInfo != null ? l.Identifier.CultureInfo.NativeName : l.LocaleName).ToList());
-            
-            for (int i = 0; i < locales.Count; i++)
-            {
-                if (locales[i] == currentLocale)
-                {
-                    languageDropdown.SetValueWithoutNotify(i);
-                    break;
-                }
-            }
-
-            // 값이 바뀔 때 언어 변경 이벤트 등록
-            languageDropdown.onValueChanged.AddListener(OnLanguageChanged);
-        }
-    }
-
-    public void OnLanguageChanged(int index)
-    {
-        StartCoroutine(ChangeLanguageCoroutine(index));
-    }
-
-    private IEnumerator ChangeLanguageCoroutine(int index)
-    {
-        yield return LocalizationSettings.InitializationOperation;
-        var locales = LocalizationSettings.AvailableLocales.Locales;
-        if (index >= 0 && index < locales.Count)
-        {
-            LocalizationSettings.SelectedLocale = locales[index];
-            Debug.Log($"<color=cyan>[OptionManager]</color> 언어가 변경되었습니다: {locales[index].Identifier.Code}");
         }
     }
 
@@ -123,8 +73,7 @@ public class OptionManager : MonoBehaviour
         }
         else
         {
-            PlayerPrefs.SetFloat("BGM_Volume", value);
-            PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(SoundManager.BgmVolumeKey, value);
         }
     }
 
@@ -136,12 +85,15 @@ public class OptionManager : MonoBehaviour
         }
         else
         {
-            PlayerPrefs.SetFloat("SFX_Volume", value);
-            PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(SoundManager.SfxVolumeKey, value);
         }
     }
 
     private bool closing;
+
+    // 슬라이더는 눈금마다 값만 바꾸고 디스크에는 창이 사라질 때 한 번 쓴다. 옵션 씬은 닫기에서 언로드,
+    // 메인 메뉴로 가기에서 파괴되므로 모든 출구가 여기를 지난다(종료 때는 Unity도 저장한다).
+    private void OnDestroy() => PlayerPrefs.Save();
 
     public void CloseOption()
     {
@@ -182,7 +134,7 @@ public class OptionManager : MonoBehaviour
 
 public void LoadMainMenu()
     {
-        HitStopManager.ResetForScene(); // 정지 상태(ESC 메뉴)에서 나갈 경우를 대비해 반드시 복구
+        // 정지는 SceneLoader가 새 씬을 활성화하기 직전에 푼다. 여기서 풀면 페이드 동안 전투가 다시 돈다.
         UnityNote.SceneLoader.Load("StartScene");
     }
 }

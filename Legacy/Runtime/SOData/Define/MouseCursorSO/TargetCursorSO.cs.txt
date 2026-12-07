@@ -1,0 +1,38 @@
+// 보관: 원래 위치 Assets/Scripts/SOData/Define/MouseCursorSO/TargetCursorSO.cs (Phase 3 웨이브 2 X29-C B18(B-080), 2026-12-07). 사용처 0: 커서 텍스처 둘 다 비었고 Army 레이어 물체가 없어 호버가 한 번도 잡히지 않았다.
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "TargetCursorSO", menuName = "Scriptable Objects/MouseCursorSO/TargetCursorSO")]
+public class TargetCursorSO : MouseCursorSO
+{
+    [SerializeField] private Material _material; // 외곽선용 머티리얼
+    
+    private SpriteRenderer _currentSpr;
+    private Material _originalMaterial;
+
+    public override void OnEffect(GameObject obj)
+    {
+        base.OnEffect(obj);
+        
+        if (_currentSpr != null) OutEffect();
+
+        if (obj != null)
+        {
+            _currentSpr = obj.GetComponentInChildren<SpriteRenderer>();
+            if (_currentSpr != null)
+            {
+                _originalMaterial = _currentSpr.sharedMaterial;
+                _currentSpr.sharedMaterial = _material;
+            }
+        }
+        
+        Cursor.SetCursor(cursorTexture, cursorHotspot, CursorMode.Auto);
+    }
+
+    public override void OutEffect()
+    {
+        if (_currentSpr != null && _currentSpr.sharedMaterial == _material)
+            _currentSpr.sharedMaterial = _originalMaterial;
+        _currentSpr = null;
+        _originalMaterial = null;
+    }
+}

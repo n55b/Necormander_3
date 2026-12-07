@@ -18,16 +18,18 @@ public sealed partial class RoomWorkshopWindow
         if(nameField!=null && nameField.isFocused) nameField.DeactivateInputField();
         EndStroke();
     }
-    private void Save() => QuickSave();
     private void Play()
     {
         EndStroke();
         string warning=RoomWarnings();
         if(warning!=null && !playWarned) { playWarned=true; Say("확인 · "+warning+" · 한 번 더 누르면 그대로 시험합니다."); return; }
-        playWarned=false; RememberMap();
-        WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
-        WorkshopTrial.TrialFoe=TrialFoe();
-        WorkshopTrial.Play(start);
+        playWarned=false;
+        ConfirmTrial(()=>{
+            RememberMap();
+            WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
+            WorkshopTrial.TrialFoe=TrialFoe();
+            WorkshopTrial.Play(start);
+        });
     }
     private void History(bool redo)
     {
@@ -47,8 +49,9 @@ public sealed partial class RoomWorkshopWindow
     }
     private void RememberView()
     {
-        WorkshopTrial.View=page==Page.Passage ? passagePreviousCenter : preview.Center;
-        WorkshopTrial.Zoom=page==Page.Passage ? passagePreviousZoom : preview.Zoom;
+        // 연결 미리보기 중에는 미리보기 전 편집 보기(분할 보기 공통 editView, Comparison.cs)로 시험을 시작한다.
+        WorkshopTrial.View=page==Page.Passage ? editView.center : preview.Center;
+        WorkshopTrial.Zoom=page==Page.Passage ? editView.zoom : preview.Zoom;
     }
     private void Rebuild()
     {
@@ -67,7 +70,7 @@ public sealed partial class RoomWorkshopWindow
         var updated=Doc.Serialize();
         if(old==updated) return;
         bool wasDirty=dirty;
-        WorkshopTrial.Undo.Push(old); WorkshopTrial.Redo.Clear(); dirty=true; playWarned=false;
+        WorkshopTrial.PushUndo(old); WorkshopTrial.Redo.Clear(); dirty=true; playWarned=false;
         if(!ForgetIfSaved(wasDirty)) Recover(updated);
         UpdateDetail();
         if(dropped && preview!=null) foreach(string key in selection) preview.Land(key);
@@ -84,7 +87,8 @@ public sealed partial class RoomWorkshopWindow
         var p=Doc.pieces.Find(e=>e.id==key);
         if(p==null)
         {
-            p=new WorkshopRoom.Piece {id=key,source=key};
+            // 원본 배치물을 처음 고칠 때 그 자리의 이름을 남긴다: 원본 방이 바뀐 뒤 초안 목록이 같은 오브젝트인지 대조한다(WorkshopDrafts.List).
+            p=new WorkshopRoom.Piece {id=key,source=key,sourceName=WorkshopCatalog.Resolve(catalog.FindRoom(Doc.template).room.transform,key)?.name};
             Doc.pieces.Add(p);
         }
         return p;

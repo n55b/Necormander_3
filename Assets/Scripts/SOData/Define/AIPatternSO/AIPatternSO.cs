@@ -24,7 +24,8 @@ public abstract class AIPatternSO : ScriptableObject
     // 매 프레임 실행: AI의 핵심 루프
     public virtual void Execute(BaseEntity entity)
     {
-        // 상태와 무관하게 타이머는 무조건 매 프레임 돕니다.
+        // Execute 가 불리는 프레임에만 돈다. 공격 중·행동불가 중에는 BaseEntity.CanExecuteAI 가 Execute 를 막아 멈추므로,
+        // AttackInterval(1/ATKSPD)은 공격 시작 간격이 아니라 공격이 끝난 뒤 다음 공격까지의 대기 시간이다.
         entity.AtkTimer += Time.deltaTime;
 
         // 현재 상태 Entity에게 전달하여 애니메이션 재생
@@ -63,21 +64,6 @@ public abstract class AIPatternSO : ScriptableObject
     /// </summary>
     public virtual void OnAttackCancelled(BaseEntity entity) { }
 
-
-    // 외부에서 강제로 상태를 변경할 때 사용
-    public void SetState(BaseEntity entity, AIState newState)
-    {
-        if (entity.CurrentState == newState) return;
-
-        entity.CurrentState = newState;
-
-        // 상태를 강제로 바꿀 때 즉시 애니메이션도 동기화!
-        if (entity != null)
-        {
-            entity.UpdateAnimation(newState);
-        }
-    }
-
     public void ResetAttackTimer(BaseEntity entity)
     {
         if (entity != null) entity.AtkTimer = 0f;
@@ -103,6 +89,20 @@ public abstract class AIPatternSO : ScriptableObject
         // 이제 AI 패턴이 직접 데미지를 주지 않고, Entity에게 공격 실행을 맡깁니다.
         // 이를 통해 보석 효과(무기 속성 부여 등)가 정상적으로 적용됩니다.
         entity.ExecuteAttack(currentTarget);
+    }
+
+    /// <summary>
+    /// 적 브레인의 기본 타깃(플레이어 루트). FindWithTag("Player") 를 매 프레임 부르지 않도록 GameManager 가 쥔
+    /// PlayerController 를 읽는다(Player 태그는 Player Melee 프리팹 루트에만 있어 같은 Transform 이다).
+    /// 호출부는 유효한 entity.Target 이 있으면 그것을 유지하고, 없을 때만 이것을 쓴다.
+    /// GameManager 가 없는 씬(편집 모드 검사)에서는 null — Unity 가짜 null 때문에 null 조건 연산자 대신 명시적으로 비교한다.
+    /// </summary>
+    protected static Transform PlayerTarget()
+    {
+        var gm = GameManager.Instance;
+        if (gm == null) return null;
+        var player = gm.PLAYERCONTROLLER;
+        return player != null ? player.transform : null;
     }
 
     protected void StopNavAgent(BaseEntity entity)

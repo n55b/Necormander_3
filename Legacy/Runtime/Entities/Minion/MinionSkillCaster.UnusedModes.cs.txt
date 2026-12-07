@@ -1,0 +1,231 @@
+// 원본: Assets/Scripts/Entities/Minion/MinionSkillCaster.cs, Assets/Scripts/SOData/Define/Skill/AnimPhase.cs (Phase 3 X29 A15, T14-A151 · B10)
+// 2026-12-07 퇴역. 소환수 MainMinionDataSO 7개(basicAnim·skillAnim 14벌) 모두 effectState·damageState가 비었고
+// hitEvent는 OnHitEvent, 시퀀스 offset은 {0,0}, snap은 0이었다. AttachVisual·PlayStateFitted는 호출 0건.
+// 판정은 이벤트 창(OnHit~OnAttackEnd)·이벤트당 펄스·폴백(시퀀스 전체 창) 셋만 남았다. 되살릴 때는 아래 조각을 원래 자리에 돌려놓는다.
+
+// ───────────── AnimPhase (지운 필드) ─────────────
+/// - offset : 이 페이즈가 '끝날 때' 인형의 위치(스폰 지점 기준 오프셋, 유닛). x 는 바라보는 방향에 맞춰 자동 반전
+///            (오른쪽을 볼 때 기준으로 적으면 됨). 0 이면 이 태그에선 안 움직인다(= 순수 재생).
+/// - snap   : true = 페이즈 시작 시 즉시 이동(순간이동), false = 이전 위치 → offset 부드럽게(lerp).
+///
+/// 여러 페이즈를 순서대로 이으면 스폰 → o1 → o2 … 로 연쇄 이동한다.
+public Vector2 offset;
+public bool snap = false;
+
+[Tooltip("위치 이동 그래프. X=이 태그의 경과 시간(0~1), Y=이전 위치에서 offset까지의 이동량(0~1). " +
+         "직선은 등속, 초반을 가파르게 하면 빠르게 나갔다 감속한다. snap이면 사용하지 않는다. 그림/타격 이벤트 시간은 유지된다.")]
+public AnimationCurve movementCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+
+// DesignerInspectorLabels 행(통합자가 지운다):
+// AnimPhase.offset|단계의 목표 위치 (로컬)|이 애니메이션 단계가 끝날 때 도달할 위치입니다. 이동 곡선으로 중간 속도를 조절합니다.
+
+// ───────────── MinionAnimSet (지운 필드) ─────────────
+[Tooltip("동시에 '겹쳐' 재생할 이펙트 태그 — 타이밍이 아니라 연출 레이어다. 코드가 visual 을 한 벌 더 복제해 " +
+         "본체 뒤에 깔고 시전시간에 맞춰 같이 굴린다. 예: DashDoll 의 Skill_Attack_Effect(본체 Skill_Attack 과 겹쳐 재생). " +
+         "숨은 기능: OnHitEvent 를 본체가 아니라 이 이펙트 클립에 박아도 타격 타이밍으로 인식한다. 이펙트 레이어 없으면 비움.")]
+[WorkshopReadOnly] public string effectState = "";
+
+[Tooltip("판정을 열 '타이밍'을 태그로 지정 — 이 태그가 재생되는 '동안'만 히트박스가 열린다. " +
+         "예: MeleeDoll 이 Start(준비)/Slash(때리는 중)/End(마무리)면 Slash 를 적는다(준비·마무리엔 안 맞음). " +
+         "★폴백용★ — hitEvent 를 클립에 실제로 박아뒀으면 그게 이기고 이 값은 무시된다. 이벤트를 아직 안 박았을 때만 쓴다. " +
+         "hitEvent·damageState 둘 다 비면 시퀀스 전체를 판정창으로 친다(부정확, 경고 뜸).")]
+[WorkshopReadOnly] public string damageState = "";
+
+// ───────────── MinionSkillCaster.PlaySequenced (지운 조각) ─────────────
+/// 2) damageState (태그 경계)
+///    이벤트를 아직 안 박았을 때의 폴백. MeleeDoll 은 Start(때리기 전)/Slash(때리는 중)/
+///    End(때린 후) 로 이미 나뉘어 있어서 "Slash 동안 판정"이라고만 하면 된다.
+string damageState = animSet != null ? animSet.damageState : "";
+string effectState = animSet != null ? animSet.effectState : "";
+System.Collections.Generic.List<AnimPhase> movePhases = animSet != null ? animSet.sequence : null;
+
+// 이펙트 오버레이를 본체보다 먼저 깐다(렌더 순서: 이펙트 뒤 · 본체 앞 = 기존 AttachVisual→PlaySequenced 순서와 동일).
+// 타격 이벤트(OnHitEvent)가 본체가 아니라 이펙트 클립에 박혀 있을 수 있어서(예: DashDoll 의 Skill_Attack_Effect)
+// 애니메이터를 잡아둔다. 아래에서 본체·이펙트 중 이벤트가 있는 쪽을 이벤트 소스로 고른다.
+Animator effectAnim = null;
+float effectSpeed = 1f;
+if (!string.IsNullOrEmpty(effectState))
+{
+    var fx = Instantiate(visual, transform.position, Quaternion.identity, transform);
+    FeedbackAnchor = fx.transform;
+    fx.transform.localPosition = Vector3.zero;
+    var fxsr = fx.GetComponentInChildren<SpriteRenderer>();
+    if (fxsr != null) fxsr.flipX = faceRight;
+    effectAnim = fx.GetComponentInChildren<Animator>();
+    if (effectAnim != null && effectAnim.runtimeAnimatorController != null)
+    {
+        float effNat = ClipLength(effectAnim, effectState);
+        if (effNat <= 0f) effNat = 1f;
+        effectSpeed = effNat / Mathf.Max(0.01f, castDuration);
+        effectAnim.speed = effectSpeed;
+        effectAnim.Play(effectState, 0, 0f);
+    }
+}
+
+// 타격 타이밍(이벤트) 애니메이터 결정: 보통은 본체(anim)지만, 본체에 이벤트가 없고 이펙트 클립에 있으면
+// (DashDoll 처럼 OnHitEvent 가 Skill_Attack_Effect 에 박힌 경우) 이펙트를 이벤트 소스로 쓴다.
+// 재생·수명은 본체 기준 그대로. 두 클립은 같은 castDuration 에 맞춰 스케일돼 이벤트 시점이 정렬된다.
+Animator evtAnim = anim; string[] evtSeq = sequence; float evtSpeed = speed;
+if (!(HasEvent(anim, sequence, "OnHitEvent") || HasEvent(anim, sequence, "OnAttackEndEvent")) && effectAnim != null)
+{
+    string[] effSeq = new[] { effectState };
+    if (HasEvent(effectAnim, effSeq, "OnHitEvent") || HasEvent(effectAnim, effSeq, "OnAttackEndEvent"))
+    {
+        evtAnim = effectAnim; evtSeq = effSeq; evtSpeed = effectSpeed;
+    }
+}
+
+//  (3) damageState 태그(예: MeleeDoll Slash) → 그 태그가 재생되는 '동안' 연다.
+bool tagMode     = !eventWindow && !useEvent && !string.IsNullOrEmpty(damageState); // (3)
+
+if (!eventWindow && !useEvent && !string.IsNullOrEmpty(hitEvent))
+{
+    Debug.LogWarning($"<color=orange>[MinionCaster]</color> '{visual.name}' 클립에 '{hitEvent}' 이벤트가 없습니다. " +
+                     $"태그(damageState='{damageState}') 방식으로 폴백합니다. " +
+                     $"Aseprite 에서 타격 프레임 셀의 user data 에 `event:{hitEvent}` 를 넣으면 정확해집니다.");
+}
+
+// (4) 이벤트도 태그도 없으면 시퀀스 전체를 창으로 가정하고 즉시 연다(지속).
+if (!eventWindow && !useEvent && !tagMode) { /* 경고 문구에 'damageState 태그도 없습니다' */ }
+
+// (3) 태그 방식일 때만 SequenceRoutine 이 태그 경계에서 창을 연다. 나머지는 위에서 이미 처리됨.
+StartCoroutine(SequenceRoutine(anim, vfx.transform, sequence, damageState, speed, faceRight, movePhases, tagMode ? onHitWindow : null));
+
+// ───────────── MinionSkillCaster.SequenceRoutine (옛 본문) ─────────────
+private System.Collections.IEnumerator SequenceRoutine(Animator anim, Transform visualTf, string[] sequence,
+                                                       string damageState, float speed, bool faceRight,
+                                                       System.Collections.Generic.List<AnimPhase> movePhases,
+                                                       System.Action<float, bool> onHitWindow)
+{
+    if (sequence == null || sequence.Length == 0)
+    {
+        onHitWindow?.Invoke(0.1f, true);
+        yield break;
+    }
+
+    // 인형 이동은 스폰 지점(현재 localPosition)에서 시작해 페이즈마다 offset 으로 누적 이동한다.
+    Vector3 curPos = visualTf != null ? visualTf.localPosition : Vector3.zero;
+
+    foreach (var stateName in sequence)
+    {
+        if (anim == null) yield break; // 도중에 시전자가 소멸했을 수 있다
+
+        float len = ClipLength(anim, stateName);
+        if (len <= 0f)
+        {
+            Debug.LogWarning($"<color=orange>[MinionCaster]</color> 애니메이터에 '{stateName}' 상태가 없습니다. 건너뜁니다.");
+            continue;
+        }
+
+        anim.Play(stateName, 0, 0f);
+
+        // 이 태그가 '때리는 중' 태그라면, 정확히 이 태그가 재생되는 동안만 판정을 연다(지속틱).
+        if (onHitWindow != null && stateName == damageState)
+            onHitWindow.Invoke(len / speed, true);
+
+        float dur = len / speed;
+
+        // 이 태그에 이동이 걸려 있으면 재생 시간 동안 offset 으로 이동한다(없으면 그냥 대기).
+        // x 는 바라보는 방향(faceRight)에 맞춰 반전 — offset 은 '오른쪽을 볼 때' 기준으로 적으면 된다.
+        AnimPhase phase = FindPhase(movePhases, stateName);
+        if (phase != null && visualTf != null)
+        {
+            Vector3 target = new Vector3(faceRight ? phase.offset.x : -phase.offset.x, phase.offset.y, curPos.z);
+            if (phase.snap)
+            {
+                visualTf.localPosition = target;
+                curPos = target;
+                yield return new WaitForSeconds(dur);
+            }
+            else
+            {
+                Vector3 from = curPos;
+                float t = 0f;
+                while (t < dur)
+                {
+                    if (visualTf == null) yield break;
+                    t += Time.deltaTime;
+                    visualTf.localPosition = Vector3.Lerp(from, target,
+                        SkillCombatUtil.EvaluateMotionProgress(phase.movementCurve, dur > 0f ? t / dur : 1f));
+                    yield return null;
+                }
+                visualTf.localPosition = target;
+                curPos = target;
+            }
+        }
+        else
+        {
+            yield return new WaitForSeconds(dur);
+        }
+    }
+}
+
+/// <summary>movePhases 에서 해당 태그의 이동 정보를 찾는다. 없으면 null(= 이동 없음).</summary>
+private static AnimPhase FindPhase(System.Collections.Generic.List<AnimPhase> phases, string tag)
+{
+    if (phases == null) return null;
+    foreach (var p in phases)
+        if (p != null && p.tag == tag) return p;
+    return null;
+}
+
+// ───────────── MinionSkillCaster.AttachVisual · PlayStateFitted (호출 0건, B10) ─────────────
+/// <summary>
+/// 소환수 외형을 시전자 밑에 붙이고, 지정한 애니메이터 상태를 fitDuration 에 '정확히 맞게' 재생한다.
+///
+/// [여기가 애니메이션-시전시간 동기화의 유일한 지점이다]
+/// 재생 속도를 클립길이/시전시간 으로 잡기 때문에, 나중에 공속 등으로 시전이 빨라져
+/// fitDuration 이 줄면 애니메이션도 정확히 같은 비율로 빨라진다. 타격 시점은 비율로 잡혀 있으므로
+/// 둘이 절대 어긋나지 않는다.
+///
+/// aseprite 임포터가 만들어주는 컨트롤러는 태그마다 상태를 하나씩 만들어 놓고 트랜지션을
+/// 하나도 안 건다(AnimatorControllerGeneration 은 AddMotion 만 호출한다). 그래서 기본 상태
+/// 외의 상태는 Play() 로 직접 지정하지 않으면 영원히 재생되지 않는다.
+/// </summary>
+/// <param name="stateName">재생할 상태 이름. 비우면 기본 상태를 그대로 둔다.</param>
+/// <returns>생성된 비주얼 인스턴스. visual 이 null 이면 null.</returns>
+public GameObject AttachVisual(GameObject visual, string stateName, float fitDuration, bool faceRight)
+{
+    if (visual == null) return null;
+
+    var vfx = Instantiate(visual, transform.position, Quaternion.identity, transform);
+    RegisterVisual(vfx);
+    vfx.transform.localPosition = Vector3.zero;
+
+    var sr = vfx.GetComponentInChildren<SpriteRenderer>();
+    if (sr != null) sr.flipX = faceRight;
+
+    PlayStateFitted(vfx, stateName, fitDuration);
+    return vfx;
+}
+
+/// <summary>지정 상태를 fitDuration 길이에 맞춰 재생한다. 상태를 못 찾으면 속도만 두고 넘어간다.</summary>
+public static void PlayStateFitted(GameObject vfx, string stateName, float fitDuration)
+{
+    if (vfx == null || fitDuration <= 0f) return;
+
+    var anim = vfx.GetComponentInChildren<Animator>();
+    if (anim == null || anim.runtimeAnimatorController == null) return;
+
+    var clips = anim.runtimeAnimatorController.animationClips;
+    if (clips == null || clips.Length == 0) return;
+
+    // 상태 이름 = 클립 이름 (AddMotion 이 클립 이름으로 상태를 만든다).
+    // 이름이 비어 있으면 기본 상태 = 첫 번째로 추가된 클립.
+    float clipLen = 0f;
+    foreach (var c in clips)
+    {
+        if (c == null) continue;
+        if (string.IsNullOrEmpty(stateName)) { clipLen = c.length; break; }
+        if (c.name == stateName) { clipLen = c.length; break; }
+    }
+
+    if (clipLen <= 0f)
+    {
+        Debug.LogWarning($"<color=orange>[MinionCaster]</color> '{vfx.name}' 애니메이터에 '{stateName}' 상태가 없습니다. 기본 상태로 재생합니다.");
+        return;
+    }
+
+    anim.speed = clipLen / fitDuration;
+    if (!string.IsNullOrEmpty(stateName)) anim.Play(stateName, 0, 0f);
+}

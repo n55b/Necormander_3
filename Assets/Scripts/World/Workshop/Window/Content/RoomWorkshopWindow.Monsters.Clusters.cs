@@ -32,9 +32,7 @@ public sealed partial class RoomWorkshopWindow
     private List<(string field,string title,string text)> ClusterWarnings(Entry e)
     {
         var c=(EnemyClusterSO)e.source; var list=new List<(string field,string title,string text)>();
-        string missing=PixelText.MissingGlyphs(MonsterName(e));
-        if(missing.Length>0) list.Add((IsItemVariant(e) ? "title" : "clusterName","글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
+        if(GlyphWarning(DisplayName(e)) is var (glyphTitle,glyphText)) list.Add((IsVariant(e) ? "title" : "clusterName",glyphTitle,glyphText));
         var rows=c.enemies ?? new List<EnemyCount>();
         if(rows.Count==0) list.Add(("","적이 없음","구성이 비어 웨이브로 뽑혀도 아무도 나오지 않습니다."));
         for(int n=0;n<rows.Count;n++)
@@ -59,14 +57,14 @@ public sealed partial class RoomWorkshopWindow
     private Entry[] ClusterRows()
     {
         string q=monsterSearch.Trim();
-        bool Match(Entry e)=>q.Length==0 || new[]{MonsterName(e),e.Title}.Any(t=>t!=null && t.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
+        bool Match(Entry e)=>q.Length==0 || new[]{DisplayName(e),e.Title}.Any(t=>t!=null && t.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
         bool Pass(Entry e)
         {
             var c=(EnemyClusterSO)e.source;
             return monsterFilter=="삭제됨" ? Removed(e) : !Removed(e) &&
                 monsterFilter switch{ "후보"=>ClusterCandidate(c), "꺼짐"=>ClusterOff(c), "⚠"=>ClusterWarnings(e).Count>0, _=>true };
         }
-        return Clusters().Where(e=>Match(e) && Pass(e)).OrderBy(MonsterName,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal).ToArray();
+        return Clusters().Where(e=>Match(e) && Pass(e)).OrderBy(DisplayName,StringComparer.Ordinal).ThenBy(e=>e.Title,StringComparer.Ordinal).ToArray();
     }
     private void SelectCluster(Entry e)
     {
@@ -80,7 +78,7 @@ public sealed partial class RoomWorkshopWindow
         var e=d.entry; var c=(EnemyClusterSO)e.source; var registry=ClusterRegistry;
         int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
-        y=IsItemVariant(e) ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"clusterName");
+        y=IsVariant(e) ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"clusterName");
         if(registry!=null)
         {
             var row=WorkshopUI.Box(detail,"군집 후보",0,y,DetailW-6,24,Color.clear);
@@ -103,7 +101,7 @@ public sealed partial class RoomWorkshopWindow
         for(int n=0;n<list.Count;n++) y=ClusterCard(detail,y,d,c,n);
         // 후보 = 2페이즈 아닌 적(삭제 표시 뺌), 라벨 "<등급> · <이름>". 순서(▲▼)는 두지 않는다(웨이브는 무작위로 섞어 뽑는다).
         var enemies=Enemies().Where(x=>!((EnemyMinionDataSO)x.source).isPhaseVariant && !Removed(x))
-            .OrderBy(x=>(int)((EnemyMinionDataSO)x.source).tier).ThenBy(MonsterName,StringComparer.Ordinal).ToArray();
+            .OrderBy(x=>(int)((EnemyMinionDataSO)x.source).tier).ThenBy(DisplayName,StringComparer.Ordinal).ToArray();
         var names=MonsterLabels(enemies);
         WorkshopUI.Picker(detail,content,"적 추가",2,y,120,enemies.Select((x,i)=>TierName(((EnemyMinionDataSO)x.source).tier)+" · "+names[i]).ToArray(),()=>-1,
             i=>Safe(()=>{ DraftStore.Edit(d,(files,values)=>AddClusterRow(files,values,c,enemies[i].id)); Draw(page); }),caption:"+ 적 추가");
@@ -166,13 +164,13 @@ public sealed partial class RoomWorkshopWindow
     private void AddToCluster(Entry enemy,Entry cluster)
     {
         var g=DraftStore.Open(cluster);
-        if(g.Dirty) throw new InvalidOperationException(MonsterName(cluster)+"에 저장하지 않은 변경이 있습니다 · 군집 보기에서 저장하거나 변경 취소하세요");
+        if(g.Dirty) throw new InvalidOperationException(DisplayName(cluster)+"에 저장하지 않은 변경이 있습니다 · 군집 보기에서 저장하거나 변경 취소하세요");
         int undo=g.undo.Count;
         DraftStore.Edit(g,(files,values)=>AddClusterRow(files,values,(EnemyClusterSO)cluster.source,enemy.id));
         try{ DraftStore.Save(g); }
         catch{ DraftStore.Revert(g); while(g.undo.Count>undo) g.undo.Pop(); throw; }
         Draw(page);
-        Say(MonsterName(cluster)+"에 1마리로 넣었습니다 · 마릿수는 군집 보기에서 · "+ProjectParameters.When(cluster.source));
+        Say(DisplayName(cluster)+"에 1마리로 넣었습니다 · 마릿수는 군집 보기에서 · "+ProjectParameters.When(cluster.source));
     }
 }
 #endif

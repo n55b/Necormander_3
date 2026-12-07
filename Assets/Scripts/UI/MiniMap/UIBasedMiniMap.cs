@@ -22,6 +22,17 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
     [SerializeField] private float fullRoomSize = 50f;
     [SerializeField] private float fullRoomSpacing = 15f;
 
+    // 전체 지도는 방 스프라이트 대신 둥근 단색 판(RoundedPlate)으로 그린다. 위 '방 방문 상태 색상'과 커스텀 방 스프라이트는 HUD 전용이다.
+    [Header("전체 지도 색")]
+    [SerializeField, KoLabel("현재 방 면")] private Color fullCurrentRoomFill = new Color32(24, 121, 116, 255);
+    [SerializeField, KoLabel("가 본 방 면")] private Color fullVisitedRoomFill = new Color32(105, 87, 91, 255);
+    [SerializeField, KoLabel("안 가 본 방 면")] private Color fullUnvisitedRoomFill = new Color32(42, 51, 49, 255);
+    [SerializeField, KoLabel("현재 방 테두리")] private Color fullCurrentRoomRim = new Color32(126, 230, 187, 255);
+    [SerializeField, KoLabel("다른 방 테두리")] private Color fullOtherRoomRim = new Color32(146, 134, 118, 255);
+    [SerializeField, KoLabel("통로 색")] private Color fullCorridorColor = new Color32(176, 182, 186, 205);
+    [SerializeField, KoLabel("배경 면")] private Color fullBackgroundFace = new Color32(42, 51, 49, 212);
+    [SerializeField, KoLabel("배경 테두리")] private Color fullBackgroundRim = new Color32(89, 102, 97, 230);
+
     [Header("HUD 미니맵 (HUD Map) 설정")]
     [SerializeField] private float hudRoomSize = 20f;
     [SerializeField] private float hudRoomSpacing = 6f;
@@ -33,13 +44,18 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
     [Header("기본 폴백 스프라이트 설정")]
     [SerializeField] private Sprite fallbackRoomSprite;       // 방 기본 흰색 사각형 스프라이트
 
-    [Header("🌟 1. 방 테두리 / 배경 커스텀 에셋 (비워두면 기본 틴팅 폴백 작동)")]
-    [SerializeField] private Sprite customNormalRoomSprite;   // 일반 방 전용 오버라이드 스킨
-    [SerializeField] private Sprite customBossRoomSprite;     // 보스 방 전용 오버라이드 스킨
-    [SerializeField] private Sprite customShopRoomSprite;     // 상점 방 전용 오버라이드 스킨
-    [SerializeField] private Sprite customRewardRoomSprite;   // 보상 방 전용 오버라이드 스킨
-    [SerializeField] private Sprite customEliteRoomSprite;    // 엘리트 방 전용 오버라이드 스킨
-    [Tooltip("증강 선택 방 전용 스킨. 비워두면 일반 방과 같은 네모 위에 빨간 아이콘만 얹힌다.")]
+    [Header("🌟 1. 방 테두리 / 배경 커스텀 에셋 (HUD 전용, 비워두면 기본 틴팅 폴백 작동)")]
+    [Tooltip("일반·스폰 방 스킨. HUD 미니맵에만 쓰인다(전체 지도는 '전체 지도 색'의 둥근 판).")]
+    [SerializeField] private Sprite customNormalRoomSprite;
+    [Tooltip("보스 방 스킨. HUD 미니맵에만 쓰인다.")]
+    [SerializeField] private Sprite customBossRoomSprite;
+    [Tooltip("상점·강화 상점 방 스킨. HUD 미니맵에만 쓰인다.")]
+    [SerializeField] private Sprite customShopRoomSprite;
+    [Tooltip("보상 방 스킨. HUD 미니맵에만 쓰인다.")]
+    [SerializeField] private Sprite customRewardRoomSprite;
+    [Tooltip("엘리트 방 스킨. HUD 미니맵에만 쓰인다.")]
+    [SerializeField] private Sprite customEliteRoomSprite;
+    [Tooltip("증강 선택 방 스킨. HUD 미니맵에만 쓰인다. 비워두면 일반 방과 같은 네모 위에 빨간 아이콘만 얹힌다.")]
     [SerializeField] private Sprite customAugmentRoomSprite;
     [SerializeField] private Sprite customRestaurantRoomSprite;  // 야전식당 방 스킨(비우면 상점 스킨)
 
@@ -182,11 +198,13 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
 
         _lastWasBattle = isBattle;
 
-        // 전체 지도 그리기
+        // 전체 지도는 열려 있을 때만 그린다. 닫힌 지도까지 문 이동·전투 전환마다 다시 만들 필요가 없고,
+        // 열 때는 MapUIManager.ToggleFullMap이 열자마자 RefreshMap을 부른다(X24-1). 닫혀 있으면 남은 버튼만 치운다.
         if (fullMapContainer != null)
         {
             ClearContainer(_spawnedFullRooms);
-            DrawRoomsOnContainer(fullMapContainer, _spawnedFullRooms, currentRoom, fullRoomSize, fullRoomSpacing, true, false);
+            if (fullMapContainer.gameObject.activeInHierarchy && UIOpenMotion.IsShown(fullMapContainer.gameObject))
+                DrawRoomsOnContainer(fullMapContainer, _spawnedFullRooms, currentRoom, fullRoomSize, fullRoomSpacing, true, false);
         }
 
         // HUD 미니맵 그리기 (전투 시 단일 방 포커싱 적용)
@@ -317,23 +335,15 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
                 DrawRoomTerrainShape(roomObj, room, drawSize);
             }
 
-            // 방 프리팹 자식 계층 중 활성화된(activeSelf) MiniMapIcon 스프라이트 정밀 추출
+            // 방 아이콘은 RoomInstance.SyncMinimapIcon이 방 종류에 맞춰 켠 자식 하나(MinimapIcon)에서 온다(X24-2).
+            // 자식 이름을 다시 찾지 않으므로 방 안에 스폰된 적의 SpriteRenderer도 훑지 않는다.
             Sprite roomIconSprite = null;
             Color iconColor = Color.white;
-
-            SpriteRenderer[] childRenderers = room.GetComponentsInChildren<SpriteRenderer>(true);
-            foreach (var sr in childRenderers)
+            var roomIcon = room.MinimapIcon;
+            if (roomIcon != null && roomIcon.gameObject.activeSelf)
             {
-                if (sr != null && sr.gameObject.activeSelf)
-                {
-                    string nameLower = sr.gameObject.name.ToLower();
-                    if (nameLower.Contains("minimapicon") || nameLower.Contains("minimap_icon"))
-                    {
-                        roomIconSprite = sr.sprite;
-                        iconColor = sr.color;
-                        break;
-                    }
-                }
+                roomIconSprite = roomIcon.sprite;
+                iconColor = roomIcon.color;
             }
 
             // 일반 방은 미니맵 아이콘을 그리지 않는다(RoomInstance 도 일반 방 아이콘을 켜지 않는다).
@@ -363,10 +373,10 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
                 if (isFullMap)
                 {
                     img.sprite = null;
-                    img.color = room == currentRoom ? new Color32(24,121,116,255)
-                        : isVisited ? new Color32(105,87,91,255) : new Color32(42,51,49,255);
+                    img.color = room == currentRoom ? fullCurrentRoomFill
+                        : isVisited ? fullVisitedRoomFill : fullUnvisitedRoomFill;
                     var plate = roomObj.AddComponent<RoundedPlate>();
-                    plate.rim = room == currentRoom ? new Color32(126,230,187,255) : new Color32(146,134,118,255);
+                    plate.rim = room == currentRoom ? fullCurrentRoomRim : fullOtherRoomRim;
                 }
 
                 // 기호 및 룸 아이콘 얹기
@@ -447,7 +457,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         }
 
         // 방들의 UI 캔버스 배치가 모두 마무리된 뒤, 서로 문(복도)으로 연결된 방 노드들 사이에 흰색 UI 실선(Line)들을 드로잉
-        HashSet<string> drawnLines = new HashSet<string>();
+        var drawnLines = new HashSet<(int, int)>();
         foreach (var room in MapGenerator.Instance.AllRooms)
         {
             if (room == null || !roomUiPositions.ContainsKey(room)) continue;
@@ -457,13 +467,9 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             {
                 if (conn == null || !roomUiPositions.ContainsKey(conn)) continue;
 
-                // 양방향 중복 렌더링 방지용 고유 정렬 키 생성
-                string lineKey = room.GetInstanceID() < conn.GetInstanceID() 
-                    ? $"{room.GetInstanceID()}_{conn.GetInstanceID()}" 
-                    : $"{conn.GetInstanceID()}_{room.GetInstanceID()}";
-
-                if (drawnLines.Contains(lineKey)) continue;
-                drawnLines.Add(lineKey);
+                // 양방향 중복 렌더링 방지: 두 방의 인스턴스 ID를 작은 것부터 묶은 키(문자열을 만들지 않는다).
+                int a = room.GetInstanceID(), b = conn.GetInstanceID();
+                if (!drawnLines.Add((Mathf.Min(a, b), Mathf.Max(a, b)))) continue;
 
                 // 두 방의 UI 중심 좌표
                 Vector2 posA = roomUiPositions[room];
@@ -498,7 +504,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
                 // 반투명 흰색 단색 이미지 처리
                 Image lineImg = lineObj.GetComponent<Image>();
                 lineImg.sprite = fallbackRoomSprite;
-                lineImg.color = isFullMap ? new Color32(176,182,186,205) : new Color(1f, 1f, 1f, 0.7f); // 70% 투명도 흰색선
+                lineImg.color = isFullMap ? fullCorridorColor : new Color(1f, 1f, 1f, 0.7f); // HUD는 70% 투명도 흰색선
                 lineImg.raycastTarget = false;
             }
         }
@@ -508,7 +514,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
     }
 
     // 프리팹의 배경만 늘린다. 방 위치/배율은 그대로 두고 큰 방과 긴 지도도 덮는다.
-    private static void FitBackground(RectTransform container, RectTransform background, List<GameObject> drawnObjects)
+    private void FitBackground(RectTransform container, RectTransform background, List<GameObject> drawnObjects)
     {
         if (background == null) return;
 
@@ -532,8 +538,8 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         if (background.TryGetComponent<Image>(out var face) && !face.TryGetComponent<RoundedPlate>(out _))
         {
             face.sprite = null;
-            face.color = new Color32(42,51,49,212);
-            background.gameObject.AddComponent<RoundedPlate>().rim = new Color32(89,102,97,230);
+            face.color = fullBackgroundFace;
+            background.gameObject.AddComponent<RoundedPlate>().rim = fullBackgroundRim;
         }
         background.SetAsFirstSibling();
     }
@@ -710,7 +716,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
                     }
                     else
                     {
-                        float parentSize = parentContainer.parent.GetComponent<RectTransform>().sizeDelta.x;
+                        float parentSize = ((RectTransform)parentContainer.parent).sizeDelta.x;
                         eSize = parentSize * (isBoss ? 0.22f : 0.12f);
                     }
                     eRt.sizeDelta = new Vector2(eSize, eSize);
@@ -745,15 +751,16 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             Vector3 playerPos = GameManager.Instance.PLAYERCONTROLLER.transform.position;
             Vector3 pDiff = playerPos - roomCenter;
 
-            float pNormX = (pDiff.x - floorCenter.x) / span.x;
-            float pNormY = (pDiff.y - floorCenter.y) / span.y;
+            // 문틈·복도에 선 플레이어도 적 마커처럼 방 경계(-0.5~0.5)에서 멈춘다(X24-3).
+            float pNormX = Mathf.Clamp((pDiff.x - floorCenter.x) / span.x, -0.5f, 0.5f);
+            float pNormY = Mathf.Clamp((pDiff.y - floorCenter.y) / span.y, -0.5f, 0.5f);
 
             foreach (var pRt in _playerMarkers)
             {
                 if (pRt != null && pRt.parent != null)
                 {
                     // 프레임 크기에 맞춰 축소된 지형 도트와 동일한 좌표계다.
-                    Vector2 parentSize = pRt.parent.GetComponent<RectTransform>().sizeDelta;
+                    Vector2 parentSize = ((RectTransform)pRt.parent).sizeDelta;
                     pRt.anchoredPosition = new Vector2(pNormX * parentSize.x, pNormY * parentSize.y);
 
                     // 🌟 [플레이어 360도 회전 실시간 매핑] syncPlayerZRotation이 켜져 있을 때 각도 복사
@@ -787,62 +794,58 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             {
                 if (markerRt != null && markerRt.parent != null && markerRt.parent.parent != null)
                 {
-                    Vector2 parentSize = markerRt.parent.parent.GetComponent<RectTransform>().sizeDelta;
+                    Vector2 parentSize = ((RectTransform)markerRt.parent.parent).sizeDelta;
                     markerRt.anchoredPosition = new Vector2(eNormX * parentSize.x, eNormY * parentSize.y);
                 }
             }
         }
     }
 
+    // 지도 클릭 이동. 문 이동(DoorController)과 같은 규칙이다: 로딩 중이거나 다른 쪽(문 암전·대화·제작실)이 입력을 막고 있으면 받지 않고,
+    // 암전 동안 MapTeleport로 입력을 막아 끝나거나 끊기면 푼다. 내릴 자리는 MapGenerator.SafeArrival(중앙이 막혔으면 문 도착 지점),
+    // 현재 방과 미니맵 갱신은 문과 같은 UpdateMiniMapCameraFocus 한 길이다(X19-9·X24-4).
     private void TeleportToRoom(RoomInstance room)
     {
-        if (GameManager.Instance == null || GameManager.Instance.PLAYERCONTROLLER == null) return;
-        if (GameManager.Instance.PLAYERCONTROLLER.GetPlayerState() == PlayerStates.Battle) return;
+        var map = MapGenerator.Instance;
+        var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        if (room == null || map == null || player == null) return;
+        if (UnityNote.SceneLoader.IsLoading || player.IsInputBlocked) return;
+        if (player.GetPlayerState() == PlayerStates.Battle) return;
 
-        Transform playerTr = GameManager.Instance.PLAYERCONTROLLER.transform;
-        Vector3 targetPos = room.transform.position + (Vector3)room.centerOffset;
-        targetPos.z = playerTr.position.z;
-
-        // 카메라가 부드러운 추적 지연 없이 텔레포트 위치로 즉시 스냅되도록 이동량 계산
-        Vector3 teleportCamDelta = targetPos - playerTr.position;
-
-        System.Action doTeleport = () =>
+        player.SetInputBlocked(true, PlayerController.InputBlockOwner.MapTeleport);
+        void DoTeleport()
         {
-            playerTr.position = targetPos;
+            // 암전 동안 층이 다시 만들어지면 방·생성기가 사라질 수 있다.
+            if (player == null || room == null || map == null) return;
+            Vector3 before = player.transform.position;
+            player.TeleportTo(map.SafeArrival(room, player));
 
-            // 텔레포트와 동일한 워프 방식: 카메라를 즉시 스낵시킴
+            // 카메라가 부드러운 추적 지연 없이 새 자리로 즉시 스냅되도록 실제로 옮긴 양만큼 워프한다.
             if (CameraManager.Instance != null)
             {
-                Transform camTarget = playerTr.Find("CameraTarget");
-                if (camTarget != null)
-                {
-                    CameraManager.Instance.WarpCamera(camTarget, teleportCamDelta);
-                }
+                Transform camTarget = player.transform.Find("CameraTarget");
+                if (camTarget != null) CameraManager.Instance.WarpCamera(camTarget, player.transform.position - before);
             }
 
-
-            if (MapGenerator.Instance != null)
-            {
-                MapGenerator.Instance.SetCurrentRoom(room);
-            }
-            RefreshMap();
-
-            Debug.Log($"<color=green>[Teleport]</color> {room.gameObject.name}의 중심으로 UI 텔레포트 완료!");
-
+            // 지도를 먼저 닫는다. 닫힘(MapUIManager.OnMapClosed)이 HUD를 다시 켜고, 그 뒤 초점 갱신이 새 방 기준으로 다시 그린다.
             var mapUI = Object.FindFirstObjectByType<MapUIManager>();
             if (mapUI != null) mapUI.CloseMapUI();
-        };
+            map.UpdateMiniMapCameraFocus(room);
+        }
+        void Release()
+        {
+            if (player != null) player.SetInputBlocked(false, PlayerController.InputBlockOwner.MapTeleport);
+        }
 
         // 화면 페이드(암전) 연출. 양은 여기 박지 않는다 — 문 통과와 똑같은 '방이동'이라
-        // ScreenFadeCanvas의 Fader에서 그 줄 하나로 같이 조절된다. 페이더가 없으면 즉시 텔레포트로 폴백.
+        // ScreenFadeCanvas의 Fader에서 그 줄 하나로 같이 조절된다. 페이더가 없으면 즉시 이동으로 폴백.
         Fader fader = Fader.FullScreenFader;
-        if (fader != null)
+        if (fader == null)
         {
-            fader.FadeOutIn(FadeSignal.방이동, doTeleport);
+            DoTeleport();
+            Release();
+            return;
         }
-        else
-        {
-            doTeleport();
-        }
+        fader.FadeOutIn(FadeSignal.방이동, DoTeleport, Release, onInterrupted: Release);
     }
 }

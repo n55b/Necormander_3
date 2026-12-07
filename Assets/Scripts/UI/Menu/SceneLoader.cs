@@ -5,8 +5,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public enum SceneNames { [UnityEngine.InspectorName("시작 씬")] StartScene, [UnityEngine.InspectorName("전투 씬")] BattleScene }
-
 namespace UnityNote
 {
     /// <summary>씬 전환의 공통 입구. 맵 생성만이 아니라 GameManager의 전체 준비 완료까지 화면을 가린다.</summary>
@@ -18,12 +16,9 @@ namespace UnityNote
         private const string PrefabPath = "UI/SceneLoader";
 
         [SerializeField] private GameObject loadingScreen;
-        [SerializeField] private Image loadingBackGround;
-        [SerializeField] private Sprite[] loadingSprites;
-        [SerializeField] private Image progressFill;
         [SerializeField] private TMP_Text loadingText;
-        [Tooltip("모든 초기화가 끝난 뒤 로딩 화면을 유지할 실시간 초. 준비 대기 제한 시간이 아니다.")]
-        [SerializeField] private float waitChangeDelay = 0.5f;
+        [SerializeField, Tooltip("씬 준비 진행률이 이 실시간 초 동안 멈추면 실패로 보고 타이틀로 돌아간다. 저사양에서 오탐하면 늘린다")]
+        private float stallSeconds = 30f;
 
         [SerializeField, Range(.06f, .5f)] private float fadeSeconds = .18f;
         private static readonly int FadeId = Shader.PropertyToID("_ScenePaletteFade");
@@ -80,12 +75,9 @@ namespace UnityNote
                 yield return FinishWhenReady(SceneManager.GetActiveScene());
         }
 
+        // 씬 전환의 유일한 입구. 신호는 층이동일 때만 층 이동 연출(포탈·방 정리·자원 해제)을 고른다.
         public static bool Load(string name, FadeSignal signal = FadeSignal.씬전환)
             => GetOrCreate().BeginLoad(name, signal);
-
-        // 기존 버튼/코드 진입점을 유지한다.
-        public void LoadScene(string name) => BeginLoad(name, FadeSignal.씬전환);
-        public void LoadScene(SceneNames name) => LoadScene(name.ToString());
 
         private bool BeginLoad(string name, FadeSignal signal)
         {
@@ -103,8 +95,7 @@ namespace UnityNote
             _loadingScene = true;
             Show(); // LoadSceneAsync보다 먼저 가리고 클릭/플레이어 입력도 막는다.
             if (GameManager.Instance != null)
-                GameManager.Instance.PLAYERCONTROLLER?.SetInputBlocked(true);
-            Signal.Fire(signal);
+                GameManager.Instance.PLAYERCONTROLLER?.SetInputBlocked(true, PlayerController.InputBlockOwner.SceneLoad);
             // 씬이 바뀌면 지난 씬 BGM(예: 보스방)을 끈다. 새 씬은 방 입장 시 자기 BGM을 다시 튼다.
             if (SoundManager.Instance != null) SoundManager.Instance.StopBGM();
             StartCoroutine(LoadSceneAsync(name, signal == FadeSignal.층이동));
@@ -115,9 +106,7 @@ namespace UnityNote
         {
             _isLoading = true;
             Progress = 0f;
-            progressFill.transform.parent.gameObject.SetActive(false);
             loadingText.gameObject.SetActive(false);
-            loadingBackGround.gameObject.SetActive(false);
             loadingScreen.GetComponent<Image>().color = Color.clear;
             loadingScreen.SetActive(true);
             SetFade(_loadingScene ? 0f : 1f);
@@ -180,8 +169,7 @@ namespace UnityNote
             // 무거운 씬 로드가 첫 프레임을 막아도 UI가 먼저 한 번 그려진 뒤 시작한다.
             MarkTravelStage("portal capture");
             FloorPortalGraphic portal = null;
-            if (nextFloor)
-                yield return FloorPortalGraphic.CaptureAsync(GameManager.Instance?.PLAYERCONTROLLER, captured => portal = captured);
+            if (nextFloor) portal = FloorPortalGraphic.Capture(PolishFeedback.Player);
             yield return null;
             // 처음 쓰는 씬은 셰이더·에셋 통합이 화면을 멈출 수 있어, 페이드가 덮인 다음 읽는다.
             var operation = !nextFloor && preparedScenes.Contains(name) ? StartStreaming(name) : null;
@@ -278,21 +266,34 @@ namespace UnityNote
 
             if (manager != null)
             {
+                // 정지 감시: Start나 그 하위 코루틴이 예외로 멈추면 오류도 준비 완료도 오지 않는다.
+                // 실제로 돈 프레임만 세고 한 프레임은 0.1초까지만 더한다. 한 프레임에 여러 번 MoveNext하는 검사,
+                // 에디터 일시정지·중단점·동기 NavMesh 굽기 같은 긴 프레임을 정지로 오인하지 않기 위해서다.
+                float last = -1f, stalled = 0f;
+                int frame = -1;
                 while (manager != null && !manager.IsPlayerReady)
                 {
-                    SetProgress(0.3f + 0.7f * manager.LoadingProgress);
-                    if (!string.IsNullOrEmpty(manager.InitializationError))
+                    float p = manager.LoadingProgress;
+                    SetProgress(0.3f + 0.7f * p);
+                    if (p != last) { last = p; stalled = 0f; }
+                    else if (Time.frameCount != frame) stalled += Mathf.Min(Time.unscaledDeltaTime, .1f);
+                    frame = Time.frameCount;
+                    string error = manager.InitializationError;
+                    if (string.IsNullOrEmpty(error) && stalled >= stallSeconds)
+                        error = $"씬 준비가 {stallSeconds:0}초 동안 진행되지 않았습니다(진행률 {p * 100f:0}%). 앞선 예외 로그를 확인하세요.";
+                    if (!string.IsNullOrEmpty(error))
                     {
-                        SetFade(0);
-                        loadingScreen.GetComponent<Image>().color = Color.black;
-                        loadingText.gameObject.SetActive(true);
-                        loadingText.text = "씬 준비 실패 · 게임을 다시 시작해 주세요.";
-                        Debug.LogError("[SceneLoader] " + manager.InitializationError);
-                        yield break; // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.
+                        // 실패를 성공처럼 취급해 미완성 씬을 드러내지 않는다.
+                        yield return ReturnAfterFailure(error);
+                        yield break;
                     }
                     yield return null;
                 }
-                if (manager == null) yield break;
+                if (manager == null)
+                {
+                    yield return ReturnAfterFailure("씬 준비 중에 GameManager가 사라졌습니다.");
+                    yield break;
+                }
             }
 
             if (releaseUnusedAssets)
@@ -311,7 +312,29 @@ namespace UnityNote
             loadingScreen.SetActive(false);
             _isLoading = false;
             _loadingScene = false;
-            manager?.PLAYERCONTROLLER?.SetInputBlocked(false);
+            manager?.PLAYERCONTROLLER?.SetInputBlocked(false, PlayerController.InputBlockOwner.SceneLoad);
+        }
+
+        private const float FailureNoticeSeconds = 3f; // 실시간 초
+
+        // 씬 준비 실패의 출구: 안내를 잠시 보인 뒤 로딩 잠금을 풀고 타이틀(제작실 시험 중이면 제작실)로 간다.
+        private IEnumerator ReturnAfterFailure(string reason)
+        {
+            Debug.LogError("[SceneLoader] " + reason);
+            var cover = loadingScreen.GetComponent<Image>();
+            SetFade(0);
+            cover.color = Color.black;
+            loadingText.gameObject.SetActive(true);
+            loadingText.text = "씬 준비 실패 · 잠시 후 돌아갑니다.";
+            yield return new WaitForSecondsRealtime(FailureNoticeSeconds);
+            _isLoading = _loadingScene = false;
+            string exit = WorkshopTrial.Active && WorkshopTrial.Available ? WorkshopTrial.SceneName : "StartScene";
+            if (BeginLoad(exit, FadeSignal.씬전환))
+            {
+                // Show()가 덮개를 투명·페이드 0으로 되돌린다. 실패한 씬을 다시 드러내지 않도록 곧바로 덮는다.
+                SetFade(1f);
+                cover.color = Color.black;
+            }
         }
     }
 }

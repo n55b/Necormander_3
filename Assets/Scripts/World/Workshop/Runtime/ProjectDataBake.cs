@@ -34,21 +34,20 @@ public static class ProjectDataBake
         if(!ProjectContentStore.Authoring) return "프로젝트 DATA에 연결한 뒤 실행하세요.";
         return requireCleanGit ? GitBlocker(ProjectDataConnection.Checkout) : null;
     }
-    public static string GitBlocker(string checkout)
+    // targets: 굽기가 쓸 .asset 경로(체크아웃 기준). 커밋하지 않은 변경이 섞이면 실패했을 때 Git으로 되돌리며 함께 잃는다.
+    public static string GitBlocker(string checkout,IEnumerable<string> targets=null)
     {
         string status;
-        try{ status=ProjectGit.Run("status --porcelain --untracked-files=all -- DATA",checkout); }
+        string paths=string.Concat((targets ?? Enumerable.Empty<string>()).Select(t=>" \""+t+"\""));   // 경로에 빈칸이 있다(Growth Reward Registry.asset)
+        try{ status=ProjectGit.Run("status --porcelain --untracked-files=all -- DATA"+paths,checkout); }
         catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         { return "DATA의 Git 상태를 읽지 못했습니다. Git 체크아웃에서 실행하세요. "+e.Message.Trim(); }
         var lines=status.Split('\n').Select(l=>l.TrimEnd('\r')).Where(l=>l.Length>0).ToArray();
         if(lines.Length==0) return null;
         bool conflict=lines.Any(l=>l.Length>1 && (l[0]=='U' || l[1]=='U' || l.StartsWith("AA",StringComparison.Ordinal) || l.StartsWith("DD",StringComparison.Ordinal)));
-        return (conflict ? "DATA에 Git 충돌이 있습니다. 해결해 커밋한 뒤 실행하세요." : "DATA에 커밋하지 않은 변경이 있습니다. 커밋하거나 되돌린 뒤 실행하세요.")+
+        return (conflict ? "DATA나 구울 에셋에 Git 충돌이 있습니다. 해결해 커밋한 뒤 실행하세요." : "DATA나 구울 에셋에 커밋하지 않은 변경이 있습니다. 커밋하거나 되돌린 뒤 실행하세요.")+
             "\n"+string.Join("\n",lines.Take(10))+(lines.Length>10 ? "\n…" : "");
     }
-
-    // 편집기 검사(ProjectDataBakeCheck)가 임시 Git 저장소로 영구 삭제 조건을 확인한다. 본체는 ProjectContentVariants.PurgeBlocker.
-    public static string PurgeBlocker(string id,string checkout)=>ProjectContentVariants.PurgeBlocker(id,checkout);
 
     public static List<Item> Plan()
     {
@@ -65,8 +64,7 @@ public static class ProjectDataBake
             var item=new Item{document=document,title=document};
             items.Add(item);
             Guard(item,()=>{
-                var entry=ProjectParameterBindings.EntryFor(document.Substring(document.LastIndexOf('/')+1));
-                if(entry==null || entry.Document!=document) throw new InvalidDataException("설정 대상 에셋을 찾을 수 없습니다.");
+                var entry=ProjectParameterBindings.EntryForDocument(document);
                 item.entry=entry; item.title=entry.source.name;
                 item.files=files ?? ProjectParameters.Snapshot(document);
                 item.values=ProjectParameters.Values(item.files);
@@ -205,9 +203,12 @@ public static class ProjectDataBake
         values["(표시 이름)"]=ProjectContentVariants.Title(source) ?? "";
         return values;
     }
+    // 순서까지 비교한다(같은 시드의 보상·상점은 목록 순서를 따른다).
     private static List<string> Members(IEnumerable<ScriptableObject> registries,Func<UnityEngine.Object,string> key)=>
         registries.SelectMany(r=>ProjectContentVariants.Lists(r).Select(l=>r.name+"/"+l.field+": "+
-            string.Join(",",l.list.Cast<UnityEngine.Object>().Select(key).OrderBy(k=>k,StringComparer.Ordinal)))).ToList();
+            string.Join(",",l.list.Cast<UnityEngine.Object>().Select(key)))).ToList();
+    // 검사(ProjectDataBakeCheck)가 저장 직전 실패를 넣어 되돌리기를 확인한다.
+    internal static Action BeforeSaveForCheck;
 
     private static object Parse(ProjectParameters.Field field,string value,Dictionary<string,ScriptableObject> created)
     {
@@ -236,16 +237,26 @@ public static class ProjectDataBake
         if(Directory.Exists(folder) && !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(folder,true);
     }
 
+    // 저장 뒤 실패 안내: 되돌릴 파일만 적는다(Git 전체 되돌리기는 다른 작업까지 지운다).
+    private static string Undoing(IEnumerable<Item> items,IEnumerable<ScriptableObject> touched,IEnumerable<ScriptableObject> created)=>
+        "Git으로 이 파일만 되돌리세요: "+string.Join(", ",items.Select(i=>"DATA/"+i.document).Concat(touched.Select(AssetDatabase.GetAssetPath)))+
+        "\n새 에셋 삭제: "+string.Join(", ",created.Select(AssetDatabase.GetAssetPath));
     // documents: Plan()의 Item.document. 계획을 다시 읽어 디스크의 현재 문서를 굽는다.
     public static string Execute(ICollection<string> documents,bool requireCleanGit=true)
     {
-        string blocked=Blocker(requireCleanGit);
+        string blocked=Blocker(requireCleanGit:false);
         if(blocked!=null) throw new InvalidOperationException(blocked);
         ProjectContentStore.RecoverPending();
         var items=Plan().Where(i=>documents.Contains(i.document)).ToList();
         if(items.Count==0) return "구울 문서를 고르지 않았습니다.";
         var broken=items.Where(i=>i.error!=null).ToArray();
         if(broken.Length>0) throw new InvalidDataException("오류가 있는 문서는 구울 수 없습니다.\n"+string.Join("\n",broken.Select(i=>i.document+" · "+i.error)));
+        var all=ProjectParameterBindings.All();
+        var registries=all.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).ToArray();
+        var originals=items.Where(i=>!i.variant).Select(i=>i.entry.source).Distinct().ToArray();
+        // 굽기가 쓰는 에셋(원본·레지스트리)도 깨끗해야 실패했을 때 그 파일만 Git으로 되돌릴 수 있다.
+        if(requireCleanGit && GitBlocker(ProjectDataConnection.Checkout,originals.Concat(registries).Select(AssetDatabase.GetAssetPath).Distinct()) is string uncommitted)
+            throw new InvalidOperationException(uncommitted);
         ProjectParameterBindings.ValidatePublished();
         var definitions=ProjectContentVariants.Definitions(strict:true).ToArray();
         var variantIds=definitions.Select(d=>d.id).ToHashSet(StringComparer.Ordinal);
@@ -272,8 +283,6 @@ public static class ProjectDataBake
             }
         }
 
-        var all=ProjectParameterBindings.All();
-        var registries=all.Select(e=>e.source).Where(ProjectContentVariants.IsRegistry).ToArray();
         Dictionary<string,Dictionary<string,string>> expected=null;
         List<string> expectedMembers=null;
         // 새 에셋이 들어갈 목록: 굽기 전 플레이에서 그 변형 복사본이 든 목록(autoJoin·MEMBERS를 반영한 결과).
@@ -288,92 +297,131 @@ public static class ProjectDataBake
                 var copy=Copy(item);
                 joins[item.document]=registries.SelectMany(r=>ProjectContentVariants.Lists(r).Where(l=>l.list!=null && l.list.Contains(copy)).Select(l=>(r,l.field))).ToArray();
             }
+            // 실행 중 목록은 원래 내용 + 그 밖의 항목(엔트리 id 순)이다. 구운 항목은 원래 내용 끝으로 옮겨지므로 남는 항목보다 id가 앞서야 순서가 같다.
+            var bakedIds=new HashSet<string>(baking,StringComparer.Ordinal);
+            foreach(var item in items.Where(i=>!i.variant && i.files.Any(p=>p.Key.StartsWith("MEMBERS/",StringComparison.Ordinal) && (bool)JObject.Parse(p.Value)["included"])))
+                bakedIds.Add(item.entry.id);
+            foreach(var registry in registries)
+                foreach(var (field,list) in ProjectContentVariants.Lists(registry))
+                {
+                    if(list==null) continue;
+                    var original=ProjectStructure.Original(list);
+                    var others=list.Cast<ScriptableObject>().Where(o=>o!=null && !original.Contains(o)).ToArray();
+                    var bakedHere=others.Select(ProjectParameterBindings.Reference).Where(bakedIds.Contains).ToArray();
+                    var left=others.Where(o=>!bakedIds.Contains(ProjectParameterBindings.Reference(o)) &&
+                        bakedHere.Any(b=>string.CompareOrdinal(ProjectParameterBindings.Reference(o),b)<0)).ToArray();
+                    if(left.Length>0)
+                        throw new InvalidDataException(registry.name+"/"+field+" 순서가 달라집니다. 함께 고르세요: "+string.Join(", ",left.Select(o=>ProjectContentVariants.Title(o) ?? o.name)));
+                }
         });
 
-        Undo.IncrementCurrentGroup();
-        Undo.SetCurrentGroupName("DATA 굽기");
+        // 저장 전에 실패하면 만든 에셋을 지우고 바꾼 에셋을 이 스냅숏으로 되돌린다(Undo 대신: DATA는 되돌아가지 않으므로 Ctrl+Z가 둘을 어긋나게 한다).
+        var touched=registries.Concat(originals).Distinct().ToArray();
+        var snapshots=touched.Select(t=>(asset:t,json:EditorJsonUtility.ToJson(t),dirty:EditorUtility.IsDirty(t))).ToArray();
+        var createdPaths=new List<string>();
         var created=new Dictionary<string,ScriptableObject>(StringComparer.Ordinal);   // 변형 id → 새 에셋
         var baked=new Dictionary<string,string>(StringComparer.Ordinal);              // 새 GUID → 변형 id
         // 레지스트리 끝에 새로 넣는 항목. 실행 중 Rebuild와 같은 엔트리 id 순(원본 GUID와 변형 id를 섞어 Ordinal)으로 넣어야 같은 시드의 보상·상점이 같다.
         var additions=new List<(ScriptableObject registry,string field,string id,ScriptableObject asset)>();
-        foreach(var item in items.Where(i=>i.variant))
+        try
         {
-            // 실행 중 복제본처럼 DATA 값이 적용되지 않은 원본 파일을 복사한다(원본 수치는 아래에서 따로 굽는다).
-            string path=item.path;
-            if(!AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(item.entry.source),path)) throw new IOException("에셋을 복사하지 못했습니다. "+path);
-            var asset=AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
-            ProjectContentVariants.Name(asset,item.definition.title);
-            asset.GetType().GetField("formerAssetNames")?.SetValue(asset,new[]{"content_"+item.definition.id});
-            EditorUtility.SetDirty(asset);
-            foreach(var (registry,field) in joins[item.document]) additions.Add((registry,field,item.definition.id,asset));
-            created[item.definition.id]=asset;
-            baked[AssetDatabase.AssetPathToGUID(path)]=item.definition.id;
-        }
-        // 원본의 가입(MEMBERS)을 레지스트리 에셋에 쓴다.
-        foreach(var item in items.Where(i=>!i.variant))
-            foreach(var pair in item.files.Where(p=>p.Key.StartsWith("MEMBERS/",StringComparison.Ordinal)))
+            foreach(var item in items.Where(i=>i.variant))
             {
-                var parts=pair.Key.Split('/');
-                var registry=ProjectParameterBindings.EntryFor(parts[1])?.source ?? throw new InvalidDataException(item.document+"/"+pair.Key+" · 가입할 레지스트리를 찾을 수 없습니다.");
-                string field=Path.GetFileNameWithoutExtension(parts[2]);
-                var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==field).list ?? throw new InvalidDataException(item.document+"/"+pair.Key+" · 레지스트리에 없는 목록입니다.");
-                var source=item.entry.source;
-                if((bool)JObject.Parse(pair.Value)["included"]){ if(!list.Contains(source)) additions.Add((registry,field,item.entry.id,source)); continue; }
-                Undo.RecordObject(registry,"DATA 굽기");
-                while(list.Contains(source)) list.Remove(source);
-                EditorUtility.SetDirty(registry);
+                // 실행 중 복제본처럼 DATA 값이 적용되지 않은 원본 파일을 복사한다(원본 수치는 아래에서 따로 굽는다).
+                // AssetDatabase.CopyAsset은 복사 전에 변경 표시가 있는 에셋을 모두 저장한다(다른 창에서 고치던 에셋까지). 파일을 복사하고 가져온다.
+                string path=item.path;
+                File.Copy(AssetDatabase.GetAssetPath(item.entry.source),path);
+                createdPaths.Add(path);
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+                var asset=AssetDatabase.LoadAssetAtPath<ScriptableObject>(path) ?? throw new IOException("복사한 에셋을 가져오지 못했습니다. "+path);
+                asset.name=Path.GetFileNameWithoutExtension(path);   // 파일 복사는 원본의 m_Name을 그대로 둔다(CopyAsset은 파일 이름으로 바꿨다). 세이브 키가 이 이름이다
+                ProjectContentVariants.Name(asset,item.definition.title);
+                asset.GetType().GetField("formerAssetNames")?.SetValue(asset,new[]{"content_"+item.definition.id});
+                EditorUtility.SetDirty(asset);
+                foreach(var (registry,field) in joins[item.document]) additions.Add((registry,field,item.definition.id,asset));
+                created[item.definition.id]=asset;
+                baked[AssetDatabase.AssetPathToGUID(path)]=item.definition.id;
             }
-        foreach(var group in additions.GroupBy(a=>(a.registry,a.field)))
-        {
-            Undo.RecordObject(group.Key.registry,"DATA 굽기");
-            var list=Array.Find(ProjectContentVariants.Lists(group.Key.registry),l=>l.field==group.Key.field).list;
-            foreach(var a in group.OrderBy(a=>a.id,StringComparer.Ordinal)) list.Add(a.asset);
-            EditorUtility.SetDirty(group.Key.registry);
-        }
-        // 값을 쓰기 전에 목록 원소(LISTS)를 에셋에 영구 적용한다. 새 원소가 있어야 그 값 경로(effects/@<id>/…)가 Fields에 생긴다.
-        foreach(var item in items.Where(i=>i.files.Keys.Any(k=>k.StartsWith("LISTS/",StringComparison.Ordinal))))
-        {
-            var target=item.variant ? created[item.definition.id] : item.entry.source;
-            Undo.RecordObject(target,"DATA 굽기");
-            ProjectStructure.Apply(item.variant ? new Entry{id=item.definition.id,group=ProjectContentVariants.Folder,source=target,title=item.definition.title} : item.entry,item.files);
-            ProjectStructure.Commit(target);
-            EditorUtility.SetDirty(target);
-        }
-        // 모두 해석한 뒤에 쓴다. 틀린 값 하나로 에셋 일부만 바뀌지 않게 한다.
-        var writes=new List<(ScriptableObject target,ProjectParameters.Field field,object value)>();
-        foreach(var item in items)
-        {
-            var target=item.variant ? created[item.definition.id] : item.entry.source;
-            var fields=ProjectParameters.Fields(target).ToDictionary(f=>f.path,StringComparer.Ordinal);
-            foreach(var pair in item.values)
+            // 원본의 가입(MEMBERS)을 레지스트리 에셋에 쓴다.
+            foreach(var item in items.Where(i=>!i.variant))
+                foreach(var pair in item.files.Where(p=>p.Key.StartsWith("MEMBERS/",StringComparison.Ordinal)))
+                {
+                    var parts=pair.Key.Split('/');
+                    var registry=ProjectParameterBindings.EntryFor(parts[1])?.source ?? throw new InvalidDataException(item.document+"/"+pair.Key+" · 가입할 레지스트리를 찾을 수 없습니다.");
+                    string field=Path.GetFileNameWithoutExtension(parts[2]);
+                    var list=Array.Find(ProjectContentVariants.Lists(registry),l=>l.field==field).list ?? throw new InvalidDataException(item.document+"/"+pair.Key+" · 레지스트리에 없는 목록입니다.");
+                    var source=item.entry.source;
+                    if((bool)JObject.Parse(pair.Value)["included"]){ if(!list.Contains(source)) additions.Add((registry,field,item.entry.id,source)); continue; }
+                    while(list.Contains(source)) list.Remove(source);
+                    EditorUtility.SetDirty(registry);
+                }
+            foreach(var group in additions.GroupBy(a=>(a.registry,a.field)))
             {
-                if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(item.document+" · 이 판에 없는 항목 "+pair.Key);
-                writes.Add((target,field,Parse(field,(string)pair.Value,created)));
+                var list=Array.Find(ProjectContentVariants.Lists(group.Key.registry),l=>l.field==group.Key.field).list;
+                foreach(var a in group.OrderBy(a=>a.id,StringComparer.Ordinal)) list.Add(a.asset);
+                EditorUtility.SetDirty(group.Key.registry);
             }
+            // 값을 쓰기 전에 목록 원소(LISTS)를 에셋에 영구 적용한다. 새 원소가 있어야 그 값 경로(effects/@<id>/…)가 Fields에 생긴다.
+            foreach(var item in items.Where(i=>i.files.Keys.Any(k=>k.StartsWith("LISTS/",StringComparison.Ordinal))))
+            {
+                var target=item.variant ? created[item.definition.id] : item.entry.source;
+                ProjectStructure.Apply(item.variant ? new Entry{id=item.definition.id,group=ProjectContentVariants.Folder,source=target,title=item.definition.title} : item.entry,item.files);
+                ProjectStructure.Commit(target);
+                EditorUtility.SetDirty(target);
+            }
+            // 모두 해석한 뒤에 쓴다. 해석이나 쓰기가 실패하면 아래 catch가 스냅숏으로 되돌린다(저장 전까지는 원자적이다).
+            var writes=new List<(ScriptableObject target,ProjectParameters.Field field,object value)>();
+            foreach(var item in items)
+            {
+                var target=item.variant ? created[item.definition.id] : item.entry.source;
+                var fields=ProjectParameters.Fields(target).ToDictionary(f=>f.path,StringComparer.Ordinal);
+                foreach(var pair in item.values)
+                {
+                    if(!fields.TryGetValue(pair.Key,out var field)) throw new InvalidDataException(item.document+" · 이 판에 없는 항목 "+pair.Key);
+                    writes.Add((target,field,Parse(field,(string)pair.Value,created)));
+                }
+            }
+            foreach(var w in writes){ w.field.write(w.value); EditorUtility.SetDirty(w.target); }
+            BeforeSaveForCheck?.Invoke();
         }
-        foreach(var target in writes.Select(w=>w.target).Distinct()) Undo.RecordObject(target,"DATA 굽기");
-        foreach(var w in writes){ w.field.write(w.value); EditorUtility.SetDirty(w.target); }
-        AssetDatabase.SaveAssets();
+        catch
+        {
+            foreach(string path in createdPaths) AssetDatabase.DeleteAsset(path);
+            foreach(var (asset,json,dirty) in snapshots)
+            {
+                EditorJsonUtility.FromJsonOverwrite(json,asset);
+                ProjectStructure.Commit(asset);   // 적용해 둔 LISTS 추적을 버린다(되돌린 목록이 기준이다)
+                if(!dirty) EditorUtility.ClearDirty(asset);
+            }
+            throw;
+        }
+        // 굽기가 바꾼 에셋만 저장한다. 다른 창에서 고치던 에셋을 함께 저장하지 않는다.
+        foreach(var asset in created.Values.Concat(touched)) AssetDatabase.SaveAssetIfDirty(asset);
 
         // 원본은 구운 파일(parameters·LISTS·MEMBERS)만 지우고 삭제 표시는 남긴다. 변형은 폴더 전체.
-        foreach(var item in items)
-            Rewrite(item.document,files=>item.variant ? new Dictionary<string,string>() : files.Where(p=>!Bakes(p.Key)).ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal));
-        // 남은 문서가 구운 변형을 가리키면 새 에셋 GUID로 바꾼다.
-        var guids=created.ToDictionary(p=>p.Key,p=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(p.Value)),StringComparer.Ordinal);
-        foreach(string file in Directory.EnumerateFiles(ProjectContentStore.Root,"parameters.json",SearchOption.AllDirectories).ToArray())
+        try
         {
-            string document=Path.GetDirectoryName(Path.GetRelativePath(ProjectContentStore.Root,file)).Replace('\\','/');
-            var values=JObject.Parse(File.ReadAllText(file));
-            bool changed=false;
-            foreach(var pair in values.Properties().ToArray())
+            foreach(var item in items)
+                Rewrite(item.document,files=>item.variant ? new Dictionary<string,string>() : files.Where(p=>!Bakes(p.Key)).ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal));
+            // 남은 문서가 구운 변형을 가리키면 새 에셋 GUID로 바꾼다.
+            var guids=created.ToDictionary(p=>p.Key,p=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(p.Value)),StringComparer.Ordinal);
+            foreach(string file in Directory.EnumerateFiles(ProjectContentStore.Root,"parameters.json",SearchOption.AllDirectories).ToArray())
             {
-                if(pair.Value.Type!=JTokenType.String) continue;
-                var tokens=Tokens((string)pair.Value);
-                if(!tokens.Any(guids.ContainsKey)) continue;
-                pair.Value=string.Join(",",tokens.Select(t=>guids.TryGetValue(t,out var guid) ? guid : t)); changed=true;
+                string document=Path.GetDirectoryName(Path.GetRelativePath(ProjectContentStore.Root,file)).Replace('\\','/');
+                var values=JObject.Parse(File.ReadAllText(file));
+                bool changed=false;
+                foreach(var pair in values.Properties().ToArray())
+                {
+                    if(pair.Value.Type!=JTokenType.String) continue;
+                    var tokens=Tokens((string)pair.Value);
+                    if(!tokens.Any(guids.ContainsKey)) continue;
+                    pair.Value=string.Join(",",tokens.Select(t=>guids.TryGetValue(t,out var guid) ? guid : t)); changed=true;
+                }
+                if(changed) Rewrite(document,files=>new Dictionary<string,string>(files){["parameters.json"]=ProjectContentStore.Json(values)});
             }
-            if(changed) Rewrite(document,files=>new Dictionary<string,string>(files){["parameters.json"]=ProjectContentStore.Json(values)});
         }
+        catch(Exception e) when(ProjectContentStore.IsDataError(e))
+        { throw new IOException("구운 에셋은 저장했지만 DATA 문서를 정리하지 못했습니다. "+e.Message+"\n"+Undoing(items,touched,created.Values),e); }
 
         Dictionary<string,Dictionary<string,string>> actual=null;
         List<string> actualMembers=null;
@@ -403,7 +451,7 @@ public static class ProjectDataBake
             }
         }
         if(differences.Count>0)
-            throw new InvalidDataException("구운 값이 굽기 전 플레이 값과 다릅니다. Git으로 DATA와 에셋을 되돌리세요.\n"+string.Join("\n",differences.Take(20)));
+            throw new InvalidDataException("구운 값이 굽기 전 플레이 값과 다릅니다.\n"+string.Join("\n",differences.Take(20))+"\n"+Undoing(items,touched,created.Values));
         string summary=$"원본 수치 {items.Count(i=>!i.variant)}개, 새 콘텐츠 {created.Count}개를 구웠습니다. 굽기 전 플레이 값과 같습니다.";
         foreach(var asset in created.Values) summary+="\n새 에셋 "+AssetDatabase.GetAssetPath(asset);
         Debug.Log("[DATA 굽기] "+summary);

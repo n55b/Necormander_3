@@ -58,8 +58,9 @@ public static class WorldSortingCheck
             var portalGroup = portal.GetComponent<SortingGroup>();
             Check(portalGroup != null, "Portal rings are grouped with the portal body");
             int order = portalGroup.sortingOrder;
-            typeof(FloorProceedPortal).GetMethod("Start", PrivateInstance).Invoke(portal.GetComponent<FloorProceedPortal>(), null);
-            Check(portalGroup.sortingOrder == order, "Portal Start preserves its world order");
+            // 포탈의 런타임 준비는 Awake뿐이다(로그만 하던 Start는 FloorProceedPortal.OpenFor로 정리하며 지웠다).
+            typeof(FloorProceedPortal).GetMethod("Awake", PrivateInstance).Invoke(portal.GetComponent<FloorProceedPortal>(), null);
+            Check(portalGroup.sortingOrder == order, "Portal Awake preserves its world order");
             VerifyActor("Assets/Prefabs/Player Melee.prefab", "Hand");
             VerifyActor("Assets/Prefabs/Enemy/Enemy.prefab", "DirectionIndicator");
             foreach (string path in new[] { "Grave.prefab", "Stone/Stone_1.prefab", "StoneLanterrn/StoneLantern_On.prefab", "Grass/Bush.prefab" })

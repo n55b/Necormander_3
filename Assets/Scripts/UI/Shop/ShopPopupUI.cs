@@ -112,14 +112,14 @@ public class ShopPopupUI : MonoBehaviour
     }
 
     // 열려 있는 동안 골드 표시를 갱신하고, F 로 닫는다(여는 F 와 같은 프레임은 무시).
-    // ESC 는 UIPopUpManager.CloseTopByEscape 쪽에서 처리된다.
+    // ESC 는 UIPopUpManager.CloseTopByEscape 쪽에서 처리된다. 제작실 입력 칸에 친 'f'로는 닫지 않는다(IsTypingInField).
     private void Update()
     {
         if (!IsOpen) return;
         RefreshGold();
 
         var kb = Keyboard.current;
-        if (kb != null && kb.fKey.wasPressedThisFrame && Time.frameCount != _openedFrame) Close();
+        if (kb != null && kb.fKey.wasPressedThisFrame && Time.frameCount != _openedFrame && !PlayerController.IsTypingInField) Close();
     }
 
     // Window 레이어로 연다. 닫는 F 와 같은 프레임에 다시 열리는 것을 막는다.

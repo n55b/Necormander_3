@@ -5,7 +5,8 @@ using UnityEngine;
 // RunBatch is the -Suite Workshop entry (Tools/Invoke-UnityVerification.ps1): the same check plus the content screens, then exit 0/1.
 public static class WorkshopSelfCheckMenu
 {
-    private const string Pending = "WorkshopSelfCheck.Pending";   // WorkshopSelfCheck.PendingKey (runtime assembly)
+    // 런타임 어셈블리의 키를 직접 쓴다(InternalsVisibleTo, Assets/Scripts/AssemblyInfo.cs). 사본을 두면 한쪽만 바뀌어 점검이 조용히 시작하지 않는다.
+    private const string Pending = WorkshopSelfCheck.PendingKey;
 
     [MenuItem("Tools/제작실/자동 점검 (Self Check)")]
     private static void Run()

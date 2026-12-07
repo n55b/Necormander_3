@@ -177,10 +177,9 @@ public class MapGenerator : MonoBehaviour
         return false;
     }
 
-    // 미니맵 타일 추가
+    // 이 타일맵에는 더 이상 그리지 않는다(미니맵은 UIBasedMiniMap). RoomInstance.SnapToGrid가 셀 격자로만 쓴다.
     [Header("미니맵 설정")]
-    [SerializeField] private Tilemap globalMiniMapTilemap; // GlobalMiniMapTilemap 등록
-    [SerializeField] private TileBase miniMapNormalTile;  // 일반 방/복도용 단색 타일
+    [SerializeField] private Tilemap globalMiniMapTilemap;
 
     public Tilemap GlobalMiniMapTilemap => globalMiniMapTilemap;
 
@@ -301,6 +300,15 @@ public class MapGenerator : MonoBehaviour
         UpdateTileAnimationScope(room);
     }
 
+    /// <summary>이 월드 좌표가 들어 있는 방. 현재 방을 먼저 보고(bounds 검사를 거쳐 믿는다), 아니면 생성된 방을 차례로 본다. 없으면 null.</summary>
+    public RoomInstance RoomAt(Vector2 world)
+    {
+        if (_currentRoom != null && _currentRoom.WorldBounds.Contains(world)) return _currentRoom;
+        foreach (var room in _allRooms)
+            if (room != null && room.WorldBounds.Contains(world)) return room;
+        return null;
+    }
+
     public List<RoomInstance> GetConnectedRooms(RoomInstance room)
     {
         if (room != null && _masterAdjacency != null && _masterAdjacency.ContainsKey(room))
@@ -359,7 +367,6 @@ public class MapGenerator : MonoBehaviour
         _animActiveRooms.Clear();
         foreach (var r in _animScopeBuffer) _animActiveRooms.Add(r);
     }
-public System.Action OnMapGenerated;
 
     public void SetMapData(MapGenerationDataSO genData, RoomPrefabDataSO prefData)
     {
@@ -647,11 +654,11 @@ public System.Action OnMapGenerated;
             {
                 // 정중앙이 아니라 아래쪽으로 비켜 놓는다. 한가운데면 착지하는 프레임에 전투 트리거가 터져
                 // 카메라가 아직 못 따라온 상태로 몹이 쏟아진다.
-                Vector3 center = arena.transform.position + (Vector3)arena.centerOffset;
-                Vector3 pos = center + Vector3.down * Mathf.Clamp(arena.roomSize.y * 0.3f, 2f, 6f);
-                if (NavMesh.SamplePosition(pos, out NavMeshHit arenaHit, 5f, NavMesh.AllAreas)) pos = arenaHit.position;
+                // 거리는 월드 크기(WorldSize) 기준이다. roomSize는 타일맵 로컬 칸이라 월드의 2배다(X19-4).
+                Vector3 pos = (Vector3)arena.WorldCenter + Vector3.down * Mathf.Clamp(arena.WorldSize.y * 0.3f, 2f, 6f);
+                if (NavMesh.SamplePosition(pos, out NavMeshHit arenaHit, 5f, Layers.GroundAreas)) pos = arenaHit.position;
 
-                GameManager.Instance.PLAYERCONTROLLER.transform.position = pos;
+                GameManager.Instance.PLAYERCONTROLLER.TeleportTo(pos);
                 SetCurrentRoom(arena);
                 arena.ForceEnter();
                 Debug.Log("<color=yellow>[MapGenerator]</color> 아레나 모드: 플레이어를 엘리트 방 안에 배치했다.");
@@ -665,11 +672,25 @@ public System.Action OnMapGenerated;
         Vector3 spawnPos = spawnEvent != null ? spawnEvent.GetSpawnPosition() : spawnRoom.transform.position;
         if (GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
         {
-            GameManager.Instance.PLAYERCONTROLLER.transform.position = spawnPos;
+            GameManager.Instance.PLAYERCONTROLLER.TeleportTo(spawnPos);
 
             // 시작 방 진입 로직 강제 실행 (음악 재생 등)
             spawnRoom.ForceEnter();
         }
+    }
+
+    /// <summary>
+    /// 지도 이동(UIBasedMiniMap.TeleportToRoom)이 내릴 자리. 시작 방은 시작 지점, 그 밖의 방은 중앙에 플레이어 몸이 설 수 있으면 중앙,
+    /// 기둥·구덩이·물이 막고 있으면 처음 쓰인 문의 도착 지점(문 이동이 내리는 자리)이다. 쓰인 문이 없으면 중앙으로 둔다.
+    /// </summary>
+    public Vector2 SafeArrival(RoomInstance room, PlayerController player)
+    {
+        if (room.roomType == RoomType.Spawn && room.TryGetComponent(out SpawnRoomEvent spawn)) return spawn.GetSpawnPosition();
+        Vector2 center = room.WorldCenter;
+        if (player == null || globalWallTilemap == null || player.IsSafeStandPoint(center)) return center;
+        foreach (var anchor in room.anchors)
+            if (anchor != null && anchor.isUsed) return anchor.ArrivalPoint(globalWallTilemap);
+        return center;
     }
 
     private void UpdateAllRoomDepths()
@@ -748,7 +769,7 @@ public System.Action OnMapGenerated;
         if (globalShadowTilemap != null) globalShadowTilemap.ClearAllTiles();
         if (globalUnsteppableTilemap != null) globalUnsteppableTilemap.ClearAllTiles();
 
-        if (globalMiniMapTilemap != null) globalMiniMapTilemap.ClearAllTiles(); // alslaoq
+        if (globalMiniMapTilemap != null) globalMiniMapTilemap.ClearAllTiles();
     }
 
     private void SetupTilemapLayers() { ConfigureTilemap(globalGroundTilemap, "Ground"); ConfigureTilemap(globalWallTilemap, "Wall"); ConfigureTilemap(globalShadowTilemap, "Shadow"); ConfigureTilemap(globalMiniMapTilemap, "MiniMap"); ConfigureTilemap(globalUnsteppableTilemap, "Unsteppable"); /*미니맵 추가*/ }
@@ -971,161 +992,6 @@ public System.Action OnMapGenerated;
         }
     }
 
-    // 미니맵 타일맵 관련 매서드
-    public TileBase GetMiniMapTileByType(RoomType type)
-    {
-        switch (type)
-        {
-            default: return miniMapNormalTile;
-        }
-    }
-    public void DrawRoomOnMinimap(RoomInstance room)
-    {
-        if (globalMiniMapTilemap == null || room == null) return;
-
-        // 방 타입에 따른 밝고 선명한 미니맵 전용 타일 획득
-        TileBase miniMapTile = GetMiniMapTileByType(room.roomType);
-        if (miniMapTile == null) miniMapTile = miniMapNormalTile; // 1차 방어 코드
-        if (miniMapTile == null && generationData != null) miniMapTile = generationData.floorTile; // 2차 안전 Fallback (바닥 타일 치환)
-        if (miniMapTile == null) return; // 에셋이 아예 없는 경우는 스킵
-
-        // Spacing을 12(촘촘한 논리 정렬)로 지정합니다.
-        int minimapSpacing = 12;
-
-        List<Vector3Int> miniMapPositions = new List<Vector3Int>();
-        List<TileBase> miniMapTiles = new List<TileBase>();
-
-        // 방의 실제 월드 중심 좌표
-        Vector3 roomCenterWorldPos = room.transform.position + (Vector3)room.centerOffset;
-
-        // 방 내부 타일맵들을 획득하여 분석
-        Tilemap[] childTilemaps = room.GetComponentsInChildren<Tilemap>();
-        foreach (var tm in childTilemaps)
-        {
-            // 방 모양(바닥 영역)만 선명하고 밝게 표시하기 위해 "Ground" 계열 타일맵만 복사
-            // 벽(Wall)이나 그림자 등은 미니맵 가독성을 위해 제외하여 경계를 깔끔하게 만듭니다.
-            if (!tm.name.Contains("Ground")) continue;
-
-            tm.CompressBounds();
-            BoundsInt bounds = tm.cellBounds;
-
-            foreach (var pos in bounds.allPositionsWithin)
-            {
-                TileBase tile = tm.GetTile(pos);
-                if (tile != null)
-                {
-                    // 투명한 벽 스프라이트의 빈 부분을 메우려고 같은 자리에 깐 Ground 는
-                    // 실제 방 바닥이 아니다. 미니맵에서는 Wall 과 겹친 Ground 를 제외한다.
-                    Vector3 tileCenter = tm.GetCellCenterWorld(pos);
-                    if (room.wallTilemap != null &&
-                        room.wallTilemap.HasTile(room.wallTilemap.WorldToCell(tileCenter)))
-                        continue;
-
-                    // 월드 좌표 기준 방 중심과의 상대 오프셋 계산
-                    Vector3 tileWorldPos = tm.CellToWorld(pos);
-                    int localX = Mathf.RoundToInt(tileWorldPos.x - roomCenterWorldPos.x);
-                    int localY = Mathf.RoundToInt(tileWorldPos.y - roomCenterWorldPos.y);
-
-                    // 독립 격리 공간(-1000, -1000)으로 오프셋을 이전하여 월드 안개 및 라이팅 간섭을 완벽히 격리합니다.
-                    int minimapOffsetX = -1000;
-                    int minimapOffsetY = -1000;
-                    Vector3Int miniMapCell = new Vector3Int(
-                        minimapOffsetX + room.gridPosition.x * minimapSpacing + localX,
-                        minimapOffsetY + room.gridPosition.y * minimapSpacing + localY,
-                        0
-                    );
-
-                    miniMapPositions.Add(miniMapCell);
-                    
-                    // 실제 어두컴컴한 바닥 타일 비주얼 대신 밝은 미니맵 전용 단색 타일로 교체
-                    miniMapTiles.Add(miniMapTile);
-                }
-            }
-        }
-
-        if (miniMapPositions.Count > 0)
-        {
-            room.isRevealedOnMinimap = true; // 미니맵에 그려진 상태임을 기록
-
-            globalMiniMapTilemap.SetTiles(miniMapPositions.ToArray(), miniMapTiles.ToArray());
-            globalMiniMapTilemap.RefreshAllTiles();
-            if (logGenerationTimings)
-                Debug.Log($"<color=green>[MapGenerator]</color> [아이작 미니맵] 방 {room.name}을 미니맵에 정밀 전사했습니다. ({miniMapPositions.Count}칸)");
-
-            // 방문 여부가 아니라, 미니맵 상에 이미 노출되어 떠 있는 방들(isRevealedOnMinimap) 간의 연결 통로를 흰색 타일막대로 드로잉
-            var connected = GetConnectedRooms(room);
-            foreach (var conn in connected)
-            {
-                if (conn != null && conn.isRevealedOnMinimap)
-                {
-                    DrawConnectionOnMinimap(room, conn, miniMapTile);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// 미니맵 상에서 두 방의 그리드 가상 격자 사이를 잇는 통로 다리를 흰색 막대 타일로 그립니다.
-    /// </summary>
-    private void DrawConnectionOnMinimap(RoomInstance roomA, RoomInstance roomB, TileBase tile)
-    {
-        if (globalMiniMapTilemap == null || tile == null) return;
-
-        int minimapSpacing = 12;
-        int minimapOffsetX = -1000;
-        int minimapOffsetY = -1000;
-
-        Vector2Int gridA = roomA.gridPosition;
-        Vector2Int gridB = roomB.gridPosition;
-
-        // 두 방의 미니맵 격자 중심 좌표
-        int centerA_X = minimapOffsetX + gridA.x * minimapSpacing;
-        int centerA_Y = minimapOffsetY + gridA.y * minimapSpacing;
-        int centerB_X = minimapOffsetX + gridB.x * minimapSpacing;
-        int centerB_Y = minimapOffsetY + gridB.y * minimapSpacing;
-
-        List<Vector3Int> bridgePositions = new List<Vector3Int>();
-        List<TileBase> bridgeTiles = new List<TileBase>();
-
-        if (gridA.y == gridB.y)
-        {
-            // 가로 연결 (두 방 사이의 빈 틈 복도)
-            int startX = Mathf.Min(centerA_X, centerB_X);
-            int endX = Mathf.Max(centerA_X, centerB_X);
-            
-            for (int x = startX + 3; x <= endX - 3; x++)
-            {
-                // 두께 2칸짜리 가로 연결 막대
-                bridgePositions.Add(new Vector3Int(x, centerA_Y, 0));
-                bridgePositions.Add(new Vector3Int(x, centerA_Y - 1, 0));
-                
-                bridgeTiles.Add(tile);
-                bridgeTiles.Add(tile);
-            }
-        }
-        else if (gridA.x == gridB.x)
-        {
-            // 세로 연결 (두 방 사이의 빈 틈 복도)
-            int startY = Mathf.Min(centerA_Y, centerB_Y);
-            int endY = Mathf.Max(centerA_Y, centerB_Y);
-            
-            for (int y = startY + 3; y <= endY - 3; y++)
-            {
-                // 두께 2칸짜리 세로 연결 막대
-                bridgePositions.Add(new Vector3Int(centerA_X, y, 0));
-                bridgePositions.Add(new Vector3Int(centerA_X - 1, y, 0));
-                
-                bridgeTiles.Add(tile);
-                bridgeTiles.Add(tile);
-            }
-        }
-
-        if (bridgePositions.Count > 0)
-        {
-            globalMiniMapTilemap.SetTiles(bridgePositions.ToArray(), bridgeTiles.ToArray());
-        }
-    }
-
     public void UpdateMiniMapCameraFocus(RoomInstance currentRoom)
     {
         if (currentRoom == null) return;
@@ -1152,177 +1018,182 @@ public System.Action OnMapGenerated;
         using var totalTiming = MeasureGeneration("전체 생성 소요(프레임 대기 포함)", summary: true);
         IsMapGenerationCompleted = false;
         _isGenerating = true;
-
-        const int MaxAttempts = 15;
-        int attempts = 0;
-        DungeonLayout layout = null;
-        int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
-        var mode = TutorialFlow.IsRunning ? DungeonLayoutMode.Tutorial
-            : GameManager.Instance != null && GameManager.Instance.debugEliteArena ? DungeonLayoutMode.EliteArena
-            : IsBossFloor() ? DungeonLayoutMode.Boss : DungeonLayoutMode.Normal;
-        var planner = new DungeonLayoutPlanner(generationData, prefabData);
-        if (WorkshopTrial.RoomTest) layout = WorkshopTrial.Layout();
-        else if (WorkshopTrial.Active) layout = WorkshopTrial.PlannedFloor;
-        while (layout == null && attempts < MaxAttempts)
+        // 본문에서 직접 던지는 예외(문 연결·출구 포탈·미니맵·플레이어 배치)가 플래그를 true로 남기면
+        // GenerateMap이 조용히 무시되고 WorldFloorMask가 그 타일맵을 영영 갱신하지 않는다. 성공 경로의 해제는 IsBuilding이 읽으므로
+        // IsMapGenerationCompleted 앞에 그대로 둔다. ponytail: Unity가 따로 돌리는 하위 IEnumerator의 예외는 바깥을 재개하지 않아 finally도 돌지 않는다(SceneLoader 정지 감시가 출구).
+        try
         {
-            _placementAttempt = ++attempts;
-            using var placementTiming = MeasureGeneration($"0단계 방 배치 · 시도 {attempts}", summary: true);
-            if (planner.TryPlan(mode, floor, FloorElite?.dedicatedRoomPrefab, random,
-                PrefabDiagnosticContext, out layout, out string error)) break;
-
-            Debug.LogWarning($"[Map] seed={LastLayoutSeed} mode={mode} attempt={attempts}: {error}");
-            if (mode == DungeonLayoutMode.Tutorial) break;
-            yield return null;
-        }
-
-        if (layout == null)
-        {
-            Debug.LogError($"[Map] seed={LastLayoutSeed} mode={mode}: no valid layout after {attempts} attempt(s).");
-            _isGenerating = false;
-            yield break;
-        }
-
-        SetupTilemapLayers();
-        ClearExistingMap();
-        if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
-        using (MeasureGeneration("0.Instantiate accepted layout"))
-        {
-            double deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-            for (int i = 0; i < layout.Rooms.Count; i++)
+            const int MaxAttempts = 15;
+            int attempts = 0;
+            DungeonLayout layout = null;
+            int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+            var mode = TutorialFlow.IsRunning ? DungeonLayoutMode.Tutorial
+                : GameManager.Instance != null && GameManager.Instance.debugEliteArena ? DungeonLayoutMode.EliteArena
+                : IsBossFloor() ? DungeonLayoutMode.Boss : DungeonLayoutMode.Normal;
+            var planner = new DungeonLayoutPlanner(generationData, prefabData);
+            if (WorkshopTrial.RoomTest) layout = WorkshopTrial.Layout();
+            else if (WorkshopTrial.Active) layout = WorkshopTrial.PlannedFloor;
+            while (layout == null && attempts < MaxAttempts)
             {
-                yield return CreateRoomAtGrid(layout.Rooms[i]);
-                if (Time.realtimeSinceStartupAsDouble >= deadline)
-                {
-                    GenerationProgress = .1f * (i + 1) / layout.Rooms.Count;
-                    yield return null;
-                    deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-                }
+                _placementAttempt = ++attempts;
+                using var placementTiming = MeasureGeneration($"0단계 방 배치 · 시도 {attempts}", summary: true);
+                if (planner.TryPlan(mode, floor, FloorElite?.dedicatedRoomPrefab, random,
+                    PrefabDiagnosticContext, out layout, out string error)) break;
+
+                Debug.LogWarning($"[Map] seed={LastLayoutSeed} mode={mode} attempt={attempts}: {error}");
+                if (mode == DungeonLayoutMode.Tutorial) break;
+                yield return null;
             }
-            if (mode == DungeonLayoutMode.Tutorial)
-                _tutorialLastRoom = _allRooms[_allRooms.Count - 1];
-        }
 
-        // 배치 간격(spacing)에 맞춰 방들의 물리적 위치 재조정 및 병합 (단계별 분리)
-        float spacing = generationData.gridSpacing;
-        int mergedRooms = 0;
-        GenerationProgress = 0.1f;
-        using (MeasureGeneration($"1단계 타일 병합 · {_allRooms.Count}개 방", summary: true))
-        {
-            double frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
-            foreach (var room in _allRooms)
+            if (layout == null)
             {
-                using (MeasureGeneration($"1.Merge room={room.name} grid={room.gridPosition}"))
-                {
-                    room.transform.position = new Vector3(room.gridPosition.x * spacing, room.gridPosition.y * spacing, 0);
-                    room.SnapToGrid(generationData.gridUnit);
-                    yield return room.MergeTilesForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap,
-                        globalUnsteppableTilemap, generationData.RoomMergeBudgetSeconds);
-                }
-                GenerationProgress = 0.1f + 0.3f * ++mergedRooms / Mathf.Max(1, _allRooms.Count);
+                Debug.LogError($"[Map] seed={LastLayoutSeed} mode={mode}: no valid layout after {attempts} attempt(s).");
+                yield break;
+            }
 
-                if (mergedRooms < _allRooms.Count && Time.realtimeSinceStartupAsDouble >= frameDeadline)
+            SetupTilemapLayers();
+            ClearExistingMap();
+            if (UnityNote.SceneLoader.FloorIsCovered) yield return null;
+            using (MeasureGeneration("0.Instantiate accepted layout"))
+            {
+                double deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                for (int i = 0; i < layout.Rooms.Count; i++)
                 {
-                    using (MeasureGeneration("1.WAIT frame budget"))
+                    yield return CreateRoomAtGrid(layout.Rooms[i]);
+                    if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    {
+                        GenerationProgress = .1f * (i + 1) / layout.Rooms.Count;
                         yield return null;
-                    frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                        deadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                    }
                 }
+                if (mode == DungeonLayoutMode.Tutorial)
+                    _tutorialLastRoom = _allRooms[_allRooms.Count - 1];
             }
-        }
 
-        // 문 스폰 및 텔레포트 매핑 연동
-        using (MeasureGeneration("2단계 문/텔레포터 연결", summary: true))
-        {
-            foreach (var room in _allRooms)
-                foreach (var anchor in room.anchors) if (anchor != null) anchor.isUsed = false;
-            foreach (var link in layout.Doors)
+            // 배치 간격(spacing)에 맞춰 방들의 물리적 위치 재조정 및 병합 (단계별 분리)
+            float spacing = generationData.gridSpacing;
+            int mergedRooms = 0;
+            GenerationProgress = 0.1f;
+            using (MeasureGeneration($"1단계 타일 병합 · {_allRooms.Count}개 방", summary: true))
             {
-                if (!ApplyGridDoorLink(link))
+                double frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                foreach (var room in _allRooms)
                 {
-                    ClearExistingMap();
-                    _isGenerating = false;
-                    yield break;
+                    using (MeasureGeneration($"1.Merge room={room.name} grid={room.gridPosition}"))
+                    {
+                        room.transform.position = new Vector3(room.gridPosition.x * spacing, room.gridPosition.y * spacing, 0);
+                        room.SnapToGrid(generationData.gridUnit);
+                        yield return room.MergeTilesForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap,
+                            globalUnsteppableTilemap, generationData.RoomMergeBudgetSeconds);
+                    }
+                    GenerationProgress = 0.1f + 0.3f * ++mergedRooms / Mathf.Max(1, _allRooms.Count);
+
+                    if (mergedRooms < _allRooms.Count && Time.realtimeSinceStartupAsDouble >= frameDeadline)
+                    {
+                        using (MeasureGeneration("1.WAIT frame budget"))
+                            yield return null;
+                        frameDeadline = Time.realtimeSinceStartupAsDouble + generationData.RoomMergeBudgetSeconds;
+                    }
                 }
-                yield return null;
             }
-            UpdateAllRoomDepths();
-            using (MeasureGeneration("2.WAIT for door activation"))
-                yield return null;
-        }
 
-        // 최종 가공
-        GenerationProgress = 0.6f;
-        using (MeasureGeneration("3단계 특수 방/출구", summary: true))
-        {
-            using (MeasureGeneration("3.SpawnTutorialExitPortal"))
-                SpawnTutorialExitPortal();
-            using (MeasureGeneration("3.WAIT for special room activation"))
-                yield return null;
-        }
-
-        GenerationProgress = 0.7f;
-        using (MeasureGeneration("4단계 벽 충돌 갱신", summary: true))
-        {
-            yield return SetupFinalColliders();
-            using (MeasureGeneration("4.WAIT between collision and navigation"))
-                yield return null;
-        }
-
-        GenerationProgress = 0.8f;
-        using (MeasureGeneration("5단계 NavMesh/미니맵 마무리", summary: true))
-        {
-            yield return BakeNavMesh();
-            GenerationProgress = 0.9f;
-            yield return null;
-
-            RoomInstance spawnRoom = _allRooms.Find(r => r.roomType == RoomType.Spawn);
-
-            // 생성 완료 후 모든 방의 문을 기본 개방 상태로 설정하여 자유로운 이동 및 텔레포터 활성화 보장
-            using (MeasureGeneration("5.Open all doors"))
+            // 문 스폰 및 텔레포트 매핑 연동
+            using (MeasureGeneration("2단계 문/텔레포터 연결", summary: true))
             {
                 foreach (var room in _allRooms)
-                    room.SetDoorsOpen(true);
+                    foreach (var anchor in room.anchors) if (anchor != null) anchor.isUsed = false;
+                foreach (var link in layout.Doors)
+                {
+                    if (!ApplyGridDoorLink(link))
+                    {
+                        ClearExistingMap();
+                        yield break;
+                    }
+                    yield return null;
+                }
+                UpdateAllRoomDepths();
+                using (MeasureGeneration("2.WAIT for door activation"))
+                    yield return null;
             }
 
-            // 스폰 방 위치로 미니맵 카메라 정밀 포커싱 초기화
-            if (spawnRoom != null)
+            // 최종 가공
+            GenerationProgress = 0.6f;
+            using (MeasureGeneration("3단계 특수 방/출구", summary: true))
             {
-                using (MeasureGeneration("5.MiniMap focus"))
-                    UpdateMiniMapCameraFocus(spawnRoom);
+                using (MeasureGeneration("3.SpawnTutorialExitPortal"))
+                    SpawnTutorialExitPortal();
+                using (MeasureGeneration("3.WAIT for special room activation"))
+                    yield return null;
             }
 
-            using (MeasureGeneration("5.PlacePlayerAtSpawn"))
-                PlacePlayerAtSpawn();
-
-            CurrentGridLayout = layout;
-            yield return null;
-            RoomShadowCasters.Bind(this);
-            yield return null;
-            GenerationProgress = 0.92f;
-            yield return WallContactShadows.BuildForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap);
-            GenerationProgress = 0.95f;
-            _animActiveRooms.Clear();
-            foreach (var room in _allRooms)
+            GenerationProgress = 0.7f;
+            using (MeasureGeneration("4단계 벽 충돌 갱신", summary: true))
             {
-                yield return room.FinalizeAnimatedCells(true);
+                yield return SetupFinalColliders();
+                using (MeasureGeneration("4.WAIT between collision and navigation"))
+                    yield return null;
             }
-            GenerationProgress = 0.97f;
-            if (globalGroundTilemap != null)
-                yield return WorldFloorMask.Attach(globalGroundTilemap).PrepareGeneratedFloor();
-            _isGenerating = false;
-            IsMapGenerationCompleted = true;
-            UpdateTileAnimationScope(_currentRoom);
-            using (MeasureGeneration("5.OnMapGenerated subscribers"))
-                OnMapGenerated?.Invoke();
 
-            // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
-            // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이
-            //  통째로 스킵되어 맵이 텅 비어 보였다. 이제 위치도 마지막이고 내부도 try-catch라 생성엔 절대 영향 없음.)
-            using (MeasureGeneration("5.DumpMapToLog (optional)"))
-                DumpMapToLog();
+            GenerationProgress = 0.8f;
+            using (MeasureGeneration("5단계 NavMesh/미니맵 마무리", summary: true))
+            {
+                yield return BakeNavMesh();
+                GenerationProgress = 0.9f;
+                yield return null;
+
+                RoomInstance spawnRoom = _allRooms.Find(r => r.roomType == RoomType.Spawn);
+
+                // 생성 완료 후 모든 방의 문을 기본 개방 상태로 설정하여 자유로운 이동 및 텔레포터 활성화 보장
+                using (MeasureGeneration("5.Open all doors"))
+                {
+                    foreach (var room in _allRooms)
+                        room.SetDoorsOpen(true);
+                }
+
+                // 스폰 방 위치로 미니맵 카메라 정밀 포커싱 초기화
+                if (spawnRoom != null)
+                {
+                    using (MeasureGeneration("5.MiniMap focus"))
+                        UpdateMiniMapCameraFocus(spawnRoom);
+                }
+
+                using (MeasureGeneration("5.PlacePlayerAtSpawn"))
+                    PlacePlayerAtSpawn();
+
+                CurrentGridLayout = layout;
+                yield return null;
+                RoomShadowCasters.Bind(this);
+                yield return null;
+                GenerationProgress = 0.92f;
+                yield return WallContactShadows.BuildForFloor(globalGroundTilemap, globalWallTilemap, globalShadowTilemap);
+                GenerationProgress = 0.95f;
+                _animActiveRooms.Clear();
+                foreach (var room in _allRooms)
+                {
+                    yield return room.FinalizeAnimatedCells(true);
+                }
+                GenerationProgress = 0.97f;
+                if (globalGroundTilemap != null)
+                    yield return WorldFloorMask.Attach(globalGroundTilemap).PrepareGeneratedFloor();
+                _isGenerating = false;
+                IsMapGenerationCompleted = true;
+                UpdateTileAnimationScope(_currentRoom);
+
+                // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
+                // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이
+                //  통째로 스킵되어 맵이 텅 비어 보였다. 이제 위치도 마지막이고 내부도 try-catch라 생성엔 절대 영향 없음.)
+                using (MeasureGeneration("5.DumpMapToLog (optional)"))
+                    DumpMapToLog();
+            }
+
+            Debug.Log($"[Map] 생성 완료 · seed={LastLayoutSeed} · {mode} · 방 {_allRooms.Count}개 · 재시도 {attempts - 1}회");
+            GenerationProgress = 1f;
         }
-
-        Debug.Log($"[Map] 생성 완료 · seed={LastLayoutSeed} · {mode} · 방 {_allRooms.Count}개 · 재시도 {attempts - 1}회");
-        GenerationProgress = 1f;
+        finally
+        {
+            _isGenerating = false;
+        }
     }
 
     private IEnumerator CreateRoomAtGrid(DungeonLayout.Room planned)
@@ -1333,11 +1204,16 @@ public System.Action OnMapGenerated;
         yield return pending;
         var obj = pending.Result[0];
         obj.name = planned.Prefab.name + "(Clone)";
-        var room = obj.GetComponent<RoomInstance>() ?? obj.AddComponent<RoomInstance>();
+        if (!obj.TryGetComponent(out RoomInstance room)) room = obj.AddComponent<RoomInstance>();
         if (WorkshopTrial.RoomAt(planned.Cell) is WorkshopRoom edited)
-            WorkshopGeometry.ApplyToGame(edited,room,WorkshopTrial.Library);
+            WorkshopTrial.Assemble(edited,room.transform);
         room.Initialize(planned.Type);
         room.gridPosition = planned.Cell;
+        // 같은 층 시드면 방마다 같은 웨이브·스폰 자리가 나오도록 방 난수를 층 시드와 격자 칸에서 만든다.
+        // System.HashCode·string.GetHashCode 는 프로세스마다 달라 쓰지 않는다.
+        int seed = LastLayoutSeed ?? 0;
+        int floor = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+        room.SpawnRandom = new System.Random(unchecked(seed * 486187739 + floor * 92821 + planned.Cell.x * 73856093 ^ planned.Cell.y * 19349663));
         _allRooms.Add(room);
         _masterAdjacency.Add(room, new List<RoomInstance>());
     }
@@ -1375,8 +1251,8 @@ public System.Action OnMapGenerated;
         SpawnIsaacDoorAtAnchor(from, origin);
         SpawnIsaacDoorAtAnchor(to, destination);
 
-        var originDoor = origin.GetComponent<DoorController>() ?? origin.gameObject.AddComponent<DoorController>();
-        var destinationDoor = destination.GetComponent<DoorController>() ?? destination.gameObject.AddComponent<DoorController>();
+        if (!origin.TryGetComponent(out DoorController originDoor)) originDoor = origin.gameObject.AddComponent<DoorController>();
+        if (!destination.TryGetComponent(out DoorController destinationDoor)) destinationDoor = destination.gameObject.AddComponent<DoorController>();
         originDoor.SetupTeleport(destinationDoor, origin.direction, destination.ArrivalPoint(globalWallTilemap),
             origin.OpeningCenter(globalWallTilemap), origin.OpeningWidth(globalWallTilemap));
         destinationDoor.SetupTeleport(originDoor, destination.direction, origin.ArrivalPoint(globalWallTilemap),

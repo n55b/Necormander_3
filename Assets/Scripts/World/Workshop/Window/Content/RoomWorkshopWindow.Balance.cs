@@ -40,7 +40,7 @@ public sealed partial class RoomWorkshopWindow
         HintOn(WorkshopUI.Button(aside,"소환수 화면",4,126,150,18,()=>Safe(()=>OpenMinions(null)),false,"소환수 화면 열기"),"소환수 화면  ·  소환수별 자동 공격·대쉬·현현 효과");
         HelpBox();
         ShowHelp("줄에 마우스를 올리면 설명이 보입니다.","");
-        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{balance.Revert();Draw(page);}),RevertHint);
+        HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>RevertTitle(()=>{balance.Revert();Draw(page);})),RevertHint);
         HintOn(Btn("프로젝트에 저장",504,ActionsY,128,22,SaveBalance,true),SaveHint);
     }
     // 줄(8,y,462,26): 라벨(0,180) · 값(184: 숫자 110, 켜기 110, 고르기 180) · 단위(298,40) · [원본 n](384,74).

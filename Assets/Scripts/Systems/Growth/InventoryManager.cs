@@ -14,36 +14,9 @@ public class InventoryManager : MonoBehaviour
     [System.Serializable]
     public class CoreSlot
     {
-        public bool IsShattered;
         public MinionDataSO EquippedMinion;
-        public int Quantity;                // 미니언 마리수
 
-        public bool IsEmpty => !IsShattered && EquippedMinion == null;
-
-        public MinionDataSO GetCurrentMinionData() => EquippedMinion;
-
-        public GrowthItemData GetCurrentItemData()
-        {
-            if (EquippedMinion != null)
-            {
-                // rewardItemData가 비어있어도(미할당) 미니언 자체 정보(minionName/minionIcon)로 대체하여
-                // 이미 장착된 미니언이 '비어있음'으로 잘못 표시되는 버그를 방지합니다.
-                var baseData = EquippedMinion.rewardItemData;
-                string finalName = (baseData != null && !string.IsNullOrEmpty(baseData.itemName)) ? baseData.itemName : EquippedMinion.minionName;
-                Sprite finalIcon = (baseData != null && baseData.icon != null) ? baseData.icon : EquippedMinion.minionIcon;
-
-                return new GrowthItemData
-                {
-                    itemName = finalName,
-                    description = baseData != null ? baseData.description : null,
-                    icon = finalIcon,
-                    rarity = baseData != null ? baseData.rarity : default,
-                    localizedItemName = baseData != null ? baseData.localizedItemName : null,
-                    localizedDescription = baseData != null ? baseData.localizedDescription : null
-                };
-            }
-            return null;
-        }
+        public bool IsEmpty => EquippedMinion == null;
     }
 
     [Header("자원 관리")]
@@ -152,15 +125,15 @@ public class InventoryManager : MonoBehaviour
     public int FindEmptySummonSlot()
     {
         for (int i = 0; i < SLOT_COUNT; i++)
-            if (i < Slots.Count && !Slots[i].IsShattered && Slots[i].EquippedMinion == null) return i;
+            if (i < Slots.Count && Slots[i].EquippedMinion == null) return i;
         return -1;
     }
 
     // ── 소환수 강화(보상방) ─────────────────────────────────────────
     // 런 단위 진행도라 런 세이브(SaveData)에 같이 들어간다 — 죽으면 세이브와 함께 0 으로 돌아간다.
     // 강화는 슬롯의 소환수에 붙는다. 다른 소환수로 바뀌면 0 부터 다시 시작한다(EquipMinion 참조).
-    [Header("소환수 강화")]
-    [SerializeField] private int[] summonEnhanceLevels = new int[SLOT_COUNT];
+    // 직렬화하지 않는다: 값의 원본은 런 세이브(main/secondSummonEnhanceLevel)이고, 프리팹·씬에 남은 값이 새 런에 새어 들면 안 된다.
+    private readonly int[] summonEnhanceLevels = new int[SLOT_COUNT];
 
     /// <summary>활성 소환수의 강화 단계(0 ~ MinionEnhance.MAX_LEVEL).</summary>
     public int MainSummonEnhanceLevel => summonEnhanceLevels[activeSummonSlot];
@@ -239,18 +212,16 @@ public class InventoryManager : MonoBehaviour
     }
 
     private MinionDataSO GetSummon(int index)
-        => (index >= 0 && index < Slots.Count && !Slots[index].IsShattered) ? Slots[index].EquippedMinion : null;
+        => (index >= 0 && index < Slots.Count) ? Slots[index].EquippedMinion : null;
 
     // ======================================================
-    // [에러 방지를 위한 병렬 리스트 디버그 설정]
+    // [디버그 시작 소환수] 에디터·개발 빌드에서 세이브가 없을 때만 장착한다.
     [Header("디버그 시작 아이템")]
     [SerializeField] private bool useDebugStartingInventory = true;
 
     [Space(10)]
     [Tooltip("시작 시 지급할 미니언 리스트")]
     [SerializeField] private List<MinionDataSO> debugStartingMinions = new List<MinionDataSO>();
-    [Tooltip("위 미니언들의 수량 (순서대로 매칭)")]
-    [SerializeField] private List<int> debugStartingMinionQuantities = new List<int>();
 
     // ======================================================
 
@@ -262,8 +233,15 @@ public class InventoryManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    // 보물은 옛 세이브에서만 들어오고 능력치에 영향이 없다(사용자 결정 2026-12-07, 감사 6.3 #2).
+    // 세이브 무손실을 위해 스택을 읽어 그대로 다시 쓴다.
     [Header("보물 인벤토리 (중첩)")]
     public Dictionary<TreasureSO, int> TreasureStacks = new Dictionary<TreasureSO, int>();
+
+    // 세이브에서 해석하지 못한 키(에셋 이름 변경·누락). 실물 없이 들고 있다가 다음 저장에 그대로 돌려 쓴다.
+    // 칸은 비어 있는 것으로 취급하고, 장착으로 칸이 바뀌면 보존한 이름을 버린다.
+    private readonly string[] _unresolvedMinion = new string[SLOT_COUNT];
+    private readonly List<TreasureSaveData> _keptTreasures = new List<TreasureSaveData>();
 
     public void Initialize(bool hasSave)
     {
@@ -275,7 +253,7 @@ public class InventoryManager : MonoBehaviour
 
         Debug.Log("<color=cyan>[InventoryManager]</color> Initialized.");
 
-        if (useDebugStartingInventory && !hasSave)
+        if (Debug.isDebugBuild && useDebugStartingInventory && !hasSave)
         {
             Debug_InitializeInventory();
         }
@@ -292,15 +270,11 @@ public class InventoryManager : MonoBehaviour
         for (int i = 0; i < debugStartingMinions.Count; i++)
         {
             if (debugStartingMinions[i] == null) continue;
-            int qty = (i < debugStartingMinionQuantities.Count) ? debugStartingMinionQuantities[i] : 1;
 
             // [개선] Registry 에셋 등록 상태와 무관하게 인스펙터에 직접 지정된 소환수를 장착합니다.
             // 같은 계열이나 칸이 가득 찬 경우 EquipMinion 이 거절한다.
-            EquipMinion(debugStartingMinions[i], qty);
+            EquipMinion(debugStartingMinions[i]);
         }
-
-        // 유저 요청에 의해 미니언이 없을 때 기본 전사 1마리를 추가하는 로직을 제거(주석 처리)합니다.
-        // if (!Slots.Exists(s => s.EquippedMinion != null)) AddMinionOrIncreaseQuantity(CommandData.SkeletonWarrior);
 
         // 디버그용 시작 미니언 적재가 끝나면 갱신 이벤트를 격발하여 동기화시킵니다.
         OnMinionUpdated?.Invoke();
@@ -368,29 +342,15 @@ public class InventoryManager : MonoBehaviour
     #endregion
 
     #region Slot Management
-    public bool AddMinionOrIncreaseQuantity(CommandData job, int amount = 1)
-    {
-        var existingSlot = Slots.Find(s => !s.IsShattered && s.EquippedMinion != null && s.EquippedMinion.minionType == job);
-        if (existingSlot != null) { existingSlot.Quantity += amount; OnMinionUpdated?.Invoke(); return true; }
-
-        var registry = GameManager.Instance.dataManager.GET_GROWTH_REGISTRY();
-        if (registry == null) return false;
-
-        MinionDataSO targetMinion = registry.minionDatas.Find(m => m.minionType == job);
-        if (targetMinion == null) return false;
-
-        return EquipMinion(minion: targetMinion, amount: amount);
-    }
-
     /// <summary>
     /// 소환수를 빈 슬롯에 장착한다. 같은 계열을 이미 장착했거나 빈 칸이 없으면 false —
     /// 칸이 가득 찼을 때는 교체 UI(MainMinionSelectionUI)가 슬롯을 지정해 아래 오버로드를 부른다.
     /// </summary>
-    public bool EquipMinion(MinionDataSO minion, int amount = 1)
+    public bool EquipMinion(MinionDataSO minion)
     {
         if (minion == null || HasSameFamilyEquipped(minion)) return false;
         int slot = FindEmptySummonSlot();
-        return slot >= 0 && EquipMinion(slot, minion, amount);
+        return slot >= 0 && EquipMinion(slot, minion);
     }
 
     /// <summary>
@@ -399,20 +359,20 @@ public class InventoryManager : MonoBehaviour
     /// </summary>
     public bool EquipStartingSummon(MinionDataSO minion)
     {
-        if (minion == null) return false;
+        // 형 검사를 먼저 해 두면 아래 EquipMinion은 실패하지 않는다: 고른 칸은 같은 계열 칸이거나 빈 칸·활성 칸이고,
+        // 다른 칸에 같은 계열이 없다. 그래서 상태를 먼저 바꾸고 EquipMinion의 갱신 알림 한 번으로 끝낸다(X17-17).
+        if (!(minion is MainMinionDataSO)) return false;
         int slot = FindFamilySlot(minion);
         if (slot < 0) slot = FindEmptySummonSlot();
         if (slot < 0) slot = activeSummonSlot;
-        if (!EquipMinion(slot, minion)) return false;
         summonEnhanceLevels[slot] = 0;
         activeSummonSlot = slot;
-        OnMinionUpdated?.Invoke();
-        return true;
+        return EquipMinion(slot, minion);
     }
 
-    public bool EquipMinion(int slotIndex, MinionDataSO minion, int amount = 1)
+    public bool EquipMinion(int slotIndex, MinionDataSO minion)
     {
-        if (slotIndex < 0 || slotIndex >= Slots.Count || Slots[slotIndex].IsShattered) return false;
+        if (slotIndex < 0 || slotIndex >= Slots.Count) return false;
 
         // 소환수가 아니면(적 데이터가 흘러들어오면) 거른다. 다른 칸에 같은 계열이 있으면 중복 장착이다.
         if (minion != null && !(minion is MainMinionDataSO)) return false;
@@ -420,42 +380,23 @@ public class InventoryManager : MonoBehaviour
 
         // 다른 소환수로 갈아끼우면 강화는 새 소환수에 따라가지 않는다.
         if (slotIndex < SLOT_COUNT && Slots[slotIndex].EquippedMinion != minion) summonEnhanceLevels[slotIndex] = 0;
+        if (slotIndex < SLOT_COUNT) _unresolvedMinion[slotIndex] = null;
 
         Slots[slotIndex].EquippedMinion = minion;
-        Slots[slotIndex].Quantity = amount;
         NormalizeActiveSlot();
 
         OnMinionUpdated?.Invoke();
         return true;
     }
 
-    public void ShatterSlot(int slotIndex)
-    {
-        if (slotIndex >= 0 && slotIndex < Slots.Count)
-        {
-            Slots[slotIndex].IsShattered = true;
-            Slots[slotIndex].EquippedMinion = null;
-        }
-    }
     #endregion
 
     public bool HasMinionInSlots(MinionDataSO minion) => HasSameFamilyEquipped(minion);
-    public bool HasJobInSlots(CommandData job) => Slots.Exists(s => s.EquippedMinion != null && s.EquippedMinion.minionType == job);
 
     public void AddTreasure(TreasureSO treasure)
     {
         if (TreasureStacks.ContainsKey(treasure)) TreasureStacks[treasure]++;
         else TreasureStacks[treasure] = 1;
-    }
-
-    public float GetTreasureBonus(TreasureEffectType type)
-    {
-        float totalBonus = 0f;
-        foreach (var kvp in TreasureStacks)
-        {
-            if (kvp.Key.effectType == type) totalBonus += kvp.Key.valuePerStack * kvp.Value;
-        }
-        return totalBonus;
     }
 
     #region Save / Load Serialization
@@ -470,13 +411,13 @@ public class InventoryManager : MonoBehaviour
         // Slots 저장
         data.slots ??= new List<CoreSlotSaveData>();
         data.slots.Clear();
-        foreach (var slot in Slots)
+        for (int i = 0; i < Slots.Count; i++)
         {
+            var slot = Slots[i];
             var slotData = new CoreSlotSaveData();
-            slotData.isShattered = slot.IsShattered;
-            slotData.equippedMinionName = slot.EquippedMinion != null ? slot.EquippedMinion.name : "";
-            slotData.evolutionIndex = 0;
-            slotData.quantity = slot.Quantity;
+            // ?? 대신 != null: 파괴된 Unity 객체(가짜 null)는 ??를 통과해 MissingReferenceException을 낸다.
+            string kept = i < SLOT_COUNT ? _unresolvedMinion[i] : null;
+            slotData.equippedMinionName = slot.EquippedMinion != null ? slot.EquippedMinion.name : (kept ?? "");
             data.slots.Add(slotData);
         }
 
@@ -491,6 +432,7 @@ public class InventoryManager : MonoBehaviour
             treasureData.stackCount = kvp.Value;
             data.treasures.Add(treasureData);
         }
+        data.treasures.AddRange(_keptTreasures);
 
     }
 
@@ -505,6 +447,8 @@ public class InventoryManager : MonoBehaviour
         gold = data.gold;
         augmentMaxHpBonus = data.augmentMaxHpBonus;
 
+        System.Array.Clear(_unresolvedMinion, 0, SLOT_COUNT);
+        _keptTreasures.Clear();
         Slots.Clear();
         int savedSlotCount = data.slots?.Count ?? 0;
         for (int i = 0; i < SLOT_COUNT; i++)
@@ -513,11 +457,12 @@ public class InventoryManager : MonoBehaviour
             var coreSlot = new CoreSlot();
             if (slotData != null)
             {
-                coreSlot.IsShattered = slotData.isShattered;
                 coreSlot.EquippedMinion = registry.ResolveSavedMinion(slotData.equippedMinionName);
-                coreSlot.Quantity = slotData.quantity;
                 if (coreSlot.EquippedMinion == null && !string.IsNullOrEmpty(slotData.equippedMinionName))
-                    Debug.LogWarning($"<color=orange>[InventoryManager]</color> 세이브의 미니언 '{slotData.equippedMinionName}' 을 GrowthRegistry 에서 찾지 못했습니다. 슬롯을 비웁니다.");
+                {
+                    _unresolvedMinion[i] = slotData.equippedMinionName;
+                    Debug.LogWarning($"<color=orange>[InventoryManager]</color> 세이브의 미니언 '{slotData.equippedMinionName}' 을 GrowthRegistry 에서 찾지 못했습니다. 칸은 비우고 이름과 강화 단계는 다음 저장에 보존합니다.");
+                }
             }
             Slots.Add(coreSlot);
         }
@@ -539,8 +484,11 @@ public class InventoryManager : MonoBehaviour
         NormalizeActiveSlot();
         var first = GetSummonAt(SLOT_MAIN);
         var second = GetSummonAt(SLOT_SECOND);
-        summonEnhanceLevels[SLOT_MAIN] = first != null ? Mathf.Clamp(data.mainSummonEnhanceLevel, 0, first.MaxEnhanceLevel) : 0;
-        summonEnhanceLevels[SLOT_SECOND] = second != null ? Mathf.Clamp(data.secondSummonEnhanceLevel, 0, second.MaxEnhanceLevel) : 0;
+        // 보존한 이름의 칸은 저장된 단계를 그대로 들고 있다가 되쓴다. 다른 소환수가 들어오면 EquipMinion이 0으로 돌린다.
+        summonEnhanceLevels[SLOT_MAIN] = first != null ? Mathf.Clamp(data.mainSummonEnhanceLevel, 0, first.MaxEnhanceLevel)
+            : _unresolvedMinion[SLOT_MAIN] != null ? data.mainSummonEnhanceLevel : 0;
+        summonEnhanceLevels[SLOT_SECOND] = second != null ? Mathf.Clamp(data.secondSummonEnhanceLevel, 0, second.MaxEnhanceLevel)
+            : _unresolvedMinion[SLOT_SECOND] != null ? data.secondSummonEnhanceLevel : 0;
 
         TreasureStacks.Clear();
         if (data.treasures != null)
@@ -550,21 +498,21 @@ public class InventoryManager : MonoBehaviour
                 if (treasureData == null) continue;
                 var treasure = registry.ResolveSavedTreasure(treasureData.treasureSOAddress);
                 if (treasure != null) TreasureStacks[treasure] = treasureData.stackCount;
+                else
+                {
+                    Debug.LogWarning($"<color=orange>[InventoryManager]</color> 세이브의 보물 '{treasureData.treasureSOAddress}' 을 찾지 못했습니다. 효과 없이 다음 저장에 보존합니다.");
+                    _keptTreasures.Add(treasureData);
+                }
             }
         }
 
         // 세이브 데이터를 복원한 후 디버그 아이템들을 추가 주입 (중복 항목은 제외)
-        if (useDebugStartingInventory)
+        if (Debug.isDebugBuild && useDebugStartingInventory)
         {
             Debug_InitializeInventory();
         }
 
         OnMinionUpdated?.Invoke();
-    }
-
-    private bool HasMinion(CommandData jobType)
-    {
-        return Slots.Exists(s => s.EquippedMinion != null && s.EquippedMinion.minionType == jobType);
     }
     #endregion
 }

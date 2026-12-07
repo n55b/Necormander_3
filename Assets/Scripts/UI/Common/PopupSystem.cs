@@ -17,29 +17,26 @@ public class PopupSystem : MonoBehaviour
 
     private void Awake()
     {
-        npcName = GetComponent<NPCBase>().name;
+        npcName = GetComponent<NPCBase>().displayName;
     }
 
     // ─── 팝업 ────────────────────────────────────────────────────────
+    // 열림/닫힘 소리 이벤트(키 = NPC 표시 이름)는 매니저가 실제로 열었을 때와 닫았을 때만 낸다.
+    // 거절된 열기(옵션 중·전투 중)는 소리가 없고, ESC·Modal 등장처럼 매니저가 대신 닫아도 onClosed로 닫힘이 나간다.
     public void ShowPopup()
     {
-        if (popupPanel != null && !IsOpen)
-        {
-            UIPopUpManager.Instance.PopUpUI(popupPanel);
-            if(npcName != null) UIEventBus.NotifyOpen(npcName);
-        }
+        if (popupPanel == null || IsOpen) return;
+        if (UIPopUpManager.Instance.Open(popupPanel, UIPopUpManager.Layer.Window, onClosed: () => UIEventBus.NotifyClose(npcName)))
+            UIEventBus.NotifyOpen(npcName);
     }
 
     public void HidePopup()
     {
-        if (UIOpenMotion.IsShown(popupPanel))
-        {
-            UIPopUpManager.Instance.Close(popupPanel);
-            if(npcName != null) UIEventBus.NotifyClose(npcName);
-        }
+        if (UIOpenMotion.IsShown(popupPanel)) UIPopUpManager.Instance.Close(popupPanel);
     }
 
     public bool IsOpen => UIOpenMotion.IsShown(popupPanel);
+    internal GameObject Panel => popupPanel;
 
     // ─── 모든 IInteractable 공용 아이콘 ──────────────────────────────
     private static readonly List<Graphic> _graphicBuffer = new List<Graphic>();

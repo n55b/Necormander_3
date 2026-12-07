@@ -15,6 +15,9 @@ public class BaseHitBox : MonoBehaviour
     // 못 찾으면 하드코딩 색으로 폴백한다.
     private static HitBoxColorConfigSO _colorConfig;
     private static bool _colorConfigLoaded;
+    // 못 찾은 결과(null)도 기억하므로 도메인 리로드를 끈 플레이 진입에서 다시 읽게 비운다.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetColorConfig() { _colorConfig = null; _colorConfigLoaded = false; }
     private static HitBoxColorConfigSO ColorConfig
     {
         get
@@ -103,12 +106,8 @@ public class BaseHitBox : MonoBehaviour
     // 마리오네트: 모션/펄스는 유지하고 확정된 적중의 추가 피해만 시간차를 둔다.
     public int HitsPerContact { get; set; } = 1;
     public float ContactHitInterval { get; set; }
-    private static bool ApplyContact(IDamageable target, DamageInfo info)
-    {
-        if (target is CharacterHealth health) return health.ApplyDamage(info);
-        target.TakeDamage(info);
-        return true;
-    }
+    // false = 무적·회피·사망으로 맞지 않음: 적중 콜백·타격 이펙트를 생략한다.
+    private static bool ApplyContact(IDamageable target, DamageInfo info) => target.TakeDamage(info);
 
     private bool DealContactDamage(IDamageable target)
     {
@@ -160,6 +159,11 @@ public class BaseHitBox : MonoBehaviour
     // 1회 타격 시 중복 타격 방지
     private HashSet<IDamageable> _hitTargets = new HashSet<IDamageable>();
     private System.Action<CharacterHealth> _onHitEnemy;
+    /// <summary>
+    /// 판정이 켜지는 순간 한 번 낼 연출 효과음(시전음). 상자를 만든 패턴이 Init 전에 넣는다(직렬화하지 않는다).
+    /// 예전엔 활성화마다 공격자 브레인이 마법사 패턴인지 봤다(X16-6b). FeedbackCue 에 '없음' 값이 없어 nullable 이다.
+    /// </summary>
+    internal FeedbackCue? ActivateCue;
 
     // 이벤트 펄스로만 타격하는 모드(넉백 없는 다단히트용). true 면 OnTriggerStay2D 자동타격을 끄고,
     // PulseDamageOverlapping() 호출 때마다 겹친 대상을 1회씩 때린다 — OnTriggerStay 재호출(대상이 안 움직여
@@ -175,35 +179,6 @@ public class BaseHitBox : MonoBehaviour
 
     /// <summary>이벤트 펄스 전용 타격 모드 on/off. 이벤트당 다단히트(useEvent) 경로에서 켠다.</summary>
     public void SetManualHitOnly(bool value) => _manualHitOnly = value;
-
-    // ── 바깥에서 '이 히트박스가 뭘 때리려는지' 읽기 위한 창구 ──────────────
-    // 우클릭 카운터/가드가 쓴다: 판정 영역에 들어온 적 히트박스를, 그게 나를 때리기 '전에' 되받아치려면
-    // 실려 있는 피해량과 공격자를 알아야 한다. 읽기 전용이라 판정 경로에는 영향이 없다.
-
-    /// <summary>이 히트박스가 실어 나르는 피해 정보.</summary>
-    public DamageInfo Info => _damageInfo;
-
-    /// <summary>선딜이 끝나 실제로 때릴 수 있는 상태인가. 윈드업(콜라이더 꺼짐) 중이면 false.</summary>
-    public bool IsLive => _isInitialized && TryGetComponent<Collider2D>(out var c) && c.enabled;
-
-    /// <summary>대상 레이어에 이 레이어가 포함되는가.</summary>
-    public bool Targets(int layer) => (_targetLayer.value & (1 << layer)) != 0;
-
-    /// <summary>
-    /// 이미 누군가를 때렸는가. 히트박스는 타격 후에도 duration 이 끝날 때까지 콜라이더를 켠 채로
-    /// 남아 있어서, 이걸 안 보면 '맞고 지나간 잔해'를 아직 살아있는 공격으로 착각한다
-    /// (우클릭 카운터가 맞은 뒤에 눌러도 성공해버렸다).
-    /// </summary>
-    public bool HasHitAnyone => _hitTargets.Count > 0 || _tickCount.Count > 0;
-
-    /// <summary>
-    /// '이미 때린 대상' 기록을 지운다. 다음 물리 스텝에 범위 안 대상들을 다시 한 번 때린다.
-    ///
-    /// 애니메이션의 OnHitEvent 하나 = 타격 하나로 쓰기 위한 것. 적 공격 클립이 2타면 OnHitEvent 를
-    /// 2번 박는 것과 같은 방식이라(BaseEntity 의 [애니메이션 작업자 가이드라인] 참조), 타격 시점이
-    /// 그림에 직접 박혀 있어서 시간 배분을 따로 계산할 필요가 없다.
-    /// </summary>
-    public void ResetHitTargets() => _hitTargets.Clear();
 
     /// <summary>
     /// 지금 이 히트박스와 겹친 대상들을 즉시 1회씩 때린다(이 호출 = 1타).
@@ -228,8 +203,8 @@ public class BaseHitBox : MonoBehaviour
         foreach (var hit in _overlapScratch)
         {
             if (hit == null) continue;
-            var damageable = hit.GetComponent<IDamageable>()
-                ?? hit.GetComponentInParent<IDamageable>()
+            var damageable = hit.TryGetComponent(out IDamageable own) ? own
+                : hit.GetComponentInParent<IDamageable>()
                 ?? hit.GetComponentInChildren<IDamageable>();
             if (damageable == null || damageable.IsDead || !_pulseTargets.Add(damageable)) continue;
             pulseContacts.Add((hit, damageable));
@@ -242,9 +217,11 @@ public class BaseHitBox : MonoBehaviour
             bool wasFrozen = IsTargetFrozen(hit, damageable); // 빙결은 피격 즉시 풀리므로 때리기 전에 읽는다
             Vector3 impactPosition = ImpactPosition(hit, hitEffectPrefab);
             Transform impactTarget = hit.transform;
-            if (DealContactDamage(damageable) && (pulseContacts.Count <= 12 || ReservePulseImpact(impactPosition, spacing)))
+            // onHitEnemy(끌어당김·밀치기·현현 추가 상태이상)는 실제로 맞았을 때만 — 무적·회피·사망을 뚫으면 안 된다.
+            bool landed = DealContactDamage(damageable);
+            if (landed && (pulseContacts.Count <= 12 || ReservePulseImpact(impactPosition, spacing)))
                 SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
-            if (damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch);
+            if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch);
         }
         _damageInfo.pulseTargetCount = 0;
         pulseContacts.Clear();
@@ -264,8 +241,6 @@ public class BaseHitBox : MonoBehaviour
     public void Init(DamageInfo damageInfo, LayerMask targetLayer, float overrideDuration = -1f, float startDelay = 0f, bool isAlly = false, System.Action<CharacterHealth> onHitEnemy = null)
     {
         _onHitEnemy = onHitEnemy;
-        // 지속 장판은 가드 영역 스캔과 직접 피격 양쪽에서 제외한다.
-        damageInfo.bypassGuard |= isContinuousDamage;
         _damageInfo = damageInfo;
         _targetLayer = targetLayer;
         
@@ -414,10 +389,11 @@ public class BaseHitBox : MonoBehaviour
 
     private void ActivateHitBox()
     {
-        if (!_isInitialized && _damageInfo.amount > 0f && _damageInfo.attacker != null
-            && _damageInfo.attacker.TryGetComponent<BaseEntity>(out var caster)
-            && caster.Brain is EnemyMagicianAIPatternSO)
-            PolishFeedback.PlaySound(FeedbackCue.MagicCast, transform.position);
+        if (!_isInitialized && ActivateCue.HasValue)
+        {
+            PolishFeedback.PlaySound(ActivateCue.Value, transform.position);
+            ActivateCue = null; // 한 상자에 한 번
+        }
         if (!_isInitialized) graze.Arm(GetComponent<Collider2D>(), _targetLayer, _damageInfo.amount);
         _isInitialized = true;
         _elapsed = 0f;
@@ -468,14 +444,12 @@ public class BaseHitBox : MonoBehaviour
                     Transform impactTarget = col.transform;
                     _damageInfo.impactPulse = n;
                     PrepareTriggerFeedback();
-                    if (DealContactDamage(damageable) && ShowTriggerImpact(impactPosition))
+                    bool landed = DealContactDamage(damageable);
+                    if (landed && ShowTriggerImpact(impactPosition))
                         SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
                     _tickCount[damageable] = n + 1;
 
-                    if (damageable is CharacterHealth ch)
-                    {
-                        _onHitEnemy?.Invoke(ch);
-                    }
+                    if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch); // 맞았을 때만(펄스와 같은 규칙)
                 }
             }
             else
@@ -488,13 +462,11 @@ public class BaseHitBox : MonoBehaviour
                     Vector3 impactPosition = ImpactPosition(col, hitEffectPrefab);
                     Transform impactTarget = col.transform;
                     PrepareTriggerFeedback();
-                    if (DealContactDamage(damageable) && ShowTriggerImpact(impactPosition))
+                    bool landed = DealContactDamage(damageable);
+                    if (landed && ShowTriggerImpact(impactPosition))
                         SpawnHitEffect(impactPosition, wasFrozen, impactTarget);
-                    
-                    if (damageable is CharacterHealth ch)
-                    {
-                        _onHitEnemy?.Invoke(ch);
-                    }
+
+                    if (landed && damageable is CharacterHealth ch) _onHitEnemy?.Invoke(ch); // 맞았을 때만(펄스와 같은 규칙)
                 }
             }
         }
@@ -531,7 +503,8 @@ public class BaseHitBox : MonoBehaviour
         // 반드시 피해 처리 전에 저장한다. 막타는 Die()에서 충돌체를 꺼 bounds를 비운다.
         if (effectPrefab != null && effectPrefab.TryGetComponent<ImpactFeedback>(out _))
         {
-            var col = target as Collider2D ?? target.GetComponent<Collider2D>() ?? target.GetComponentInParent<Collider2D>();
+            var col = target as Collider2D;
+            if (col == null && !target.TryGetComponent(out col)) col = target.GetComponentInParent<Collider2D>();
             if (col != null && col.enabled && col.gameObject.activeInHierarchy) return col.bounds.center;
         }
         return target.transform.position;
@@ -606,9 +579,7 @@ public class BaseHitBox : MonoBehaviour
         if (receiver is CharacterHealth health && health.Stat != null && health.Stat.Status != null)
             return health.Stat.Status.HasStatus(StatusType.Freeze);
         if (target == null) return false;
-        var status = target.GetComponent<CharacterStatus>()
-            ?? target.GetComponentInParent<CharacterStatus>()
-            ?? target.GetComponentInChildren<CharacterStatus>();
+        var status = SkillCombatUtil.Find<CharacterStatus>(target);
         return status != null && status.HasStatus(StatusType.Freeze);
     }
 }

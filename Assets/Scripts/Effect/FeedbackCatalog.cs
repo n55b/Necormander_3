@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 번호는 기획 후보 목록과 동일하다. 가드 9~16, 상태이상 33~38은 이번 범위에서 제외.
+// 재생하는 코드가 없는 퇴역 번호(26·28·42·43·46·80·82·83·97·99)는 DesignerInspectorLabels.RetiredCues에 있고 카탈로그에 칸이 없다.
+// 멤버와 번호는 정수 직렬화 때문에 지우거나 당기지 않는다.
 public enum FeedbackCue
 {
     [InspectorName("01 타격 방향 파편")] DirectionHit=1, [InspectorName("02 콤보 마지막 타 전용 섬광")] ComboFinish, [InspectorName("03 치명타 이중 반짝임")] CriticalEcho, [InspectorName("04 재질별 피격")] MaterialHit, [InspectorName("05 무기 궤적 잔광")] WeaponTrail, [InspectorName("06 강타 바닥 먼지")] HeavyDust, [InspectorName("07 다단히트 리듬")] MultiHit, [InspectorName("08 마무리 일격 표시")] KillHit,
@@ -64,10 +66,7 @@ public class FeedbackRecipe
     public bool scaleWithTier;
     [Min(0)] public float interval = .06f;
     public AnimationCurve motion = AnimationCurve.EaseInOut(0,0,1,1);
-    public AudioClip sound;
-    [Range(0,1)] public float volume = .3f;
-    [Range(0,.3f)] public float pitchVariation = .05f;
-    [KoLabel("효과음 (변형 · 간격 · 우선순위)"), Tooltip("새 소리 묶음이 있으면 위의 단일 효과음보다 우선합니다. 시각 효과의 생성 제한과 별도로 재생합니다.")]
+    [KoLabel("효과음 (변형 · 간격 · 우선순위)"), Tooltip("비워 두면 소리가 없습니다. 시각 효과의 생성 제한·강도와 별도로 재생합니다.")]
     public SoundClipGroup audio = new SoundClipGroup();
 }
 

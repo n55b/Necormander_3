@@ -15,7 +15,6 @@ MonoBehaviour:
   minionType: 2
   minionName: Monster Doll Range
   minionIcon: {fileID: 0}
-  shopCost: 150
   rewardItemData:
     itemName: 
     description: 
@@ -40,7 +39,6 @@ MonoBehaviour:
     icon: {fileID: 0}
     rarity: 0
   impactColor: {r: 1, g: 0.8, b: 0.35, a: 1}
-  baseEffectValue: 0
   attack: 6
   maxHP: 70
   attackSpeed: 0.5

@@ -41,15 +41,15 @@
 ### (A) 타격 시점 — 이벤트 vs 태그
 
 두 방법이 있고 **이벤트가 있으면 이벤트가 이긴다.** 클립에 이벤트가 실제로 박혀 있는지
-코드가 검사해서(`MinionSkillCaster.HasEvent`), 없으면 자동으로 태그 방식으로 폴백한다.
+코드가 검사해서(`MinionSkillCaster.HasEvent`), 없으면 시퀀스 전체를 판정창으로 친다(경고).
 
-| | **이벤트 방식 (권장, 지금 7종 모두)** | **태그 방식 (폴백)** |
+| | **이벤트 방식 (권장, 지금 7종 모두)** | **폴백 (이벤트 없음)** |
 |---|---|---|
-| 어떻게 | 타격 프레임에 `OnHitEvent`. 판정을 길게 열려면 닫을 프레임에 `OnAttackEndEvent`도 박는다 | "이 태그가 재생되는 동안" 판정 |
-| 정확도 | 프레임 단위로 정확 | 태그 전체 구간 = 대략적 |
-| 다단히트 | 타수는 `hitCount`가 정한다. `OnHitEvent` 하나가 한 타의 시점이고, 이벤트가 모자라면 남은 타를 마지막 이벤트 뒤에 몰아친다(넘치는 이벤트는 경고와 함께 무시). `OnAttackEndEvent`까지 박으면 두 이벤트 사이에 `hitCount`를 고르게 나눈다 | `hitCount` 를 태그 구간에 균등 배분 |
+| 어떻게 | 타격 프레임에 `OnHitEvent`. 판정을 길게 열려면 닫을 프레임에 `OnAttackEndEvent`도 박는다 | 시퀀스 전체가 재생되는 동안 판정(경고) |
+| 정확도 | 프레임 단위로 정확 | 시퀀스 전체 구간 = 대략적 |
+| 다단히트 | 타수는 `hitCount`가 정한다. `OnHitEvent` 하나가 한 타의 시점이고, 이벤트가 모자라면 남은 타를 마지막 이벤트 뒤에 몰아친다(넘치는 이벤트는 경고와 함께 무시). `OnAttackEndEvent`까지 박으면 두 이벤트 사이에 `hitCount`를 고르게 나눈다 | `hitCount` 를 시퀀스 구간에 균등 배분 |
 | 적들 방식 | ✅ 이것 | — |
-| 에셋 설정 | `hitEvent: OnHitEvent` | `damageState: <태그이름>` |
+| 에셋 설정 | `hitEvent: OnHitEvent` | (클립에 OnHitEvent 없음) |
 
 **이벤트를 권장하는 이유:** 적 공격 클립이 전부 이 방식이고, 타격이 프레임에 직접 박혀 있어
 그림을 다시 타이밍해도 판정이 알아서 따라온다. 2타 공격이면 `hitCount`를 2로 두고 두 타격 프레임에 `OnHitEvent`를 박는다.
@@ -61,9 +61,9 @@
 basicAnim.sequence: [Attack]   (돌진 인형·얼음 마법사는 [Basic])
 skillAnim.sequence: [Skill]
   → 타격 프레임 셀에 event:OnHitEvent (2타면 두 프레임에 각각)
-  → hitEvent: OnHitEvent, damageState·effectState 비움
+  → hitEvent: OnHitEvent
 ```
-새 소환수도 이 규칙을 따른다. 코드는 여러 태그를 잇는 시퀀스와 태그 방식(`damageState`)도 받는다.
+새 소환수도 이 규칙을 따른다. 코드는 여러 태그를 잇는 시퀀스를 받는다. 클립에 OnHitEvent가 없으면 시퀀스 전체를 판정창으로 친다(경고).
 
 ### (C) 자동 공격과 우클릭 스킬의 그림
 
@@ -96,8 +96,8 @@ AnimationEvent 를 자동으로 심어준다. (`AsepriteImporter.ExtractEventStr
 이벤트/태그를 정한 뒤 인스펙터에서 채우는 값. 손으로 YAML 을 만질 필요 없이 인스펙터에서 하면 된다.
 
 > **[2026-12 제작실]** 시간 손잡이(`basicAnim.duration`·`skillAnim.duration`·`dashAnim.clipDuration`)와 게임플레이 수치(`finisher`·`dashModifier`·스킬 에셋 수치, 판정 크기 `hitBoxSize` 포함)는
-> **제작실 > 게임 콘텐츠 > 소환수**에서 고치고 DATA에 저장한다(인스펙터에서는 회색). 연출 배선(`visual`, `sequence`의 태그·offset·snap·곡선,
-> `damageState`·`hitEvent`·`effectState`·`hitWindowRatio`, 대쉬 클립 이름)과 히트박스 프리팹은 이 안내대로 인스펙터에서 고친다.
+> **제작실 > 게임 콘텐츠 > 소환수**에서 고치고 DATA에 저장한다(인스펙터에서는 회색). 연출 배선(`visual`, `sequence`의 태그,
+> `hitEvent`·`hitWindowRatio`, 대쉬 클립 이름)과 히트박스 프리팹은 이 안내대로 인스펙터에서 고친다.
 
 > 애니메이션 칸(그림·시퀀스·시간)은 미니언 에셋(`MainMinionDataSO`)의 `basicAnim`(자동 공격)·`skillAnim`(우클릭 스킬)·`dashAnim`(대쉬)에 있다. `finisher`와 스킬 에셋에는 게임플레이 수치만 있다.
 
@@ -106,9 +106,7 @@ AnimationEvent 를 자동으로 심어준다. (`AsepriteImporter.ExtractEventStr
 |---|---|
 | `duration` | **전체 재생 시간(초). 여기가 속도 손잡이.** 올리면 느려지고 내리면 빨라진다. 0 이면 1초로 침. |
 | `sequence` | 순서대로 재생할 태그(+태그별 offset). 지금은 `[Attack]`(돌진 인형·얼음 마법사는 `[Basic]`). 여러 태그면 이어 재생한다 |
-| `damageState` | (태그 방식) 이 태그가 재생되는 동안 판정. 이벤트 쓰면 비워도 됨 |
 | `hitEvent` | (이벤트 방식) 보통 `OnHitEvent`. 클립에 실제로 박혀 있어야 동작 |
-| `effectState` | 동시에 겹쳐 재생할 이펙트 태그. 지금 쓰는 소환수는 없다. 없으면 비움 |
 
 **게임플레이 수치는 여전히 `finisher` 섹션**: `hitCount`(타수), `damageMultiplier`, `element`,
 `onHitStatus`, `hitBoxSize`(x=사거리 y=폭), `hitBoxPrefab`, `summonAttackDistance`(멈춰 서서 때리는 거리), `spawnOffset`(판정을 앞으로 미는 최소 거리), `knockbackForce` 등.
@@ -117,7 +115,7 @@ AnimationEvent 를 자동으로 심어준다. (`AsepriteImporter.ExtractEventStr
 | 필드 | 뜻 |
 |---|---|
 | `duration` | **전체 재생 시간(초). 속도 손잡이.** 0 이면 1초 |
-| `sequence` / `damageState` / `hitEvent` / `effectState` | basicAnim 과 동일 |
+| `sequence` / `hitEvent` | basicAnim 과 동일 |
 
 **게임플레이 수치는 스킬 에셋(`MinionActionSkillSO`, `Skills/Minion/*.asset`)**: `hitCount`,
 `damageMultiplier`, `actionType`, `element`, `onHitStatus`, `useHitBox`, `hitBoxPrefab` 등.

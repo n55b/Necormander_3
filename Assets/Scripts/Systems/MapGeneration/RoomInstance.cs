@@ -28,7 +28,6 @@ public class RoomInstance : MonoBehaviour
 
     [HideInInspector] public int debugDepth = -1; // 맵 생성 시 계산된 깊이 저장용
     [HideInInspector] public Vector2Int gridPosition = Vector2Int.zero; // 아이작 스타일 가상 그리드 좌표
-    [HideInInspector] public bool isRevealedOnMinimap = false; // 미니맵에 밝혀져 전사된 상태인지 여부
 
     /// <summary>
     /// 이 월드 좌표가 방의 실제 바닥 칸 위인지.
@@ -38,7 +37,7 @@ public class RoomInstance : MonoBehaviour
     /// Ground 도 자기 bounds 의 48% 만 채우고 있어서(대각선 벽 + 위아래 진입 복도) 사각형으로는
     /// 절대 못 걸러낸다 — 칸 단위로 물어보는 수밖에 없다.
     ///
-    /// 방 타일맵은 MergeTilesToGlobal 에서 글로벌로 스탬프된 뒤 오브젝트만 꺼진다.
+    /// 방 타일맵은 MergeTilesForFloor 에서 글로벌로 스탬프된 뒤 오브젝트만 꺼진다.
     /// 타일 데이터는 지우지 않으므로 맵 생성이 끝난 뒤에도 그대로 조회된다.
     /// </summary>
     public bool IsFloorAt(Vector3 worldPos)
@@ -99,8 +98,34 @@ public class RoomInstance : MonoBehaviour
     [Tooltip("방 프리팹 하위의 MiniMapIcons 최상위 부모 오브젝트입니다. 미지정 시 transform.Find(\"MiniMapIcons\")로 자동 검색합니다.")]
     [SerializeField] private Transform miniMapIconsParent;
 
+    /// <summary>이 방 종류의 미니맵 아이콘(SyncMinimapIcon이 켠 MiniMapIcons 자식 하나). 일반·스폰·보스처럼 자식이 없으면 null이다.
+    /// UIBasedMiniMap은 자식 이름을 다시 찾지 않고 이 그림·색을 그린다(X24-2).</summary>
+    internal SpriteRenderer MinimapIcon { get; private set; }
+
+    /// <summary>방의 월드 크기(벽 띠 포함 타일맵 bounds × 배율). Initialize 전에는 0이다.</summary>
+    public Vector2 WorldSize { get; private set; }
+    /// <summary>방 중앙의 월드 좌표. 방 루트 위치가 아니라 타일맵 bounds 중앙이다.</summary>
+    public Vector2 WorldCenter => (Vector2)transform.position + centerOffset;
+    public Bounds WorldBounds => new(WorldCenter, WorldSize);
+
+    /// <summary>이 방의 웨이브·스폰 위치·엘리트 폴백이 쓰는 난수. 맵 생성이 층 시드와 격자 칸으로 정하므로
+    /// 같은 시드면 같은 웨이브가 나온다. 생성기를 거치지 않은 방(미리보기·직접 배치)은 처음 읽을 때 전역 난수로 만든다.</summary>
+    internal System.Random SpawnRandom
+    {
+        get => _spawnRandom ??= new System.Random(Random.Range(int.MinValue, int.MaxValue));
+        set => _spawnRandom = value;
+    }
+    private System.Random _spawnRandom;
+
+    /// <summary>분열체처럼 방 이벤트 밖에서 생긴 적을 이 방의 클리어 판정에 묶는다.</summary>
+    public void RegisterEnemy(GameObject enemy)
+    {
+        if (_roomEvent == null) _roomEvent = GetComponent<IRoomEvent>();
+        if (_roomEvent != null) _roomEvent.RegisterActiveEnemy(enemy);
+    }
+
     // 방에 처음 들어갈 때마다 호출되는 전역 이벤트 (매니저들에서 방 리셋용으로 사용)
-    public static System.Action<RoomInstance> OnPlayerEnteredRoom;
+    public static event System.Action<RoomInstance> OnPlayerEnteredRoom;
 
     private IRoomEvent _roomEvent;
     private BoxCollider2D _triggerCollider;
@@ -193,10 +218,10 @@ public class RoomInstance : MonoBehaviour
             Matrix4x4 tmToRoom = transform.worldToLocalMatrix * mainTM.transform.localToWorldMatrix;
             centerOffset = tmToRoom.MultiplyPoint3x4(mainTM.localBounds.center);
 
-            // roomSize 는 기존 타일맵의 로컬 크기를 유지한다.
-            // ponytail: 대신 roomSize 를 월드 크기처럼 쓰는 쪽(방 콜라이더, 몹 스폰 사각형,
-            // BossAIPatternSO 의 방 Bounds)은 지금 2배로 크다. 거슬리면 그때 월드 크기 프로퍼티를 따로 판다.
+            // 좌표 계약: roomSize 는 타일맵 로컬 칸 수(직렬화 값)다. 미니맵·본마스터·방 트리거 콜라이더가 이 단위로 읽는다.
+            // 월드 단위가 필요한 곳은 WorldSize / WorldCenter / WorldBounds 를 쓴다(Grid 배율 0.5 라 roomSize 의 절반).
             roomSize = new Vector2Int(Mathf.CeilToInt(mainTM.localBounds.size.x), Mathf.CeilToInt(mainTM.localBounds.size.y));
+            WorldSize = Vector2.Scale(mainTM.localBounds.size, mainTM.transform.lossyScale);
         }
 
         _triggerCollider = gameObject.AddComponent<BoxCollider2D>();
@@ -208,7 +233,7 @@ public class RoomInstance : MonoBehaviour
 
         // 방 한가운데 감지용 콜라이더(CombatCenterTrigger) 프리팹 바인딩 및 누락 시 Fallback 안전 자동 셋업
         // Augment(증강 선택) 방도 전투 방이다 — 한가운데 도달하면 카드가 뜨고 그 뒤에 전투가 시작된다.
-        if (roomType == RoomType.Normal || roomType == RoomType.Elite || roomType == RoomType.Boss || roomType == RoomType.Augment)
+        if (RoomConnectivity.IsCombat(roomType))
         {
             Transform centerTriggerTrans = transform.Find("CombatCenterTrigger");
             GameObject centerTriggerObj = null;
@@ -232,7 +257,7 @@ public class RoomInstance : MonoBehaviour
 
             if (centerTriggerObj != null)
             {
-                var triggerComp = centerTriggerObj.GetComponent<RoomCombatTrigger>() ?? centerTriggerObj.AddComponent<RoomCombatTrigger>();
+                if (!centerTriggerObj.TryGetComponent(out RoomCombatTrigger triggerComp)) triggerComp = centerTriggerObj.AddComponent<RoomCombatTrigger>();
                 triggerComp.Init(this);
             }
         }
@@ -241,6 +266,7 @@ public class RoomInstance : MonoBehaviour
     /// <summary>방 종류에 맞는 MiniMapIcons 자식 하나만 켠다. 일반 방은 아이콘을 켜지 않는다.</summary>
     private void SyncMinimapIcon()
     {
+        MinimapIcon = null;
         // 인스펙터에 직접 연결된 부모 트랜스폼을 우선 사용하고, 없을 때만 동적 탐색(Find)으로 보완
         Transform iconsParent = miniMapIconsParent != null ? miniMapIconsParent : transform.Find("MiniMapIcons");
         if (iconsParent != null)
@@ -295,6 +321,7 @@ public class RoomInstance : MonoBehaviour
             if (targetIcon != null)
             {
                 targetIcon.gameObject.SetActive(true);
+                MinimapIcon = targetIcon.TryGetComponent(out SpriteRenderer icon) ? icon : null;
             }
         }
     }
@@ -303,23 +330,11 @@ public class RoomInstance : MonoBehaviour
     {
         hasBeenVisited = true;
 
-        // 강제 진입 시 진입한 방을 촘촘한 미니맵에 실시간으로 그려서 개방
-        if (MapGenerator.Instance != null)
-        {
-            MapGenerator.Instance.DrawRoomOnMinimap(this);
-        }
-
         if (roomBGM != null && SoundManager.Instance != null)
         {
             SoundManager.Instance.ChangeBGM(roomBGM);
         }
         _roomEvent?.OnPlayerEnter(this);
-        PlayEntryDialogue();
-    }
-
-    private void PlayEntryDialogue()
-    {
-        GetComponentInChildren<DialogueTrigger>(true)?.Play();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -327,24 +342,17 @@ public class RoomInstance : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             hasBeenVisited = true;
-            
-            // 플레이어가 방 진입 시 촘촘한 미니맵에 그려서 실시간으로 미니맵 안개를 걷음
-            if (MapGenerator.Instance != null)
-            {
-                MapGenerator.Instance.DrawRoomOnMinimap(this);
-            }
 
             // 방 입장 전역 이벤트 발생
             OnPlayerEnteredRoom?.Invoke(this);
-            PlayEntryDialogue();
 
             // 전투 없는 엘리트 방도 경계에 들어온 즉시 클리어한다. 중앙 전투 트리거까지 걸어갈 필요가 없다.
             bool skipElite = roomType == RoomType.Elite
                 && _roomEvent is EliteRoomEvent eliteEvent
                 && eliteEvent.SkipEncounterForCurrentFloor;
 
-            // 전투를 시작하지 않는 예외적인 방(스폰, 상점, 강화 상점, 보상방 등)에만 입장 즉시 BGM 및 이벤트 격발
-            if (roomType == RoomType.Spawn || roomType == RoomType.Shop || roomType == RoomType.EnhanceShop || roomType == RoomType.Reward || roomType == RoomType.Restaurant || skipElite)
+            // 전투를 시작하지 않는 방(스폰, 상점, 강화 상점, 보상방, 식당)에만 입장 즉시 BGM 및 이벤트 격발
+            if (!RoomConnectivity.IsCombat(roomType) || skipElite)
             {
                 if (roomBGM != null && SoundManager.Instance != null)
                 {
@@ -360,7 +368,7 @@ public class RoomInstance : MonoBehaviour
     /// </summary>
     public void StartCombatEvent()
     {
-        if (isCleared || roomType == RoomType.Spawn || roomType == RoomType.Shop || roomType == RoomType.EnhanceShop || roomType == RoomType.Reward || roomType == RoomType.Restaurant) return;
+        if (isCleared || !RoomConnectivity.IsCombat(roomType)) return;
 
         // 문 닫음
         SetDoorsOpen(false);
@@ -410,29 +418,34 @@ public class RoomInstance : MonoBehaviour
     /// </summary>
     public static event System.Action<RoomInstance> OnAnyRoomCleared;
 
-    public void MarkCleared()
+    /// <param name="notify">false = 문만 열고 방 이벤트의 클리어 처리까지 한다. OnAnyRoomCleared(클리어 회복 아이템·클리어 연출)는
+    /// 내지 않는다. 상점·보상방·전투 없는 엘리트 방처럼 전투 없이 들어가자마자 여는 방이 쓴다.</param>
+    public void MarkCleared(bool notify = true)
     {
         if (isCleared) return;
         isCleared = true;
         SetDoorsOpen(true);
         _roomEvent?.OnRoomCleared(this);
 
-        // 방 클리어 회복은 여기서 빼냈다.
-        // 예전엔 무조건 10 회복이었는데, 이제는 계기 효과(계기: 회복 + 방 클리어)를 가진 아이템을
-        // 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
-        OnAnyRoomCleared?.Invoke(this);
+        // 방 클리어 회복은 계기 효과(계기: 회복 + 방 클리어)를 가진 아이템을 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
+        if (notify) OnAnyRoomCleared?.Invoke(this);
     }
 
+#if UNITY_EDITOR
+    // 에디터 검사(RoomTilemapCheck)만 한 번에 스탬프한다. 런타임 생성은 MapGenerator가 MergeTilesForFloor를 나눠 돌린다.
     public void MergeTilesToGlobal(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow, Tilemap globalUnsteppable = null)
     {
         var transfer = MergeTilesForFloor(globalGround, globalWall, globalShadow, globalUnsteppable, 0);
         while (transfer.MoveNext()) { }
     }
+#endif
 
     internal IEnumerator MergeTilesForFloor(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow,
         Tilemap globalUnsteppable, double budget)
     {
+#if UNITY_EDITOR
         _myTiles = new HashSet<Vector2Int>();
+#endif
         _animCandidates = new List<AnimCell>();
         _animatedCells.Clear();
         _animationsActive = true;
@@ -457,7 +470,7 @@ public class RoomInstance : MonoBehaviour
     
     // ─────────────────────────────────────────────────────────────
     // 타일 애니메이션 스코프 제어
-    // 방 타일은 MergeTilesToGlobal 로 글로벌 타일맵에 스탬프된 뒤 원본 타일맵이 꺼지므로,
+    // 방 타일은 MergeTilesForFloor 로 글로벌 타일맵에 스탬프된 뒤 원본 타일맵이 꺼지므로,
     // 방이 자기 애니메이션 셀을 되찾으려면 스탬프 시점의 (글로벌 타일맵, 셀) 쌍을 들고 있어야 한다.
     // 정지는 TileAnimationFlags.PauseAnimation 으로만 한다 — SetTile 로 정적/애니메이션 타일을
     // 스왑하면 방을 옮길 때마다 청크 메시와 컴포짓 콜라이더를 다시 굽기 때문에 오히려 더 비싸다.
@@ -471,8 +484,6 @@ public class RoomInstance : MonoBehaviour
     private List<AnimCell> _animCandidates = null;
     private readonly List<AnimCell> _animatedCells = new List<AnimCell>();
     private bool _animationsActive = true;
-
-    public int AnimatedCellCount => _animatedCells.Count;
 
     /// <summary>
     /// 맵 생성 완료 후 1회 호출. 스탬프된 셀 중 실제 애니메이션 프레임을 가진 것만 추려낸다.
@@ -522,65 +533,26 @@ public class RoomInstance : MonoBehaviour
             else        c.map.AddTileAnimationFlags(c.cell, TileAnimationFlags.PauseAnimation);
         }
     }
-private HashSet<Vector2Int> _myTiles = null;
+#if UNITY_EDITOR
+    // 이 방이 스탬프한 글로벌 셀. 에디터 검사(DashWallSweep)만 읽는다. 스탬프 전이면 비어 있다고 답한다.
+    private HashSet<Vector2Int> _myTiles = null;
 
-    public bool ContainsCell(Vector2Int cellPos)
-    {
-        if (_myTiles == null)
-        {
-            _myTiles = new HashSet<Vector2Int>();
-            if (groundTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                groundTilemap.CompressBounds();
-                foreach (var pos in groundTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (groundTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = groundTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-            if (wallTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                wallTilemap.CompressBounds();
-                foreach (var pos in wallTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (wallTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = wallTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-            if (unsteppableTilemap != null && MapGenerator.Instance != null && MapGenerator.Instance.GlobalMiniMapTilemap != null)
-            {
-                unsteppableTilemap.CompressBounds();
-                foreach (var pos in unsteppableTilemap.cellBounds.allPositionsWithin)
-                {
-                    if (unsteppableTilemap.HasTile(pos))
-                    {
-                        Vector3 worldPos = unsteppableTilemap.CellToWorld(pos);
-                        Vector3Int globalCellPos = MapGenerator.Instance.GlobalMiniMapTilemap.WorldToCell(worldPos);
-                        _myTiles.Add(new Vector2Int(globalCellPos.x, globalCellPos.y));
-                    }
-                }
-            }
-        }
-        return _myTiles.Contains(cellPos);
-    }
+    public bool ContainsCell(Vector2Int cellPos) => _myTiles != null && _myTiles.Contains(cellPos);
+#endif
 
     private void RegisterCells(Tilemap target, Vector3Int[] cells)
     {
         foreach (var cell in cells)
         {
+#if UNITY_EDITOR
             _myTiles.Add(new Vector2Int(cell.x, cell.y));
+#endif
             _animCandidates.Add(new AnimCell(target, cell));
         }
     }
 
+#if UNITY_EDITOR
+    // 에디터 검사(RoomTilemapCheck)만 부른다.
     public void EraseTilesFromGlobal(Tilemap globalGround, Tilemap globalWall, Tilemap globalShadow, Tilemap globalUnsteppable = null)
     {
         RoomTileTransfer.Erase(groundTilemap, globalGround);
@@ -591,6 +563,7 @@ private HashSet<Vector2Int> _myTiles = null;
             RoomTileTransfer.Erase(unsteppableTilemap, globalUnsteppable);
         }
     }
+#endif
 
     public void SnapToGrid(float unit)
     {

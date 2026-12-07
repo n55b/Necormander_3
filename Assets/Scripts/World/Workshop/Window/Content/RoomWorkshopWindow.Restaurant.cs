@@ -53,8 +53,7 @@ public sealed partial class RoomWorkshopWindow
             i=>Safe(()=>{ if(i!=s.view) OpenRestaurant(null,null,i); }));
         s.rows ??= GroupRows(s);
         SearchBox("식당 검색",s.search,430,33,132,18,v=>{ s.search=v; s.listPage=0; s.rows=null; Draw(page); },"요리·칸 이름",s.rows.Count);
-        string pin="Workshop.Pinned."+s.draft.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"식당/고정");
+        PinButton(s.draft.entry.Document,"식당/고정");
         DrawGroupList(s);
         DrawGroupDetail(s,RestaurantAside,body:s.draft.entry.source is FoodSO ? FoodBody : null);
     }

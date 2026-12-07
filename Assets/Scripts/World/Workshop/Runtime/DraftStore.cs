@@ -1,3 +1,5 @@
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+// 초안 쓰기·복구 파일·종료 훅은 제작실 전용이다. 배포판에는 체크아웃이 없어(Authoring=false) 닿지 않으므로 컴파일하지 않는다.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,7 +17,7 @@ internal static class DraftStore
 {
     internal sealed class Draft
     {
-        internal readonly Entry entry;
+        internal Entry entry;                            // ReloadCheckout이 변형 SO를 새로 만들면 Open이 새 엔트리로 바꾼다
         internal Dictionary<string,string> basis;        // 마지막으로 읽거나 저장한 문서 파일들
         internal JObject published;                      // basis의 parameters.json
         internal JObject values;                         // 초안 = 저장할 parameters.json 전체
@@ -41,7 +43,7 @@ internal static class DraftStore
                     var parts=pair.Key.Split('/');
                     if(parts.Length!=3 || parts[0]!="LISTS" || !parts[2].EndsWith(".json",StringComparison.Ordinal)) continue;
                     try{ if(JObject.Parse(pair.Value) is var data && data["type"]!=null && data["removed"]?.Value<bool>()!=true) added.Add(parts[1]+"/@"+Uri.EscapeDataString(parts[2].Substring(0,parts[2].Length-5))+"/"); }
-                    catch(Exception e) when(ProjectContentStore.IsDataError(e) || e is InvalidCastException){}
+                    catch(Exception e) when(ProjectContentStore.IsDataError(e)){}
                 }
                 return values.Properties().Select(p=>p.Name).Where(k=>!byPath.ContainsKey(k) && !added.Any(a=>k.StartsWith(a,StringComparison.Ordinal))).ToArray();
             }
@@ -94,15 +96,23 @@ internal static class DraftStore
 
     internal static Draft Open(Entry entry)
     {
-        if(drafts.TryGetValue(entry.Document,out var d) && d.entry.source==entry.source)
+        // ReloadCheckout(새 콘텐츠 생성·파일까지 지우기·전용 복제 롤백)은 변형 SO를 새로 만든다. 같은 문서의 초안(값·실행 취소·●·복구 파일)은 버리지 않는다:
+        // 옛 SO가 파괴됐으면 새 엔트리에 다시 묶고(화면이 연 초안이면 새 SO에 다시 적용), 화면이 든 옛 엔트리(파괴된 SO)로 열면 지금 묶인 초안을 그대로 준다.
+        if(drafts.TryGetValue(entry.Document,out var d) && (d.entry.source==entry.source || d.entry.source==null || entry.source==null))
         {   // 깨끗하면 팀원이 pull한 최신을 다시 읽는다. 화면이 연 초안이면 그 최신을 바로 적용한다.
+            bool moved=d.entry.source==null && entry.source!=null;
+            if(moved){ d.entry=entry; Refields(d); }
             if(!d.Dirty){ d.Rebase(ProjectParameters.Snapshot(entry.Document)); if(d.live) Apply(d); }
+            else if(moved && d.live) Apply(d);
             return d;
         }
         return drafts[entry.Document]=new Draft(entry,ProjectParameters.Snapshot(entry.Document));
     }
     // 열지 않고 찾는다(목록의 미저장·삭제 표시).
     internal static Draft Find(string document)=>drafts.TryGetValue(document,out var d) ? d : null;
+    // 초안 먼저 읽기(X25-1): 이 문서에 초안이 있으면 그 칸의 초안 값(Draft.Value: 바꾼 값, 아니면 원본값), 없으면 null(호출자는 살아 있는 SO를 읽는다).
+    // live가 아닌 미저장 초안은 SO에 없으므로 목록 요약·경고·트리는 이 값을 먼저 본다. 묶이지 않은 원본 참조는 "(기존 연결)"이라 참조 해석은 호출자가 막는다.
+    internal static string Pending(string document,string path)=>Find(document) is Draft d && d.byPath.TryGetValue(path,out var f) ? d.Value(f) : null;
     // 영구 삭제한 변형처럼 SO가 사라진 초안을 되돌리지 않고 버린다.
     internal static void Forget(string document){ if(drafts.Remove(document,out var d)){ previewed.Remove(d); pending.Remove(d); } Write(document,null); }
 
@@ -174,11 +184,16 @@ internal static class DraftStore
         Refields(d);
         return ProjectParameters.When(d.entry.source);
     }
-    // 막힌 문서는 건너뛰고 제목을 돌려준다. 하나 때문에 [모두 저장]·[모두 저장 후 계속]이 통째로 멈추지 않게 한다.
+    // 막히거나 저장에 실패한 문서(충돌 포함)는 건너뛰고 "제목 · 까닭"을 돌려준다. 하나 때문에 [모두 저장]·[모두 저장 후 계속]이 통째로 멈추지 않게 한다.
     internal static List<string> SaveAll()
     {
         var skipped=new List<string>();
-        foreach(var d in Unsaved.ToArray()) if(d.Blocked!=null) skipped.Add(d.entry.Title); else Save(d);
+        foreach(var d in Unsaved.ToArray())
+        {
+            if(d.Blocked is string reason){ skipped.Add(d.entry.Title+" · "+reason); continue; }
+            try{ Save(d); }
+            catch(Exception e) when(ProjectContentStore.IsDataError(e)){ skipped.Add(d.entry.Title+" · "+e.Message); }
+        }
         return skipped;
     }
     // 화면이 연 초안 하나만 live다. 다른 초안은 저장값으로 돌아간다.
@@ -341,3 +356,4 @@ internal static class DraftStore
         Application.quitting-=Flush; Application.quitting+=Flush;
     }
 }
+#endif

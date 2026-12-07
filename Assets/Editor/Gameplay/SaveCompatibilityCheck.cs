@@ -19,7 +19,10 @@ public static class SaveCompatibilityCheck
     private const int GoldAdded = 9;
     private const float LegacyHealth = 68.25f;
     private const float UpdatedHealth = 55.5f;
-    private static string FilePath => Path.Combine(Application.persistentDataPath, "save_data.json");
+    private static string FilePath => Path.Combine(Application.persistentDataPath, SaveSystem.FileName);
+    // 에셋 이름이 바뀌었거나 빠진 세이브 키. 해석하지 못해도 다음 저장에 그대로 남아야 한다(X11 무손실).
+    private const string MissingMinion = "QA Missing Minion", MissingItem = "QA Missing Item", MissingTreasure = "QA Missing Treasure";
+    private const int MissingTreasureStacks = 4;
 
     // Layout used before v2 stored the active slot and the second summon's enhancement.
     private const string OlderV2 = @"{
@@ -60,8 +63,12 @@ public static class SaveCompatibilityCheck
             Require(SaveSystem.SaveExists() && save?.gold == LegacyGold && save.secondSummonEnhanceLevel == 0
                 && save.activeSummonSlot == 0, "older v2 fields and defaults");
             save.gold = 140;
+            // 쓰는 도중 꺼진 프로세스가 남긴 임시 파일: 다음 저장이 치워야 한다.
+            string stale = FilePath + ".crashed.tmp";
+            File.WriteAllText(stale, "partial");
             Require(SaveSystem.Save(save) && SaveSystem.Load()?.gold == 140
                 && File.ReadAllText(backup) == OlderV2, "atomic replacement retains the previous v2 bytes");
+            Require(!File.Exists(stale), "a successful write sweeps a stale temporary file");
 
             using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 Require(!SaveSystem.Save(save), "a locked checkpoint rejects the write");
@@ -91,7 +98,7 @@ public static class SaveCompatibilityCheck
             File.WriteAllText(backup, "{\"saveVersion\":3,\"currentFloor\":1}");
             Require(!SaveSystem.Save(save) && File.Exists(backup) && !File.Exists(FilePath),
                 "unsupported backup is preserved when it is the only copy");
-            Require(Directory.GetFiles(Application.persistentDataPath, "save_data.json.*.tmp").Length == 0,
+            Require(Directory.GetFiles(Application.persistentDataPath, SaveSystem.FileName + ".*.tmp").Length == 0,
                 "no temporary writes left behind");
         }
         finally
@@ -237,9 +244,8 @@ public static class SaveCompatibilityCheck
         var dash = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "DashDoll Minion.asset");
         var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Fighter Minion.asset");
         var knight = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Knight Minion.asset");
-        var champion = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>(main + "Champion Minion.asset");
-        Require(dash != null && fighter != null && knight != null && champion != null && knight.evolutions.SequenceEqual(new[] { champion }) &&
-            knight.standbyInfusions.Count == 1 && growth.minionDatas.Contains(dash), "original minions as expected");
+        Require(dash != null && fighter != null && knight != null && growth.minionDatas.Contains(dash), "original minions as expected");
+        // 진화·현현 효과의 원래 내용은 제작실에서 바뀔 수 있으니 고정값 대신 지금 값을 잡고 '원래 + 새 원소'로 단언한다.
         var minions = growth.minionDatas.ToList();
         var evolutions = knight.evolutions.ToArray();
         var standby = knight.standbyInfusions.ToList();
@@ -251,8 +257,8 @@ public static class SaveCompatibilityCheck
                 fixture.Write(ProjectDataBakeFixture.Document(dash), "removed.json", new JObject { ["removed"] = true });
                 string v2 = fixture.Variant(knight, "QA 진화형", new JObject { ["isEvolvedForm"] = "True", ["evolutions"] = "" }, autoJoin: false);
                 string v1 = fixture.Variant(fighter, "QA 새 소환수", new JObject { ["evolutions"] = "" }, autoJoin: false);
-                fixture.Write(ProjectDataBakeFixture.Document(knight), "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = 1 });
-                fixture.Parameters(knight, new JObject { ["evolutions"] = ProjectDataBakeFixture.Guid(champion) + "," + v2,
+                fixture.Write(ProjectDataBakeFixture.Document(knight), "LISTS/standbyInfusions/" + row + ".json", new JObject { ["type"] = nameof(MinionStandbyInfusion), ["order"] = standby.Count });
+                fixture.Parameters(knight, new JObject { ["evolutions"] = string.Join(",", evolutions.Select(e => ProjectDataBakeFixture.Guid(e)).Append(v2)),
                     ["standbyInfusions/@" + row + "/status"] = nameof(StatusType.Freeze), ["standbyInfusions/@" + row + "/chance"] = "0.25" });
                 bool Has(string id) => growth.minionDatas.Any(m => m != null && m.name == "content_" + id);
 
@@ -265,10 +271,11 @@ public static class SaveCompatibilityCheck
                     Require(copy.minionName == "QA 새 소환수" && copy.rewardItemData != null && string.IsNullOrEmpty(copy.rewardItemData.itemName) &&
                         (copy.rewardItemData.localizedItemName == null || copy.rewardItemData.localizedItemName.IsEmpty) && copy.evolutions.Length == 0,
                         "the new minion names itself by minionName only and starts without evolutions");
-                    Require(knight.evolutions.Length == 2 && knight.evolutions[0] == champion && knight.evolutions[1] != null && knight.evolutions[1].name == "content_" + v2,
-                        "the knight's evolution list ends with the new evolved form");
-                    Require(knight.standbyInfusions.Count == 2 && knight.standbyInfusions[1].id == row && knight.standbyInfusions[1].status == StatusType.Freeze &&
-                        Mathf.Approximately(knight.standbyInfusions[1].chance, 0.25f), "the knight gets the new standby row");
+                    int n = evolutions.Length, k = standby.Count;
+                    Require(knight.evolutions.Length == n + 1 && knight.evolutions.Take(n).SequenceEqual(evolutions) && knight.evolutions[n] != null
+                        && knight.evolutions[n].name == "content_" + v2, "the knight's evolution list ends with the new evolved form");
+                    Require(knight.standbyInfusions.Count == k + 1 && knight.standbyInfusions.Take(k).SequenceEqual(standby) && knight.standbyInfusions[k].id == row
+                        && knight.standbyInfusions[k].status == StatusType.Freeze && Mathf.Approximately(knight.standbyInfusions[k].chance, 0.25f), "the knight gets the new standby row");
                     // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
                     var once = growth.minionDatas.ToList();
                     typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
@@ -306,10 +313,11 @@ public static class SaveCompatibilityCheck
         Require(SaveSystem.DeleteSave(), "reset isolated files");
         const string weapons = "Assets/SOData/Equipment/Weapons/";
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
-        var gauntlet = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Gauntlet.asset");
+        var gauntlet = growth.startingEquipment;
         var viper = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "Viper.asset");
         var viperAS = AssetDatabase.LoadAssetAtPath<EquipmentSO>(weapons + "ViperAS.asset");
-        Require(gauntlet != null && viper != null && viperAS != null && growth.startingEquipment == gauntlet && gauntlet.upgradeOptions.SequenceEqual(new[] { viper }) &&
+        // 시작 장비의 강화 선택지는 제작실에서 바뀔 수 있으니 지금 값을 잡고 '원래 + 새 장비'로 단언한다.
+        Require(gauntlet != null && viper != null && viperAS != null && viper.upgradeOptions.Contains(viperAS) &&
             growth.equipments.Contains(viperAS) && viperAS.upgradeStage == 2, "original equipment as expected");
         var equipments = growth.equipments.ToList();
         var options = gauntlet.upgradeOptions.ToArray();
@@ -320,8 +328,17 @@ public static class SaveCompatibilityCheck
                 JObject Removed() => new JObject { ["removed"] = true };
                 fixture.Write(ProjectDataBakeFixture.Document(viperAS), "removed.json", Removed());
                 string v = fixture.Variant(viper, "QA 새 장비", new JObject { ["upgradeStage"] = "2" }, autoJoin: false);
-                fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = ProjectDataBakeFixture.Guid(viper) + "," + v });
+                fixture.Parameters(gauntlet, new JObject { ["upgradeOptions"] = string.Join(",", options.Select(o => ProjectDataBakeFixture.Guid(o)).Append(v)) });
                 bool Has(string id) => growth.equipments.Any(e => e != null && e.name == "content_" + id);
+
+                // 바이퍼(와 그 사본 v)의 강화 선택지가 삭제 표시한 ViperAS를 가리키면 게시 검사가 막아야 한다(X12-2).
+                bool dangling = false;
+                try { ProjectParameterBindings.ValidatePublished(); }
+                catch (InvalidDataException e) { dangling = e.Message.Contains("삭제 표시한 콘텐츠"); }
+                Require(dangling, "an upgrade option pointing at removed equipment is refused");
+                string kept = string.Join(",", viper.upgradeOptions.Where(o => o != null && o != viperAS).Select(o => ProjectDataBakeFixture.Guid(o)));
+                fixture.Parameters(viper, new JObject { ["upgradeOptions"] = kept });
+                fixture.Write(ProjectDataBakeFixture.Variants + "/" + v, "parameters.json", new JObject { ["upgradeStage"] = "2", ["upgradeOptions"] = kept });
 
                 ProjectParameterBindings.ValidatePublished();
                 ProjectParameterBindings.WithPublished(() =>
@@ -330,7 +347,7 @@ public static class SaveCompatibilityCheck
                     var copy = growth.ResolveSavedEquipment("content_" + v);
                     Require(Has(v) && copy != null && copy.name == "content_" + v, "a new equipment joins the growth list under its content_ key");
                     Require(copy.equipmentName == "QA 새 장비" && copy.upgradeStage == 2, "the new equipment names itself by equipmentName and keeps its stage 2");
-                    Require(gauntlet.upgradeOptions.Length == 2 && gauntlet.upgradeOptions[0] == viper && gauntlet.upgradeOptions[1] == copy, "the gauntlet's upgrade options end with the new equipment");
+                    Require(gauntlet.upgradeOptions.SequenceEqual(options.Append(copy)), "the starting equipment's upgrade options end with the new equipment");
                     // 씬마다 다시 오는 Bind: 가입 판정은 원래 목록으로 하므로 결과가 같다.
                     var once = growth.equipments.ToList();
                     typeof(ProjectParameterBindings).GetMethod("Bind", BindingFlags.Static | BindingFlags.NonPublic)
@@ -371,7 +388,17 @@ public static class SaveCompatibilityCheck
         RequireIsolatedProject();
         Require(SaveSystem.DeleteSave(), "reset isolated files");
         Directory.CreateDirectory(Application.persistentDataPath);
-        File.WriteAllText(FilePath, OlderV2);
+        // 상수는 VerifyFileStorage가 백업 바이트로 비교하므로 고치지 않고, 해석되지 않는 키를 덧붙인 사본을 쓴다.
+        string json = OlderV2;
+        foreach (var (from, to) in new[] {
+            ("\"quantity\":1}]", "\"quantity\":1},{\"equippedMinionName\":\"" + MissingMinion + "\",\"quantity\":1}]"),
+            ("\"Whetstone\"]", "\"Whetstone\",\"" + MissingItem + "\"]"),
+            ("\"stackCount\":2}]", "\"stackCount\":2},{\"treasureSOAddress\":\"" + MissingTreasure + "\",\"stackCount\":" + MissingTreasureStacks + "}]") })
+        {
+            Require(json.Contains(from), "older v2 fixture has " + from);
+            json = json.Replace(from, to);
+        }
+        File.WriteAllText(FilePath, json);
         StartPlayMode(1);
     }
 
@@ -416,12 +443,13 @@ public static class SaveCompatibilityCheck
         Require(SaveSystem.Load()?.currentFloor == (afterRestart ? 2 : 1), "checkpoint floor on disk before Continue");
         var menu = Object.FindFirstObjectByType<MainMenuManager>();
         const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        var loaderField = typeof(MainMenuManager).GetField("sceneLoader", privateInstance);
-        while (UnityNote.SceneLoader.IsLoading || menu == null || loaderField.GetValue(menu) == null)
+        while (UnityNote.SceneLoader.IsLoading || menu == null)
         {
             yield return null;
             menu = Object.FindFirstObjectByType<MainMenuManager>();
         }
+        // 찾은 프레임에는 MainMenuManager.Start(버튼 배선)가 아직 안 돌았을 수 있다. 한 프레임 더 기다린다.
+        yield return null;
         var button = (Button)typeof(MainMenuManager).GetField("loadButton", privateInstance).GetValue(menu);
         Require(button != null && button.interactable, "real Continue button is enabled");
 
@@ -432,18 +460,27 @@ public static class SaveCompatibilityCheck
             yield return null;
 
         var manager = GameManager.Instance;
-        int expectedFloor = manager.debugStartFloor > 0 ? manager.debugStartFloor : (afterRestart ? 2 : 1);
-        Require(manager.IsPlayerReady && manager.currentFloor == expectedFloor, "BattleScene reached the configured start floor");
+        // 이어하기는 디스크 체크포인트의 층에서 열린다. 배포 프리팹의 debugStartFloor가 켜져 있으면 여기서 실패한다.
+        int expectedFloor = afterRestart ? 2 : 1;
+        Require(manager.IsPlayerReady && manager.currentFloor == expectedFloor,
+            $"Continue opens the checkpoint floor {expectedFloor} (got {manager.currentFloor}, debugStartFloor {manager.debugStartFloor})");
         VerifyGrowth(manager, afterRestart);
 
         if (afterRestart)
         {
+            // 두 번째 체크포인트: .bak 교체를 거쳐도 해석되지 않는 키가 남는다.
+            Require(manager.SaveCurrentState() && KeepsUnknownKeys(SaveSystem.Load()), "unresolved keys survive a second checkpoint after restart");
             Require(SaveSystem.DeleteSave(), "clean up isolated checkpoint after restart");
             yield break;
         }
 
         var inventory = manager.inventoryManager;
         var registry = manager.dataManager.GET_GROWTH_REGISTRY();
+        var probe = new SaveData();
+        inventory.SaveToData(probe);
+        manager.itemPouch.SaveToData(probe);
+        Require(probe.slots.Count > 1 && probe.slots[1].equippedMinionName == MissingMinion && KeepsUnknownKeys(probe),
+            "unresolved minion, item and treasure keys are written back");
         Require(inventory.EquipMinion(1, registry.ResolveSavedMinion("IceMage Minion"))
             && inventory.SetActiveSummonSlot(1) && inventory.EnhanceMainSummon(), "equip and enhance the second summon");
         inventory.AddGold(GoldAdded);
@@ -455,6 +492,8 @@ public static class SaveCompatibilityCheck
         using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             Require(!portal.Interact(manager.PLAYERCONTROLLER.gameObject) && portal.isActiveAndEnabled
                 && !UnityNote.SceneLoader.IsLoading, "failed checkpoint keeps the floor portal available for retry");
+        Require(Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None)
+            .Any(t => t.isActiveAndEnabled && t.text != null && t.text.Contains("저장하지 못했습니다")), "a failed checkpoint tells the player");
         SceneManager.sceneLoaded += ConfigureBattle;
         Require(portal.Interact(manager.PLAYERCONTROLLER.gameObject), "floor portal accepts retry after the checkpoint unlocks");
         yield return null;
@@ -463,14 +502,27 @@ public static class SaveCompatibilityCheck
         Require(next != manager && next.IsPlayerReady && next.currentFloor == 2, "next floor checkpoint reloads BattleScene at floor two");
         VerifyGrowth(next, updated: true);
         Require(SaveSystem.Load()?.currentFloor == 2, "floor two checkpoint is available for the next Unity process");
+        Require(KeepsUnknownKeys(SaveSystem.Load()), "unresolved item and treasure keys survive the floor two checkpoint");
+
+        // 해석되지 않는 장비: 시작 장비로 대신 들고, 바꾸기 전까지는 원본 기록을 되쓴다. 디스크에는 쓰지 않아 재시작 단계와 무관하다.
+        var equipment = next.playerSkillInventoryManager;
+        var nextRegistry = next.dataManager.GET_GROWTH_REGISTRY();
+        equipment.LoadFromData(new SaveData { equipment = new EquipmentSaveData { equipmentSOName = "QA Missing Equipment", serendipityElapsed = 2f } }, nextRegistry);
+        var written = new SaveData();
+        equipment.SaveToData(written);
+        Require(equipment.Weapon == nextRegistry.startingEquipment && written.equipment?.equipmentSOName == "QA Missing Equipment"
+            && Mathf.Approximately(written.equipment.serendipityElapsed, 2f), "unresolved equipment falls back to the starting one and keeps its saved entry");
     }
+
+    private static bool KeepsUnknownKeys(SaveData data)
+        => data != null && data.pouchItemNames != null && data.pouchItemNames.Contains(MissingItem) && data.treasures != null
+            && data.treasures.Any(t => t != null && t.treasureSOAddress == MissingTreasure && t.stackCount == MissingTreasureStacks);
 
     private static void ConfigureBattle(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != "BattleScene") return;
         SceneManager.sceneLoaded -= ConfigureBattle;
         var manager = Object.FindFirstObjectByType<GameManager>();
-        manager.testMode_DisableAutoBattle = true;
         manager.playerStateUI = null; // HP is restored even when the scene has no bound HUD.
         Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(907);
     }
@@ -499,6 +551,17 @@ public static class SaveCompatibilityCheck
         var treasure = registry.ResolveSavedTreasure("Minion Stat Treasure");
         Require(treasure != null && inventory.TreasureStacks.TryGetValue(treasure, out int stacks) && stacks == 2,
             "treasure stacks are restored");
+        var written = new SaveData();
+        inventory.SaveToData(written);
+        Require(written.treasures.Any(t => t != null && t.treasureSOAddress == treasure.name && t.stackCount == 2),
+            "restored treasure stacks are written back");
+        // 보물은 능력치에 영향이 없다(사용자 결정 2026-12-07, 감사 6.3 #2). 스택을 잠시 비워도 ATK·MAXHP가 같아야 한다.
+        var stat = manager.PLAYERCONTROLLER.GetComponentInChildren<CharacterStat>();
+        float atk = stat.ATK, maxHp = stat.MAXHP;
+        inventory.TreasureStacks.Remove(treasure);
+        bool noEffect = Mathf.Approximately(atk, stat.ATK) && Mathf.Approximately(maxHp, stat.MAXHP);
+        inventory.TreasureStacks[treasure] = 2; // 위에서 2스택으로 확인했다
+        Require(noEffect, "restored treasure stacks do not change ATK or max HP");
         var pouch = manager.itemPouch;
         Require(pouch.Get(0)?.name == "Whetstone" && pouch.Get(1)?.name == "CrackedWhetstone"
             && pouch.Get(2)?.name == "Whetstone", "pouch keeps acquisition order and duplicate copies");

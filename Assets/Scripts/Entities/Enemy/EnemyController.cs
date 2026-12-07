@@ -13,11 +13,6 @@ public class EnemyController : BaseEntity
         base.Awake();
     }
 
-    protected override void HandleNoTarget()
-    {
-        // 이제 브레인이 스스로 판단하므로, 브레인 외부에서의 강제 개입은 최소화합니다.
-    }
-
     protected override void OnDestroy()
     {
         base.OnDestroy(); // 브레인 클론 정리 (BaseEntity)

@@ -14,7 +14,10 @@ public sealed class RoundedPlate : BaseMeshEffect
         image.SetVerticesDirty();
     }
 
-    public Color32 rim = new(119, 132, 134, 255);
+    // 선택·호버 윤곽(FocusInk)과 쉬는 테두리(RimInk)는 모든 UI 조작부가 같은 색을 쓴다. 여기 한 곳에서 바꾼다.
+    internal static readonly Color32 FocusInk = new(255, 237, 196, 255), RimInk = new(119, 132, 134, 255);
+
+    public Color32 rim = RimInk;
     private float focus, depth;
 
     public void SetInteraction(float emphasis, float inset)
@@ -34,7 +37,7 @@ public sealed class RoundedPlate : BaseMeshEffect
         float inset = pixel * depth;
         var r = Rect.MinMaxRect(rect.xMin + inset,rect.yMin + inset,rect.xMax - inset,rect.yMax - inset);
         float radius = Mathf.Min(pixel * 4, Mathf.Min(r.width,r.height)*.28f);
-        Color32 edge = Color32.Lerp(rim,new Color32(255,237,196,255),focus);
+        Color32 edge = Color32.Lerp(rim,FocusInk,focus);
         Draw(mesh, r, radius, flat ? 0 : pixel * (1 + focus * .65f), graphic.color, edge);
     }
 

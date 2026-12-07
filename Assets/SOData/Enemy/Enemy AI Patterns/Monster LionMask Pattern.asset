@@ -12,14 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c68622cc18fdaed4b985ad963474ace7, type: 3}
   m_Name: Monster LionMask Pattern
   m_EditorClassIdentifier: 
-  applySlowOnHit: 1
-  slowReduction: 0.3
-  slowDuration: 3
-  pushRadius: 0.8
-  pushStrength: 2
+  attackRangeInset: 0.2
+  rangedFleeThreshold: 3
+  fleeTriggerDistance: 7
+  fleeStepDistance: 3.5
+  fleeArrivalDistance: 0.5
+  fleeSpreadAngle: 90
+  fallbackAttackWindup: 1
+  attackAnimationIntervalRatio: 0.9
+  chasePathRefreshInterval: 0.12
   spawnTelegraph: 1
   splitPrefabA: {fileID: 1190463616093019822, guid: 94222fd4519c1974aac8e103ed3e8311, type: 3}
   splitPrefabB: {fileID: 1190463616093019822, guid: a5a554fab7e153149a18b2c6fa30e720, type: 3}
   spawnOffset: 0.5
-  slowReduction: 0.5
-  slowDuration: 3
+  spawnSearchRadius: 2

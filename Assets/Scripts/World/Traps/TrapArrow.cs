@@ -18,7 +18,7 @@ public class TrapArrow : MonoBehaviour
     [Header("Spawn (벽 안쪽 발사)")]
     [Tooltip("함정에서 벽 방향으로 레이캐스트해 만난 벽 표면에서 방 '안쪽'으로 이만큼 물러난 지점에서 화살을 쏜다. 값이 클수록 벽에서 더 떨어져(더 안쪽에서) 발사.")]
     [SerializeField] private float wallInsetMargin = 0.4f;
-    [Tooltip("벽 탐지 레이캐스트가 기하학적 예상 거리보다 얼마나 더 멀리까지 벽을 찾을지의 여유값.")]
+    [Tooltip("방이 없을 때 벽 탐지 레이캐스트가 기하학적 예상 거리보다 얼마나 더 멀리까지 벽을 찾을지의 여유값. 방 안에서는 방 가장자리까지만 찾는다.")]
     [SerializeField] private float wallRaycastPadding = 3f;
 
     [Header("연결 대상")]
@@ -27,24 +27,19 @@ public class TrapArrow : MonoBehaviour
     [SerializeField] private LayerMask targetLayer;
     [SerializeField] private Animator plateAnimator; // PlateVisual의 Animator (미지정 시 자식에서 자동 탐색)
 
-    [Header("소리")]
-    [Tooltip("압력판 작동 사운드")]
-    [SerializeField] private AudioClip plateSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float plateVolume = .06f;
-    [Tooltip("화살 발사 사운드")]
-    [SerializeField] private AudioClip arrowFireSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float arrowFireVolume = .045f;
-
+    // 소리 프로필(Assets/SOData/Sound/Entities/TrapArrow)의 소리 이름. 이름이 다르면 그 소리가 나지 않는다: 제작실 사운드 화면은 함정 프로필의 이름·소리 삭제를 막고, 원본 .asset은 FeedbackSetup.Validate가 본다.
+    internal const string PlateSound = "발판";
+    internal const string FireSound = "발사";
 
     private const string StateOn = "TrapOn";
     private const string StateOff = "TrapOff";
 
     private bool _isCooldown = false;
+    private EntitySoundSet _sounds; // 같은 오브젝트의 사운드 세트(소리는 제작실 > 사운드 > 오브젝트)
 
     private void Start()
     {
+        _sounds = GetComponent<EntitySoundSet>();
         if (firePoint == null)
         {
             firePoint = transform;
@@ -93,12 +88,7 @@ public class TrapArrow : MonoBehaviour
             plateAnimator.Play(StateOn, 0, 0f);
         }
 
-        // 압력판 작동 사운드 재생
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySFX(plateSound, plateVolume);
-
-        }
+        if (_sounds != null) _sounds.PlayNamed(PlateSound);
         // 밟은 후 설정된 지연 시간 대기
         yield return new WaitForSeconds(fireDelay);
 
@@ -134,9 +124,10 @@ public class TrapArrow : MonoBehaviour
         Vector2 aimWallPoint;
         if (room != null)
         {
-            // ★ 방의 실제 월드 중심 = transform.position + centerOffset (벽 타일맵 중심). centerOffset를 빼먹으면 벽선이 어긋난다.
-            Vector2 roomCenter = (Vector2)room.transform.position + room.centerOffset;
-            Vector2 size = (Vector2)room.roomSize;
+            // 겨냥 사각형은 방의 월드 범위(WorldCenter·WorldSize)다. roomSize는 타일맵 로컬 칸이라 월드의 2배여서, 문 틈으로 빠진 광선이
+            // 벽을 못 찾으면 방 밖 빈 공간에서 쐈다(X19-4).
+            Vector2 roomCenter = room.WorldCenter;
+            Vector2 size = room.WorldSize;
             float minX = roomCenter.x - size.x * 0.5f;
             float maxX = roomCenter.x + size.x * 0.5f;
             float minY = roomCenter.y - size.y * 0.5f;
@@ -162,7 +153,8 @@ public class TrapArrow : MonoBehaviour
         if (dir.sqrMagnitude < 0.0001f) dir = Vector2.right;
         dir.Normalize();
 
-        float maxDist = Vector2.Distance(trapPos, aimWallPoint) + wallRaycastPadding;
+        // 방이 있으면 겨냥점이 방 가장자리(벽 바깥 면)라 그 안에서 벽을 만난다. 여유를 더하면 문 틈으로 나간 광선이 방 밖의 벽을 잡는다.
+        float maxDist = Vector2.Distance(trapPos, aimWallPoint) + (room != null ? 0f : wallRaycastPadding);
         RaycastHit2D hit = Physics2D.Raycast(trapPos, dir, maxDist, Layers.WallMask);
         if (hit.collider != null)
         {
@@ -189,13 +181,9 @@ public class TrapArrow : MonoBehaviour
         {
             // 화살의 목적지는 발판(현재 함정의 위치)으로 조준하여 저격 발사
             Vector2 targetPos = (Vector2)transform.position;
-            projectile.Init(targetPos, damage, targetLayer, gameObject, arrowSpeed, arrowLifeTime, playLaunchSound: arrowFireSound == null);
-            // 화살 발사 사운드 재생
-            if (SoundManager.Instance != null)
-            {
-                SoundManager.Instance.PlaySFX(arrowFireSound, arrowFireVolume);
-            }
-
+            // 함정 발사음이 있으면(간격에 막혀도) 화살 자체 발사음은 끈다 — 한 발에 한 겹.
+            bool ownSound = _sounds != null && _sounds.PlayNamed(FireSound);
+            projectile.Init(targetPos, damage, targetLayer, gameObject, arrowSpeed, arrowLifeTime, playLaunchSound: !ownSound);
         }
         else
         {

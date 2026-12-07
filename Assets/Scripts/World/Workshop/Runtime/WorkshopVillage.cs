@@ -22,15 +22,17 @@ internal sealed class WorkshopVillage
 
     internal static WorkshopVillage Load()
     {
+        if(ProjectContentStore.Authoring)
+        {   // 연결이면 DATA 문서만 읽는다. 로컬 village.json은 Read가 NPC·조명을 모두 덮으므로 읽지 않는다(깨진·큰 파일이 연결 시험을 막지 않게).
+            var project=new WorkshopVillage();
+            project.projectBasis=ProjectVillageData.Snapshot();
+            ProjectVillageData.Read(project,project.projectBasis);
+            return project;
+        }
         if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 262144) throw new InvalidDataException("마을 파일이 너무 큽니다.");
         var doc = File.Exists(FilePath) ? JsonUtility.FromJson<WorkshopVillage>(File.ReadAllText(FilePath)) : new WorkshopVillage();
         if (doc == null) throw new InvalidDataException("마을 파일을 읽을 수 없습니다.");
         doc.Validate();
-        if(ProjectContentStore.Authoring)
-        {
-            doc.projectBasis=ProjectVillageData.Snapshot();
-            ProjectVillageData.Read(doc,doc.projectBasis);
-        }
         return doc;
     }
 
@@ -42,7 +44,7 @@ internal sealed class WorkshopVillage
             projectBasis=ProjectVillageData.Save(this,projectBasis ?? new Dictionary<string,string>());
             return;
         }
-        WorkshopFiles.WriteAtomic(FilePath,JsonUtility.ToJson(this,true));
+        ProjectContentStore.ReplaceFile(FilePath,JsonUtility.ToJson(this,true));
     }
 
     internal void Validate()

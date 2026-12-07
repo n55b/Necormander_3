@@ -108,8 +108,6 @@ public class StatusEffectPalette : ScriptableObject
     public Color missColor = Color.gray;
 
     [Header("기타")]
-    [Tooltip("아군(Army 레이어)이 피해를 입었을 때 데미지 타입과 무관하게 적용되는 색상")]
-    public Color allyHitColor = Color.red;
     [Tooltip("회복(힐)을 받았을 때 '+숫자' 형태로 표시되는 색상")]
     public Color healColor = Color.green;
 
@@ -131,6 +129,9 @@ public class StatusEffectPalette : ScriptableObject
 
     private static StatusEffectPalette _shared;
     private static bool _sharedResolved;
+    // 못 찾은 결과도 기억하므로 도메인 리로드를 끈 플레이 진입에서 다시 찾게 비운다.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetShared() { _shared = null; _sharedResolved = false; }
 
     /// <summary>
     /// 프리팹마다 배선하지 않고 코드에서 바로 집는 공용 팔레트. HitBoxColorConfigSO 와 같은 방식이다 —

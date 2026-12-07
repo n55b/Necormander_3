@@ -12,19 +12,13 @@ public class HomingMageAIPatternSO : BaseAIPatternSO
     [SerializeField] private float lifeTime = 5f;
     [SerializeField] private float launchOffset = 0.5f;
 
-    public override void Init(BaseEntity entity)
-    {
-        base.Init(entity);
-        spawnTelegraph = false; // 원거리 추적 파이어볼 마법사는 장판 생성 불필요
-    }
-
     protected override void UpdateTargeting(BaseEntity entity)
     {
-        // [최우선] 플레이어 탐색 (사거리 무한 설정을 전제로 항상 타겟팅)
-        GameObject player = GameObject.FindWithTag("Player");
+        // [최우선] 플레이어 (사거리 무한 설정을 전제로 항상 타겟팅). 매 프레임 태그 검색 대신 GameManager 가 쥔 플레이어를 읽는다.
+        Transform player = PlayerTarget();
         if (player != null)
         {
-            entity.Target = player.transform;
+            entity.Target = player;
         }
         else
         {

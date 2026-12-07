@@ -25,14 +25,13 @@ public static class DashWallSweep
         var rb = player.GetComponent<Rigidbody2D>();
         var body = player.GetComponent<Collider2D>();
         var health = player.Stat.Health;
-        var charges = typeof(MeleeDodgeController).GetField("_currentCharges", Any);
         var effect = typeof(MeleeDodgeController).GetField("dashEffectPrefab", Any);
         var step = typeof(MeleeDodgeController).GetMethod("FixedUpdate", Any);
         object savedEffect = effect.GetValue(dodge);
         string savedTag = player.tag;
         var savedMode = Physics2D.simulationMode;
         Vector2 savedPosition = rb.position;
-        bool savedInvincible = health.Invincible;
+        health.AddInvulnerable(typeof(DashWallSweep)); // 대시 종료는 대시 잠금만 푼다. 검사 동안 무적은 이 잠금이 유지한다.
         // 문 순간이동·방 입장 트리거는 Player 태그로 거른다. 대시 판정만 보도록 잠시 뗀다.
         player.tag = "Untagged";
         effect.SetValue(dodge, null);
@@ -102,8 +101,7 @@ public static class DashWallSweep
                             rb.linearVelocity = Vector2.zero;
                         }
                         Vector2 from = rb.position + offset;
-                        health.Invincible = true;
-                        charges.SetValue(dodge, dodge.MaxCharges);
+                        dodge.RefillCharges();
                         Vector2 planned = player.GetSafeDashPosition(rb.position, dir, 4.5f) + offset;
                         if (!dodge.TryDash(dir, -1f)) { failures.Add($"{room.name} {start} dir{i}: TryDash refused"); continue; }
                         for (int t = 0; t < 60 && dodge.IsDashing; t++)
@@ -111,7 +109,6 @@ public static class DashWallSweep
                             step.Invoke(dodge, null);
                             Physics2D.Simulate(Time.fixedDeltaTime);
                         }
-                        health.Invincible = true;
                         rb.linearVelocity = Vector2.zero;
                         Physics2D.Simulate(Time.fixedDeltaTime);
                         dashes++;
@@ -134,7 +131,7 @@ public static class DashWallSweep
             effect.SetValue(dodge, savedEffect);
             player.tag = savedTag;
             Restore(player, rb, savedPosition);
-            health.Invincible = savedInvincible;
+            health.RemoveInvulnerable(typeof(DashWallSweep));
         }
         return failures;
     }
@@ -166,14 +163,13 @@ public static class DashWallSweep
         var input = typeof(PlayerController).GetField("moveInput", Any);
         var tick = typeof(PlayerController).GetMethod("FixedUpdate", Any);
         var reset = typeof(PlayerController).GetMethod("ResetLocomotion", Any);
-        var charges = typeof(MeleeDodgeController).GetField("_currentCharges", Any);
         var dashTick = typeof(MeleeDodgeController).GetMethod("FixedUpdate", Any);
         var effect = typeof(MeleeDodgeController).GetField("dashEffectPrefab", Any);
         object savedEffect = effect.GetValue(dodge);
         string savedTag = player.tag;
         var savedMode = Physics2D.simulationMode;
         Vector2 savedPosition = rb.position;
-        bool savedInvincible = health.Invincible;
+        health.AddInvulnerable(typeof(DashWallSweep)); // 대시 종료는 대시 잠금만 푼다. 검사 동안 무적은 이 잠금이 유지한다.
         player.tag = "Untagged";
         effect.SetValue(dodge, null);
         Physics2D.simulationMode = SimulationMode2D.Script;
@@ -232,7 +228,6 @@ public static class DashWallSweep
                     foreach (var press in new[] { 0f, .35f })
                     {
                         walks++;
-                        health.Invincible = true;
                         Place(flush);
                         Vector2 move = (along + into * press).normalized;
                         input.SetValue(player, move);
@@ -290,8 +285,7 @@ public static class DashWallSweep
                         // 대시는 접촉 허용치보다 얇은 턱만 무시한다(그보다 깊은 턱은 걷기만 비켜 간다).
                         var ahead = Cast(flush, along, 1.5f, SkillCombatUtil.ContactTolerance);
                         if (ahead.collider != null || !map.HasGroundSupport(flush + along * 1.5f, size)) continue;
-                        health.Invincible = true;
-                        charges.SetValue(dodge, dodge.MaxCharges);
+                        dodge.RefillCharges();
                         if (!dodge.TryDash(along, -1f)) continue;
                         for (int t = 0; t < 60 && dodge.IsDashing; t++) { dashTick.Invoke(dodge, null); Physics2D.Simulate(dt); }
                         float went = Vector2.Dot(rb.position + offset - flush, along);
@@ -315,7 +309,7 @@ public static class DashWallSweep
             player.tag = savedTag;
             reset.Invoke(player, new object[] { Vector2.zero, true });
             Restore(player, rb, savedPosition);
-            health.Invincible = savedInvincible;
+            health.RemoveInvulnerable(typeof(DashWallSweep));
         }
         return failures;
     }

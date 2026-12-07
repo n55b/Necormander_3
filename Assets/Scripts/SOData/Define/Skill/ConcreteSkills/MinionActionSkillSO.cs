@@ -64,9 +64,9 @@ public class MinionActionSkillSO : MinionSkillSO
 
     private bool UsesZones => zoneCount > 1 && hitBoxSize.x > 0f && hitBoxSize.y > 0f;
 
-    // 타격 구간은 이제 damageState(태그) 나 hitEvent(Aseprite 셀 이벤트)가 정한다.
+    // 타격 구간은 skillAnim 클립의 OnHitEvent(+OnAttackEndEvent, Aseprite 셀 이벤트)가 정한다.
     // 예전엔 hitDuration(초) -> hitEndRatio(비율) 였는데, 둘 다 그림과 따로 노는 숫자라
-    // 애니를 다시 타이밍할 때마다 손으로 맞춰줘야 했다. SkillSO 의 damageState/hitEvent 참조.
+    // 애니를 다시 타이밍할 때마다 손으로 맞춰줘야 했다. MinionAnimSet.hitEvent·MinionSkillCaster.PlaySequenced 참조.
 
     public override bool Execute(Transform user, MinionDataSO data, List<Transform> validTargets)
     {
@@ -90,8 +90,7 @@ public class MinionActionSkillSO : MinionSkillSO
             foreach (var vt in validTargets)
             {
                 if (vt == null) continue;
-                var health = vt.GetComponentInChildren<CharacterHealth>();
-                if (health == null) health = vt.GetComponentInParent<CharacterHealth>();
+                var health = SkillCombatUtil.Find<CharacterHealth>(vt);
                 if (health != null && health.IsDead) continue;
 
                 float dist = Vector2.Distance(playerPos, vt.position);
@@ -159,13 +158,9 @@ public class MinionActionSkillSO : MinionSkillSO
         // 시전 시간 = skillAnim.duration. 애니메이션 전체가 여기 정확히 맞춰 스케일된다.
         float animDuration = animSet != null ? animSet.ResolvedDuration : 1f;
 
-        // 이펙트 오버레이(예: DashDoll 의 Skill_Attack_Effect)는 이제 PlaySequenced 가 effectState 로 직접
-        // 겹쳐 재생한다 — 타격 이벤트가 이펙트 클립에 박힌 경우 그쪽 애니메이터에 relay 를 붙여야 하기 때문.
-
         Debug.Log($"<color=cyan>[Minion Skill]</color> 미니언이 '{skillName}' 스킬을 사용했습니다! (대상: {closestTarget.name})");
 
-        // 언제 때릴지는 그림이 정한다 — damageState 태그가 재생되는 동안, 혹은 Aseprite 에 심어둔
-        // event:OnHitEvent 프레임에. 초로 박지 않으므로 시전 속도가 바뀌어도 알아서 따라온다.
+        // 언제 때릴지는 그림이 정한다 — Aseprite 에 심어둔 event:OnHitEvent 프레임에. 초로 박지 않으므로 시전 속도가 바뀌어도 알아서 따라온다.
         float eventWindow = animSet != null ? animSet.EventHitWindow : Mathf.Max(0.05f, animDuration * 0.15f);
 
         // 피해 정보 — 미니언은 자기 스탯이 없어 플레이어의 ATK 를 빌린다. 여기에 소환수 고유 배율을 곱한다.
@@ -218,39 +213,19 @@ public class MinionActionSkillSO : MinionSkillSO
             bool hasInvokedKeyword = false;
             System.Action<CharacterHealth> onHit = (health) =>
             {
-                var stat = health.GetComponent<CharacterStat>()
-                    ?? health.GetComponentInParent<CharacterStat>()
-                    ?? health.GetComponentInChildren<CharacterStat>();
-                if (stat == null) return;
+                if (health.Stat == null) return;
                 if (!hasInvokedKeyword)
                 {
                     hasInvokedKeyword = true;
                     Debug.Log($"<color=yellow>[MinionAction]</color> {actionType} 발동! (미니언 시전)");
                 }
-                ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, dirFromPlayer);
+                ApplyActionEffect(health, dirFromPlayer);
             };
 
             caster.PlaySequenced(
                 animSet, animDuration, eventWindow, hitCount, faceRight,
                 // 판정 열기. useContinuous=true 면 창 동안 hitCount 균등 틱, false(이벤트당)면 단발+펄스.
-                (window, useContinuous) =>
-                {
-                    if (box == null) return;
-
-                    float w = Mathf.Max(0.05f, window);
-                    if (useContinuous && hitCount > 1)
-                    {
-                        box.isContinuousDamage = true;
-                        box.damageTickRate = w / hitCount;
-                    }
-                    else
-                    {
-                        box.isContinuousDamage = false;
-                    }
-                    box.SetManualHitOnly(!useContinuous); // 이벤트당 모드면 펄스로만 타격(OnTriggerStay/sleep 비의존)
-                    if (col != null) col.enabled = true;
-                    box.Init(info, Layers.EnemyMask, w, 0f, true, onHit);
-                },
+                MinionSkillCaster.HitWindowOpener(box, col, info, hitCount, onHit),
                 onHitPulse: () => { if (box != null) box.PulseDamageOverlapping(); },
                 onAttackEnd: () => { if (col != null) col.enabled = false; });
         }
@@ -263,15 +238,11 @@ public class MinionActionSkillSO : MinionSkillSO
                 {
                     if (caster == null || closestTarget == null) return;
 
-                    var health = closestTarget.GetComponentInChildren<CharacterHealth>()
-                        ?? closestTarget.GetComponentInParent<CharacterHealth>();
+                    var health = SkillCombatUtil.Find<CharacterHealth>(closestTarget);
                     if (health == null || health.IsDead) return;
                     info.impactPulse++;
-                    health.GetDamage(info);
-                    var stat = health.GetComponent<CharacterStat>()
-                        ?? health.GetComponentInParent<CharacterStat>()
-                        ?? health.GetComponentInChildren<CharacterStat>();
-                    if (stat != null) ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, dirFromPlayer);
+                    health.TakeDamage(info);
+                    if (health.Stat != null) ApplyActionEffect(health, dirFromPlayer);
                 });
         }
 
@@ -308,11 +279,7 @@ public class MinionActionSkillSO : MinionSkillSO
             zones[i] = z;
         }
 
-        System.Action<CharacterHealth> onHit = (health) =>
-        {
-            if (caster == null) return;
-            ApplyActionEffect(SkillCombatUtil.ResolveEntityTransform(health), caster, pushDir);
-        };
+        System.Action<CharacterHealth> onHit = (health) => ApplyActionEffect(health, pushDir);
 
         bool opened = false;
         caster.PlaySequenced(
@@ -340,18 +307,17 @@ public class MinionActionSkillSO : MinionSkillSO
             });
     }
 
-    private void ApplyActionEffect(Transform targetTransform, MinionSkillCaster caster, Vector2 dirFromPlayer)
+    /// <summary>
+    /// 밀기·당기기는 밀리는 적이 코루틴을 돌린다. 시전체(MinionSkillCaster)는 판정창 직후 사라지므로
+    /// 거기서 돌리면 창 끝무렵에 맞은 적의 밀기가 중간에 끊겼다(B-133). 몸(BaseEntity)이 없으면 피격 컴포넌트가 돌린다.
+    /// </summary>
+    private void ApplyActionEffect(CharacterHealth health, Vector2 dirFromPlayer)
     {
-        switch (actionType)
-        {
-            case MinionActionType.DamageOnly:
-                break;
-            case MinionActionType.DamageAndPush:
-                caster.StartCoroutine(SkillCombatUtil.PushEnemy(targetTransform, dirFromPlayer, forceAmount, forceDuration));
-                break;
-            case MinionActionType.DamageAndPull:
-                caster.StartCoroutine(SkillCombatUtil.PushEnemy(targetTransform, -dirFromPlayer, forceAmount, forceDuration));
-                break;
-        }
+        if (actionType == MinionActionType.DamageOnly || health == null) return;
+        Vector2 dir = actionType == MinionActionType.DamageAndPull ? -dirFromPlayer : dirFromPlayer;
+        Transform target = SkillCombatUtil.ResolveEntityTransform(health);
+        MonoBehaviour runner = target.TryGetComponent(out BaseEntity entity) && entity.isActiveAndEnabled ? (MonoBehaviour)entity : health;
+        if (!runner.isActiveAndEnabled) return;
+        runner.StartCoroutine(SkillCombatUtil.PushEnemy(target, dir, forceAmount, forceDuration));
     }
 }
