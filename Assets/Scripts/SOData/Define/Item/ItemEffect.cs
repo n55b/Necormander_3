@@ -271,7 +271,7 @@ public class ItemStatusContagionEffect : ItemEffect
 // ── 상태이상 지속 시간(26/12/05) ─────────────────────────────────────────
 // 실행은 CharacterStatus.ApplyStatus 가 맡는다: 적에게 걸 때 지속 시간 x (1 + 주머니의 bonus 합).
 // 경직(평타의 짧은 경직)·약점 노출(취약이 터진 결과)·자초한 그로기(bypassLimits)는 늘지 않고, 기절은 0.5~2초 상한을 지킨다.
-[ItemEffectInfo("상태이상 지속 시간 증가", "적에게 거는 상태이상의 지속 시간을 늘린다. 보유 개수만큼 합산된다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않는다.", Group = ItemAuthoring.GroupAlways)]
+[ItemEffectInfo("상태이상 지속 시간 증가", "적에게 거는 상태이상의 지속 시간을 늘린다. 보유 개수만큼 합산된다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않는다.", Group = ItemAuthoring.GroupSpecial)]
 [System.Serializable]
 public class ItemStatusDurationEffect : ItemEffect
 {
