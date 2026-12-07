@@ -1,3 +1,4 @@
+# 원래 경로: Assets/Resources/Sprites/Old/Player_32px.png.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
 fileFormatVersion: 2
 guid: ef7d0f2fbfb414145bb32f496802796f
 TextureImporter:

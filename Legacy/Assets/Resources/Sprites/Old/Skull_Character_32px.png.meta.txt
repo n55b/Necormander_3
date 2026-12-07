@@ -1,25 +1,32 @@
+# 원래 경로: Assets/Resources/Sprites/Old/Skull_Character_32px.png.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
 fileFormatVersion: 2
-guid: 649d55853d8df72418da340ad4f9a3a9
+guid: 8450e1c4fa28627449d0984886382bb1
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -6280859515581506282
-    second: Player_Main_32px_0
+      213: 352544661332258231
+    second: Skull_Character_32px_0
   - first:
-      213: 9045580714803040591
-    second: Player_Main_32px_1
+      213: 2476420487332436637
+    second: Skull_Character_32px_1
   - first:
-      213: 1063380071756797660
-    second: Player_Main_32px_2
+      213: 2789067372206148179
+    second: Skull_Character_32px_2
   - first:
-      213: -5862273414748556786
-    second: Player_Main_32px_3
+      213: 3770968318985114929
+    second: Skull_Character_32px_3
   - first:
-      213: 5084889163742998049
-    second: Player_Main_32px_4
+      213: 5261452899586982839
+    second: Skull_Character_32px_4
   - first:
-      213: -2843048177596488008
-    second: Player_Main_32px_5
+      213: 1901745487537557777
+    second: Skull_Character_32px_5
+  - first:
+      213: 5465635376871961743
+    second: Skull_Character_32px_6
+  - first:
+      213: -3630449654345418448
+    second: Skull_Character_32px_7
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -115,12 +122,56 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Player_Main_32px_0
+      name: Skull_warrior
       rect:
         serializedVersion: 2
-        x: 33
-        y: 96
-        width: 31
+        x: 2
+        y: 95
+        width: 23
+        height: 31
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7bd6b2a608d74e400800000000000000
+      internalID: 352544661332258231
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Skull_Shieldbearer
+      rect:
+        serializedVersion: 2
+        x: 32
+        y: 95
+        width: 32
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d9a13f500530e5220800000000000000
+      internalID: 2476420487332436637
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Skull_Archer
+      rect:
+        serializedVersion: 2
+        x: 68
+        y: 95
+        width: 27
         height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
@@ -130,20 +181,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 61dd1a94c87e5d8a0800000000000000
-      internalID: -6280859515581506282
+      spriteID: 35acaf67ff1c4b620800000000000000
+      internalID: 2789067372206148179
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Main_32px_1
+      name: Skull_Magician
       rect:
         serializedVersion: 2
-        x: 65
-        y: 96
-        width: 31
-        height: 32
+        x: 99
+        y: 95
+        width: 28
+        height: 33
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -152,20 +203,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: f4195fc0cbb588d70800000000000000
-      internalID: 9045580714803040591
+      spriteID: 1351c58e4bb255430800000000000000
+      internalID: 3770968318985114929
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Main_32px_2
+      name: Skull_Spear
       rect:
         serializedVersion: 2
-        x: 97
-        y: 96
-        width: 31
-        height: 32
+        x: 2
+        y: 47
+        width: 26
+        height: 34
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -174,20 +225,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: cd61b4e8a82e1ce00800000000000000
-      internalID: 1063380071756797660
+      spriteID: 7b3c45a298f640940800000000000000
+      internalID: 5261452899586982839
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Main_32px_3
+      name: Skull_Bomber
       rect:
         serializedVersion: 2
-        x: 129
-        y: 96
-        width: 31
-        height: 32
+        x: 37
+        y: 47
+        width: 21
+        height: 34
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -196,20 +247,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: e0232b1936505aea0800000000000000
-      internalID: -5862273414748556786
+      spriteID: 111d0ede17b546a10800000000000000
+      internalID: 1901745487537557777
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Main_32px_4
+      name: Skull_Thief
       rect:
         serializedVersion: 2
-        x: 161
-        y: 96
-        width: 31
-        height: 32
+        x: 64
+        y: 47
+        width: 28
+        height: 30
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -218,20 +269,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 12e6227e0c7219640800000000000000
-      internalID: 5084889163742998049
+      spriteID: f84f246ca66d9db40800000000000000
+      internalID: 5465635376871961743
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Main_32px_5
+      name: Skull_Priest
       rect:
         serializedVersion: 2
-        x: 193
-        y: 96
-        width: 31
-        height: 32
+        x: 102
+        y: 47
+        width: 19
+        height: 30
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -240,140 +291,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 8b62a0fdeb67b88d0800000000000000
-      internalID: -2843048177596488008
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_6
-      rect:
-        serializedVersion: 2
-        x: 33
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: fe3414ad7af372345838432b26983c3e
-      internalID: 1037849631
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_7
-      rect:
-        serializedVersion: 2
-        x: 65
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 89a9358db6194ea439251b1f954aa69f
-      internalID: -1645101299
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_8
-      rect:
-        serializedVersion: 2
-        x: 97
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: dd70ef01ecc4dd3409c24ca4f97417c1
-      internalID: -1461516992
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_9
-      rect:
-        serializedVersion: 2
-        x: 129
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 6a9543e446162394880c6a1e5a7fad21
-      internalID: 1760519719
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_10
-      rect:
-        serializedVersion: 2
-        x: 161
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 9ef1953a8234bdb4296eb01f945aea48
-      internalID: 1223457542
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Player_Main_32px_11
-      rect:
-        serializedVersion: 2
-        x: 193
-        y: 64
-        width: 31
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 9bc1ca2e41c718c479022f4a078f3312
-      internalID: 1674018898
+      spriteID: 0393dc9364d0e9dc0800000000000000
+      internalID: -3630449654345418448
       vertices: []
       indices: 
       edges: []
@@ -382,7 +301,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: c8258560c996b9c45b3e40b29ad3abeb
+    spriteID: 98f14950722e664488a76c048983a93c
     internalID: 0
     vertices: []
     indices: 
@@ -392,18 +311,14 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Player_Main_32px_0: -6280859515581506282
-      Player_Main_32px_1: 9045580714803040591
-      Player_Main_32px_10: 1223457542
-      Player_Main_32px_11: 1674018898
-      Player_Main_32px_2: 1063380071756797660
-      Player_Main_32px_3: -5862273414748556786
-      Player_Main_32px_4: 5084889163742998049
-      Player_Main_32px_5: -2843048177596488008
-      Player_Main_32px_6: 1037849631
-      Player_Main_32px_7: -1645101299
-      Player_Main_32px_8: -1461516992
-      Player_Main_32px_9: 1760519719
+      Skull_Archer: 2789067372206148179
+      Skull_Bomber: 1901745487537557777
+      Skull_Magician: 3770968318985114929
+      Skull_Priest: -3630449654345418448
+      Skull_Shieldbearer: 2476420487332436637
+      Skull_Spear: 5261452899586982839
+      Skull_Thief: 5465635376871961743
+      Skull_warrior: 352544661332258231
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

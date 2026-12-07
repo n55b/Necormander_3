@@ -341,102 +341,6 @@
       "assetSha256": "351a529e4525ec9311bb645c606be1881cd8d42b8a114b84380fbe2530b27eaa"
     },
     {
-      "source": "LEGACY/Old/Character_Skeleton_2.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Character_Skeleton_2.png",
-      "kind": "png",
-      "width": 32,
-      "height": 32,
-      "frames": 1,
-      "ppu": 16.0,
-      "sprite": true,
-      "sourceSha256": "1f6478957ecaef1d717f6b6b2b0507d731d9cd8da74d25c0bb39ba7366d4d328",
-      "assetSha256": "fcacbb321678ad8f31e5445bb6f01298fc7c30e93aa61c3c716e50f07a42a45d"
-    },
-    {
-      "source": "LEGACY/Old/Player_32px.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Player_32px.png",
-      "kind": "png",
-      "width": 256,
-      "height": 128,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "596e8f05ef94f4444b0a88a9232f3d17ec77d37367168051aba25b0be55216d5",
-      "assetSha256": "1aa4a4a0e2272a9f14a1c3173dc3c85bb546e2f2981963f123db13ff5417cb33"
-    },
-    {
-      "source": "LEGACY/Old/Player_Hand_32px 1.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Player_Hand_32px 1.png",
-      "kind": "png",
-      "width": 192,
-      "height": 128,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "88545aa315f40c806082332438bd0e34609bae686e63a160789bf6fb9d81be81",
-      "assetSha256": "c74b1c9af88881519670117b6de894f243129fb80a015cd7b6dbf7672b0c1035"
-    },
-    {
-      "source": "LEGACY/Old/Player_Hand_32px.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Player_Hand_32px.png",
-      "kind": "png",
-      "width": 192,
-      "height": 128,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "b5cfd6d3eebb66b3fae3f49df820ca81d4cbb12ad49c4d291f04a28e3bf2537c",
-      "assetSha256": "dfc5550f177a6decc07dcc8bff4af7e2dea750bfbbbe9baa51d7149db808d1cb"
-    },
-    {
-      "source": "LEGACY/Old/Player_Main_32px.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Player_Main_32px.png",
-      "kind": "png",
-      "width": 256,
-      "height": 128,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "af7ad1fe4c995728d5f74a44422ea909d71d33815919e23884193c9d45864c0e",
-      "assetSha256": "d755e76bdf9dc3ac7b315b22be4826e6a03355555d1a6848be4dc96423e68fff"
-    },
-    {
-      "source": "LEGACY/Old/Skull_Character_32px.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Skull_Character_32px.png",
-      "kind": "png",
-      "width": 128,
-      "height": 128,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "42e40b7905e20d45148b3ff440c1664b71027c06ee63f6107f32a3a47e32d116",
-      "assetSha256": "b5938053d80a0ac3d8e7681b62ba343c64d6eb5ea2f0560417ae94088857d944"
-    },
-    {
-      "source": "LEGACY/Old/UIBase.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/UIBase.png",
-      "kind": "png",
-      "width": 640,
-      "height": 360,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "3420f79fad2359bfe479f5c7c61122a29933b000a0e6616b9320d13eafcaf817",
-      "assetSha256": "f918ff2ae969ba4dccec83621f113f1ee925d410121ccee3e1947ab6f2e137f0"
-    },
-    {
-      "source": "LEGACY/Old/heart_32px.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/heart_32px.png",
-      "kind": "png",
-      "width": 64,
-      "height": 32,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "800cc148fe1f1eea2a6e8d391dc0670de739b53c4be4d083f20fce5c7093d49c",
-      "assetSha256": "0064925c3e0f593bd57d1db15f7c1c11d5fd272dacc01f94002ecb2dabd17730"
-    },
-    {
       "source": "LEGACY/WoodWall_Classic.aseprite",
       "asset": "Assets/Resources/Sprites/Tile/Legacy/WoodWall_Classic.png",
       "kind": "png",
@@ -531,18 +435,6 @@
       "sprite": true,
       "sourceSha256": "c0f6a16f77dce0903c90a1c56e6329ce8bfc25bfd280315c1a2f9cad3bc260d6",
       "assetSha256": "c0f6a16f77dce0903c90a1c56e6329ce8bfc25bfd280315c1a2f9cad3bc260d6"
-    },
-    {
-      "source": "LEGACY/PLAYER/Player.aseprite",
-      "asset": "Assets/Resources/Sprites/Old/Player.png",
-      "kind": "png",
-      "width": 624,
-      "height": 336,
-      "frames": 1,
-      "ppu": 32.0,
-      "sprite": true,
-      "sourceSha256": "fe65a3c48d1d59a003497d9089ccdeed3cf0f4e9ca9e28a992c9106aedb12e50",
-      "assetSha256": "779320d151525aad90b943067646d1b0971069455e54f0167e37b1cf25adb602"
     },
     {
       "source": "PLAYER/Weapon_Viper.aseprite",

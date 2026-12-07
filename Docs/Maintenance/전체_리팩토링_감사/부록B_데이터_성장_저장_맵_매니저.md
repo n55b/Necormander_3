@@ -1372,6 +1372,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **근거**: [검증기 보정] 범위가 주장보다 넓다. graze·finalBlow·groundShadow·canopyWind 칸도 섞여 있다.
 - **고치는 법**: 테마 6단계를 적용한다.
 - **효과**: 데이터 이전 없이 묶음이 의미대로 나뉜다.
+- **처리(Phase 3 wave 5, 2026-12-07)**: 완료(X15-8b). Header를 '월드 분위기'(외곽 안개·안개·블룸·가림 안개 크기)·'전투 손맛'·'스침·마무리 연출'·'그림자·바람'으로 나누고 `enemyMotion`·`summonMotion`을 '표시 이동 단위'로 옮겼다. 칸 이름·기본값은 그대로라 DATA 키는 바뀌지 않는다.
 - **작업량**: S
 
 ### B-125 · low · confirmed — 적용 AI 패턴 에셋이 소환수 폴더에 있고 패턴 에셋에 은퇴한 필드 YAML이 남아 있다
@@ -1380,6 +1381,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **근거**: Warrior는 GameManager 프리팹과 Monster Doll Melee가, Ranged는 Monster Doll Range가 참조한다.
 - **고치는 법**: 테마 3·5단계를 적용한다.
 - **효과**: 폴더 구조가 실제 소유와 일치한다.
+- **처리(Phase 3 wave 5, 2026-12-07)**: 완료(X15-8c). 두 패턴을 같은 GUID로 `Assets/SOData/Enemy/Enemy AI Patterns`로 옮기고 빈 `SOData/Minion/MinionData` 폴더를 지웠다. 은퇴 필드 YAML은 X15-7 일괄 재직렬화(06ee8373)가 정리했다.
 - **작업량**: S
 
 ### B-126 · low · confirmed — LionMask 패턴 에셋에 같은 키(slowReduction·slowDuration)가 두 번 있다

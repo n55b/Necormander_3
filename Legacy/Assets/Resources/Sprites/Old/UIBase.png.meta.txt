@@ -1,3 +1,4 @@
+# 원래 경로: Assets/Resources/Sprites/Old/UIBase.png.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
 fileFormatVersion: 2
 guid: 32b10becff586d8489da5020f7f31601
 TextureImporter:

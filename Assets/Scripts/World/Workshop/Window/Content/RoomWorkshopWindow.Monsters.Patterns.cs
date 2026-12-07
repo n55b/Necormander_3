@@ -9,7 +9,7 @@ using UnityEngine.UI;
 using Entry = ProjectParameterBindings.Entry;
 
 // 몬스터 화면의 AI 탭·미리보기 [도식]·이 적 전용으로 복제와 패턴 보기(보기 [적 | 군집 | 패턴]의 셋째).
-// 패턴 문서는 BALANCE/ENEMY 또는 BALANCE/MINION/<패턴 GUID>, 새 콘텐츠는 CATALOG/VARIANTS/<id>다.
+// 패턴 문서는 BALANCE/ENEMY/<패턴 GUID>(패턴 에셋은 모두 SOData/Enemy 아래), 새 콘텐츠는 CATALOG/VARIANTS/<id>다.
 // AI 탭에서는 적 초안이 live라 패턴 초안을 live로 만들지 않는다. 값은 d.Value로 읽고, 저장하면 살아 있는 패턴에 들어간다(시험 F6은 미저장 초안을 미리 적용한다).
 // 패턴 보기는 고른 패턴 초안이 live다. 두 곳 모두 Ctrl+S·Ctrl+Z·[변경 취소]가 패턴 초안을 고친다(MonsterDraft). 패턴의 동작 코드(AIPatternSO 런타임)는 건드리지 않는다.
 // 패턴 삭제 표시는 패턴 선택기·패턴 보기 기본 목록에서만 뺀다(레지스트리 목록이 없어 게임 동작은 그대로).

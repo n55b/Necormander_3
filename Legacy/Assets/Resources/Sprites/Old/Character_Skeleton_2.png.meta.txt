@@ -1,13 +1,11 @@
+# 원래 경로: Assets/Resources/Sprites/Old/Character_Skeleton_2.png.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
 fileFormatVersion: 2
-guid: d44463ed963d5ec458d9079834f88f53
+guid: cc6f80bac0220774cafad2a97440ea2e
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 8675419441038303605
-    second: heart_32px_0
-  - first:
-      213: -1119212749504161427
-    second: heart_32px_1
+      213: 308894219229970522
+    second: Character_Skeleton_2_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -49,12 +47,12 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 2
+  spriteMode: 1
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 32
+  spritePixelsToUnits: 16
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -103,45 +101,23 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: heart_32px_0
+      name: Character_Skeleton_2_0
       rect:
         serializedVersion: 2
-        x: 0
-        y: 0
-        width: 32
-        height: 32
+        x: 6
+        y: 3
+        width: 23
+        height: 28
       alignment: 0
-      pivot: {x: 0.5, y: 0.5}
+      pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 5712b9c6408456870800000000000000
-      internalID: 8675419441038303605
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: heart_32px_1
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 0
-        width: 32
-        height: 32
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d6957b52fe1c770f0800000000000000
-      internalID: -1119212749504161427
+      spriteID: a50cf52e7a9694400800000000000000
+      internalID: 308894219229970522
       vertices: []
       indices: 
       edges: []
@@ -150,7 +126,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: b6aa486669f395d4197b2b70d7ecd87b
+    spriteID: 5e97eb03825dee720800000000000000
     internalID: 0
     vertices: []
     indices: 
@@ -160,8 +136,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      heart_32px_0: 8675419441038303605
-      heart_32px_1: -1119212749504161427
+      Character_Skeleton_2_0: 308894219229970522
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -1,37 +1,26 @@
+# 원래 경로: Assets/Resources/Sprites/Old/Player_Main_32px.png.meta (감사 Phase 3 X15-9b, 2026-12-07 퇴역)
 fileFormatVersion: 2
-guid: 030a9b6437365d949a9777ff280807da
+guid: 649d55853d8df72418da340ad4f9a3a9
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -1827369321840907881
-    second: Player_Hand_32px_0
+      213: -6280859515581506282
+    second: Player_Main_32px_0
   - first:
-      213: -9201907865109664727
-    second: Player_Hand_32px_1
+      213: 9045580714803040591
+    second: Player_Main_32px_1
   - first:
-      213: -2035630666799189480
-    second: Player_Hand_32px_2
+      213: 1063380071756797660
+    second: Player_Main_32px_2
   - first:
-      213: -3780213753577887867
-    second: Player_Hand_32px_3
+      213: -5862273414748556786
+    second: Player_Main_32px_3
   - first:
-      213: -1405876533327725249
-    second: Player_Hand_32px_4
+      213: 5084889163742998049
+    second: Player_Main_32px_4
   - first:
-      213: -5937617241289484168
-    second: Player_Hand_32px_5
-  - first:
-      213: -770103368049923045
-    second: Player_Hand_32px_6
-  - first:
-      213: 8373091380334829472
-    second: Player_Hand_32px_7
-  - first:
-      213: 6417781646357564265
-    second: Player_Hand_32px_8
-  - first:
-      213: -4805197384037469553
-    second: Player_Hand_32px_9
+      213: -2843048177596488008
+    second: Player_Main_32px_5
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -127,13 +116,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Player_Hand_32px_0
+      name: Player_Main_32px_0
       rect:
         serializedVersion: 2
-        x: 31
-        y: 100
-        width: 25
-        height: 25
+        x: 33
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -142,20 +131,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 799e93a9841e3a6e0800000000000000
-      internalID: -1827369321840907881
+      spriteID: 61dd1a94c87e5d8a0800000000000000
+      internalID: -6280859515581506282
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_1
+      name: Player_Main_32px_1
       rect:
         serializedVersion: 2
-        x: 63
-        y: 100
-        width: 25
-        height: 25
+        x: 65
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -164,20 +153,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 92ce34cec814c4080800000000000000
-      internalID: -9201907865109664727
+      spriteID: f4195fc0cbb588d70800000000000000
+      internalID: 9045580714803040591
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_2
+      name: Player_Main_32px_2
       rect:
         serializedVersion: 2
-        x: 96
-        y: 100
-        width: 25
-        height: 25
+        x: 97
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -186,20 +175,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 812fa8b91bcffb3e0800000000000000
-      internalID: -2035630666799189480
+      spriteID: cd61b4e8a82e1ce00800000000000000
+      internalID: 1063380071756797660
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_3
+      name: Player_Main_32px_3
       rect:
         serializedVersion: 2
-        x: 128
-        y: 100
-        width: 25
-        height: 25
+        x: 129
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -208,20 +197,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 587a1fa9e9bf98bc0800000000000000
-      internalID: -3780213753577887867
+      spriteID: e0232b1936505aea0800000000000000
+      internalID: -5862273414748556786
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_4
+      name: Player_Main_32px_4
       rect:
         serializedVersion: 2
-        x: 160
-        y: 100
-        width: 25
-        height: 25
+        x: 161
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -230,20 +219,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: f3d71f8ddb25d7ce0800000000000000
-      internalID: -1405876533327725249
+      spriteID: 12e6227e0c7219640800000000000000
+      internalID: 5084889163742998049
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_5
+      name: Player_Main_32px_5
       rect:
         serializedVersion: 2
-        x: 32
-        y: 68
-        width: 25
-        height: 25
+        x: 193
+        y: 96
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -252,96 +241,140 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 87894b0f398599da0800000000000000
-      internalID: -5937617241289484168
+      spriteID: 8b62a0fdeb67b88d0800000000000000
+      internalID: -2843048177596488008
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_6
+      name: Player_Main_32px_6
       rect:
         serializedVersion: 2
-        x: 64
-        y: 68
-        width: 25
-        height: 25
+        x: 33
+        y: 64
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b1c6d03211b0055f0800000000000000
-      internalID: -770103368049923045
+      spriteID: fe3414ad7af372345838432b26983c3e
+      internalID: 1037849631
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_7
+      name: Player_Main_32px_7
       rect:
         serializedVersion: 2
-        x: 96
-        y: 68
-        width: 25
-        height: 25
+        x: 65
+        y: 64
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 0af1eb47f32333470800000000000000
-      internalID: 8373091380334829472
+      spriteID: 89a9358db6194ea439251b1f954aa69f
+      internalID: -1645101299
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_8
+      name: Player_Main_32px_8
       rect:
         serializedVersion: 2
-        x: 128
-        y: 68
-        width: 25
-        height: 25
+        x: 97
+        y: 64
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 96b0a2d876a801950800000000000000
-      internalID: 6417781646357564265
+      spriteID: dd70ef01ecc4dd3409c24ca4f97417c1
+      internalID: -1461516992
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Player_Hand_32px_9
+      name: Player_Main_32px_9
       rect:
         serializedVersion: 2
-        x: 160
-        y: 68
-        width: 25
-        height: 25
+        x: 129
+        y: 64
+        width: 31
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: f827fc03072805db0800000000000000
-      internalID: -4805197384037469553
+      spriteID: 6a9543e446162394880c6a1e5a7fad21
+      internalID: 1760519719
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Player_Main_32px_10
+      rect:
+        serializedVersion: 2
+        x: 161
+        y: 64
+        width: 31
+        height: 32
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9ef1953a8234bdb4296eb01f945aea48
+      internalID: 1223457542
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Player_Main_32px_11
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 64
+        width: 31
+        height: 32
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9bc1ca2e41c718c479022f4a078f3312
+      internalID: 1674018898
       vertices: []
       indices: 
       edges: []
@@ -350,7 +383,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: a871c20b58e89f14c9438a338dd6d23d
+    spriteID: c8258560c996b9c45b3e40b29ad3abeb
     internalID: 0
     vertices: []
     indices: 
@@ -360,16 +393,18 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Player_Hand_32px_0: -1827369321840907881
-      Player_Hand_32px_1: -9201907865109664727
-      Player_Hand_32px_2: -2035630666799189480
-      Player_Hand_32px_3: -3780213753577887867
-      Player_Hand_32px_4: -1405876533327725249
-      Player_Hand_32px_5: -5937617241289484168
-      Player_Hand_32px_6: -770103368049923045
-      Player_Hand_32px_7: 8373091380334829472
-      Player_Hand_32px_8: 6417781646357564265
-      Player_Hand_32px_9: -4805197384037469553
+      Player_Main_32px_0: -6280859515581506282
+      Player_Main_32px_1: 9045580714803040591
+      Player_Main_32px_10: 1223457542
+      Player_Main_32px_11: 1674018898
+      Player_Main_32px_2: 1063380071756797660
+      Player_Main_32px_3: -5862273414748556786
+      Player_Main_32px_4: 5084889163742998049
+      Player_Main_32px_5: -2843048177596488008
+      Player_Main_32px_6: 1037849631
+      Player_Main_32px_7: -1645101299
+      Player_Main_32px_8: -1461516992
+      Player_Main_32px_9: 1760519719
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
