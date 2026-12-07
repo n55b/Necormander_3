@@ -65,7 +65,9 @@ public static class ItemAuthoring
     // 조건부 능력치의 능력치 칸: 시간제로 쓰지 않는 능력치가 먼저, 그다음 보정 방식.
     public static string TriggerStatReason(StatType stat, bool percent) => ItemTriggerBuffEffect.StatBlockReason(stat) ?? StatReason(stat, percent);
 
-    // 효과 추가 메뉴의 분류(26/12/06). 계기 효과는 메뉴에 '계기 효과' 하나로 나오고 행동은 카드에서 고른다.
+    // 효과 추가 메뉴의 분류(26/12/06, 26/12/07 수정). 계기 효과는 행동마다 한 칸씩 나온다(행동은 카드에서도 바꿀 수 있다).
+    // 상태이상 지속 시간 증가는 상시 효과지만 상태이상 효과끼리 모아 보이도록 '치명타·상태이상'에 둔다(26/12/07).
+    // 값은 배포판에도 컴파일되는 ItemEffectInfoAttribute에 있다(효과 클래스의 [ItemEffectInfo]가 읽는다).
     public const string GroupAlways = ItemEffectInfoAttribute.GroupAlways, GroupTrigger = ItemEffectInfoAttribute.GroupTrigger, GroupSpecial = ItemEffectInfoAttribute.GroupSpecial;
     public static readonly string[] Groups = { GroupAlways, GroupTrigger, GroupSpecial };
     public static string EffectGroup(Type type)

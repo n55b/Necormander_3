@@ -16,7 +16,7 @@ using static WorkshopStatusCheck;
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
-// 1~8은 목록·상세(5 효과 메뉴 분류·스크롤, 5b 상태이상 지속 시간 규칙, 5c 계기: 능력치 버프 타이머, 5d 계기 효과, 5e 시간 규칙·행동 바꾸기·칸 경고, 7b 커서 높이, 8b 시작 아이템 해제·재지정), 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 1~8은 목록·상세(5 효과 메뉴 분류·2열·설명 줄·스크롤·행동 칸, 5b 상태이상 지속 시간 규칙, 5c 계기: 능력치 버프 타이머, 5d 계기 효과, 5e 시간 규칙·행동 바꾸기·칸 경고, 7b 커서 높이, 8b 시작 아이템 해제·재지정), 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
 // 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 여섯이면 숨고(켜진 탭 이름표가 위치), 넘침은 화면 묶음의 VerifyText가 본다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
@@ -93,19 +93,36 @@ public static class WorkshopItemCheck
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;
         Click("효과 추가"); yield return Frames();
-        // 효과 메뉴(26/12/06 분류): 상시·계기 효과·치명타·상태이상 머리줄 아래에, 계기 효과가 아닌 모든 종류와 '계기 효과' 한 줄이 있다.
-        // 계기 효과의 행동(능력치 버프·피격 무효·투사체·보호막·회복)은 메뉴에 따로 나오지 않는다(카드의 [행동 ▼]).
-        // 상자는 종류 수와 상관없이 화면(360) 안이고, 안쪽 목록이 스크롤되어 맨 아래 종류까지 닿는다. 요약은 잘리지 않는다(VerifyText).
-        var menuKinds=ItemAuthoring.EffectTypes.Where(t=>!typeof(ItemProcEffect).IsAssignableFrom(t.type)).Select(t=>t.name).Append(RoomWorkshopWindow.TriggerMenuName).ToArray();
-        foreach(string kind in menuKinds.Concat(new[]{"능력치 보정","최대 대시 횟수 증가","상태이상 지속 시간 증가","치명타 초과분 변환","치명타 시 반응형 스택","반응형 상태이상 퍼뜨리기","터짐 치명타 허용","처치 시 상태이상 전이"}).Distinct())
+        // 효과 메뉴(26/12/07 2열 타일): 상시·계기 효과·치명타·상태이상 머리줄 아래에 모든 종류가 한 칸씩 있다. 계기 효과는 행동마다 한 칸("계기: "를 뗀 이름)이다.
+        // 칸은 두 열이고, 요약은 칸 대신 맨 아래 설명 줄("효과 설명")에 나와 마우스를 올리면 바뀐다.
+        // 상자는 종류 수와 상관없이 화면(360) 안이고, 안쪽 목록이 스크롤되어 맨 아래 종류까지 닿는다. 글자는 잘리지 않는다(VerifyText).
+        var actionKinds=RoomWorkshopWindow.ActionTypes(null);
+        string MenuName(Type type)=>actionKinds.FirstOrDefault(x=>x.type==type).name ?? ItemAuthoring.EffectTypes.FirstOrDefault(t=>t.type==type).name;
+        var menuKinds=ItemAuthoring.EffectTypes.Select(t=>MenuName(t.type)).ToArray();
+        foreach(string kind in menuKinds.Concat(new[]{"능력치 보정","최대 대시 횟수 증가","상태이상 지속 시간 증가","치명타 초과분 변환","치명타 시 반응형 스택","반응형 상태이상 퍼뜨리기","터짐 치명타 허용","처치 시 상태이상 전이",
+            "능력치 버프","피격 무효","투사체","보호막","회복"}).Distinct())
             Require(WorkshopStatusCheck.Find("효과 종류/"+kind)?.gameObject.activeInHierarchy==true,"the effect menu offers "+kind);
-        foreach(var action in ItemAuthoring.EffectTypes.Where(t=>typeof(ItemProcEffect).IsAssignableFrom(t.type)))
-            Require(WorkshopStatusCheck.Find("효과 종류/"+action.name)==null,"the effect menu does not list the trigger action "+action.name+" on its own");
+        Require(WorkshopStatusCheck.Find("효과 종류/계기 효과 추가")==null,"the old single trigger row is gone");
         foreach(string group in ItemAuthoring.Groups)
             Require(Texts().Any(t=>t.name=="효과 분류/"+group && t.text==group),"the effect menu has the group header "+group);
         var kinds=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("효과 종류/",StringComparison.Ordinal))
             .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).Select(b=>b.name.Substring("효과 종류/".Length)).ToArray();
-        Require(kinds.Length==menuKinds.Length,"the effect menu has one row per kind ("+kinds.Length+"/"+menuKinds.Length+")");
+        Require(kinds.Length==menuKinds.Length,"the effect menu has one tile per kind ("+kinds.Length+"/"+menuKinds.Length+")");
+        // 지금 있는 모든 아이템(에셋·새 콘텐츠)이 쓰는 효과 종류가 메뉴에 있다: 어느 아이템이든 메뉴로 다시 만들 수 있다.
+        var usedTypes=AssetDatabase.FindAssets("t:ItemSO").Select(g=>AssetDatabase.LoadAssetAtPath<ItemSO>(AssetDatabase.GUIDToAssetPath(g)))
+            .Concat(ProjectContentVariants.Entries.Select(v=>v.source).OfType<ItemSO>())
+            .Where(i=>i!=null && i.effects!=null).SelectMany(i=>i.effects).Where(x=>x!=null).Select(x=>x.GetType()).Distinct().ToArray();
+        foreach(var type in usedTypes)
+            Require(MenuName(type) is string used && kinds.Contains(used),"the effect menu can add "+type.Name+", which an existing item uses");
+        // 두 열: 칸의 x는 두 가지뿐이다(분류마다 왼쪽 열에서 시작).
+        var columns=kinds.Select(k=>Mathf.RoundToInt(((RectTransform)WorkshopStatusCheck.Find("효과 종류/"+k).transform).anchoredPosition.x)).Distinct().ToArray();
+        Require(columns.Length==2,"the effect menu lays its kinds out in two columns ("+string.Join(",",columns)+")");
+        // 설명 줄: 처음에는 안내 문구, 칸에 마우스를 올리면 그 종류의 한 줄 요약
+        var helpLine=Texts().Single(t=>t.name=="효과 설명");
+        Require(helpLine.text==RoomWorkshopWindow.EffectHelpIdle,"the effect menu help line starts with the hint ("+helpLine.text+")");
+        WorkshopStatusCheck.Find("효과 종류/피격 무효").GetComponent<WorkshopHover>().enter(); yield return Frames();
+        string blockBrief=ItemAuthoring.Brief(ItemAuthoring.EffectTypes.First(t=>t.type==typeof(ItemHitBlockEffect)).help);
+        Require(helpLine.text==blockBrief,"hovering a kind shows its summary on the help line ("+helpLine.text+")");
         var kindBox=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Single(t=>t.name=="효과 종류" && t.gameObject.activeInHierarchy);
         Require(kindBox.anchoredPosition.y<=0 && -kindBox.anchoredPosition.y+kindBox.rect.height<=360,"the effect menu fits the 360px frame ("+(-kindBox.anchoredPosition.y)+"+"+kindBox.rect.height+")");
         var menuScroll=kindBox.GetComponentInChildren<ScrollRect>();
@@ -116,7 +133,20 @@ public static class WorkshopItemCheck
         menuScroll.verticalNormalizedPosition=1f; yield return Frames();
         Require(InsideView((RectTransform)WorkshopStatusCheck.Find("효과 종류/"+kinds.First()).transform,menuScroll.viewport),"scrolling back shows the first kind");
         WorkshopStatusCheck.VerifyText("effect menu");
-        Click("효과 종류/"+RoomWorkshopWindow.TriggerMenuName); yield return Frames();   // 첫 행동(능력치 버프)으로 들어간다
+        capture?.Invoke("5-menu");
+        // 행동 칸을 하나씩 누르면 그 행동의 카드가 바로 생긴다([행동 ▼] 줄 포함). 하나 볼 때마다 변경 취소로 되돌리고 메뉴를 다시 연다.
+        foreach(var action in actionKinds)
+        {
+            Click("효과 종류/"+action.name); yield return Frames();
+            var tileEffect=cloth.effects.LastOrDefault();
+            Require(cloth.effects.Count==before+1 && tileEffect?.GetType()==action.type &&
+                Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Any(t=>t.name=="행동/"+tileEffect.id && t.gameObject.activeInHierarchy),
+                "the \""+action.name+"\" tile adds a "+action.type.Name+" card with an action row ("+tileEffect?.GetType().Name+")");
+            Click("변경 취소"); yield return Frames();
+            Require(cloth.effects.Count==before && !Draft(cloth).Dirty,"discarding drops the "+action.name+" card");
+            Click("효과 추가"); yield return Frames();
+        }
+        Click("효과 종류/능력치 버프"); yield return Frames();   // 아래 순서·삭제 검사는 능력치 버프 카드로 한다
         var added=Draft(cloth).files.Where(p=>p.Key.StartsWith("LISTS/effects/",StringComparison.Ordinal) && p.Value.Contains("\"type\"")).ToArray();
         Require(added.Length==1 && Draft(cloth).files.Keys.Count(k=>k.StartsWith("LISTS/",StringComparison.Ordinal))==1,"adding an effect writes one LISTS draft file");
         string id=added[0].Key.Substring("LISTS/effects/".Length).Replace(".json","");
@@ -214,7 +244,7 @@ public static class WorkshopItemCheck
         yield return Select(Id(cloth));
         int clothCount=cloth.effects.Count;
         Click("효과 추가"); yield return Frames();
-        Click("효과 종류/"+RoomWorkshopWindow.TriggerMenuName); yield return Frames();
+        Click("효과 종류/능력치 버프"); yield return Frames();
         var proc=cloth.effects.Last();
         string procId=proc.id, procPath=ItemAuthoring.EffectPath(proc);
         Require(cloth.effects.Count==clothCount+1 && proc is ItemTriggerBuffEffect && Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Any(t=>t.name=="행동/"+procId && t.gameObject.activeInHierarchy),"the trigger row adds a stat buff card with an action row ("+cloth.effects.Count+"/"+(clothCount+1)+" "+proc?.GetType().Name+")");
