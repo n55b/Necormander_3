@@ -207,7 +207,13 @@ public static class WorkshopMinionCheck
         // 9. 자동 공격 탭: 피해 배율 + 한 칸 = +0.1, 요약 본문의 1타 줄이 초안을 따른다, Ctrl+Z 두 번
         Click("소환수 탭/자동 공격"); yield return Frames();
         float multiplier=fighter.finisher.damageMultiplier;
-        Press(Child<Button>("finisher/damageMultiplier","+")); yield return Frames();
+        // 측정(Phase 4 X27W-0·X27W-3): 소환수 상세의 스테퍼 쓰기 1회 ms와 칸 트리 재구성(Traversals) 증가분(refresher·요약이 Raw로 칸 트리를 다시 만든다).
+        int traversals=ProjectParameters.Traversals;
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        Press(Child<Button>("finisher/damageMultiplier","+"));
+        clock.Stop();
+        WorkshopSelfCheck.Info("[Workshop minions] live write on the minion detail (finisher/damageMultiplier +) took "+clock.ElapsedMilliseconds+" ms, traversals +"+(ProjectParameters.Traversals-traversals));
+        yield return Frames();
         Require(Mathf.Abs(fighter.finisher.damageMultiplier-(multiplier+.1f))<1e-4f,"+ steps the auto attack multiplier by 0.1 ("+multiplier+"→"+fighter.finisher.damageMultiplier+")");
         Require(Text("요약 본문").Contains("1타 = 공격력 × "+WorkshopUI.Shown(multiplier+.1)),"the summary follows the draft: "+Text("요약 본문"));
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);

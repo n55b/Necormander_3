@@ -33,7 +33,8 @@ public static class PresentationRegressionCheck
             if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running, false)) return;
             ArtDirection = SessionState.GetBool(ArtDirectionPlayModeCheck.Request, false);
             checks = Verify();
-            deadline = EditorApplication.timeSinceStartup + (ArtDirection ? 300 : 120);
+            // +20초: Phase 4 웨이브 0의 연기 측정(마을·던전 각 6초+정리)과 방별 미니맵 갱신 측정.
+            deadline = EditorApplication.timeSinceStartup + (ArtDirection ? 300 : 120) + 20;
             EditorApplication.update += Tick;
         };
     }
@@ -287,6 +288,13 @@ public static class PresentationRegressionCheck
             }
             if (scene == "BattleScene")
             {
+                // Phase 4 웨이브 0 기준선(기록만): 전투 전환 전이라 HUD가 모든 방을 그리는 개요 상태에서 잰다(문 이동과 같은 상태).
+                while (MapGenerator.Instance != null && !MapGenerator.Instance.IsMapGenerationCompleted) yield return null;
+                var refresh = MeasureMiniMapRefresh();
+                while (refresh.MoveNext()) yield return refresh.Current;
+                var battleDust = MeasureMovementDust(scene);
+                try { while (battleDust.MoveNext()) yield return battleDust.Current; }
+                finally { (battleDust as IDisposable)?.Dispose(); }
                 GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Battle);
                 for (int i = 0; i < 4; i++) yield return null;
                 var terrain = Object.FindFirstObjectByType<MiniMapTerrainGraphic>();
@@ -481,6 +489,11 @@ public static class PresentationRegressionCheck
                     try { while (effects.MoveNext()) yield return effects.Current; }
                     finally { (effects as IDisposable)?.Dispose(); }
                 }
+                // 연기 측정은 PlayerControl 바로 뒤가 아니라 카메라 충격 검사 뒤에 둔다: 그 둘 사이에는 허수아비 실타격 기록을 읽는
+                // 순서 계약이 있고(위 주석), 6초 걷기·대시가 그 기록을 바꿀 수 있다.
+                var villageDust = MeasureMovementDust(scene);
+                try { while (villageDust.MoveNext()) yield return villageDust.Current; }
+                finally { (villageDust as IDisposable)?.Dispose(); }
                 var dodge = VerifyProjectileDodge(GameManager.Instance.PLAYERCONTROLLER);
                 while (dodge.MoveNext()) yield return dodge.Current;
                 var choices = VerifyCompanionChoices(camera);
@@ -1136,6 +1149,167 @@ public static class PresentationRegressionCheck
             }
         }
         finally { Time.captureDeltaTime = originalStep; Object.Destroy(warning.gameObject); }
+    }
+
+    // Phase 4 웨이브 0(X27-U0e): 걷기·대시 연기(AutoDestroyEffect: Walk_Smog_Effect·DashSmogEffect)의 생성 기준선.
+    // 웨이브 0은 기록만 하고, 연기를 풀링한 웨이브 1 레인이 이 줄을 Require로 바꾼다. 기기 부하와 무관한 개수만 센다.
+    // S = 새로 켜진 연기(처음 본 활성 인스턴스, 또는 꺼져 있다 다시 켜진 인스턴스 = 풀 재사용), I = 관찰한 서로 다른 인스턴스(시작 시 남아 있던 것 포함),
+    // N = 'Instantiate' 프로파일러 마커 호출 수(연기 외 생성도 포함), B = 발걸음 색 조회 100회의 GC.Alloc 샘플 수(footstepColorAllocs).
+    private static IEnumerator MeasureMovementDust(string scene)
+    {
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        Vector2 origin = player.transform.position;
+        var active = new System.Collections.Generic.Dictionary<int, bool>();
+        int spawns = 0;
+        void Scan(bool count)
+        {
+            foreach (var dust in Object.FindObjectsByType<AutoDestroyEffect>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                bool on = dust.gameObject.activeInHierarchy;
+                bool known = active.TryGetValue(dust.GetInstanceID(), out bool wasOn);
+                if (count && on && (!known || !wasOn)) spawns++;
+                active[dust.GetInstanceID()] = on;
+            }
+        }
+        var handles = new System.Collections.Generic.List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+        Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(handles);
+        var marker = handles.FirstOrDefault(h => Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name == "Instantiate");
+        // 링 버퍼: 검사 틱(EditorApplication.update) 사이에 프레임이 여러 개 지나가도 그 프레임들의 호출 수를 모두 더한다.
+        var recorder = marker.Valid ? new Unity.Profiling.ProfilerRecorder(marker, 256) : default;
+        long instantiates = 0;
+        int lastFrame = Time.frameCount;
+        void Sample()
+        {
+            if (!recorder.Valid) return;
+            int frames = Mathf.Min(Time.frameCount - lastFrame, recorder.Count);
+            for (int i = recorder.Count - frames; i < recorder.Count; i++) instantiates += recorder.GetSample(i).Count;
+            lastFrame = Time.frameCount;
+        }
+        float travel = 0;
+        var map = MapGenerator.Instance;
+        var room = map != null ? map.CurrentRoom : null;
+        bool leftRoom = false;
+        float step = Time.captureDeltaTime;
+        try
+        {
+            if (recorder.Valid && !recorder.IsRunning) recorder.Start();
+            Scan(false);
+            using var pad = new PlayerControlPlayModeCheck.VirtualInput(player);
+            // 게임 시간을 1/60초로 고정하고 프레임 번호로 창(360프레임)과 대시 시점을 정한다: 실시간으로 재면 편집기 부하·deltaTime 상한에 따라 생성 수가 달라진다.
+            Time.captureDeltaTime = 1f / 60;
+            int first = Time.frameCount, taps = 0;
+            Vector2 last = player.transform.position;
+            for (int f = 0; f < 360; f = Time.frameCount - first)
+            {
+                // 1초마다 D+S ↔ A+W를 번갈아 대각선으로 움직인다. 스폰 방(Room_Spawn)의 문은 네 변의 가운데에 있어,
+                // 대각선 왕복은 문 통로를 지나지 않고 옆 방으로 순간이동(문 연출·전투 시작)하지 않는다. 벽에 닿으면 모서리로 미끄러진다.
+                bool forth = f / 60 % 2 == 0;
+                var x = forth ? UnityEngine.InputSystem.Key.D : UnityEngine.InputSystem.Key.A;
+                var y = forth ? UnityEngine.InputSystem.Key.S : UnityEngine.InputSystem.Key.W;
+                // LeftShift 4번(90프레임부터 36프레임 간격): 한 틱 누르고 다음 틱에 뗀다. 배치 에디터가 가상 키보드를 초기화할 수 있어 매 틱 상태를 다시 넣는다.
+                bool tap = taps < 4 && f >= 90 + 36 * taps;
+                if (tap) { pad.Keys(x, y, UnityEngine.InputSystem.Key.LeftShift); taps++; }
+                else pad.Keys(x, y);
+                yield return null;
+                Scan(true);
+                Sample();
+                travel += Vector2.Distance(last, player.transform.position);
+                last = player.transform.position;
+            }
+            pad.Keys();
+            for (float end = Time.realtimeSinceStartup + 2f; player.IsDashing && Time.realtimeSinceStartup < end;) yield return null;
+        }
+        finally
+        {
+            Time.captureDeltaTime = step;
+            if (recorder.Valid) recorder.Dispose();
+            // TeleportTo는 몸만 되돌린다. 문을 지나 방이 바뀌었으면 문 연출·전투 상태가 남으므로 기준선을 무효로 적는다.
+            leftRoom = map != null && map.CurrentRoom != room;
+            player.TeleportTo(origin);
+        }
+        string allocs = "n/a";
+        if (scene == "BattleScene" && map != null)
+        {
+            // 에디터(Mono)의 GC.GetAllocatedBytesForCurrentThread는 8 KiB 확인 할당도 세지 못했다(웨이브 0 첫 실행 'unverified').
+            // 그래서 바이트 대신 GC.Alloc 샘플 수(PlaytestRegressionCheck.GcAllocs)를 세고, 확인 할당을 못 세면 0을 '할당 없음'으로 읽지 않는다.
+            if (PlaytestRegressionCheck.GcAllocs(() => GC.KeepAlive(new byte[64])) <= 0) allocs = "unverified";
+            else
+            {
+                Vector3 at = player.transform.position;
+                map.FootstepColor(at); // 첫 호출의 캐시·JIT 할당은 뺀다.
+                allocs = PlaytestRegressionCheck.GcAllocs(() => { for (int i = 0; i < 100; i++) map.FootstepColor(at); }).ToString();
+            }
+        }
+        Debug.Log($"[Performance] movement dust {scene}: spawns={spawns} instances={active.Count} " +
+            $"instantiate={(marker.Valid ? instantiates.ToString() : "missing")} footstepColorAllocs={allocs} travel={travel:0.0}" +
+            (leftRoom ? " invalid: left room" : ""));
+    }
+
+    // Phase 4 웨이브 0(X27-U8/X24-6 관문): 모든 방을 방문한 시드 907 층에서 방마다 미니맵을 다시 그리는 비용.
+    // 문 이동과 같은 경로(MapGenerator.UpdateMiniMapCameraFocus = SetCurrentRoom + RefreshMap)를 밟되, 에디터 Debug.Log 비용이
+    // 섞이지 않게 RefreshMap만 잰다. 생성·제거 수는 활성 하위 오브젝트 집합의 차이라 부하와 무관하다(Destroy는 프레임 끝이라 개수로는 못 센다).
+    private static IEnumerator MeasureMiniMapRefresh()
+    {
+        var map = MapGenerator.Instance;
+        var minimap = UIBasedMiniMap.Instance;
+        if (map == null || minimap == null)
+        {
+            Debug.Log("[Performance] minimap refresh: skipped (MapGenerator 또는 UIBasedMiniMap 없음)");
+            yield break;
+        }
+        var settings = new SerializedObject(minimap);
+        var containers = new[] { "hudMapContainer", "fullMapContainer" }
+            .Select(name => settings.FindProperty(name).objectReferenceValue as RectTransform).Where(c => c != null).ToArray();
+        System.Collections.Generic.HashSet<int> Live() => new(containers
+            .SelectMany(c => c.GetComponentsInChildren<Transform>(false).Where(t => t != c)).Select(t => t.gameObject.GetInstanceID()));
+        var current = map.CurrentRoom;
+        var rooms = map.AllRooms.Where(r => r != null).ToList();
+        // 방문 표시는 UIBasedMiniMap에 공개 경로가 없어 RoomInstance의 공개 칸을 쓰고, 끝나면 되돌린다.
+        var visited = rooms.ToDictionary(r => r, r => r.hasBeenVisited);
+        // SetCurrentRoom은 들어가 본 적 없는 방에도 AmbientBirdFlock을 붙인다(Visit). 검사 뒤 월드가 검사 없는 실행과 같도록 새로 붙은 무리는 지운다.
+        var hadFlock = rooms.Where(r => r.TryGetComponent<AmbientBirdFlock>(out _)).ToHashSet();
+        var ms = new System.Collections.Generic.List<double>();
+        int created = 0, destroyed = 0;
+        try
+        {
+            foreach (var room in rooms) room.hasBeenVisited = true;
+            // 버리는 한 번: 모든 방을 처음 그리는 JIT·캐시 비용이 첫 방의 시간(최댓값 = 관문 수치)에 섞이지 않게 한다.
+            minimap.RefreshMap();
+            yield return null;
+            foreach (var room in rooms)
+            {
+                map.SetCurrentRoom(room);
+                var before = Live();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                minimap.RefreshMap();
+                watch.Stop();
+                ms.Add(watch.Elapsed.TotalMilliseconds);
+                var after = Live();
+                created += after.Count(id => !before.Contains(id));
+                destroyed += before.Count(id => !after.Contains(id));
+                yield return null; // 지운 방 UI가 실제로 사라진 뒤 다음 방을 잰다.
+            }
+        }
+        finally
+        {
+            foreach (var pair in visited) if (pair.Key != null) pair.Key.hasBeenVisited = pair.Value;
+            if (current != null) map.UpdateMiniMapCameraFocus(current);
+            foreach (var room in rooms)
+            {
+                if (room == null || hadFlock.Contains(room) || !room.TryGetComponent<AmbientBirdFlock>(out var flock)) continue;
+                Object.Destroy(flock);
+                // 무리 그림은 방의 자식으로 따로 만든다(AmbientBirdFlock의 group 이름).
+                var birds = room.transform.Find("Dusk finch flock");
+                if (birds != null) Object.Destroy(birds.gameObject);
+            }
+        }
+        if (ms.Count == 0) { Debug.Log("[Performance] minimap refresh: rooms=0"); yield break; }
+        ms.Sort();
+        bool battle = GameManager.Instance.PLAYERCONTROLLER.GetPlayerState() == PlayerStates.Battle;
+        // 관문은 p90으로 판단한다: 최댓값은 편집기 GC 한 번에도 튄다.
+        Debug.Log($"[Performance] minimap refresh: rooms={ms.Count} median={ms[ms.Count / 2]:0.00}ms " +
+            $"p90={ms[Mathf.Min(ms.Count - 1, (int)(ms.Count * .9f))]:0.00}ms max={ms[^1]:0.00}ms " +
+            $"created={(float)created / ms.Count:0.0} destroyed={(float)destroyed / ms.Count:0.0} per refresh (hud={(battle ? "battle" : "overview")})");
     }
 
     private static void SetBattleSeed(Scene scene, LoadSceneMode mode)

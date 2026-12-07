@@ -504,9 +504,62 @@ public static class PlaytestRegressionCheck
         rb.position = new Vector2(2.5f, .15f); Physics2D.SyncTransforms(); player.SetDashLayer(false);
         Require(rb.position.x < 1 && SkillCombatUtil.IsSafeBoxLanding(rb.position + body.offset, size), "물 위에서 강제 중단돼도 안전 지점 복귀");
         Physics2D.simulationMode = SimulationMode2D.FixedUpdate;
+        LogDashAllocations(start, size, player);
         playerHost.SetActive(false); bank.SetActive(false);
         MapGenerator.Instance = null; Object.Destroy(playerHost); Object.Destroy(bank); Object.Destroy(grid); Object.Destroy(host);
     }
+    /// <summary>
+    /// 호출 하나가 이 스레드에서 만든 GC.Alloc 샘플 수. Unity Test Framework의 AllocatingGCMemoryConstraint와 같은 순서다
+    /// (끄고 → 현재 스레드로 거르고 → 켜고 → 실행 → 끄고 → 모든 스레드로 되돌림). 바이트가 아니라 할당 횟수라 기기 부하와 무관하다.
+    /// </summary>
+    internal static int GcAllocs(Action act)
+    {
+        var recorder = UnityEngine.Profiling.Recorder.Get("GC.Alloc");
+        recorder.enabled = false;
+        recorder.FilterToCurrentThread();
+        recorder.enabled = true;
+        try { act(); }
+        finally
+        {
+            recorder.enabled = false;
+            recorder.CollectFromAllThreads();
+        }
+        return recorder.sampleBlockCount;
+    }
+
+    // Phase 4 웨이브 0(X27A-0e): 대시 착지·상호작용 탐색·이벤트 버프 순회의 호출당 할당 기준선. 웨이브 0은 기록만 하고,
+    // 할당을 없앤 웨이브 1 레인이 여기 Require(== 0)를 건다. 측정은 CheckDash가 만든 지도·몸을 그대로 쓴다(지우기 전).
+    private static void LogDashAllocations(Vector2 start, Vector2 size, PlayerController player)
+    {
+        // 기록기가 0을 돌려주면 '0 할당'과 구분할 수 없으므로 일부러 할당하는 호출로 먼저 확인한다.
+        if (GcAllocs(() => GC.KeepAlive(new byte[64])) <= 0)
+        {
+            Debug.Log("[Performance] gc-alloc GcAllocs unavailable: GC.Alloc 기록기가 확인 할당을 세지 못해 측정을 건너뜀 " +
+                "(대안: com.unity.test-framework의 UnityEngine.TestTools.Constraints.Is.Not.AllocatingGCMemory)");
+            return;
+        }
+        // 리플렉션 Invoke는 인자 배열을 만들어 그 자체가 할당이다. 델리게이트로 한 번 묶어 측정 밖으로 뺀다.
+        var interact = (Action)Delegate.CreateDelegate(typeof(Action), player,
+            VerifyKit.Method(typeof(PlayerController), "CheckForInteractable"));
+        var landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size); // 앞 단언의 '좁은 물 건너편' 착지점
+        var probes = new List<(string name, Action act)>
+        {
+            ("GetSafeBoxDestination", () => SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size)),
+            ("IsSafeBoxLanding", () => SkillCombatUtil.IsSafeBoxLanding(landing, size)),
+            ("ClampToWall", () => SkillCombatUtil.ClampToWall(start, Vector2.right, 4.5f)),
+            ("CheckForInteractable", interact),
+        };
+        var equipment = EquipmentInventoryManager.Instance;
+        if (equipment != null)
+            probes.Add(("ActiveEventBuffs", () => { foreach (var buff in equipment.ActiveEventBuffs) GC.KeepAlive(buff.passive); }));
+        else Debug.Log("[Performance] gc-alloc ActiveEventBuffs=skipped (EquipmentInventoryManager 없음)");
+        foreach (var (name, act) in probes)
+        {
+            act(); // 첫 호출의 JIT·정적 초기화 할당은 빼고 두 번째 호출을 센다.
+            Debug.Log($"[Performance] gc-alloc {name}={GcAllocs(act)}");
+        }
+    }
+
     /// <summary>폭탄 항아리: 적 근접 판정·적 화살·돌진·보스 범위 공격에도 터지고, 플레이어 대시는 통과하며 걷기는 막는다.</summary>
     private static IEnumerator CheckBombPots()
     {

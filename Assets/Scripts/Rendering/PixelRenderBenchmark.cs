@@ -36,10 +36,18 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
         public long startQpc,endQpc;
         public int frames,particleRequests,emitted,dropped,raycasts,areaDrops;
         public long allocatedBytes95=-1, allocatedBytesMax=-1;
+        // 0이 대부분인 프레임 할당은 p95에 숨는다(발소리 한 번이 20프레임마다). 합계와 GC 횟수가 할당의 주 계수다.
+        public long allocatedBytes50=-1, allocatedBytesTotal=-1;
+        // Measure를 거치지 않은 행(층 이동·전환 흐름)은 -1 = 재지 않음. 0이면 '수거 없음'으로 읽힌다.
+        public int gcCollections=-1;
         public string allocationScope;
-        public float p50,p95,p99,worst,firstFrame,medianGPU=-1,gpu95=-1,cpu95=-1;
+        public float p50,p95,p99,worst,firstFrame,medianGPU=-1,gpu95=-1,cpu95=-1,cpu50=-1;
+        // Render 카운터 중앙값. 같은 시드·카메라면 결정적이라 기계 부하와 무관하다. 카운터가 없는 판이면 -1.
+        public float setPass50=-1, drawCalls50=-1, batches50=-1;
         public int gpuSamples, above16ms, above33ms, visibleAbove33ms, coveredAbove33ms;
         public float worstVisible, worstCovered;
+        // 개발 판에서만: '마커=프레임 평균 ms/구간 총 호출 수; …'.
+        public string markers;
     }
     [Serializable] private class Report
     {
@@ -176,10 +184,20 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 if (atmosphere != null) atmosphere.enabled = false;
                 yield return Measure("effects-disabled",seconds,combat);
                 catalog.enabled=enabledBefore;
-                yield return Measure("atmosphere-off",Mathf.Min(seconds,10),combat);
-                camera.mistStrength=mist;camera.bloomStrength=glow;
-                if (atmosphere != null) atmosphere.enabled = atmosphereWasEnabled;
-                yield return Measure("atmosphere-on",Mathf.Min(seconds,10),combat);
+                // 끔/켬을 두 번 엇갈려 재서 한 실행 안의 배경 부하 변화를 상쇄한다(분위기 패스 비용 = on - off).
+                for(int round=1;round<=2;round++)
+                {
+                    camera.mistStrength=0;camera.bloomStrength=0;
+                    if (atmosphere != null) atmosphere.enabled = false;
+                    yield return Measure("atmosphere-off-"+round,Mathf.Min(seconds,10),combat);
+                    camera.mistStrength=mist;camera.bloomStrength=glow;
+                    if (atmosphere != null) atmosphere.enabled = atmosphereWasEnabled;
+                    yield return Measure("atmosphere-on-"+round,Mathf.Min(seconds,10),combat);
+                }
+                // 블룸만 끈 구간. atmosphere-on과의 차이가 장치 해상도 PixelBloom 몫이다(R1b 판단).
+                camera.bloomStrength=0;
+                yield return Measure("atmosphere-nobloom",Mathf.Min(seconds,10),combat);
+                camera.bloomStrength=glow;
                 foreach(ParticleLibrary.Simulation backend in Enum.GetValues(typeof(ParticleLibrary.Simulation)))
                     foreach(ParticleLibrary.Density density in Enum.GetValues(typeof(ParticleLibrary.Density)))
                     {
@@ -386,6 +404,17 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 var casters = FindObjectsByType<UnityEngine.Rendering.Universal.ShadowCaster2D>(FindObjectsSortMode.None);
                 report.sceneResources.Add($"floor-{floor} activeCasters={casters.Count(c => c.enabled)} totalCasters={casters.Length}");
                 CaptureResources($"floor-{floor}");
+                // 'floor=N rooms=' 줄은 Invoke-CrowdMatrix 정규식이 하나만 찾으므로 Update 계수는 별도 줄로 쓴다.
+                var feedbackSurfaces = FindObjectsByType<FeedbackSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                Vector3 playerAt = GameManager.Instance.PLAYERCONTROLLER.transform.position;
+                report.sceneResources.Add($"floor-{floor} feedbackSurfaces enabled={feedbackSurfaces.Count(f => f.isActiveAndEnabled)} " +
+                    $"total={feedbackSurfaces.Length} inView={feedbackSurfaces.Count(f => f.isActiveAndEnabled && (f.transform.position - playerAt).sqrMagnitude <= 12f * 12f)} " +
+                    $"lightWaves={FindObjectsByType<LightScaleWave>(FindObjectsSortMode.None).Count(w => w.isActiveAndEnabled)}");
+                if (Array.IndexOf(arguments, "-whatIf") >= 0)
+                {
+                    if (floor == 1) yield return MeasureWalk();
+                    if (floor == 2) yield return MeasureWhatIf();
+                }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "-clearRooms") >= 0)
                 {
                     if (floor == 1) yield return CheckMovingLight(casters);
@@ -494,6 +523,112 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             report.sceneResources.Add($"movingLamp restoredNear={near} suspendedFar={!caster.enabled}");
         }
         finally { Destroy(lampObject); }
+    }
+
+    // 실제 PlayerController 이동·대쉬 경로를 시작 방 안에서 돌려 발소리·대쉬 연출의 생성 수를 센다(P4).
+    // 입력 장치 대신 직렬화 칸 moveInput을 쓴다: 숨긴 창은 키 입력을 받지 않고, 이동 물리는 이 값만 읽는다(Movement.cs).
+    private IEnumerator MeasureWalk()
+    {
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var player = GameManager.Instance.PLAYERCONTROLLER;
+        var move = typeof(PlayerController).GetField("moveInput", Private);
+        var dodge = typeof(PlayerController).GetMethod("TryStartDodge", Private);
+        if (move == null || dodge == null) throw new InvalidOperationException("PlayerController.moveInput or TryStartDodge was renamed");
+        Vector2 start = player.transform.position;
+        var startRoom = MapGenerator.Instance.RoomAt(start);
+        // 구간 전에 이미 있던 효과(미리 만든 풀 포함)는 새 생성으로 세지 않는다.
+        var pool = FindObjectsByType<AutoDestroyEffect>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var seen = new Dictionary<int, bool>(pool.Length + 256);
+        foreach (var effect in pool) seen[effect.GetInstanceID()] = effect.gameObject.activeInHierarchy;
+        // 방향 값은 미리 상자에 담아 두고 실제 값이 다를 때만 쓴다. 프레임마다 new Vector2를 SetValue하면 박싱이 구간 할당에 섞인다.
+        object right = new Vector2(1, 0), left = new Vector2(-1, 0);
+        int spawns = 0, distinct = 0, dashes = 0, scans = 0, scanned = 0;
+        float direction = 1, flipAt = Time.unscaledTime + 1.5f, dashAt = Time.unscaledTime + 2f, moved = 0;
+        try
+        {
+            yield return Measure("floor-1-walk", 10, frame =>
+            {
+                if (Time.unscaledTime >= flipAt) { direction = -direction; flipAt = Time.unscaledTime + 1.5f; }
+                Vector2 at = player.transform.position;
+                if (MapGenerator.Instance.RoomAt(at) != startRoom)
+                {
+                    // 시작 방을 벗어나면 시작점 쪽으로 돌린다(방 진입·전투가 섞이지 않게).
+                    direction = at.x > start.x ? -1 : 1;
+                    flipAt = Time.unscaledTime + 1.5f;
+                }
+                // 대쉬는 입력 차단·moveInput과 무관하게 나므로 걷기 자체는 대쉬 밖 이동 거리(moved)로 확인한다.
+                if (!player.IsDashing) moved = Mathf.Max(moved, Mathf.Abs(at.x - start.x));
+                if (player.MoveInput.x != direction || player.MoveInput.y != 0) move.SetValue(player, direction > 0 ? right : left);
+                if (Time.unscaledTime >= dashAt)
+                {
+                    dashAt = Time.unscaledTime + 2f;
+                    dodge.Invoke(player, null);
+                    if (player.IsDashing) dashes++;
+                }
+                // ponytail: 10프레임마다 훑으므로 10프레임 안에 생기고 사라진 효과는 놓친다. 정확한 생성 수는 개발 판 Instantiate 마커가 센다.
+                // 훑기마다 효과 수만큼의 배열을 새로 받으므로 이 구간의 할당·GC 값에는 훑기 몫(scans × scanned 칸)이 들어 있다.
+                // 풀링 전후 비교는 할당 바이트가 아니라 effectsCreated·distinctInstances와 Instantiate 마커로 한다.
+                if (frame % 10 != 0) return;
+                var found = FindObjectsByType<AutoDestroyEffect>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                scans++; scanned += found.Length;
+                foreach (var effect in found)
+                {
+                    int id = effect.GetInstanceID();
+                    bool active = effect.gameObject.activeInHierarchy;
+                    if (!seen.TryGetValue(id, out bool wasActive)) { distinct++; spawns++; }
+                    else if (active && !wasActive) spawns++;
+                    seen[id] = active;
+                }
+            });
+        }
+        finally
+        {
+            move.SetValue(player, Vector2.zero);
+            player.TeleportTo(start);
+        }
+        int mpb = FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None).Count(r => r.HasPropertyBlock());
+        report.sceneResources.Add($"floor-1-walk effectsCreated={spawns} distinctInstances={distinct} dashes={dashes} moved={moved:F2} mpbRenderers={mpb} scans={scans} scannedSlots={scanned}");
+    }
+
+    // 층 전체 Update/LateUpdate 시스템을 끄면 얼마나 줄어드는지 한 프로세스 안에서 엇갈려 잰다(P6, C-101·C-112 상한).
+    // WorldDepthOrder는 정적 Refresh라 끌 수 없어 제외한다.
+    private IEnumerator MeasureWhatIf()
+    {
+        // 드롭 아이템의 표면은 줍기 연출이라 끄지 않는다. 처음부터 꺼진 것은 복원 대상에서 뺀다.
+        Behaviour[] surfaces = FindObjectsByType<FeedbackSurface>(FindObjectsSortMode.None)
+            .Where(f => f.enabled && f.GetComponentInParent<GroundItem>() == null).ToArray();
+        Behaviour[] mists = FindObjectsByType<PlayerOcclusionMist>(FindObjectsSortMode.None).Where(m => m.enabled).ToArray();
+        Behaviour[] shadows = FindObjectsByType<GroundShadowField>(FindObjectsSortMode.None).Where(g => g.enabled).ToArray();
+        void Set(Behaviour[] group, bool on) { foreach (var b in group) if (b != null) b.enabled = on; }
+        var variants = new[] { "wf-base", "wf-surfaces-off", "wf-mist-off", "wf-shadow-off" };
+        var results = variants.ToDictionary(v => v, _ => new List<(float cpu, float p50, double behaviour, double late)>());
+        try
+        {
+            for (int round = 1; round <= 4; round++)
+                foreach (string variant in variants)
+                {
+                    Set(surfaces, variant != "wf-surfaces-off");
+                    Set(mists, variant != "wf-mist-off");
+                    Set(shadows, variant != "wf-shadow-off");
+                    yield return Measure(variant + "-" + round, 5, _ => {});
+                    var row = report.sections[report.sections.Count - 1];
+                    results[variant].Add((row.cpu50, row.p50,
+                        lastMarkerMeans.TryGetValue("BehaviourUpdate", out double b) ? b : -1,
+                        lastMarkerMeans.TryGetValue("PreLateUpdate.ScriptRunBehaviourLateUpdate", out double l) ? l : -1));
+                }
+        }
+        finally { Set(surfaces, true); Set(mists, true); Set(shadows, true); }
+        static double Median(IEnumerable<double> values)
+        {
+            var sorted = values.OrderBy(v => v).ToArray();
+            return (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
+        }
+        foreach (string variant in variants)
+        {
+            var r = results[variant];
+            report.sceneResources.Add($"whatif floor-2 {variant} cpu50={Median(r.Select(x => (double)x.cpu)):F3} p50={Median(r.Select(x => (double)x.p50)):F3} " +
+                $"behaviour={Median(r.Select(x => x.behaviour)):F3} late={Median(r.Select(x => x.late)):F3} surfaces={surfaces.Length} mists={mists.Length} shadows={shadows.Length}");
+        }
     }
 
     private IEnumerator ClearFloorEncounter(int floor, SaveData startingPouch)
@@ -737,6 +872,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             .Where(d => d != null).Distinct().ToArray();
         if (sources.Length == 0) throw new InvalidOperationException("Empty encounter roster");
         report.sceneResources.Add($"authored wave actors={wave.Count}");
+        // 시드 907 혼전에 원거리 적(RangedAIPatternSO)이 있는지 기록한다. 원거리 투사체 할당·비용 항목의 전제다.
+        report.sceneResources.Add($"roster={string.Join(",",sources.Select(d=>d.name))} ranged={sources.Count(d=>d.aiPattern is RangedAIPatternSO)}");
         foreach (var enemy in wave) if (enemy != null) enemy.SetActive(false);
         var manager = GameManager.Instance.dataManager;
         var center = player.transform.position;
@@ -907,34 +1044,58 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
         for(int i=0;i<12;i++) yield return null;
     }
 
+    private static bool markersListed;
+    // 마지막 Measure 구간의 마커 프레임 평균(ms). what-if 요약이 markers 문자열을 다시 읽지 않게 둔다.
+    private readonly Dictionary<string,double> lastMarkerMeans=new();
     private IEnumerator Measure(string name,int length,Action<int> act,Func<bool> finished=null)
     {
         UnityEngine.Debug.Log($"[RenderBudget] Begin {name} in {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}");
-        var samples=new List<float>(Mathf.Max(2048,length*600));
-        var gpu=new List<float>();
-        var cpu=new List<float>();
+        // 프레임마다 채우는 목록은 모두 미리 잡는다. 늘어나며 다시 잡는 배열은 구간 할당·GC 횟수에 하네스 몫으로 섞이고,
+        // 프레임 수(fps)에 비례해 바뀐다. ponytail: 600 fps × length를 넘는 구간만 다시 잡는다.
+        int capacity=Mathf.Max(2048,length*600);
+        var samples=new List<float>(capacity);
+        var gpu=new List<float>(capacity);
+        var cpu=new List<float>(capacity);
         ulong previousTimestamp=0;
         var field=WorldSparkField.Current;
         var row=new Sample{name=name,startQpc=Stopwatch.GetTimestamp()};
         int areaDrops=field.AreaDrops;
-        var allocations=new List<long>();
+        var allocations=new List<long>(capacity);
         using var allocation=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory,"GC Allocated In Frame");
+        // 배포 판(Mono)은 위 카운터도 스레드 할당 계수도 비어 있다. GC 힙 사용량의 프레임 증가분은 수거된 프레임을 0으로 세므로 하한이다.
+        using var usedMemory=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory,"GC Used Memory");
+        long usedBefore=-1;
+        using var setPass=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,"SetPass Calls Count");
+        using var drawCalls=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,"Draw Calls Count");
+        using var batches=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,"Batches Count");
+        var setPassFrames=new List<long>(capacity); var drawCallFrames=new List<long>(capacity); var batchFrames=new List<long>(capacity);
         int requests=field.Requested,emitted=field.Emitted,drops=field.BudgetDrops,casts=field.CollisionQueries;
         var markers=new List<(string name,Unity.Profiling.ProfilerRecorder sample)>();
-        if((name=="dungeon-crowd" || name.StartsWith("crowd-",StringComparison.Ordinal)) && UnityEngine.Debug.isDebugBuild)
+        // 마커는 개발 판에서만 값이 찬다(-DevelopmentBench). 모든 구간에서 켜서 걷기·what-if 구간도 같은 마커로 비교한다.
+        if(UnityEngine.Debug.isDebugBuild)
         {
             var requested=new HashSet<string>{"GC.Collect","GarbageCollectIncremental","Camera.Render","RenderPipelineManager.DoRenderLoop_Internal",
                 "Physics2D.Simulate","Update.ScriptRunBehaviourUpdate","BehaviourUpdate","Canvas.BuildBatch","UI.CanvasManager",
-                "Gfx.WaitForPresentOnGfxThread","Shader.CreateGPUProgram","NavMesh.Update","Animator.Update"};
+                "Gfx.WaitForPresentOnGfxThread","Shader.CreateGPUProgram","NavMesh.Update","Animator.Update",
+                "Instantiate","PreLateUpdate.ScriptRunBehaviourLateUpdate"};
             var handles=new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
             Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(handles);
+            // 생성·파괴·LateUpdate 마커 이름은 추측하지 않고 실행마다 한 번 실제 목록을 남긴다.
+            var listed=markersListed ? null : new SortedSet<string>();
             foreach(var handle in handles)
             {
                 var description=Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(handle);
+                if(listed!=null && (description.Name.Contains("Instantiate") || description.Name.Contains("Destroy") || description.Name.Contains("LateUpdate")))
+                    listed.Add(description.Name);
                 if(requested.Remove(description.Name)) markers.Add((description.Name,Unity.Profiling.ProfilerRecorder.StartNew(description.Category,description.Name)));
             }
+            if(listed!=null) { markersListed=true; report.sceneResources.Add("markers available: "+string.Join(", ",listed)); }
         }
+        var markerNs=new double[markers.Count];
+        var markerCalls=new long[markers.Count];
         float recordedWorst=0;
+        // 위의 미리 잡기가 일으킨 수거는 세지 않는다.
+        int collectionsBefore=GC.CollectionCount(0);
         long prev=row.startQpc;
         while(prev-row.startQpc < (long)length*Stopwatch.Frequency && (samples.Count==0 || finished==null || !finished()))
         {
@@ -946,7 +1107,25 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             bool profilerAllocation=allocation.Valid && allocation.Count>0;
             long measuredAllocation=GC.GetAllocatedBytesForCurrentThread()-allocatedBefore;
             if(profilerAllocation || report.allocationCounterVerified) allocations.Add(profilerAllocation ? allocation.LastValue : measuredAllocation);
-            row.allocationScope=profilerAllocation ? "Unity GC Allocated In Frame" : report.allocationCounterVerified ? "main thread bytes between updates" : "unavailable";
+            else if(usedMemory.Valid && usedMemory.Count>0)
+            {
+                long used=usedMemory.LastValue;
+                if(usedBefore>=0) allocations.Add(Math.Max(0,used-usedBefore));
+                usedBefore=used;
+            }
+            row.allocationScope=profilerAllocation ? "Unity GC Allocated In Frame" : report.allocationCounterVerified ? "main thread bytes between updates" :
+                usedMemory.Valid ? "GC Used Memory growth (lower bound)" : "unavailable";
+            if(setPass.Valid && setPass.Count>0) setPassFrames.Add(setPass.LastValue);
+            if(drawCalls.Valid && drawCalls.Count>0) drawCallFrames.Add(drawCalls.LastValue);
+            if(batches.Valid && batches.Count>0) batchFrames.Add(batches.LastValue);
+            for(int m=0;m<markers.Count;m++)
+            {
+                var recorder=markers[m].sample;
+                if(!recorder.Valid || recorder.Count==0) continue;
+                // 기본 옵션은 한 프레임의 모든 호출을 합친 표본 하나다. 표본의 Count가 그 프레임의 호출 수다.
+                var last=recorder.GetSample(recorder.Count-1);
+                markerNs[m]+=last.Value; markerCalls[m]+=last.Count;
+            }
             float wall=(float)((now-prev)*1000d/Stopwatch.Frequency);
             samples.Add(wall);prev=now;
             if (wall>16.7f) row.above16ms++;
@@ -974,12 +1153,24 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
 #endif
         }
         foreach(var mark in markers) {var recorder=mark.sample;recorder.Dispose();}
+        row.gcCollections=GC.CollectionCount(0)-collectionsBefore;
+        lastMarkerMeans.Clear();
+        for(int m=0;m<markers.Count;m++) lastMarkerMeans[markers[m].name]=markerNs[m]/1e6/samples.Count;
+        if(markers.Count>0) row.markers=string.Join("; ",markers.Select((mark,m)=>$"{mark.name}={lastMarkerMeans[mark.name]:F3}/{markerCalls[m]}"));
+        static float Median(List<long> values) { if(values.Count==0) return -1; values.Sort(); return values[values.Count/2]; }
+        row.setPass50=Median(setPassFrames); row.drawCalls50=Median(drawCallFrames); row.batches50=Median(batchFrames);
         row.endQpc=prev;row.frames=samples.Count;row.firstFrame=samples[0];samples.Sort();gpu.Sort();
         float P(float quantile)=>samples[Mathf.CeilToInt(quantile*samples.Count)-1];
         row.p50=P(.50f);row.p95=P(.95f);row.p99=P(.99f);row.worst=samples[samples.Count-1];
         if(gpu.Count>0) { row.gpuSamples=gpu.Count; row.medianGPU=gpu[gpu.Count/2];row.gpu95=gpu[Mathf.CeilToInt(gpu.Count*.95f)-1]; }
-        if(cpu.Count>0) { cpu.Sort(); row.cpu95=cpu[Mathf.CeilToInt(cpu.Count*.95f)-1]; }
-        if(allocations.Count>0) { allocations.Sort();row.allocatedBytes95=allocations[Mathf.CeilToInt(allocations.Count*.95f)-1];row.allocatedBytesMax=allocations[allocations.Count-1]; }
+        if(cpu.Count>0) { cpu.Sort(); row.cpu50=cpu[cpu.Count/2]; row.cpu95=cpu[Mathf.CeilToInt(cpu.Count*.95f)-1]; }
+        if(allocations.Count>0)
+        {
+            row.allocatedBytesTotal=allocations.Sum();
+            allocations.Sort();
+            row.allocatedBytes50=allocations[allocations.Count/2];
+            row.allocatedBytes95=allocations[Mathf.CeilToInt(allocations.Count*.95f)-1];row.allocatedBytesMax=allocations[allocations.Count-1];
+        }
         row.areaDrops=field.AreaDrops-areaDrops;
         row.particleRequests=field.Requested-requests;row.emitted=field.Emitted-emitted;row.dropped=field.BudgetDrops-drops;row.raycasts=field.CollisionQueries-casts;
         report.sections.Add(row);

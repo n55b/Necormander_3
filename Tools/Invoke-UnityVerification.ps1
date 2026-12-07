@@ -9,11 +9,14 @@ param(
     [ValidatePattern('^[0-9a-f]{12}$')] [string] $RunId = '5a4dbc0ffee0',
     # 격리 복사본의 DATA 위에 덮어쓸 폴더(그 안의 DATA/…). 기획 값이 저장된 상태에서도 검사가 원본 값을 가정하지 않는지 본다.
     # 예: -DataOverlay Tools/Verification/DesignerValues
-    [string] $DataOverlay
+    [string] $DataOverlay,
+    # 배포 벤치 뒤에 개발 판(Builds/PixelBenchDev)을 따로 지어 할당 바이트·프로파일러 마커·Instantiate 수를 센다(결정 D4, 기본은 끔).
+    [switch] $DevelopmentBench
 )
 
 $ErrorActionPreference = 'Stop'
 function Want([string[]] $names) { @($Suite | Where-Object { $_ -in $names }).Count -gt 0 }
+if ($DevelopmentBench -and -not (Want @('RenderBudget', 'CombatPolish'))) { throw '-DevelopmentBench requires the RenderBudget or CombatPolish suite.' }
 if ($CompareTo) {
     if (-not (Want @('Baseline', 'Assets'))) { throw '-CompareTo requires the Baseline or Assets suite.' }
     # Read now: the shared workspace clears its logs before this run starts.
@@ -267,6 +270,20 @@ if ((Want @('RenderBudget','CombatPolish'))) {
                 & (Join-Path $source 'Tools/Verification/Invoke-PixelRenderPlayer.ps1') -Player $exe -Results $logs
                 Add-Result "PASS Windows frame sampling and four native windows (draft budget: cpu95/gpu95 <= 13.3 ms, p99 <= 16.7 ms) | $logs"
             } catch { Add-Result "FAIL RenderBudget player: $_ | $logs" }
+        }
+    }
+    if ($DevelopmentBench) {
+        # 개발 판의 시간은 배포 판과 비교하지 않는다. 결정적 계수(바이트·마커·생성 수)와 what-if 마커 평균만 읽는다.
+        Invoke-EditorCheck 'PixelBenchmarkBuild.RunDevelopment'
+        if ($results[$results.Count-1] -like 'PASS*') {
+            $devLogs = Join-Path $logs 'dev'
+            try {
+                $matrix = Join-Path $source 'Tools/Verification/Invoke-CrowdMatrix.ps1'
+                $devExe = Join-Path $sandbox 'Builds/PixelBenchDev/PixelBench.exe'
+                & $matrix -Player $devExe -Results $devLogs -Runs 1 -Seconds 10
+                & $matrix -Player $devExe -Results $devLogs -Floors -FloorCount 2 -WhatIf -Runs 1 -Seconds 10
+                Add-Result "RAN development counter pass: crowd matrix and two floors with walk and what-if sections (counters only, no frame budget) | $devLogs"
+            } catch { Add-Result "FAIL development counter pass: $_ | $devLogs" }
         }
     }
 }

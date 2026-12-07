@@ -362,6 +362,12 @@ public static class WorkshopItemCheck
         Require(!growth.items.Contains(made) && growth.ResolveSavedItem("content_"+blank.id)==made,"a deleted new item keeps its save key");
         Click("아이템 필터/삭제됨"); yield return Frames();
         Require(Rows().Any(r=>r.name=="아이템/"+blank.id),"the deleted filter lists it");
+        // 측정(Phase 4 X27W-2 기준선): 삭제를 저장한 새 아이템의 상세는 그릴 때마다 PurgeRow가 git 2번(status·ls-files)을 부른다. 고치기 전 기대값 10.
+        int gitRuns=ProjectGit.Runs;
+        var itemWindow=UnityEngine.Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        for(int i=0;i<5;i++) itemWindow.CheckRedraw();
+        WorkshopSelfCheck.Info("[Workshop items] 삭제된 새 아이템 상세 git runs per 5 redraws = "+(ProjectGit.Runs-gitRuns));
+        yield return Frames();
         // 격리 복사본은 Workshop 실행 동안 DATA를 커밋한 Git 저장소라(ps1) 막는 까닭이 없어야 한다. 화면의 두 번 누름 경로를 실제로 돈다(D1-015).
         string blocker=ProjectContentVariants.PurgeBlocker(blank.id);
         Require(blocker==null,"purge is open in the verification copy: "+blocker);

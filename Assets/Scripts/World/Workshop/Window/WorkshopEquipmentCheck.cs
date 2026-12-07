@@ -172,6 +172,21 @@ public static class WorkshopEquipmentCheck
         Click("변경 취소"); yield return Frames();
         Require(!DraftStore.Unsaved.Any() && gauntlet.passives.Count==1,"revert leaves nothing unsaved");
         Debug.Log("[Workshop equipment] PASS passive cards, LISTS add·move·remove, undo, event buff kinds");
+        // 측정(Phase 4 X27W-5): LISTS가 있는 장비(바이퍼, DATA에 LISTS/passives)의 값 한 칸 쓰기 1회 ms와 칸 트리 재구성(Traversals) 증가분.
+        // live 초안의 값 쓰기도 구조를 다시 적용하는지(DraftStore.Apply valuesOnly) 보는 기준선이다. Ctrl+Z로 되돌리고 건틀렛으로 돌아간다(8은 건틀렛 상세에서 시작).
+        yield return Select(Id(viper));
+        var listsDraft=Draft(viper);
+        int traversals=ProjectParameters.Traversals;
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        Press(Child<Button>("basicDamagePerHit","+"));
+        clock.Stop();
+        Require(listsDraft.Dirty,"the measured + wrote Viper's draft (otherwise the number below measures no write)");
+        WorkshopSelfCheck.Info("[Workshop equipment] live write on a LISTS equipment (Viper basicDamagePerHit +, "+listsDraft.files.Keys.Count(ProjectStructure.IsStructure)+" structure files) took "+
+            clock.ElapsedMilliseconds+" ms, traversals +"+(ProjectParameters.Traversals-traversals));
+        yield return Frames();
+        if(listsDraft.Dirty) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
+        Require(!listsDraft.Dirty,"Ctrl+Z restores Viper after the measured write");
+        yield return Select(gauntletId);
 
         // 8. 저장: 접촉당 타격 2 → parameters.json에 그 키 하나·상태 줄 반영 시점 → 원본으로 저장 → 키 없음. 이름 "건틀렛Q" → 위치·행 글 → 되돌림.
         // 탭/아이템 → 탭/장비가 건틀렛을 되살리고 ← 뒤로가 아이템으로

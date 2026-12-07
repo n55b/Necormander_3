@@ -284,6 +284,57 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         if (Application.isBatchMode) File.AppendAllText(ResultFile, Line(ok, name, detail) + "\n");
     }
     private static string Line(bool ok, string name, string detail) => (ok ? "통과 · " : "실패 · ") + name + (detail.Length > 0 ? " — " + detail : "");
+    // 측정 줄(Phase 4 X27W-0): 통과·실패와 무관하고 요약 개수에도 들지 않는다. Debug.Log는 결과 파일에 남지 않으므로 배치에서는 '정보 · ' 줄로 덧붙인다.
+    // 화면 검사(WorkshopMinionCheck 등)도 이 줄을 쓴다. 단독 배치 실행에서도 쓰이게 폴더를 만든다.
+    internal static void Info(string line)
+    {
+        Debug.Log("[자동 점검] " + line);
+        if (!Application.isBatchMode) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(ResultFile));
+        File.AppendAllText(ResultFile, "정보 · " + line + "\n");
+    }
+    // 다시 그리기 비용(X27W-0): 지금 화면을 20번 다시 그려 1회 ms(중앙값·p95·최장)와 1회당 칸 트리 재구성(ProjectParameters.Traversals)·
+    // 이름표 캔버스 탐색(WorkshopTooltip.Lookups)·git 실행(ProjectGit.Runs) 수를 정보 줄로 남긴다. DATA에 쓰지 않는다.
+    // 한 번 그릴 때마다 한 프레임을 넘긴다: Draw는 옛 화면을 SetActive(false)·지연 Destroy만 하므로 한 프레임에 몰아 그리면 캔버스에
+    // 꺼진 사본이 쌓이고, WorkshopTip.OnDisable → WorkshopTooltip.Hide의 GetComponentInChildren(true)가 그 사본까지 훑어 k번째 그리기가
+    // k배로 부푼다. 그래서 시작과 매번 뒤에 yield해 실제 클릭처럼 지금 화면 하나만 있는 상태에서 잰다(끝의 yield는 다음 단계의 열기 시간도 깨끗이 둔다).
+    // 개수는 CheckRedraw 호출 구간만 더한다(프레임 사이 다른 갱신이 섞이지 않게). 지연 Destroy 비용은 들지 않는다.
+    // git 0 판정은 배치에서만 Run으로 남긴다: 배치 복사본 DATA에는 삭제 표시(removed.json)가 없고 화면 열기는 콘텐츠 단계보다 먼저라
+    // 삭제된 새 콘텐츠의 상세(PurgeRow, 그릴 때마다 git 2번)를 여는 화면이 없다. 메뉴 실행은 사용자 창 상태가 그 상세를 열고 있을 수 있어 줄만 남긴다.
+    private IEnumerator DrawCheck(string name, string extra = "")
+    {
+        const int N = 20;
+        var ms = new double[N];
+        int traversals = 0, lookups = 0, git = 0;
+        string failure = null;
+        yield return null;   // 직전 클릭·다시 그리기가 남긴 꺼진 화면을 먼저 지운다
+        for (int i = 0; i < N && failure == null; i++)
+        {
+            var window = Window;
+            if (window == null) { failure = "제작실 화면을 찾지 못했습니다."; break; }
+            int t = ProjectParameters.Traversals, l = WorkshopTooltip.Lookups, g = ProjectGit.Runs;
+            try
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                window.CheckRedraw();
+                ms[i] = clock.Elapsed.TotalMilliseconds;
+            }
+            catch (Exception ex) { failure = ex.GetType().Name + ": " + ex.Message; }
+            traversals += ProjectParameters.Traversals - t; lookups += WorkshopTooltip.Lookups - l; git += ProjectGit.Runs - g;
+            yield return null;
+        }
+        float gitPer = git / (float)N;
+        if (failure == null)
+        {
+            Array.Sort(ms);
+            // p95는 20개 중 19번째(nearest-rank).
+            Info($"그리기 · {name} median={(ms[N / 2 - 1] + ms[N / 2]) / 2:0.00}ms p95={ms[18]:0.00} max={ms[N - 1]:0.00} " +
+                 $"traversals/redraw={traversals / (float)N:0.##} lookups/redraw={lookups / (float)N:0.##} git/redraw={gitPer:0.##}{extra}");
+        }
+        if (Application.isBatchMode) Run("그리기 · " + name + " · git 0", () => failure ?? (git == 0 ? null : "다시 그리기 한 번에 git " + gitPer + "번"));
+        else if (failure != null) Info("그리기 · " + name + " 측정 실패 · " + failure);
+    }
+    private static int FileCount(string folder) => Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json").Length : 0;
     private void Run(string name, Func<string> body)
     {
         try
@@ -1139,7 +1190,13 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             // 정보용: 2만 칸 사각형 한 번의 시간(실패 조건 아님).
             var watch = System.Diagnostics.Stopwatch.StartNew();
             window.CheckPaintArea(new Vector2Int(400, 100), new Vector2Int(599, 199), false);
-            Debug.Log("[자동 점검] 2만 칸 사각형 칠하기 " + watch.ElapsedMilliseconds + "ms");
+            Info("2만 칸 사각형 칠하기 " + watch.ElapsedMilliseconds + "ms");
+            // 정보용(X27W-8): 그 2만 칸 방에서 소품 하나를 Ctrl+V와 같은 길(PasteClipboard → EndStroke·Rebuild)로 칠한 바닥 가운데에 놓는 시간.
+            // 놓은 배치물은 아래 CheckRestore(start)가 문서째 되돌린다.
+            int piecesBefore = window.CheckDoc.pieces.Count;
+            watch.Restart();
+            window.CheckPaste(window.CheckProps[0].id, new Vector3(500, 150, 0) * window.CheckCell);
+            Info("2만 칸 방에서 배치물 하나 놓기 " + watch.ElapsedMilliseconds + "ms (놓은 수 " + (window.CheckDoc.pieces.Count - piecesBefore) + ")");
             return null;
         });
         window.CheckRestore(start);
@@ -1180,6 +1237,9 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             return File.Exists(second) ? null : "파일이 생기지 않았습니다.";
         });
         yield return Pause(1.1f);
+        // 측정(X27W-7): 도장 서랍을 연 지도 다시 그리기 비용과 도장·임시 방 파일 수(파일당 비용을 늘려 잡는 근거). DrawCheck가 프레임을 넘겨 옛 패널을 지운 뒤 아래 Run이 다시 연다.
+        window.CheckOpenLibrary();
+        yield return DrawCheck("도장 서랍", " stamps=" + FileCount(WorkshopStamp.Folder) + " drafts=" + FileCount(WorkshopDrafts.Folder));
         Run("도장 보관함 · 미리보기 그림 표시", () =>
         {
             window.CheckOpenLibrary();
@@ -1825,23 +1885,37 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             // 게임 설정은 열면 floorSettings를 임시 개인 폴더(UseTestHome)에서 읽어 점검 뒤에도 들고 있으므로 넣지 않는다.
             ("플레이어 수치", "Balance", new[] { "처음 화면", "게임 콘텐츠", "플레이어 수치" }, null),
         };
+        // 열기 시간(X27W-6)을 남기는 화면: 화면을 여는 마지막 버튼 클릭(동기 Draw)과 그 프레임이 끝나 점검이 다시 도는 시점까지.
+        var timedOpen = new HashSet<string> { "아이템", "몬스터", "소환수", "장비" };
         foreach (var step in steps)
         {
             string missing = null;
+            var open = System.Diagnostics.Stopwatch.StartNew();
             foreach (var id in step.clicks)
             {
                 var button = Window != null ? Window.CheckButton(id) : null;
                 if (button == null) { missing = id; break; }
+                // [화면 고르기]·허브 같은 앞 클릭은 직전 화면을 다시 그리므로 열기 시간은 화면을 여는 마지막 클릭부터 잰다.
+                if (id == step.clicks[step.clicks.Length - 1]) open.Restart();
                 button.onClick.Invoke();
             }
+            long clickMs = open.ElapsedMilliseconds;
             yield return null;
+            // ponytail: yield return null은 다음 프레임 Update 뒤에 돌아오므로 프레임 끝 값에 다음 프레임 앞부분이 조금 더 든다. WaitForEndOfFrame은 배치에서 믿기 어려워 쓰지 않았다.
+            if (missing == null && timedOpen.Contains(step.name)) Info("열기 · " + step.name + " 클릭 " + clickMs + "ms · 프레임 끝까지 " + open.ElapsedMilliseconds + "ms");
+            bool opened = missing == null && Window != null && Window.CheckPage == step.page;
             Run("화면 · " + step.name, () => missing != null ? "[" + missing + "] 버튼을 찾지 못했습니다." :
                 Window.CheckPage != step.page ? Window.CheckPage + " 화면입니다 · " + Window.CheckNotice : Drawn(step.name));
+            if (opened) yield return DrawCheck(step.name);   // 끝에 한 프레임을 넘기므로 다음 단계의 열기 시간에 꺼진 사본 정리가 섞이지 않는다
             if (step.page == "Content") Run("헤더 · 화면 고르기", HeaderTabs);
             // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
             if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
             if (step.page == "Translations") { yield return KeywordTableCheck(); yield return TranslationGlyphCheck(); }
         }
+        // 방 목록(X27W-7): 그릴 때마다 임시 방 파일을 모두 다시 읽으므로 파일 수와 함께 남긴다. 다음 단계(카탈로그 굽기)는 화면을 쓰지 않는다.
+        Window?.CheckShowList();
+        yield return null;
+        if (Window != null && Window.CheckPage == "Desk") yield return DrawCheck("방 목록", " drafts=" + FileCount(WorkshopDrafts.Folder) + " stamps=" + FileCount(WorkshopStamp.Folder));
     }
 
     // D1-047: 번역·대사 본문은 제작판에서 아틀라스를 다시 굽지 못해 없는 글자가 게임에 빈칸으로 나온다. 미리보기(WorkshopUI.TextPreview)가

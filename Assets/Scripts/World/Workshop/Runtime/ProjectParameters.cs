@@ -108,8 +108,11 @@ public static class ProjectParameters
     internal static List<Field> Fields(ScriptableObject target,bool labels=false)=>Fields(target,out _,labels);
     private static readonly HashSet<string> warnedKeys=new(StringComparer.Ordinal);
     // keyProblems: [WorkshopKey] 원소의 키가 비었거나 중복된 목록 원소 경로. 그 원소는 인덱스 경로로 떨어진다.
+    // 칸 트리 재구성 횟수. 제작실 자동 점검이 다시 그리기·값 쓰기 한 번의 비용을 세는 데만 읽는다(배포판에도 컴파일되지만 증가뿐이다).
+    internal static int Traversals;
     internal static List<Field> Fields(ScriptableObject target,out List<string> keyProblems,bool labels=false)
     {
+        Traversals++;
         var fields=new List<Field>();
         keyProblems=new List<string>();
         Traverse(target.GetType(),()=>target,_=>{}, "",0,fields,false,keyProblems,labels,null,target);

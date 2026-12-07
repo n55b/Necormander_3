@@ -21,4 +21,8 @@ Verification
   Invoke-PixelRenderPlayer.ps1  출력과 프레임 시간을 측정한다.
   Invoke-CrowdMatrix.ps1  장면 전환·층 진행·광역 처치·혼전을 측정한다.
   Compare-CombatPolish.ps1  전후 측정의 장치·표본을 검증해 CSV로 비교한다. 스위트가 부르지 않아 직접 실행한다.
+        machine-load.txt가 noisy=True인 실행과 기준 구간(-Canary)이 1.10배 넘게 느린 실행은 거부한다.
+  두 측정 스크립트는 실행마다 결과 폴더의 machine-load.txt에 CPU·GPU 부하를 한 줄 쓴다.
+  개발 판 계수  pwsh -NoProfile -File Tools/Invoke-UnityVerification.ps1 -Suite CombatPolish -DevelopmentBench
+        (Builds/PixelBenchDev 개발 판으로 할당 바이트·프로파일러 마커·Instantiate 수를 센다. RenderBudget·CombatPolish와만 쓴다.)
   DesignerValues  -DataOverlay용 픽스처. 플레이어 근접·대쉬, 상태이상, 카메라, 공격 소리를 원본과 다른 값으로 저장한 DATA다.
