@@ -343,7 +343,8 @@ internal static class WorkshopUI
 
     // 8개 이하 선택지: 가로 버튼 묶음. 묶음 이름은 id, 버튼 이름은 id+"/"+라벨(id="대상"이면 "대상/모든 적").
     // 선택 표시 면이 달라서 refresher가 묶음 자식을 SetActive(false) 뒤 Destroy하고 다시 만든다(같은 프레임 이름 검색에 옛 버튼이 걸리지 않게).
-    internal static Action Choice(Transform parent,string id,int x,int y,int w,int h,string[] labels,Func<int> read,Action<int> write)
+    // tint(i)가 색을 돌려주면 그 버튼 글자색이다(표 보기의 등급 색). 버튼을 만들 때마다 칠하므로 묶음 자체 refresh 뒤에도 남는다.
+    internal static Action Choice(Transform parent,string id,int x,int y,int w,int h,string[] labels,Func<int> read,Action<int> write,Func<int,Color?> tint=null)
     {
         var group=Rect(parent,id,x,y,w,h);
         Action refresh=null;
@@ -357,6 +358,7 @@ internal static class WorkshopUI
             {
                 int index=i;
                 var button=Button(group,labels[i],i*(cell+2),0,cell,h,()=>{ write(index); refresh(); },index==current,id+"/"+labels[i]);
+                if(tint?.Invoke(index) is Color color) button.GetComponentInChildren<TMP_Text>().color=color;
                 if(button.name==keep) button.Select();
             }
         };
@@ -381,31 +383,19 @@ internal static class WorkshopUI
             var grid=Rect(box,"Grid",8,32,BoxW-16,PerPage/Columns*22);
             var reason=Label(box,"",8,212,BoxW-16,14,8);
             var pageLabel=Label(box,"",8,BoxH-28,80,20,8);
-            int pageIndex=0;
-            void Fill()
+            int current=read();
+            var refill=Pager(box,grid,PerPage,0,()=>Enumerable.Range(0,labels.Length).Where(i=>labels[i].IndexOf(search.text,StringComparison.OrdinalIgnoreCase)>=0).ToArray(),(cell,i)=>
             {
-                foreach(Transform child in grid){ child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
-                var shown=Enumerable.Range(0,labels.Length).Where(i=>labels[i].IndexOf(search.text,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
-                int pages=Math.Max(1,(shown.Length+PerPage-1)/PerPage); pageIndex=Mathf.Clamp(pageIndex,0,pages-1);
-                int current=read();
-                for(int n=pageIndex*PerPage;n<Math.Min(shown.Length,(pageIndex+1)*PerPage);n++)
+                string why=disabledReason?.Invoke(i);
+                var option=Button(grid,labels[i],cell%Columns*102,cell/Columns*22,100,20,()=>
                 {
-                    int i=shown[n], cell=n%PerPage;
-                    string why=disabledReason?.Invoke(i);
-                    var option=Button(grid,labels[i],cell%Columns*102,cell/Columns*22,100,20,()=>
-                    {
-                        if(why!=null){ reason.text=why; return; }
-                        CloseOverlay(); write(i); Refresh();
-                    },i==current,id+"/"+labels[i]);
-                    WorkshopTip.Clipped(option);
-                    if(why!=null){ option.GetComponentInChildren<TMP_Text>().alpha=.45f; Hover(option,()=>reason.text=why); }
-                }
-                pageLabel.text=(pageIndex+1)+" / "+pages;
-            }
-            Button(box,"이전",BoxW-120,BoxH-28,52,20,()=>{ pageIndex--; Fill(); },false,"선택지 이전");
-            Button(box,"다음",BoxW-60,BoxH-28,52,20,()=>{ pageIndex++; Fill(); },false,"선택지 다음");
-            search.onValueChanged.AddListener(_=>{ pageIndex=0; Fill(); });
-            Fill();
+                    if(why!=null){ reason.text=why; return; }
+                    CloseOverlay(); write(i); Refresh();
+                },i==current,id+"/"+labels[i]);
+                WorkshopTip.Clipped(option);
+                if(why!=null){ option.GetComponentInChildren<TMP_Text>().alpha=.45f; Hover(option,()=>reason.text=why); }
+            },BoxW-120,BoxW-60,BoxH-28,52,"선택지 이전","선택지 다음",pageLabel);
+            search.onValueChanged.AddListener(_=>refill());
             search.Select(); search.ActivateInputField();
         }
         var picker=Button(parent,"",x,y,w,20,Open,false,id);
@@ -421,23 +411,13 @@ internal static class WorkshopUI
         var box=Frame(Overlay(overlayParent,id+" 선택"),"Icon picker",BoxX,BoxY,BoxW,BoxH).rectTransform;
         var grid=Rect(box,"Grid",8,8,Columns*Cell,3*Cell);
         var pageLabel=Label(box,"",8,BoxH-26,40,20,8);
-        int pageIndex=Mathf.Max(0,read())/PerPage;
-        void Fill()
+        int current=read();
+        Pager(box,grid,PerPage,Mathf.Max(0,current)/PerPage,()=>Enumerable.Range(0,options.Length).ToArray(),(cell,i)=>
         {
-            foreach(Transform child in grid){ child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
-            int pages=Math.Max(1,(options.Length+PerPage-1)/PerPage); pageIndex=Mathf.Clamp(pageIndex,0,pages-1);
-            for(int n=pageIndex*PerPage;n<Math.Min(options.Length,(pageIndex+1)*PerPage);n++)
-            {
-                int i=n, cell=n%PerPage;
-                var option=Button(grid,"",cell%Columns*Cell,cell/Columns*Cell,36,36,()=>{ CloseOverlay(); write(i); },i==read(),id+"/"+options[i].name);
-                FitPicture(option.transform,"Icon",options[i],2,2,32);
-                WorkshopTip.On(option,()=>options[i].name);   // 그림만 있는 칸: 조각 이름은 이름표로
-            }
-            pageLabel.text=(pageIndex+1)+" / "+pages;
-        }
-        Button(box,"이전",BoxW-104,BoxH-26,46,20,()=>{ pageIndex--; Fill(); },false,id+" 이전");
-        Button(box,"다음",BoxW-54,BoxH-26,46,20,()=>{ pageIndex++; Fill(); },false,id+" 다음");
-        Fill();
+            var option=Button(grid,"",cell%Columns*Cell,cell/Columns*Cell,36,36,()=>{ CloseOverlay(); write(i); },i==current,id+"/"+options[i].name);
+            FitPicture(option.transform,"Icon",options[i],2,2,32);
+            WorkshopTip.On(option,()=>options[i].name);   // 그림만 있는 칸: 조각 이름은 이름표로
+        },BoxW-104,BoxW-54,BoxH-26,46,id+" 이전",id+" 다음",pageLabel);
     }
     // 효과 기준 팔레트(ARTIST/PALETTE → Resources/WorldAtmosphere/necrohanderPalette, 읽기 가능). 칸 (x,y)의 원점은 왼쪽 위다(TextMotionLibrary.PaletteColor와 같다).
     private static Color32[] palette;
@@ -503,7 +483,7 @@ internal static class WorkshopUI
         Show();
     }
     // 음원 고르기(120,36,400×288): 검색칸 "음원 검색" · [■ 정지](id "음원 정지") · 10행(▶ "음원/▶/<키>" · 제목 버튼 "음원/<키>" · 길이) · 이전/다음.
-    // 제목(Sound/ 아래 경로)이 길어 Picker(3열 100px) 대신 한 줄에 하나고, 고르기 전에 들어 볼 ▶가 있다. 골격(Overlay·Frame·검색·쪽)은 Picker와 같다.
+    // 제목(Sound/ 아래 경로)이 길어 Picker(3열 100px) 대신 한 줄에 하나고, 고르기 전에 들어 볼 ▶가 있다. 골격(Overlay·Frame·검색)은 Picker와 같고 쪽은 Pager다.
     // 음원이 없는 줄(키 "", 제목 "(없음)")은 ▶·길이가 없다. 고르면 닫고 write(번호).
     internal static void SoundPicker(RectTransform overlayParent,string id,WorkshopCatalog.AssetRef[] options,Func<int> current,Action<int> write)
     {
@@ -513,33 +493,42 @@ internal static class WorkshopUI
         Button(box,"■ 정지",316,8,76,20,WorkshopAudition.Stop,false,"음원 정지");
         var list=Rect(box,"List",8,34,BoxW-16,PerPage*22);
         var pageLabel=Label(box,"",8,262,80,20,8);
-        int pageIndex=Mathf.Max(0,current())/PerPage;
+        int now=current();
+        var refill=Pager(box,list,PerPage,Mathf.Max(0,now)/PerPage,
+            ()=>Enumerable.Range(0,options.Length).Where(i=>(options[i].title ?? "").IndexOf(search.text,StringComparison.OrdinalIgnoreCase)>=0).ToArray(),(cell,i)=>
+        {
+            int y=cell*22;
+            var option=options[i];
+            if(option.asset is AudioClip clip)
+            {
+                Button(list,"▶",0,y,20,20,()=>WorkshopAudition.Play(clip),false,"음원/▶/"+option.key);
+                Label(list,clip.length.ToString("0.00",CultureInfo.InvariantCulture)+"초",324,y,60,20,8);
+            }
+            var pick=Button(list,option.title,24,y,296,20,()=>{ CloseOverlay(); write(i); },i==now,"음원/"+option.key);
+            PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
+            WorkshopTip.Clipped(pick);
+        },BoxW-120,BoxW-60,262,52,"음원 이전","음원 다음",pageLabel);
+        search.onValueChanged.AddListener(_=>refill());
+        search.Select(); search.ActivateInputField();
+    }
+    // 고르기 창의 쪽 골격(Picker·IconPicker·SoundPicker): list를 비우고 shown()(보일 원소 번호) 중 이 쪽의 원소마다 cell(쪽 안 칸 번호, 원소 번호)을 부른다.
+    // "n / m"(pageLabel)과 [이전](prevX)·[다음](nextX)은 y·폭 w로 box에 둔다. 처음 쪽은 startPage, 돌려준 Action은 첫 쪽부터 다시 채운다(검색칸이 바뀔 때).
+    private static Action Pager(RectTransform box,Transform list,int perPage,int startPage,Func<int[]> shown,Action<int,int> cell,
+        int prevX,int nextX,int y,int w,string prevId,string nextId,TMP_Text pageLabel)
+    {
+        int pageIndex=startPage;
         void Fill()
         {
             foreach(Transform child in list){ child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
-            var shown=Enumerable.Range(0,options.Length).Where(i=>(options[i].title ?? "").IndexOf(search.text,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
-            int pages=Math.Max(1,(shown.Length+PerPage-1)/PerPage); pageIndex=Mathf.Clamp(pageIndex,0,pages-1);
-            int now=current();
-            for(int n=pageIndex*PerPage;n<Math.Min(shown.Length,(pageIndex+1)*PerPage);n++)
-            {
-                int i=shown[n], y=n%PerPage*22;
-                var option=options[i];
-                if(option.asset is AudioClip clip)
-                {
-                    Button(list,"▶",0,y,20,20,()=>WorkshopAudition.Play(clip),false,"음원/▶/"+option.key);
-                    Label(list,clip.length.ToString("0.00",CultureInfo.InvariantCulture)+"초",324,y,60,20,8);
-                }
-                var pick=Button(list,option.title,24,y,296,20,()=>{ CloseOverlay(); write(i); },i==now,"음원/"+option.key);
-                PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);
-                WorkshopTip.Clipped(pick);
-            }
+            var items=shown();
+            int pages=Math.Max(1,(items.Length+perPage-1)/perPage); pageIndex=Mathf.Clamp(pageIndex,0,pages-1);
+            for(int n=pageIndex*perPage;n<Math.Min(items.Length,(pageIndex+1)*perPage);n++) cell(n%perPage,items[n]);
             pageLabel.text=(pageIndex+1)+" / "+pages;
         }
-        Button(box,"이전",BoxW-120,262,52,20,()=>{ pageIndex--; Fill(); },false,"음원 이전");
-        Button(box,"다음",BoxW-60,262,52,20,()=>{ pageIndex++; Fill(); },false,"음원 다음");
-        search.onValueChanged.AddListener(_=>{ pageIndex=0; Fill(); });
+        Button(box,"이전",prevX,y,w,20,()=>{ pageIndex--; Fill(); },false,prevId);
+        Button(box,"다음",nextX,y,w,20,()=>{ pageIndex++; Fill(); },false,nextId);
         Fill();
-        search.Select(); search.ActivateInputField();
+        return ()=>{ pageIndex=0; Fill(); };
     }
     private static GameObject overlay;
     internal static bool OverlayOpen=>overlay!=null;

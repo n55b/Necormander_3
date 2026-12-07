@@ -89,16 +89,10 @@ public sealed partial class RoomWorkshopWindow
         Draw(page);
         Say("삭제 표시 · 저장하면 강화 트리·장비 목록에서 빠집니다. 이 장비를 든 세이브는 그대로 불러옵니다(Ctrl+Z로 되돌림).");
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다(아이템 PurgeItem과 같다).
+    // [파일까지 지우기](PurgeContent). 지운 뒤 화면 상태를 비우고 카탈로그를 다시 만들어 연다.
     private void PurgeEquipment(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingEquipPurge!=d.entry.Document){ pendingEquipPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        equipDraft=null; pendingEquipPurge=null; equipFilter="전체";
-        OpenEquipment(null);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingEquipPurge,()=>{ equipDraft=null; equipFilter="전체"; OpenEquipment(null); });
     }
 }
 #endif

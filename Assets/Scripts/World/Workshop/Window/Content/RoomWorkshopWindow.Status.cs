@@ -42,8 +42,7 @@ public sealed partial class RoomWorkshopWindow
         dataCatalog=null;   // 들어올 때마다 다시 바인딩한다(OpenParameters와 같다)
         var entry=EnsureCatalog().FirstOrDefault(e=>e.source is StatusBalanceSO) ?? throw new InvalidOperationException("상태이상 원본 에셋을 찾을 수 없습니다.");
         statusDraft=DraftStore.Open(entry); statusRow=row ?? statusRow;
-        PlayerPrefs.SetString("Workshop.Opened."+entry.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,entry.Document,ContentTitle(entry));
+        RecordOpened(entry);
         Navigate(Page.Status);   // Navigate가 상태 줄을 비우므로 안내는 그 뒤에 띄운다
         if(statusDraft.Blocked is string reason) Say(reason+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
     }
@@ -118,8 +117,7 @@ public sealed partial class RoomWorkshopWindow
             return;
         }
         var d=statusDraft;
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"상태이상/고정");
+        PinButton(d.entry.Document,"상태이상/고정");
         statusList=WorkshopUI.Rect(content,"상태이상 목록",ListX,BodyY,ListW,ListH);
         for(int i=0;i<StatusRows.Length;i++)
         {

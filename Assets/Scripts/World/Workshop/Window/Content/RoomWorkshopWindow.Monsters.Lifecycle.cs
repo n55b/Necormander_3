@@ -19,7 +19,7 @@ public sealed partial class RoomWorkshopWindow
     private int RemovedBlock(RectTransform detail,int y,DraftStore.Draft d)
     {
         if(!ProjectStructure.IsRemoved(d.files)) return y;
-        var source=d.entry.source; bool variant=IsItemVariant(d.entry);   // 새 콘텐츠는 방 프리팹·분열 프리팹에 놓일 수 없다
+        var source=d.entry.source; bool variant=IsVariant(d.entry);   // 새 콘텐츠는 방 프리팹·분열 프리팹에 놓일 수 없다
         string what=source is EnemyClusterSO ? "군집 후보(일반 방 웨이브의 무작위 목록)에서 빠졌습니다."+(variant ? "" : " 방 편집 전투 설정에서는 계속 고를 수 있습니다.") :
             source is AIPatternSO ? "적의 AI 패턴 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
             source is MinionSkillSO ? "소환수의 우클릭 스킬 선택지에서 빠졌습니다(게임 동작은 그대로입니다)." :
@@ -151,17 +151,13 @@ public sealed partial class RoomWorkshopWindow
             ShowHelp("방 프리팹에 직접 놓은 이 적("+MonsterUses(m).rooms.Length+"곳)·분열로 나오는 이 적은 계속 나옵니다(프리팹 연결은 검사만 하고 막지 않습니다).","removed.json");
         Say("삭제 표시 · 저장하면 모든 목록에서 빠집니다(Ctrl+Z로 되돌림).");
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 카탈로그를 다시 만든다(아이템 PurgeItem과 같다).
+    // [파일까지 지우기](PurgeContent). 지운 뒤 화면 상태를 비우고 카탈로그를 다시 만들어 연다.
     private void PurgeMonster(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingMonsterPurge!=d.entry.Document){ pendingMonsterPurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        if(d==clusterDraft) clusterDraft=null; else if(d==patternDraft) patternDraft=null; else monsterDraft=null;
-        pendingMonsterPurge=null; monsterFilter="전체";
-        OpenMonsters(null);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingMonsterPurge,()=>{
+            if(d==clusterDraft) clusterDraft=null; else if(d==patternDraft) patternDraft=null; else monsterDraft=null;
+            monsterFilter="전체"; OpenMonsters(null);
+        });
     }
 }
 #endif

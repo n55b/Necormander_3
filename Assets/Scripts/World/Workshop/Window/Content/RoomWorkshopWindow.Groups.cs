@@ -147,8 +147,7 @@ public sealed partial class RoomWorkshopWindow
         if(s.draft==null || s.draft.entry.Document!=g.entry.Document || !s.draft.live)
         {
             s.draft=DraftStore.Open(g.entry); DraftStore.Live(s.draft);
-            PlayerPrefs.SetString("Workshop.Opened."+g.entry.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-            RememberRecent(Area.Content,g.entry.Document,ContentTitle(g.entry));
+            RecordOpened(g.entry);
         }
         s.group=g; s.last[s.view]=g.Id;
     }

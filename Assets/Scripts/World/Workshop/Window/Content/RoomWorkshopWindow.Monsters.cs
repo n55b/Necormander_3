@@ -39,9 +39,6 @@ public sealed partial class RoomWorkshopWindow
     private const string MonsterTitleHelp="이름 · 화면에 보이는 이름입니다. 적·군집·패턴은 저장되지 않아 바꿔도 세이브와 무관합니다.";
 
     private IEnumerable<Entry> Enemies()=>EnsureCatalog().Where(e=>e.source is EnemyMinionDataSO);
-    // 게임에 보이는 이름(minionName·clusterName). 비었으면 에셋 이름, 새 콘텐츠는 title.
-    private static string MonsterName(Entry e)=>(e.source switch{ MinionDataSO m=>m.minionName, EnemyClusterSO c=>c.clusterName, _=>null }) is string n &&
-        !string.IsNullOrWhiteSpace(n) ? n : e.Title;
     // 선택기·공유 목록 라벨. 같은 이름이 둘 이상이면 " (에셋 이름 또는 새 콘텐츠 title)"을 붙인다(Small Lion·Small Mask는 둘 다 "Enemy Small Slime").
     // Picker 선택지 버튼 이름(<id>/<라벨>)이 겹치지 않게 한다.
     private static string[] MonsterLabels(IEnumerable<Entry> entries)
@@ -66,9 +63,9 @@ public sealed partial class RoomWorkshopWindow
     {
         var m=(EnemyMinionDataSO)e.source; var list=new List<(string field,string title,string text)>();
         double V(string path)=>MonsterValue(e,path);
-        bool variant=IsItemVariant(e);
+        bool variant=IsVariant(e);
         if(!variant && string.IsNullOrWhiteSpace(m.minionName)) list.Add(("minionName","이름이 비어 있음","게임의 엘리트·보스 이름 칸이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
-        if(GlyphWarning(MonsterName(e)) is var (glyphTitle,glyphText)) list.Add((variant ? "title" : "minionName",glyphTitle,glyphText));
+        if(GlyphWarning(DisplayName(e)) is var (glyphTitle,glyphText)) list.Add((variant ? "title" : "minionName",glyphTitle,glyphText));
         if(m.minionPrefab==null || !m.minionPrefab.TryGetComponent<BaseEntity>(out _))
             list.Add(("","프리팹 없음 · Unity에서 연결","프리팹이 없거나 루트에 BaseEntity가 없어 소환해도 능력치·AI가 들어가지 않습니다. 프리팹은 Unity 인스펙터에서 연결합니다."));
         if(m.aiPattern==null) list.Add(("aiPattern","AI 패턴 없음","게임 기본 패턴(GameManager의 DataManager)으로 움직입니다."));
@@ -91,7 +88,7 @@ public sealed partial class RoomWorkshopWindow
         bool Match(Entry e)
         {
             var pattern=((EnemyMinionDataSO)e.source).aiPattern;
-            return q.Length==0 || new[]{MonsterName(e),e.Title,pattern!=null ? pattern.name : null}.Any(t=>t!=null && t.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
+            return q.Length==0 || new[]{DisplayName(e),e.Title,pattern!=null ? pattern.name : null}.Any(t=>t!=null && t.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
         }
         static EnemyTier Tier(Entry e)=>((EnemyMinionDataSO)e.source).tier;
         bool Pass(Entry e)=>monsterFilter=="삭제됨" ? Removed(e) : !Removed(e) && monsterFilter switch
@@ -106,7 +103,7 @@ public sealed partial class RoomWorkshopWindow
         };
         var rows=Enemies().Where(e=>Match(e) && Pass(e));
         var ordered=desc ? rows.OrderByDescending(Key) : rows.OrderBy(Key);
-        return (sort=="이름" && desc ? ordered.ThenByDescending(MonsterName,StringComparer.Ordinal) : ordered.ThenBy(MonsterName,StringComparer.Ordinal))
+        return (sort=="이름" && desc ? ordered.ThenByDescending(DisplayName,StringComparer.Ordinal) : ordered.ThenBy(DisplayName,StringComparer.Ordinal))
             .ThenBy(e=>e.Title,StringComparer.Ordinal).ToArray();
     }
 
@@ -138,8 +135,7 @@ public sealed partial class RoomWorkshopWindow
     // 항목을 고르면 생성 창·삭제 막힘·파일까지 지우기 대기·층 보스 바꾸기 대기를 닫는다(세 보기 공통).
     private void OpenedMonsterRow(Entry e)
     {
-        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,e.Document,ContentTitle(e));
+        RecordOpened(e);
         monsterFocus=null; monsterBlockers=null; pendingMonsterPurge=null; creatingMonster=false; pendingBossFloor=null;
     }
     private void SelectMonster(Entry e)
@@ -199,8 +195,7 @@ public sealed partial class RoomWorkshopWindow
         var filters=clusters ? ClusterFilters : patterns ? PatternFilters : MonsterFilters;
         WorkshopUI.Choice(content,"몬스터 필터",278,33,240,18,filters,()=>Array.IndexOf(filters,monsterFilter),
             i=>Safe(()=>{ monsterFilter=filters[i]; monsterPage=0; monsterRows=null; Draw(page); }));
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"몬스터/고정");
+        PinButton(d.entry.Document,"몬스터/고정");
 
         int pages=Math.Max(1,(monsterRows.Length+MonstersPerPage-1)/MonstersPerPage);
         monsterPage=Mathf.Clamp(monsterPage,0,pages-1);
@@ -218,12 +213,12 @@ public sealed partial class RoomWorkshopWindow
                     if(MonsterViewDraft.Blocked is string reason) Say(reason+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
                 }
                 // 군집 막대: 군집 후보(일반 웨이브 무작위 후보)면 민트, 아니면 회색. 패턴 막대: 쓰는 적이 있으면 회색, 없으면 주황
-                if(clusters) ListRow(monsterList,n%MonstersPerPage,"군집/"+e.id,MonsterName(e),()=>ClusterSummary(e),
-                    ClusterCandidate((EnemyClusterSO)e.source) ? WorkshopUI.Mint : MonsterColor(EnemyTier.Normal),()=>ItemBadge(e),e.Document==d.entry.Document,Pick);
+                if(clusters) ListRow(monsterList,n%MonstersPerPage,"군집/"+e.id,DisplayName(e),()=>ClusterSummary(e),
+                    ClusterCandidate((EnemyClusterSO)e.source) ? WorkshopUI.Mint : MonsterColor(EnemyTier.Normal),()=>DraftBadge(e),e.Document==d.entry.Document,Pick);
                 else if(patterns) ListRow(monsterList,n%MonstersPerPage,"패턴/"+e.id,ContentTitle(e),()=>PatternSummary(e),
-                    PatternUsers(e.source).Length>0 ? MonsterColor(EnemyTier.Normal) : Warn,()=>ItemBadge(e),e.Document==d.entry.Document,Pick);
-                else ListRow(monsterList,n%MonstersPerPage,"몬스터/"+e.id,MonsterName(e),()=>MonsterSummary(e),MonsterColor(((EnemyMinionDataSO)e.source).tier),
-                    ()=>ItemBadge(e),e.Document==d.entry.Document,Pick,MonsterPicture(e));
+                    PatternUsers(e.source).Length>0 ? MonsterColor(EnemyTier.Normal) : Warn,()=>DraftBadge(e),e.Document==d.entry.Document,Pick);
+                else ListRow(monsterList,n%MonstersPerPage,"몬스터/"+e.id,DisplayName(e),()=>MonsterSummary(e),MonsterColor(((EnemyMinionDataSO)e.source).tier),
+                    ()=>DraftBadge(e),e.Document==d.entry.Document,Pick,MonsterPicture(e));
             }
         }
         if(monsterRows.Length==0) WorkshopUI.Label(content,clusters ? "맞는 군집이 없습니다" : patterns ? "맞는 패턴이 없습니다" : "맞는 몬스터가 없습니다",
@@ -290,17 +285,7 @@ public sealed partial class RoomWorkshopWindow
         }
         if(monsterBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
         else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
-        if(monsterFocus.HasValue)
-        {
-            var (path,text)=monsterFocus.Value;
-            if(ChildNamed(detail,path) is RectTransform target)
-            {   // 그 줄이 상세 맨 위에 오게 스크롤한다(정수 y)
-                detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-(DetailH-detailTop)));
-                detail.anchoredPosition=new Vector2(0,detailScrollY);
-            }
-            ShowHelp(text ?? (MonsterDraft.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
-        }
-        monsterFocus=null;
+        ScrollToFocus(detail,ref monsterFocus,MonsterDraft,monsterBlockers==null);
 
         var doc=MonsterDraft;   // 군집 보기는 군집, 패턴 보기와 AI 탭은 패턴 문서
         string what=MonsterViews[monsterView]=="적" ? "몬스터" : MonsterViews[monsterView];   // 버튼 이름 "몬스터 삭제"·"군집 삭제"·"패턴 삭제"
@@ -328,13 +313,13 @@ public sealed partial class RoomWorkshopWindow
         var m=(EnemyMinionDataSO)e.source;
         if(m.isPhaseVariant) return "2페";
         if(MonsterUses(m).Off) return "꺼짐";
-        return IsItemVariant(e) ? "새" : "";
+        return IsVariant(e) ? "새" : "";
     }
 
     // 능력치 탭: 기본 · 능력치 · 연출·소리 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawMonsterStats(RectTransform detail,DraftStore.Draft d)
     {
-        var e=d.entry; var m=(EnemyMinionDataSO)e.source; bool variant=IsItemVariant(e);
+        var e=d.entry; var m=(EnemyMinionDataSO)e.source; bool variant=IsVariant(e);
         int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
         y=variant ? TitleRow(detail,y,d,null,MonsterTitleHelp) : FieldRow(detail,y,d,"minionName");
@@ -361,7 +346,7 @@ public sealed partial class RoomWorkshopWindow
         return Note(detail,y+4,"문서 "+e.Document+" · "+Basis(d)+"\n새 외형은 Unity에서 "+WorkshopCatalog.BodyFolder+"에 프리팹을 만들면 후보에 듭니다 · 전용 방은 Unity 인스펙터")+4;
     }
     // 상세 맨 아래 코드 경로의 바탕: 원본은 에셋 이름, 새 콘텐츠는 복제 원본(definition.json template)의 에셋 이름.
-    private static string Basis(DraftStore.Draft d)=>!IsItemVariant(d.entry) ? "에셋 이름 "+d.entry.source.name :
+    private static string Basis(DraftStore.Draft d)=>!IsVariant(d.entry) ? "에셋 이름 "+d.entry.source.name :
         "새 콘텐츠 · 바탕 "+(d.files.TryGetValue("definition.json",out var json) && ProjectParameterBindings.Source((string)JObject.Parse(json)["template"]) is ScriptableObject origin ? origin.name : "?");
     // 등급은 보이기만 한다. 엘리트 후보 가입과 함께 바꿔야 해서 등장 탭에서 바꾼다. 보스·2페이즈 데이터는 이 화면에서 바꾸지 않는다.
     private int TierRow(RectTransform detail,int y,DraftStore.Draft d,EnemyMinionDataSO m)
@@ -498,29 +483,17 @@ public sealed partial class RoomWorkshopWindow
     }
     private void DrawMonsterTable(DraftStore.Draft selected)
     {
-        foreach(var (head,x,w,sort) in monsterGroup==0 ? MonsterStatColumns : MonsterDerivedColumns)
-        {
-            if(sort==null){ if(head.Length>0) WorkshopUI.Label(content,head,x+2,BodyY,w-4,14,8); continue; }
-            string column=sort;
-            var b=Btn(head+(monsterSort==sort ? monsterSortDesc ? " ▼" : " ▲" : ""),x,BodyY,w-2,14,()=>{
-                monsterSortDesc=monsterSort==column && !monsterSortDesc; monsterSort=column; monsterRows=null; monsterPage=0; Draw(page);
-            },monsterSort==sort,"정렬/"+sort);
-            PixelText.Configure(b.GetComponentInChildren<TMP_Text>(),8);
-            if(sort is "dps%" or "ehp%") HintOn(b,head+"  ·  같은 등급 평균 대비");
-        }
+        TableHead(monsterGroup==0 ? MonsterStatColumns : MonsterDerivedColumns,monsterSort,monsterSortDesc,
+            column=>{ monsterSortDesc=monsterSort==column && !monsterSortDesc; monsterSort=column; monsterRows=null; monsterPage=0; Draw(page); },
+            (head,sort)=>sort is "dps%" or "ehp%" ? head+"  ·  같은 등급 평균 대비" : null);
         for(int n=monsterPage*MonstersPerPage;n<Math.Min(monsterRows.Length,(monsterPage+1)*MonstersPerPage);n++)
         {
             var e=monsterRows[n]; var m=(EnemyMinionDataSO)e.source; int y=BodyY+16+n%MonstersPerPage*RowH;
             var d=e.Document==selected.entry.Document ? selected : DraftStore.Find(e.Document) ?? DraftStore.Open(e);
-            WorkshopUI.FitPicture(content,"Icon",MonsterPicture(e),8,y+2,16);
-            var name=Btn(MonsterName(e),26,y,84,20,()=>{
+            TableName(e,y,DisplayName(e),MonsterPicture(e),84,d==selected,d.Dirty,()=>{
                 monsterTable=false; SelectMonster(e); monsterRows=MonsterRows();
                 monsterPage=Math.Max(0,Array.FindIndex(monsterRows,r=>r.Document==e.Document))/MonstersPerPage; Draw(page);
-            },d==selected,"표/"+e.id);
-            var caption=name.GetComponentInChildren<TMP_Text>();
-            PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft; caption.overflowMode=TextOverflowModes.Truncate;
-            caption.rectTransform.sizeDelta=new Vector2(70,20);
-            var dot=WorkshopUI.Label(name.transform,"●",74,0,8,20,8); dot.name="●"; dot.gameObject.SetActive(d.Dirty);
+            });
             WorkshopUI.Label(content,TierName(m.tier),116,y,30,20,8).color=MonsterColor(m.tier);
             string Cell(string key){ return "표/"+e.id+"/"+key; }
             if(monsterGroup==0)
@@ -528,9 +501,8 @@ public sealed partial class RoomWorkshopWindow
                 foreach(var (_,x,w,path) in MonsterStatColumns.Where(c=>Array.IndexOf(MonsterNumbers,c.sort)>=0))
                 {
                     var f=d.byPath[path];
-                    WorkshopUI.Stepper(content,Cell(path),x,y+1,w-2,()=>Number(d.Value(f)),v=>Safe(()=>{ DraftStore.Set(d,f,Format(f,v)); Draw(page); }),
-                        Step(f,f.unit),f.min,f.max,f.scale,buttons:false);
-                    if(d.Changed(f)) content.GetChild(content.childCount-1).Find("값").GetComponentInChildren<TMP_Text>().color=WorkshopUI.Mint;   // 원본과 다른 칸
+                    var shown=TableStepper(Cell(path),x,y,w,d,f,v=>Safe(()=>{ DraftStore.Set(d,f,Format(f,v)); Draw(page); }));
+                    if(d.Changed(f)) shown.color=WorkshopUI.Mint;   // 원본과 다른 칸
                 }
                 var pattern=WorkshopUI.Label(content,RefTitle(d.Value(d.byPath["aiPattern"])),544,y,56,20,8);
                 pattern.name=Cell("aiPattern"); pattern.overflowMode=TextOverflowModes.Truncate;
@@ -543,8 +515,7 @@ public sealed partial class RoomWorkshopWindow
                         "dps%" or "ehp%"=>MonsterPeers(e).Length==0 ? "—" : Relative(v+1,1), _=>Num(v) };
                     var cell=WorkshopUI.Label(content,text,x+2,y,w-4,20,8); cell.name=Cell(key); cell.overflowMode=TextOverflowModes.Truncate;
                 }
-            int warnings=MonsterWarnings(e).Count;
-            var warn=WorkshopUI.Label(content,warnings>0 ? warnings.ToString() : "",606,y,18,20,8); warn.alignment=TextAlignmentOptions.Center; warn.name=Cell("⚠");
+            TableWarnings(e,606,y,18,MonsterWarnings(e).Count);
         }
     }
 }

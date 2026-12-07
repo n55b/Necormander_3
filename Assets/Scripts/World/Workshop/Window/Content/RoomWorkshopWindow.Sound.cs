@@ -104,8 +104,7 @@ public sealed partial class RoomWorkshopWindow
         s.rows ??= GroupRows(s);
         SearchBox("소리 검색",s.search,372,33,190,18,v=>{ s.search=v; s.listPage=0; s.rows=null; Draw(page); },"소리·음원 이름",s.rows.Count);
         var d=s.draft;
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"소리/고정");
+        PinButton(d.entry.Document,"소리/고정");
         DrawGroupList(s);
         bool objects=s.view==ObjectView;
         if(objects)
@@ -140,7 +139,7 @@ public sealed partial class RoomWorkshopWindow
         if(d.entry.source is EntitySoundProfile profile)
         {
             y=RemovedBlock(detail,y,d);
-            if(IsItemVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
+            if(IsVariant(d.entry)) y=TitleRow(detail,y,d,null,"이름 · 제작실 목록과 소환수의 소리 프로필 선택지에 보이는 이름입니다. 소리 프로필은 세이브되지 않아 바꿔도 세이브와 무관합니다.");
             if(IsTrapProfile(d)) return Note(detail,y,"함정 프리팹("+profile.name+")이 씁니다 · 함정 코드가 소리 이름으로 부르므로 이름과 소리 삭제는 Unity에서 코드와 함께 바꿉니다");
             return ProfileUsersRow(detail,y,profile);
         }
@@ -339,7 +338,7 @@ public sealed partial class RoomWorkshopWindow
     // 함정 프로필: 원본 이름 = 함정 프리팹 이름. 직접 호출 소리를 애니메이션 이벤트가 아니라 함정 코드(TrapArrow 등의 이름 상수)가 부른다.
     // 제작실은 이 프로필의 소리 이름 칸과 소리 카드 [×]를 막는다(SoundCard). 원본 .asset의 프리팹 연결과 이름은 FeedbackSetup.Validate(Baseline·World)가 본다.
     // 이름 목록은 FeedbackSetup.ValidateSound의 함정 표와 같다 — 함정을 더하면 둘 다 고친다. 복사본은 함정이 쓰지 않아 보통 프로필로 보인다.
-    private static bool IsTrapProfile(DraftStore.Draft d)=>d.entry.source is EntitySoundProfile p && !IsItemVariant(d.entry) &&
+    private static bool IsTrapProfile(DraftStore.Draft d)=>d.entry.source is EntitySoundProfile p && !IsVariant(d.entry) &&
         p.name is nameof(TrapArrow) or nameof(TrapBombBarrel) or nameof(TrapSpike);
     // '쓰는 소환수'(명세 7.4): 살아 있는 메인 소환수 중 소리 프로필이 이 프로필이거나, 비어 있고 그림 프리팹(스킬·자동 공격·대쉬)의 사운드 세트가 이 프로필인 것.
     private IEnumerable<Entry> ProfileUsers(EntitySoundProfile profile)=>EnsureCatalog().Where(e=>e.source is MainMinionDataSO m && !Removed(e) &&
@@ -399,7 +398,7 @@ public sealed partial class RoomWorkshopWindow
     // 원본은 막는다(소환수 그림 프리팹이 쓴다). 새 프로필은 소환수의 소리 프로필이 가리키면 설명 칸 자리에 보이고, 없으면 removed.json(Ctrl+Z로 되돌림).
     private void DeleteProfile(DraftStore.Draft d)
     {
-        if(!IsItemVariant(d.entry)){ Say((IsTrapProfile(d) ? "원본 프로필은 함정 프리팹이 씁니다" : "원본 프로필은 소환수 그림 프리팹이 씁니다")+"(Unity) · 새 프로필만 지울 수 있습니다"); return; }
+        if(!IsVariant(d.entry)){ Say((IsTrapProfile(d) ? "원본 프로필은 함정 프리팹이 씁니다" : "원본 프로필은 소환수 그림 프리팹이 씁니다")+"(Unity) · 새 프로필만 지울 수 있습니다"); return; }
         var rows=ProjectStructure.References(d.entry.source,EnsureCatalog()).Select(r=>(r.owner+" · "+r.label,r.document,r.path)).ToArray();
         if(rows.Length>0)
         {
@@ -411,16 +410,10 @@ public sealed partial class RoomWorkshopWindow
         Draw(page);
         Say("삭제 표시 · 저장하면 소환수 선택지와 이 목록에서 빠집니다(Ctrl+Z로 되돌림).");
     }
-    // 두 번 누르기. 지운 뒤 초안과 최근 작업 줄을 버리고(SO가 사라졌다) 오브젝트 보기를 다시 연다.
+    // [파일까지 지우기](PurgeContent). 지운 뒤 오브젝트 보기를 다시 연다.
     private void PurgeProfile(DraftStore.Draft d)
     {
-        string title=d.Title ?? d.entry.Title;
-        if(pendingProfilePurge!=d.entry.Document){ pendingProfilePurge=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
-        ProjectContentVariants.Purge(d.entry);
-        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
-        sound.draft=null; sound.group=null; sound.last.Remove(ObjectView); sound.removed=false;
-        OpenSound(null,null,ObjectView);
-        Say("파일까지 지웠습니다 · "+title);
+        PurgeContent(d,ref pendingProfilePurge,()=>{ sound.draft=null; sound.group=null; sound.last.Remove(ObjectView); sound.removed=false; OpenSound(null,null,ObjectView); });
     }
 
     // ── UI 보기: 창 추가 ──

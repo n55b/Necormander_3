@@ -27,7 +27,7 @@ public sealed partial class RoomWorkshopWindow
     }
     // 이 적이 한 마리 이상 든 군집(삭제 표시 뺌).
     private Entry[] MonsterClusters(EnemyMinionDataSO e)=>Clusters().Where(c=>!Removed(c) && ((EnemyClusterSO)c.source).enemies?.Any(r=>r.enemyData==e && r.count>0)==true).ToArray();
-    private string EnemyName(EnemyMinionDataSO m)=>m==null ? "(빈 칸)" : Enemies().FirstOrDefault(x=>x.source==m) is Entry e ? MonsterName(e) : m.name;
+    private string EnemyName(EnemyMinionDataSO m)=>m==null ? "(빈 칸)" : Enemies().FirstOrDefault(x=>x.source==m) is Entry e ? DisplayName(e) : m.name;
     // 프리팹 배선 색인(카탈로그 배열이 바뀔 때까지 캐시): 패턴의 프리팹 칸 → 분열로 나오는 적, 패턴·적 프리팹 컴포넌트의 적 데이터 칸 → 2페이즈 사용처
     // (BaseEntity.minionData는 그 프리팹의 1페이즈 데이터라 뺀다), 방 프리팹의 적 → 직접 배치, 방의 NormalRoomEvent 고정 웨이브 → 군집을 쓰는 방.
     private sealed class Wiring { internal Entry[] catalog; internal readonly Dictionary<ScriptableObject,List<string>> spawned=new(), phase=new(), rooms=new(), waves=new(); }
@@ -117,7 +117,7 @@ public sealed partial class RoomWorkshopWindow
             {
                 var rows=((EnemyClusterSO)c.source).enemies;
                 int mine=rows.Where(r=>r.enemyData==m).Sum(r=>r.count), total=rows.Where(r=>r.enemyData!=null).Sum(r=>r.count);
-                var button=WorkshopUI.Button(detail,MonsterName(c)+" ×"+mine+" · 웨이브 합계 "+total+"마리",2,y,DetailW-6,18,()=>Safe(()=>OpenMonsters(c.Document)),false,"소속 군집/"+c.Document);
+                var button=WorkshopUI.Button(detail,DisplayName(c)+" ×"+mine+" · 웨이브 합계 "+total+"마리",2,y,DetailW-6,18,()=>Safe(()=>OpenMonsters(c.Document)),false,"소속 군집/"+c.Document);
                 var caption=button.GetComponentInChildren<TMP_Text>(); PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft;
                 WorkshopTip.Clipped(button);   // 긴 군집 이름은 이름표로
                 y+=20;
@@ -229,7 +229,7 @@ public sealed partial class RoomWorkshopWindow
             var where=new List<string>();
             if(free.Length>0) where.Add("층 풀이 없는 층("+Floors(free)+")의 일반 방");
             if(pooled.Length>0) where.Add(Floors(pooled)+" 지정 목록");
-            lines.Add(MonsterName(c)+" ×"+count+" — "+(where.Count>0 ? string.Join(", ",where) : "뽑히는 층 없음(군집 후보 아님)"));
+            lines.Add(DisplayName(c)+" ×"+count+" — "+(where.Count>0 ? string.Join(", ",where) : "뽑히는 층 없음(군집 후보 아님)"));
         }
         if(uses.clusters.Length>0)
             lines.Add("웨이브: "+string.Join(" · ",floors.Select(f=>f+"층 "+(ProjectFloorData.ForGame(f,false)?.waves is int w and >0 ? w : map.GetWavesForFloor(f)))));

@@ -55,7 +55,7 @@ public sealed partial class RoomWorkshopWindow
             tree.Add(e); equipDepth[e]=depth;
             foreach(var c in Options(e)) if(c!=null && bySource.TryGetValue(c,out var child)) Add(child,depth+1);
         }
-        if(ItemGrowth?.startingEquipment is EquipmentSO start && bySource.TryGetValue(start,out var first)) Add(first,0);
+        if(Growth?.startingEquipment is EquipmentSO start && bySource.TryGetValue(start,out var first)) Add(first,0);
         var children=new HashSet<ScriptableObject>(rows.SelectMany(e=>Options(e).Where(c=>c!=null && c!=e.source)));
         foreach(var root in ByName(rows.Where(e=>!equipDepth.ContainsKey(e) && !children.Contains(e.source)))) Add(root,0);
         foreach(var rest in ByName(rows.Where(e=>!equipDepth.ContainsKey(e)))) Add(rest,0);
@@ -81,8 +81,7 @@ public sealed partial class RoomWorkshopWindow
     private void SelectEquipment(Entry e)
     {
         equipDraft=DraftStore.Open(e); DraftStore.Live(equipDraft);
-        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
-        RememberRecent(Area.Content,e.Document,ContentTitle(e));
+        RecordOpened(e);
         equipFocus=null; creatingEquipment=false; pendingEquipPurge=null; equipBlockers=null;
     }
     private void SaveEquipment()
@@ -123,8 +122,7 @@ public sealed partial class RoomWorkshopWindow
         SearchBox("장비 검색",equipSearch,60,33,120,18,v=>{ equipSearch=v; equipPage=0; equipRows=null; Draw(page); },"이름·패시브 검색",equipRows.Length);
         WorkshopUI.Choice(content,"장비 필터",184,33,120,18,EquipFilters,()=>Array.IndexOf(EquipFilters,equipFilter),
             i=>Safe(()=>{ equipFilter=EquipFilters[i]; equipPage=0; equipRows=null; Draw(page); }));
-        string pin="Workshop.Pinned."+d.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"장비/고정");
+        PinButton(d.entry.Document,"장비/고정");
 
         int pages=Math.Max(1,(equipRows.Length+EquipPerPage-1)/EquipPerPage);
         equipPage=Mathf.Clamp(equipPage,0,pages-1);
@@ -134,7 +132,7 @@ public sealed partial class RoomWorkshopWindow
         {
             var e=equipRows[n];
             // 막대: 시작 장비에서 닿음 민트 · 얻을 수 없음 주황. 강화 선택지·시작 장비를 바꾸는 편집은 다시 그리므로 그때 맞춰진다.
-            ListRow(equipList,n%EquipPerPage,"장비/"+e.id,EquipRowTitle(e),()=>EquipmentSummary(e),reach.Contains(Equip(e)) ? WorkshopUI.Mint : Warn,()=>ItemBadge(e),e.Document==d.entry.Document,()=>{
+            ListRow(equipList,n%EquipPerPage,"장비/"+e.id,EquipRowTitle(e),()=>EquipmentSummary(e),reach.Contains(Equip(e)) ? WorkshopUI.Mint : Warn,()=>DraftBadge(e),e.Document==d.entry.Document,()=>{
                 SelectEquipment(e); Draw(page);
                 if(equipDraft.Blocked is string reason) Say(reason+" · 최신 제작판이면 [판 차이 정리]로 지운 뒤 저장하세요.");
             },Equip(e).icon);
@@ -158,17 +156,7 @@ public sealed partial class RoomWorkshopWindow
         DrawEquipmentAside(d);
         if(equipBlockers is {} blocked) DrawBlockers(blocked.head,blocked.rows);
         else { HelpBox(); ShowHelp("필드에 마우스를 올리면 설명이 보입니다.",""); }
-        if(equipFocus.HasValue)
-        {
-            var (path,text)=equipFocus.Value;
-            if(ChildNamed(detail,path) is RectTransform target)
-            {   // 그 줄이 상세 맨 위에 오게 스크롤한다(정수 y)
-                detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-DetailH));
-                detail.anchoredPosition=new Vector2(0,detailScrollY);
-            }
-            if(equipBlockers==null) ShowHelp(text ?? (d.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
-        }
-        equipFocus=null;
+        ScrollToFocus(detail,ref equipFocus,d,equipBlockers==null);
 
         HintOn(Btn("변경 취소",8,ActionsY,72,22,()=>{DraftStore.Revert(d);equipBlockers=null;Draw(page);}),RevertHint);
         if(ProjectStructure.IsRemoved(d.files)) HintOn(Btn("복원",84,ActionsY,60,22,()=>{DraftStore.Edit(d,(f,_)=>f.Remove(ProjectStructure.RemovedFile));Draw(page);},false,"장비 복원"),"복원  ·  삭제 표시를 걷습니다");
@@ -183,7 +171,7 @@ public sealed partial class RoomWorkshopWindow
     // 상세 열: 기본 · 강화 · 패시브 · 기본 공격 · 세렌디피티 · 코드 경로. 다음 y(= 내용 높이)를 돌려준다.
     private int DrawEquipmentDetail(RectTransform detail,DraftStore.Draft d,EquipmentSO eq)
     {
-        var e=d.entry; bool variant=IsItemVariant(e);
+        var e=d.entry; bool variant=IsVariant(e);
         int y=RemovedBlock(detail,2,d);
         Section(detail,ref y,"기본");
         y=variant ? TitleRow(detail,y,d,"새 콘텐츠 · 세이브 키 content_"+e.id,
@@ -194,8 +182,10 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"강화");
         y=ObtainRow(detail,y,e);
         y=FieldRow(detail,y,d,"upgradeStage",note:"강화 레벨 = 이 값. 패시브의 단계당 값과 다음 강화 비용이 씁니다");
-        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions",refFilter:x=>UpgradeCandidate(eq,x)),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 "+RewardSelectionUI.CardCount+"장, 상점당 1회)");
-        if(ItemGrowth is GrowthRegistrySO growth && !Removed(e))
+        // 강화 선택지 후보: 다른 장비이고 자기 조상(순환, 초안 먼저)이 아닌 것. 삭제 표시·이미 든 것은 RefListRow가 뺀다. 부모가 둘이어도 게임 동작은 같다(상점은 착용 장비의 선택지만 본다).
+        var ancestors=Ancestors(eq,Equipment().Select(p=>(Equip(p),(IEnumerable<EquipmentSO>)Options(p))).ToArray());
+        y=Note(detail,FieldRow(detail,y,d,"upgradeOptions",refFilter:x=>x.source is EquipmentSO c && c!=eq && !ancestors.Contains(c)),"비우면 최종 장비 · 강화 상점은 이 중 하나를 카드로 고르게 합니다(카드 "+RewardSelectionUI.CardCount+"장, 상점당 1회)");
+        if(Growth is GrowthRegistrySO growth && !Removed(e))
         {   // '시작 장비' 줄: 시작 장비면 안내, 아니면 [시작 장비로](성장 레지스트리 문서를 바로 저장). 삭제 표시된 장비는 숨긴다.
             var row=WorkshopUI.Box(detail,"시작 장비",0,y,DetailW-6,24,Color.clear);
             WorkshopUI.Label(row.transform,"시작 장비",0,0,118,22,10);
@@ -227,7 +217,7 @@ public sealed partial class RoomWorkshopWindow
     // '얻는 길' 줄(이름 "강화 전", 강화 묶음 맨 위, 18×줄 수 + 4): 시작 장비 · 강화 전 장비마다 [<이름> 열기](id "강화 전/<문서>") · 둘 다 아니면 얻을 수 없음(주황).
     private int ObtainRow(RectTransform detail,int y,Entry e)
     {
-        bool start=ItemGrowth?.startingEquipment==e.source;
+        bool start=Growth?.startingEquipment==e.source;
         var parents=UpgradeParents(e);
         int lines=(start ? 1 : 0)+parents.Length, height=Math.Max(1,lines)*18+4, line=0;
         var row=WorkshopUI.Box(detail,"강화 전",0,y,DetailW-6,height,Color.clear);
@@ -252,28 +242,19 @@ public sealed partial class RoomWorkshopWindow
         var removed=all.Values.Where(Removed).Select(Equip).ToHashSet();
         var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>();
         void Visit(EquipmentSO x){ if(x!=null && !removed.Contains(x) && found.Add(x)) queue.Enqueue(x); }
-        Visit(ItemGrowth?.startingEquipment);
+        Visit(Growth?.startingEquipment);
         while(queue.Count>0){ var x=queue.Dequeue(); foreach(var c in all.TryGetValue(x,out var xe) ? Options(xe) : x.upgradeOptions ?? Array.Empty<EquipmentSO>()) Visit(c); }
         return found;
     }
     // 이 장비를 강화 선택지로 가진 장비(삭제 표시 제외, 초안 먼저). 소환수 Parents와 같다.
     private Entry[] UpgradeParents(Entry e)=>Equipment().Where(p=>p.source!=e.source && !Removed(p) && Options(p).Contains(Equip(e))).ToArray();
-    private HashSet<EquipmentSO> UpgradeAncestors(EquipmentSO eq)
-    {
-        var all=Equipment().Select(p=>(so:Equip(p),options:Options(p))).ToArray();
-        var found=new HashSet<EquipmentSO>(); var queue=new Queue<EquipmentSO>(); queue.Enqueue(eq);
-        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var p in all) if(p.options.Contains(x) && found.Add(p.so)) queue.Enqueue(p.so); }
-        return found;
-    }
-    // 강화 선택지 후보: 다른 장비이고 자기 조상(순환)이 아닌 것. 삭제 표시·이미 든 것은 RefListRow가 뺀다. 부모가 둘이어도 게임 동작은 같다(상점은 착용 장비의 선택지만 본다).
-    private bool UpgradeCandidate(EquipmentSO eq,Entry x)=>x.source is EquipmentSO c && c!=eq && !UpgradeAncestors(eq).Contains(c);
     private static string EquipName(EquipmentSO eq)=>string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.name : eq.equipmentName;
 
     // 목록 요약 칸(22px)은 한 가지만: ⚠n > 시작(시작 장비) > 새(새 콘텐츠).
     private string EquipmentSummary(Entry e)
     {
         int warnings=EquipmentWarnings(e).Count;
-        return warnings>0 ? "⚠"+warnings : ItemGrowth?.startingEquipment==e.source ? "시작" : IsItemVariant(e) ? "새" : "";
+        return warnings>0 ? "⚠"+warnings : Growth?.startingEquipment==e.source ? "시작" : IsVariant(e) ? "새" : "";
     }
     // 미리보기 열(158×148): "요약" y2 · 본문 y22(104, 넘치면 자름) · 경고 줄 y130.
     private void DrawEquipmentAside(DraftStore.Draft d)
@@ -313,9 +294,9 @@ public sealed partial class RoomWorkshopWindow
     private List<(string field,string title,string text)> EquipmentWarnings(Entry e)
     {
         var eq=Equip(e); var list=new List<(string field,string title,string text)>();
-        bool variant=IsItemVariant(e);
+        bool variant=IsVariant(e);
         // 강화 트리: 얻을 수 없음이 맨 앞(목록 요약 ⚠의 첫 경고)이고 선택지 경고가 잇는다.
-        if(ItemGrowth!=null && !Removed(e) && !ReachableEquipment().Contains(eq))
+        if(Growth!=null && !Removed(e) && !ReachableEquipment().Contains(eq))
             list.Add(("강화 전","얻을 수 없음","시작 장비가 아니고 어느 장비의 강화 선택지에도 닿지 않아 게임에서 얻을 수 없습니다. 다른 장비의 '강화 선택지'에 넣거나 [시작 장비로]를 누르세요."));
         var options=Options(e);
         if(options.Contains(eq)) list.Add(("upgradeOptions","강화 선택지에 자기 자신","강화 선택지에 이 장비 자신이 들어 있습니다. 골라도 같은 장비입니다."));

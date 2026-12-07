@@ -188,9 +188,7 @@ public sealed partial class RoomWorkshopWindow
             if(f.IsReference) WorkshopTip.Clipped(reset);   // 참조 이름은 58px에 잘린다. 가리키면 전체 이름
         }
         Mark(); refreshers.Add(Mark);
-        string help=HelpText(f);
-        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
-        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+        HoverHelp(row,f);
         y+=height;
         return note==null ? y : Note(parent,y,note);
     }
@@ -230,12 +228,135 @@ public sealed partial class RoomWorkshopWindow
                 PixelText.Configure(reset.GetComponentInChildren<TMP_Text>(),8);
             }
         }
-        string help=HelpText(f);
-        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
-        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+        HoverHelp(row,f);
         return y+height;
     }
     private static Color Warn=>WorkshopUI.Warn;
+    // ── 콘텐츠 화면 공용(아이템·장비·소환수·몬스터·사운드 등 14개 파일이 쓴다) ──
+    private static GrowthRegistrySO Growth=>ProjectParameterBindings.Registries().OfType<GrowthRegistrySO>().FirstOrDefault();
+    // 새 콘텐츠(DATA/CATALOG/VARIANTS): 세이브 키가 content_<id>이고 이름은 definition.json title이다.
+    private static bool IsVariant(ProjectParameterBindings.Entry e)=>e.group==ProjectContentVariants.Folder;
+    // 삭제 표시: 연 초안이 있으면 초안, 없으면 디스크.
+    private static bool Removed(ProjectParameterBindings.Entry e)=>DraftStore.Find(e.Document) is DraftStore.Draft d ? ProjectStructure.IsRemoved(d.files) :
+        System.IO.File.Exists(System.IO.Path.Combine(ProjectContentStore.Root,e.Document,ProjectStructure.RemovedFile));
+    // [파일까지 지우기] 두 번 누르기(아이템·장비·소환수·스킬·몬스터·소리 프로필). 첫 클릭은 pending에 문서를 기억하고 다시 그린다.
+    // 두 번째는 폴더를 지우고 초안·최근 작업 줄을 버린다(SO가 사라졌다). reset은 화면 상태를 비우고 다시 여는 일이고, 상태 줄 안내는 그 뒤다(Open이 상태 줄을 비운다).
+    private void PurgeContent(DraftStore.Draft d,ref string pending,Action reset)
+    {
+        string title=d.Title ?? d.entry.Title;
+        if(pending!=d.entry.Document){ pending=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
+        ProjectContentVariants.Purge(d.entry);
+        DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
+        pending=null;
+        reset();
+        Say("파일까지 지웠습니다 · "+title);
+    }
+    // 콘텐츠 문서를 연 기록: 허브 '최근 연 것'(PlayerPrefs, RecentContent)과 머리줄 최근 작업 칩. 방은 방 id로 따로 적는다(Map.cs).
+    private void RecordOpened(ProjectParameterBindings.Entry e)
+    {
+        PlayerPrefs.SetString("Workshop.Opened."+e.Document,DateTime.UtcNow.Ticks.ToString("D19"));
+        RememberRecent(Area.Content,e.Document,ContentTitle(e));
+    }
+    // 머리줄 오른쪽 [고정](566,33): 허브 '고정한 것'(PinnedContent)에 이 문서를 올리거나 내린다. id는 화면마다 "<화면>/고정".
+    private Button PinButton(string document,string id)
+    {
+        string pin="Workshop.Pinned."+document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
+        return Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{ PlayerPrefs.SetInt(pin,pinned ? 0 : 1); Draw(page); },pinned,id);
+    }
+    // 경고·삭제 막힘 버튼이 고른 줄(focus)로 상세를 스크롤하고 설명 칸에 그 글을 보인다. 한 번 쓰면 비운다.
+    // help: 설명 칸이 있을 때만(삭제 막힘 목록이 그 자리를 쓰면 없다). 스크롤 끝은 하위 탭 줄을 뺀 높이(DetailH-detailTop)다.
+    private void ScrollToFocus(RectTransform detail,ref (string path,string text)? focus,DraftStore.Draft d,bool help)
+    {
+        if(focus is var (path,text))
+        {
+            if(ChildNamed(detail,path) is RectTransform target)
+            {   // 그 줄이 상세 맨 위에 오게 스크롤한다(정수 y)
+                detailScrollY=Mathf.Clamp(Mathf.Round(-target.anchoredPosition.y),0,Mathf.Max(0,detail.rect.height-(DetailH-detailTop)));
+                detail.anchoredPosition=new Vector2(0,detailScrollY);
+            }
+            if(help) ShowHelp(text ?? (d.byPath.TryGetValue(path,out var f) ? HelpText(f) : ""),path);
+        }
+        focus=null;
+    }
+    // 공유 콘텐츠를 주인 전용으로 복제하는 보상 저장(몬스터 패턴·소환수 스킬): ① shared의 변형 생성('<주인 이름><suffix>') → ② 바인딩 →
+    // ③ 주인 refPath = 새 id → ④ 주인 문서 저장. ③④가 실패하면 주인 초안을 되돌리고(시작 전에 깨끗했다) 방금 만든 폴더만 지운 뒤
+    // 새 엔트리로 주인을 다시 고르고(reselect) 다시 던진다. 문서 둘을 묶는 저널은 만들지 않는다. 시작 조건(미저장·판 차이)은 화면이 먼저 막는다.
+    private ProjectParameterBindings.Entry CloneForOwner(DraftStore.Draft owner,ProjectParameterBindings.Entry shared,string refPath,string suffix,Action<ProjectParameterBindings.Entry> reselect)
+    {
+        string name=DisplayName(owner.entry); name=name.Substring(0,Math.Min(name.Length,64-suffix.Length));   // title은 64자까지
+        string id=ProjectContentVariants.Create(shared,name+suffix);
+        dataCatalog=null; var created=EnsureCatalog().First(e=>e.id==id);   // 바인딩: 새 복사본이 생긴다
+        int undo=owner.undo.Count;
+        try
+        {
+            DraftStore.Set(owner,owner.byPath[refPath],id);
+            DraftStore.Save(owner);
+        }
+        catch
+        {
+            DraftStore.Revert(owner);                                          // 지울 id를 든 미저장 초안을 남기지 않는다
+            while(owner.undo.Count>undo) owner.undo.Pop();                     // Ctrl+Z가 지운 id를 되살리지 않게 Set·Revert의 실행 취소 칸도 뺀다
+            DraftStore.Forget(created.Document); ProjectContentVariants.Purge(created,fresh:true);   // 방금 만든 폴더만(Git 검사 없음)
+            dataCatalog=null;                                                  // ReloadCheckout이 변형 SO를 새로 만든다. 주인이 변형이면 옛 source는 파괴됐다
+            reselect(EnsureCatalog().First(e=>e.Document==owner.entry.Document));   // 새 엔트리로 다시 연다(EnsureCatalog가 초안을 새 SO에 다시 묶었다)
+            Draw(page);
+            throw;
+        }
+        return created;
+    }
+    // 조상(start를 자식으로 가진 노드, 그 노드의 조상…). all: (노드, 자식들) 표. 진화 형태·강화 선택지 후보에서 순환을 막는다.
+    // ponytail: 꺼낸 노드마다 표 전체를 훑는 BFS(O(N²)). 그리기마다 한 번이라 소환수·장비 수십 개면 충분하다. 수백이 되면 자식→부모 사전을 먼저 만든다.
+    private static HashSet<T> Ancestors<T>(T start,(T node,IEnumerable<T> children)[] all)
+    {
+        var found=new HashSet<T>(); var queue=new Queue<T>(); queue.Enqueue(start);
+        while(queue.Count>0){ var x=queue.Dequeue(); foreach(var (node,children) in all) if(children.Contains(x) && found.Add(node)) queue.Enqueue(node); }
+        return found;
+    }
+    // ── 표 보기(아이템·소환수·몬스터) 공용: 머리글 y56(14) · 행 y72부터 RowH 간격 ──
+    // 머리글: sort가 있는 열은 정렬 버튼 "정렬/<sort>"(고른 열은 ▲/▼, 같은 열을 다시 누르면 내림차순은 resort가 정한다), 없는 열은 글. hint(head,sort): 머리글 호버 안내.
+    private void TableHead((string head,int x,int w,string sort)[] columns,string current,bool desc,Action<string> resort,Func<string,string,string> hint=null)
+    {
+        foreach(var (head,x,w,sort) in columns)
+        {
+            if(sort==null){ if(head.Length>0) WorkshopUI.Label(content,head,x+2,BodyY,w-4,14,8); continue; }
+            string column=sort;
+            var b=Btn(head+(current==sort ? desc ? " ▼" : " ▲" : ""),x,BodyY,w-2,14,()=>resort(column),current==sort,"정렬/"+sort);
+            PixelText.Configure(b.GetComponentInChildren<TMP_Text>(),8);
+            if(hint?.Invoke(head,sort) is string text) HintOn(b,text);
+        }
+    }
+    // 행 머리: 16px 그림(8) · 이름 버튼 "표/<id>"(26, 폭 nameW, 누르면 pick) · 그 안의 "●"(미저장).
+    private void TableName(ProjectParameterBindings.Entry e,int y,string title,Sprite icon,int nameW,bool selected,bool dirty,Action pick)
+    {
+        WorkshopUI.FitPicture(content,"Icon",icon,8,y+2,16);
+        var name=Btn(title,26,y,nameW,20,pick,selected,"표/"+e.id);
+        var caption=name.GetComponentInChildren<TMP_Text>();
+        PixelText.Configure(caption,8); caption.alignment=TextAlignmentOptions.MidlineLeft; caption.overflowMode=TextOverflowModes.Truncate;
+        caption.rectTransform.sizeDelta=new Vector2(nameW-14,20);
+        var dot=WorkshopUI.Label(name.transform,"●",nameW-10,0,8,20,8); dot.name="●"; dot.gameObject.SetActive(dirty);
+    }
+    // 행 끝 경고 수 "표/<id>/⚠"(검사가 행의 경고 수를 읽는다). 0이면 빈 칸.
+    private void TableWarnings(ProjectParameterBindings.Entry e,int x,int y,int w,int count)
+    {
+        var label=WorkshopUI.Label(content,count>0 ? count.ToString() : "",x,y,w,20,8);
+        label.alignment=TextAlignmentOptions.Center; label.name="표/"+e.id+"/⚠";
+    }
+    // 표의 숫자 칸: 이름 칸(Rect) 아래 값 버튼만 있는 Stepper("값"). 값 글자를 돌려준다(공유·원본과 다름 색칠).
+    private TMP_Text TableStepper(string name,int x,int y,int w,DraftStore.Draft d,ProjectParameters.Field f,Action<double> write)
+    {
+        var cell=WorkshopUI.Rect(content,name,x,y+1,w-2,20);
+        WorkshopUI.Stepper(cell,null,0,0,w-2,()=>Number(d.Value(f)),write,Step(f,f.unit),f.min,f.max,f.scale,buttons:false);
+        return cell.Find("값").GetComponentInChildren<TMP_Text>();
+    }
+    // 목록 행 배지: (미저장, 원본과 다름). ListRow의 badge.
+    private static (bool,bool) DraftBadge(ProjectParameterBindings.Entry e)
+    {
+        var d=DraftStore.Find(e.Document);
+        return (d?.Dirty==true,d!=null && (d.values.Count>0 || d.StructureChanged));
+    }
+    // 게임에 보이는 이름(minionName·clusterName). 비었으면 에셋 이름, 새 콘텐츠는 title.
+    private static string DisplayName(ProjectParameterBindings.Entry e)=>(e.source switch{ MinionDataSO m=>m.minionName, EnemyClusterSO c=>c.clusterName, _=>null }) is string n &&
+        !string.IsNullOrWhiteSpace(n) ? n : e.Title;
     // 확인 필요 목록의 글꼴 경고 한 줄(아이템·장비·소환수·몬스터·군집 이름). 없는 글자가 없으면 null.
     private static (string title,string text)? GlyphWarning(string text)
     {
@@ -265,17 +386,25 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Hover(row,()=>ShowHelp(help,"definition.json/title"));
         return note==null ? y+36 : Note(detail,y+36,note);
     }
+    // 그림 칸의 지금 값. live가 아닌 초안(소환수 화면 스킬 탭)은 SO가 저장값이다. 초안에 값이 있으면 그 그림이다(빈 값 = 기본, 못 찾으면 SO 그림).
+    private static T DraftAsset<T>(DraftStore.Draft d,ProjectParameters.Field f) where T:UnityEngine.Object
+    {
+        if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as T;
+        try{ return f.Parse((string)v) as T; } catch(System.IO.InvalidDataException){ return f.read() as T; }
+    }
+    // 줄과 그 안의 조작부를 가리키면 설명 칸에 이 필드의 설명(HelpText)과 경로를 보인다.
+    private void HoverHelp(Image row,ProjectParameters.Field f)
+    {
+        string help=HelpText(f);
+        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
+        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+    }
     // 그림 행의 위젯. 후보 = 구운 카탈로그(WorkshopCatalog.assets)에서 지금 그림과 같은 시트의 조각.
     // 빈 그림 후보 = 같은 타입 항목들의 같은 칸 그림 시트(빈 장비가 아이템 아이콘을 보이지 않게). 그것도 없으면 원본 아이템 아이콘들의 시트.
     private void IconRow(Image row,DraftStore.Draft d,ProjectParameters.Field f,Action<string> write)
     {
         var table=WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>();
-        // live가 아닌 초안(소환수 화면 스킬 탭)은 SO가 저장값이다. 초안에 값이 있으면 그 그림을 보인다(빈 값 = 기본, 못 찾으면 SO 그림).
-        Sprite Current()
-        {
-            if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as Sprite;
-            try{ return f.Parse((string)v) as Sprite; } catch(System.IO.InvalidDataException){ return f.read() as Sprite; }
-        }
+        Sprite Current()=>DraftAsset<Sprite>(d,f);
         // [아이콘]을 누를 때만 돈다(빈 그림이면 같은 타입 항목의 필드를 읽는다).
         Sprite[] Options()
         {
@@ -311,11 +440,7 @@ public sealed partial class RoomWorkshopWindow
     {
         var table=(WorkshopCatalog.Shared?.assets ?? Array.Empty<WorkshopCatalog.AssetRef>())
             .Where(a=>a?.asset!=null && f.type.IsInstanceOfType(a.asset)).OrderBy(AssetTitle,StringComparer.Ordinal).ToArray();
-        UnityEngine.Object Current()
-        {
-            if(d.live || !d.values.TryGetValue(f.path,out var v)) return f.read() as UnityEngine.Object;
-            try{ return f.Parse((string)v) as UnityEngine.Object; } catch(System.IO.InvalidDataException){ return f.read() as UnityEngine.Object; }
-        }
+        UnityEngine.Object Current()=>DraftAsset<UnityEngine.Object>(d,f);
         int Index()   // 0 = (없음), -1 = 후보 밖(기존 연결)
         {
             var now=Current(); if(now==null) return 0;
@@ -407,9 +532,7 @@ public sealed partial class RoomWorkshopWindow
                 PixelText.Configure(reset.GetComponentInChildren<TMP_Text>(),8);
             }
         }
-        string help=HelpText(f);
-        WorkshopUI.Hover(row,()=>ShowHelp(help,f.path));
-        foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
+        HoverHelp(row,f);
         y+=height;
         return stale && !f.readOnly ? Note(parent,y,"원본 카탈로그에 없는 음원이 있습니다 · Tools > 제작실 > 원본 카탈로그 다시 굽기") : y;
     }

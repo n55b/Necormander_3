@@ -37,12 +37,12 @@ public sealed partial class RoomWorkshopWindow
         foreach(var e in ProjectContentVariants.Entries) if(DraftStore.Find(e.Document) is DraftStore.Draft d && d.entry.source==null) DraftStore.Open(e);
         return dataCatalog=sources.Concat(ProjectContentVariants.Entries).ToArray();
     }
-    // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적·소환수는 게임에 보이는 이름(MonsterName),
+    // 칩·미저장 목록 제목. 싱글턴 화면의 에셋 파일 이름("StatusBalance")이 한글 화면에 뜨지 않게 타일 이름을 쓴다. 적·소환수는 게임에 보이는 이름(DisplayName),
     // 원본 소환수 스킬은 skillName(비면 에셋 이름), 새 콘텐츠 스킬은 title. 장비는 equipmentName(새 장비는 변형 이름이 그 칸에 들어간다). 설정 SO는 SettingTitles.
     // UI 소리·플레이어 소리·소리 프로필은 원본 = 에셋 이름(프로필은 그림 프리팹 이름), 새 프로필 = title이다(e.Title, 명세 7.1).
     internal static string ContentTitle(Entry e)=>e.source is StatusBalanceSO ? "상태이상" : e.source!=null && SettingTitles.TryGetValue(e.source.GetType(),out var setting) ? setting :
-        e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? MonsterName(e) :
-        e.source is MinionSkillSO skill && !IsItemVariant(e) && !string.IsNullOrWhiteSpace(skill.skillName) ? skill.skillName :
+        e.source is EnemyMinionDataSO or EnemyClusterSO or MainMinionDataSO ? DisplayName(e) :
+        e.source is MinionSkillSO skill && !IsVariant(e) && !string.IsNullOrWhiteSpace(skill.skillName) ? skill.skillName :
         e.source is EquipmentSO eq && !string.IsNullOrWhiteSpace(eq.equipmentName) ? eq.equipmentName : e.Title;
     // 몬스터 타일은 적·군집·AI 패턴(Minion 폴더 패턴과 새 콘텐츠 포함)을, 소환수 타일은 메인 소환수와 소환수 스킬을 센다(Minion 폴더 패턴은 몬스터가 먼저).
     // 사운드 타일은 UI 소리·플레이어 소리·소리 프로필(새 프로필 포함). 연출 카탈로그는 화면·연출 소속이다(소리 칸도 같은 문서).
@@ -61,16 +61,18 @@ public sealed partial class RoomWorkshopWindow
     // UI 소리·플레이어 소리·소리 프로필(변형 포함)은 사운드 화면(그 보기), 그 밖은 모든 수치.
     private void OpenContent(string document)
     {
-        if(EnsureCatalog().Any(e=>e.Document==document && IsSetting(e))){ OpenPresentation(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && IsSound(e))){ OpenSound(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is StatusBalanceSO)){ OpenStatus(null); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is ItemSO)){ OpenItems(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is EnemyMinionDataSO or EnemyClusterSO or AIPatternSO)){ OpenMonsters(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is MainMinionDataSO or MinionSkillSO)){ OpenMinions(document); return; }
-        if(dataCatalog.Any(e=>e.Document==document && e.source is EquipmentSO)){ OpenEquipment(document); return; }
-        OpenParameters();
-        var entry=Array.Find(dataCatalog,e=>e.Document==document);
-        if(entry!=null) SelectContent(entry);
+        var entry=Array.Find(EnsureCatalog(),e=>e.Document==document);   // 문서 하나에 엔트리 하나
+        if(entry!=null && IsSetting(entry)) OpenPresentation(document);
+        else if(entry!=null && IsSound(entry)) OpenSound(document);
+        else switch(entry?.source)
+        {
+            case StatusBalanceSO: OpenStatus(null); break;
+            case ItemSO: OpenItems(document); break;
+            case EnemyMinionDataSO or EnemyClusterSO or AIPatternSO: OpenMonsters(document); break;
+            case MainMinionDataSO or MinionSkillSO: OpenMinions(document); break;
+            case EquipmentSO: OpenEquipment(document); break;
+            default: OpenParameters(); if(entry!=null) SelectContent(entry); break;
+        }
     }
     private static bool IsSound(Entry e)=>e.source is UISoundSettings or PlayerAttackSoundData or EntitySoundProfile;
     private IEnumerable<Entry> Documents()=>EnsureCatalog().GroupBy(e=>e.Document).Select(g=>g.First());

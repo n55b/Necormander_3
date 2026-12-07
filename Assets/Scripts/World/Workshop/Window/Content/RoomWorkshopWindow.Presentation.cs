@@ -75,8 +75,7 @@ public sealed partial class RoomWorkshopWindow
             i=>Safe(()=>{ if(i!=s.view) OpenPresentation(null,null,i); }));
         s.rows ??= GroupRows(s);
         SearchBox("연출 검색",s.search,430,33,132,18,v=>{ s.search=v; s.listPage=0; s.rows=null; Draw(page); },"묶음·칸 이름",s.rows.Count);
-        string pin="Workshop.Pinned."+s.draft.entry.Document; bool pinned=PlayerPrefs.GetInt(pin)!=0;
-        Btn(pinned ? "고정됨" : "고정",566,33,66,18,()=>{PlayerPrefs.SetInt(pin,pinned ? 0 : 1);Draw(page);},pinned,"연출/고정");
+        PinButton(s.draft.entry.Document,"연출/고정");
         DrawGroups(s,PresentationAside,(detail,y,g)=>g.entry.source is UISkinSettings && SkinRole(g.key) is UISkinRole role ? Note(detail,y,"쓰는 곳: "+SkinUses[role]) : y);
     }
     // 미리보기 열(158×148): "미리보기" y2 · 역할 견본(4,22,150×60) / 글자 견본(4,24,150×40)과 [▶](4,70) / 본문(보기 안내, 연출 효과는 그 설명 먼저)

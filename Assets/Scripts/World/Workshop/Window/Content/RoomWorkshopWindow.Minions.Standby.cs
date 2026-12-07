@@ -105,7 +105,7 @@ public sealed partial class RoomWorkshopWindow
         var rows=StandbyBulkRows(percent);
         foreach(var r in rows.Take(8))
         {
-            var line=WorkshopUI.Label(box,MonsterName(r.d.entry)+" 효과 "+r.k+": "+WorkshopUI.Shown(r.chance*100)+"% → "+n+"%",10,y,DetailW-20,12,8);
+            var line=WorkshopUI.Label(box,DisplayName(r.d.entry)+" 효과 "+r.k+": "+WorkshopUI.Shown(r.chance*100)+"% → "+n+"%",10,y,DetailW-20,12,8);
             line.name="일괄 줄"; line.overflowMode=TextOverflowModes.Truncate;
             y+=13;
         }
@@ -125,7 +125,7 @@ public sealed partial class RoomWorkshopWindow
         foreach(var group in StandbyBulkRows(percent).GroupBy(r=>r.d))
         {
             var d=group.Key;
-            if(d.Blocked!=null){ skipped.Add(MonsterName(d.entry)); continue; }
+            if(d.Blocked!=null){ skipped.Add(DisplayName(d.entry)); continue; }
             DraftStore.Edit(d,(_,values)=>{
                 foreach(var r in group)
                 {
