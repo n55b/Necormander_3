@@ -71,7 +71,7 @@ public sealed partial class RoomWorkshopWindow
     {
         int height=Math.Max(1,parents.Length)*18+4;
         var row=WorkshopUI.Box(detail,"진화 전",0,y,DetailW-6,height,Color.clear);
-        WorkshopUI.Label(row.transform,"진화 전",0,0,118,18,10);
+        WorkshopUI.Label(row.transform,"진화 전",2,0,116,18,10);
         if(parents.Length==0) WorkshopUI.Label(row.transform,"없음",120,0,176,18,8);
         for(int i=0;i<parents.Length;i++)
         {
@@ -107,9 +107,9 @@ public sealed partial class RoomWorkshopWindow
     {
         bool origin=On(d.byPath.TryGetValue("dashModifier/hitAtOrigin",out var at) ? d.Value(at) : null);
         int y=2;
-        // 대쉬 상태 줄(22): 라벨(0,0,118) · 배지 글자(120,0,176, 이름 "대쉬 배지"). 타수·폭을 고치면 refresher가 다시 판정한다.
+        // 대쉬 상태 줄(22): 라벨(2,0,116) · 배지 글자(120,0,176, 이름 "대쉬 배지"). 타수·폭을 고치면 refresher가 다시 판정한다.
         var state=WorkshopUI.Box(detail,"대쉬 상태",0,y,DetailW-6,22,Color.clear);
-        WorkshopUI.Label(state.transform,"대쉬 상태",0,0,118,22,10);
+        WorkshopUI.Label(state.transform,"대쉬 상태",2,0,116,22,10);
         var badge=WorkshopUI.Label(state.transform,"",120,0,176,22,10); badge.name="대쉬 배지";
         void Badge(){ badge.text=DashBadge(d.entry); badge.color=DashColor(badge.text); }
         Badge(); refreshers.Add(Badge);

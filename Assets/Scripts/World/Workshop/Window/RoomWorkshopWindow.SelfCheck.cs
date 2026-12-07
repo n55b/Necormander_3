@@ -199,7 +199,7 @@ public sealed partial class RoomWorkshopWindow
     internal string[] CheckScreenMenu => workspace.GetComponentsInChildren<Button>(false).Where(b => b.transform.parent.name == "Tab menu")
         .OrderByDescending(b => ((RectTransform)b.transform).anchoredPosition.y).Select(b => b.name).ToArray();
     // 묶음 화면(화면·연출, 사운드 화면이면 사운드)의 지금 보기 목록(검색 반영)과 고른 묶음("<문서>|<키>"). 화면·연출·사운드 검사가 읽는다.
-    private GroupScreen CheckScreen => page == Page.Sound ? sound : presentation;
+    private GroupScreen CheckScreen => page == Page.Sound ? sound : page == Page.Restaurant ? restaurant : presentation;
     internal (string document, string key, string title, string[] paths)[] CheckGroups =>
         CheckScreen.rows?.Select(g => (g.entry.Document, g.key, g.title, g.paths.ToArray())).ToArray() ?? Array.Empty<(string, string, string, string[])>();
     internal string CheckGroup => CheckScreen.group?.Id;
@@ -1816,6 +1816,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("장비", "Equipment", new[] { RoomWorkshopWindow.ScreenPick, "탭/장비" }, "장비 검색"),
             ("화면·연출", "Presentation", new[] { RoomWorkshopWindow.ScreenPick, "탭/화면·연출" }, "연출 검색"),
             ("사운드", "Sound", new[] { RoomWorkshopWindow.ScreenPick, "탭/사운드" }, "소리 검색"),
+            ("식당", "Restaurant", new[] { RoomWorkshopWindow.ScreenPick, "탭/식당" }, "식당 검색"),
             ("플레이어", "Balance", new[] { RoomWorkshopWindow.ScreenPick, "탭/플레이어" }, null),
             ("모든 수치", "Parameters", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "콘텐츠 수치" }, "데이터 검색"),
             ("대사", "Dialogue", new[] { RoomWorkshopWindow.ScreenPick, "게임 콘텐츠", "대사 편집" }, null),
@@ -2022,11 +2023,11 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
 
     // ---------- content screens (batch only) ----------
 
-    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck, WorkshopPresentationCheck and WorkshopSoundCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
-    // All seven start from [처음 화면], which the room list header has. Each starts in the workshop (Home) on the DATA the stage before restored (Stage).
+    // WorkshopStatusCheck, WorkshopItemCheck, WorkshopMonsterCheck, WorkshopMinionCheck, WorkshopEquipmentCheck, WorkshopPresentationCheck, WorkshopSoundCheck and WorkshopRestaurantCheck save to DATA, so only the isolated batch copy runs them (-Suite Workshop).
+    // All eight start from [처음 화면], which the room list header has. Each starts in the workshop (Home) on the DATA the stage before restored (Stage).
     private IEnumerator ContentChecks()
     {
-        // 방 묶음(recover:false)이 시험장이나 다른 씬에서 실패·시간 초과로 끝났어도 콘텐츠 단계 일곱 개가 모두 실패하지 않게 먼저 제작실로 돌아온다.
+        // 방 묶음(recover:false)이 시험장이나 다른 씬에서 실패·시간 초과로 끝났어도 콘텐츠 단계 여덟 개가 모두 실패하지 않게 먼저 제작실로 돌아온다.
         yield return Home();
         if (Window == null) { Fail("콘텐츠 · 준비", "시험 뒤 제작실 화면으로 돌아오지 못했습니다."); yield break; }
         Window.CheckFinish();
@@ -2041,6 +2042,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             ("콘텐츠 · 장비 화면", () => WorkshopEquipmentCheck.Run(Capture("equipment")), 600),
             ("콘텐츠 · 화면·연출 화면", () => WorkshopPresentationCheck.Run(Capture("presentation")), 600),
             ("콘텐츠 · 사운드 화면", () => WorkshopSoundCheck.Run(Capture("sound")), 600),
+            ("콘텐츠 · 식당 화면", () => WorkshopRestaurantCheck.Run(Capture("restaurant")), 600),
         };
         foreach (var stage in stages)
         {

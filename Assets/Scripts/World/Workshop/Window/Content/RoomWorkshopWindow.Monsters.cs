@@ -353,7 +353,7 @@ public sealed partial class RoomWorkshopWindow
     {
         var f=d.byPath["tier"];
         var row=WorkshopUI.Box(detail,"tier",0,y,DetailW-6,24,Color.clear);
-        WorkshopUI.Label(row.transform,f.label,0,0,118,22,10).color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
+        WorkshopUI.Label(row.transform,f.label,2,0,116,22,10).color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
         string shown=m.tier==EnemyTier.Boss ? "보스 · 바꿀 수 없음" : m.isPhaseVariant ? "2페이즈 데이터 · 바꿀 수 없음" : TierName(m.tier)+" · 등장 탭에서 바꿉니다";
         WorkshopUI.Label(row.transform,shown,120,0,176,22,8).color=MonsterColor(m.tier);
         string help=HelpText(f);

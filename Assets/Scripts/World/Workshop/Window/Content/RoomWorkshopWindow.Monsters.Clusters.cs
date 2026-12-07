@@ -82,7 +82,7 @@ public sealed partial class RoomWorkshopWindow
         if(registry!=null)
         {
             var row=WorkshopUI.Box(detail,"군집 후보",0,y,DetailW-6,24,Color.clear);
-            WorkshopUI.Label(row.transform,"군집 후보",0,0,118,22,10).color=d.files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)) ? WorkshopUI.Mint : WorkshopUI.Paper;
+            WorkshopUI.Label(row.transform,"군집 후보",2,0,116,22,10).color=d.files.Keys.Any(k=>k.StartsWith("MEMBERS/",StringComparison.Ordinal)) ? WorkshopUI.Mint : WorkshopUI.Paper;
             WorkshopUI.Toggle(row.transform,"값",120,1,90,()=>ClusterCandidate(c),on=>Safe(()=>{
                 DraftStore.Edit(d,(files,_)=>ProjectStructure.SetMember(files,c,registry,"enemyClusters",on)); Draw(page);
             }));

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Food_FieldRiceBall
+  m_EditorClassIdentifier: 
+  foodName: "\uC57C\uC804 \uC8FC\uBA39\uBC25"
+  description: "\uB4E0\uB4E0\uD55C \uD55C \uB369\uC774. \uD68C\uBCF5\uB9CC \uD558\uACE0
+    \uBC84\uD504\uB294 \uC5C6\uB2E4(\uAE30\uC874 \uBC84\uD504\uB97C \uC9C0\uC6B0\uC9C0
+    \uC54A\uB294\uB2E4)."
+  icon: {fileID: 0}
+  kind: 0
+  style: 0
+  onHold: 0
+  startsUnlocked: 0
+  healRatio: 0.2
+  price: -1
+  buffEffects: []
+  tag: 0
+  tagBonus: 0
+  linkedRecipe: {fileID: 0}
+  ingredient: {fileID: 0}
+  hintDialogue: 
+  unlockDialogue: 
+  references:
+    version: 2
+    RefIds: []

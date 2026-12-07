@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d817209be4b36be46917f5694ae517bf, type: 3}
+  m_Name: RestaurantRules
+  m_EditorClassIdentifier: 
+  fixedFood: {fileID: 11400000, guid: 0070de8cec2f64f429cb71c125540b75, type: 2}
+  foods:
+  - {fileID: 11400000, guid: 0070de8cec2f64f429cb71c125540b75, type: 2}
+  - {fileID: 11400000, guid: 99b692db43414904aa1933de775c2ade, type: 2}
+  - {fileID: 11400000, guid: 9bdd9db5f9b33f749839c2c55ad8c55e, type: 2}
+  - {fileID: 11400000, guid: ce7692945314ffd4886c5ac379b86398, type: 2}
+  - {fileID: 11400000, guid: 59d31d0d4eca2644da0b85cbd6ca72bd, type: 2}
+  - {fileID: 11400000, guid: 2262b1772c12b704fb1488ea2ea51ae4, type: 2}
+  - {fileID: 11400000, guid: 7c29f5afc14e98d48b1e92b2c0006ca7, type: 2}
+  - {fileID: 11400000, guid: 7452fac280202e04c998ace6fc8944c1, type: 2}
+  - {fileID: 11400000, guid: 1bc197ce7bd6010499cf501577b24900, type: 2}
+  - {fileID: 11400000, guid: 543ee8a5ab23096408bfcb9839849d05, type: 2}
+  - {fileID: 11400000, guid: 36d630803916c254da80229ad0137d55, type: 2}
+  - {fileID: 11400000, guid: c1b98271dd78abe41b00e8a2d20fc42d, type: 2}
+  ingredients:
+  - {fileID: 11400000, guid: 148685696360b344fa71471a5667414d, type: 2}
+  - {fileID: 11400000, guid: 775f3a406d38b5b4da685a758a98f15e, type: 2}
+  - {fileID: 11400000, guid: 070d86f664d14674bbd30a0101698333, type: 2}
+  mealTicket: {fileID: 0}
+  cookPrefab: {fileID: 5882078026793205762, guid: 2b435beb9b573234cb627f984e5ea3ac, type: 3}
+  normalSlots: 3
+  specialSlots: 3
+  fixedPrice: 30
+  normalPrice: 60
+  specialPrice: 120
+  specialWeightBase: 1
+  specialWeightPerTag: 1
+  mealsPerFloor: 1
+  clearBuffOnStageBoss: 1
+  floorsPerStage: 3
+  ticketsPerVisit: 1
+  ticketExtraMeals: 1
+  ticketRewardChance: 0.05
+  ticketPrice: -1
+  ingredientSellRatio: 0.45
+  maxTagBonus: 2
+  cookName: "\uC694\uB9AC\uC0AC"

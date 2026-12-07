@@ -83,7 +83,8 @@ if (Test-Path -LiteralPath $sandboxGit) { Remove-Item -LiteralPath $sandboxGit -
 $manifestPath = Join-Path $sandbox 'Packages/manifest.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $manifest.dependencies.PSObject.Properties.Remove('com.coplaydev.unity-mcp')
-$manifest | ConvertTo-Json -Depth 25 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+# Write UTF-8 without a BOM: Windows PowerShell 5.1 'Set-Content -Encoding utf8' adds one and Unity rejects the manifest.
+[IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 25))
 
 # Run tests against a separate PlayerPrefs registry and persistent data directory.
 $settingsPath = Join-Path $sandbox 'ProjectSettings/ProjectSettings.asset'

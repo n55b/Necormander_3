@@ -151,9 +151,16 @@ public class BossRoomEvent : MonoBehaviour, IRoomEvent
         if (GameManager.Instance?.PLAYERCONTROLLER != null) GameManager.Instance.PLAYERCONTROLLER.ChangeState(PlayerStates.Idle);
 
         OnBossCombatClear?.Invoke();
+        // 야전식당: 스테이지 보스 처치 → 특산 재료·처치 기록, 음식 버프 해제(엘리트는 풀지 않는다). 최종이 아닌 층 보스도 센다.
+        RestaurantRun.OnStageBossDefeated(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
         Debug.Log($"<color=red>[BossRoom]</color> Boss Defeated! (final: {finalBoss})");
 
-        if (finalBoss) GameOverManager.Instance?.TriggerGameClear();
+        if (finalBoss)
+        {
+            // 런이 끝나는 최종 보스에서만 페소를 정산한다(층 보스 뒤에는 런이 이어진다). 시험장 보스는 정산하지 않는다.
+            if (!WorkshopTrial.Active) RestaurantRun.SettleRun(died: false);
+            GameOverManager.Instance?.TriggerGameClear();
+        }
     }
 
     /// <summary>보스가 있는 가장 높은 층(MapGenerationDataSO.LastBossFloor) 이상이면 최종 보스다. 층 정보가 없으면 예전처럼 클리어로 본다.</summary>

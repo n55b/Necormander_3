@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Food_FieldSoup
+  m_EditorClassIdentifier: 
+  foodName: "\uC57C\uC804 \uC218\uD504"
+  description: "\uBB49\uADFC\uD788 \uB053\uC778 \uC11C\uC591\uC2DD \uC218\uD504."
+  icon: {fileID: 0}
+  kind: 1
+  style: 1
+  onHold: 0
+  startsUnlocked: 1
+  healRatio: 0.3
+  price: -1
+  buffEffects:
+  - rid: 9109810224492970063
+  tag: 2
+  tagBonus: 0
+  linkedRecipe: {fileID: 0}
+  ingredient: {fileID: 0}
+  hintDialogue: chef_hint_field_soup
+  unlockDialogue: 
+  references:
+    version: 2
+    RefIds:
+    - rid: 9109810224492970063
+      type: {class: ItemShieldProcEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: cb8adccc18c5
+        label: 
+        displayText: 
+        trigger: 7
+        cooldown: 0
+        amount: 6

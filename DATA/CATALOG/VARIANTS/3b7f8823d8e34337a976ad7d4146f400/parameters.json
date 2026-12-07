@@ -1,0 +1,9 @@
+{
+  "description": "회피 후 3초동안 이동 속도 +8%",
+  "shopDescription": "",
+  "icon": "",
+  "effects/@2cd0b915e596/trigger": "Evade",
+  "maxStack": "5",
+  "tier": "Tier3",
+  "effects/@2cd0b915e596/value": "0.08"
+}

@@ -131,8 +131,8 @@ public static class PixelTypographyCheck
             }
             Require(effects > 0, "item effects to describe");
             // 지금 아이템 수치는 대부분 비율(0.04 → 4%)이라 정수로 나온다. 소수 하나는 직접 만들어 단언이 비지 않게 한다.
-            string shield = new ItemRoomEntryShieldEffect { amount = 1.5f }.AutoDescribe(1);
-            Require(shield.EndsWith("+1.5", StringComparison.Ordinal), "invariant decimal in item text: " + shield);
+            string shield = new ItemShieldProcEffect { amount = 1.5f }.AutoDescribe(1);
+            Require(shield.EndsWith(" 1.5", StringComparison.Ordinal), "invariant decimal in item text: " + shield);
             // X26-2: Invariant의 P0는 '50 %'(공백)라 백분율은 '0' 형식 뒤에 '%'를 붙인다. GroundItem·SceneLoader가 같은 식을 쓴다.
             float progress = 0.5f;
             Require($"{progress * 100f:0}%" == "50%", "percent text without a culture space");

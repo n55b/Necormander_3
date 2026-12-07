@@ -1,0 +1,7 @@
+{
+  "icon": "",
+  "maxStack": "1",
+  "description": "치명타 확률 100% 초과분 10%마다 치명타 피해 +10%",
+  "shopDescription": "초과 치명타 확률을 전환",
+  "tier": "Tier3"
+}

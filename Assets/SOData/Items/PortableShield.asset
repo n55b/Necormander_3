@@ -18,18 +18,22 @@ MonoBehaviour:
   shopDescription: 
   icon: {fileID: -1881273624, guid: a4c09efa366b19e459a60c6fd884dde8, type: 3}
   tier: 4
+  priceOverride: -1
   maxStack: 10
   availableAsReward: 1
+  consumable: 0
   effects:
-  - rid: 2773715416203132932
+  - rid: 9109810224492970064
   formerAssetNames: []
   references:
     version: 2
     RefIds:
-    - rid: 2773715416203132932
-      type: {class: ItemRoomEntryShieldEffect, ns: , asm: Assembly-CSharp}
+    - rid: 9109810224492970064
+      type: {class: ItemShieldProcEffect, ns: , asm: Assembly-CSharp}
       data:
         id: 69794bb2a6cd
         label: 
         displayText: 
+        trigger: 7
+        cooldown: 0
         amount: 6

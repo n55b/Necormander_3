@@ -16,7 +16,7 @@ public static class DamageRules
         || info.category == DamageCategory.EnemyDebuff;
 
     /// <summary>치명타가 터질 수 있는가. 고정피해엔 안 붙는다.</summary>
-    public static bool CanCrit(DamageInfo info) => !IgnoresDefense(info) || info.allowCrit;
+    public static bool CanCrit(DamageInfo info) => info.category != DamageCategory.Item && (!IgnoresDefense(info) || info.allowCrit);   // 아이템 피해는 치명타 없음
 
     /// <summary>이 직접 피해가 빙결을 깨는가(CharacterStatus.OnDirectDamageTaken 관문). 반응 터짐(출혈·취약)과는 무관하다 —
     /// 터짐은 교대 진입 일격의 TriggerReaction 하나가 정한다. 상태이상 피해(파쇄 자해 포함)는 막아 재귀를 끊는다.</summary>

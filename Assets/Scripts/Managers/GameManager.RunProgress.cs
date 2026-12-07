@@ -26,6 +26,7 @@ public partial class GameManager
 
         itemPouch?.Initialize(hasSave, registry);
         if (hasSave) itemPouch?.LoadFromData(_loadedSaveData, registry);
+        RestaurantRun.Initialize(_loadedSaveData, currentFloor);
     }
 
     private void RestoreRunHealth()
@@ -50,6 +51,7 @@ public partial class GameManager
         inventoryManager?.SaveToData(data);
         playerSkillInventoryManager?.SaveToData(data);
         itemPouch?.SaveToData(data);
+        RestaurantRun.SaveToData(data);
         // 두 포털(DungeonTeleporter·FloorProceedPortal)이 모두 여기를 지나므로 실패 안내는 한 곳에서 낸다. 포털은 남아 다시 시도할 수 있다.
         if (_saveBlocked || !SaveSystem.Save(data))
         {

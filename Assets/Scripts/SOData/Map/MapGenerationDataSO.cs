@@ -31,6 +31,8 @@ public class MapGenerationDataSO : ScriptableObject
     [Tooltip("증강 선택 방의 수. 전투 시작 전 페널티 카드를 고르고, 클리어 보상이 그 카드로 정해지는 방. " +
              "층당 1개가 기본. 0 이면 그 층엔 안 나온다.")]
     public int augmentRoomCount = 1;
+    [Tooltip("야전식당 방의 수(층당). 전투 없는 특수방이고, 보스 층에서는 막다른 보스방보다 앞에 놓인다. 0 이면 그 층엔 안 나온다.")]
+    public int restaurantCount = 1;
 
     [Header("전투 생성 설정")]
     [Tooltip("일반방 전투 웨이브 수 (기본 2)")]
@@ -110,12 +112,13 @@ public class MapGenerationDataSO : ScriptableObject
         public int rewardCount = -1;
         public int eliteCount = -1;
         public int augmentRoomCount = -1;
+        public int restaurantCount = -1;
     }
 
     /// <summary>한 층에 실제로 적용될 방 개수 묶음. 조절표에서 -1 로 남긴 항목은 전역값이 들어온다.</summary>
     public struct RoomCounts
     {
-        public int total, minNormal, shop, enhanceShop, reward, elite, augment;
+        public int total, minNormal, shop, enhanceShop, reward, elite, augment, restaurant;
     }
 
     /// <summary>
@@ -134,6 +137,7 @@ public class MapGenerationDataSO : ScriptableObject
             reward      = Pick(t, t == null ? -1 : t.rewardCount,      rewardCount),
             elite       = Pick(t, t == null ? -1 : t.eliteCount,       eliteCount),
             augment     = Pick(t, t == null ? -1 : t.augmentRoomCount, augmentRoomCount),
+            restaurant  = Pick(t, t == null ? -1 : t.restaurantCount,  restaurantCount),
         };
 
         // 0 은 유효한 값이다("이 층엔 상점 없음"). 그래서 미지정 표식은 0 이 아니라 -1 이어야 한다.

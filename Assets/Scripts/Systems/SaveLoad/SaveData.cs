@@ -29,6 +29,9 @@ public class SaveData
     // [소환수 2슬롯] 2번째 칸의 강화 단계와 활성 슬롯. 필드가 없던 세이브는 0 으로 읽혀 호환된다.
     public int secondSummonEnhanceLevel;
     public int activeSummonSlot;
+
+    // [야전식당] 버프 요리·이번 층 식사·특산 재료·처치 수. 필드가 없던 세이브는 null로 읽히고 새 런 상태로 시작한다.
+    public RestaurantRunSaveData restaurant;
 }
 
 [System.Serializable]

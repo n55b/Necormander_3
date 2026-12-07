@@ -81,6 +81,8 @@ public sealed partial class RoomWorkshopWindow
         var label=WorkshopUI.Label(parent,text,2,y,DetailW-6,0,8);
         if(name!=null) label.name=name;
         label.textWrappingMode=TextWrappingModes.Normal; label.overflowMode=TextOverflowModes.Overflow; label.alignment=TextAlignmentOptions.TopLeft;
+        // 비트맵 글꼴 크기는 그리기 직전에 정해진다. 재기 전에 적용해야 높이가 실제 줄 수와 맞는다(26/12/06: 효과 카드 설명 아래 빈칸).
+        if(label.TryGetComponent(out PixelText pixel)) pixel.PrepareForRender();
         int height=Mathf.CeilToInt(label.GetPreferredValues(text,DetailW-6,0).y);
         label.rectTransform.sizeDelta=new Vector2(DetailW-6,height);
         return y+height+2;
@@ -88,7 +90,7 @@ public sealed partial class RoomWorkshopWindow
     private void Section(RectTransform parent,ref int y,string title){ WorkshopUI.Label(parent,title,2,y,DetailW-6,14,12); y+=16; }
 
     // 필드 한 줄(높이 24, Range가 유한하면 아래 슬라이더 줄 +16). 이름은 필드 경로, 그 안에 "−"·"값"·"+"·"원본".
-    // 라벨(0,0,118) · [−](120) · 값(140,50) · [+](192) · 단위(212,24) · 원본 칸(238,58): 바뀐 칸이면 "원본 n단위", 누르면 원본값으로.
+    // 라벨(2,0,116) · [−](120) · 값(140,50) · [+](192) · 단위(212,24) · 원본 칸(238,58): 바뀐 칸이면 "원본 n단위", 누르면 원본값으로.
     // 숫자는 Stepper, bool은 Toggle, enum은 Picker(한 칸에 들어가도록). 바뀐 칸은 라벨이 민트다.
     // d.byPath에 path가 없으면(SO 필드 이름이 바뀜) "필드 없음" 줄을 그린다. 다음 y를 돌려준다.
     // label: 행 라벨 대체(효과 카드의 "수치"). unitOf: 배율·단위를 그릴 때 계산(능력치·비율 보정에 따라 바뀜, 원본 칸도 같은 배율).
@@ -114,10 +116,10 @@ public sealed partial class RoomWorkshopWindow
         int height=text ? 20*lines+16 : f.IsAsset && f.type!=typeof(AudioClip) ? 36 : slider ? 40 : 24;
         var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
         void Write(string value)=>Safe(()=>{ DraftStore.Set(d,f,value); if(redraw) Draw(page); else Refresh(); });
-        var caption=WorkshopUI.Label(row.transform,label ?? f.label,0,0,118,22,10);
-        // 118px에 안 들어가는 라벨(패턴 칸의 "… (유닛)" 등)은 Micro 8로 줄이고 그래도 길면 두 줄로 접는다. 들어가는 라벨은 그대로다.
+        var caption=WorkshopUI.Label(row.transform,label ?? f.label,2,0,116,22,10);
+        // 116px에 안 들어가는 라벨(패턴 칸의 "… (유닛)" 등)은 Micro 8로 줄이고 그래도 길면 두 줄로 접는다. 들어가는 라벨은 그대로다.
         caption.GetComponent<PixelText>().PrepareForRender();   // 비트맵 글꼴 크기는 그리기 직전에 정해진다. 재기 전에 적용한다(DrawLocation과 같다)
-        if(caption.GetPreferredValues(caption.text).x>118){ PixelText.Configure(caption,8).PrepareForRender(); caption.textWrappingMode=TextWrappingModes.Normal; }
+        if(caption.GetPreferredValues(caption.text).x>116){ PixelText.Configure(caption,8).PrepareForRender(); caption.textWrappingMode=TextWrappingModes.Normal; }
         Button reset=null;
         void Mark(){ bool changed=d.Changed(f); caption.color=changed ? WorkshopUI.Mint : WorkshopUI.Paper; if(reset!=null) reset.gameObject.SetActive(changed); }
         if(number)
@@ -193,7 +195,7 @@ public sealed partial class RoomWorkshopWindow
         return note==null ? y : Note(parent,y,note);
     }
     // 참조 목록 칸(계획 4.1-6, 소환수 evolutions) 한 줄. 높이 20 + 18×원소 수, 이름은 필드 경로.
-    // 라벨(0,0,118) · 원소마다 이름 칸(120,18×i,96×16, Micro 8, 잘리면 이름표)과 [×](218, id "<경로>/×/<i>") ·
+    // 라벨(2,0,116) · 원소마다 이름 칸(120,18×i,96×16, Micro 8, 잘리면 이름표)과 [×](218, id "<경로>/×/<i>") ·
     // 맨 아래 Picker "추가"(120,18×n,116): 같은 타입·refFilter·삭제 표시 아님·아직 들지 않은 것 · 바뀐 칸이면 [원본 n개](238,2,58,18, id "원본").
     // 쓰기는 id를 ","로 이은 값 하나(DraftStore.Set, 실행 취소 한 번)이고 원소 수가 바뀌므로 다시 그린다. 순서 바꾸기는 없다(×하고 다시 추가).
     private int RefListRow(RectTransform parent,int y,DraftStore.Draft d,string path,Func<ProjectParameterBindings.Entry,bool> refFilter)
@@ -203,7 +205,7 @@ public sealed partial class RoomWorkshopWindow
         int height=20+18*ids.Count;
         var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
         void Write(string value)=>Safe(()=>{ DraftStore.Set(d,f,value); Draw(page); });
-        var caption=WorkshopUI.Label(row.transform,f.label,0,0,118,22,10);
+        var caption=WorkshopUI.Label(row.transform,f.label,2,0,116,22,10);
         caption.color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
         for(int i=0;i<ids.Count;i++)
         {
@@ -372,7 +374,7 @@ public sealed partial class RoomWorkshopWindow
     private int TitleRow(RectTransform detail,int y,DraftStore.Draft d,string note,string help)
     {
         var row=WorkshopUI.Box(detail,"title",0,y,DetailW-6,36,Color.clear);
-        WorkshopUI.Label(row.transform,"이름",0,0,118,22,10);
+        WorkshopUI.Label(row.transform,"이름",2,0,116,22,10);
         var input=Input(row.transform,"이름",d.Title ?? d.entry.Title,120,1,176,20);
         input.onValueChanged.AddListener(v=>Safe(()=>{ DraftStore.SetTitle(d,v); Refresh(); }));
         var glyphs=WorkshopUI.GlyphLine(row.transform,120,22,176,()=>input.text);
@@ -504,7 +506,7 @@ public sealed partial class RoomWorkshopWindow
         int height=20+18*keys.Count;
         var row=WorkshopUI.Box(parent,path,0,y,DetailW-6,height,Color.clear);
         void Write(string v)=>Safe(()=>{ DraftStore.Set(d,f,v); Draw(page); });
-        var caption=WorkshopUI.Label(row.transform,label ?? f.label,0,0,118,22,10);
+        var caption=WorkshopUI.Label(row.transform,label ?? f.label,2,0,116,22,10);
         caption.color=d.Changed(f) ? WorkshopUI.Mint : WorkshopUI.Paper;
         for(int i=0;i<keys.Count;i++)
         {

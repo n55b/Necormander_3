@@ -1,0 +1,10 @@
+{
+  "description": "",
+  "shopDescription": "",
+  "icon": "",
+  "tier": "Tier4",
+  "priceOverride": "-1",
+  "maxStack": "1",
+  "availableAsReward": "False",
+  "consumable": "False"
+}

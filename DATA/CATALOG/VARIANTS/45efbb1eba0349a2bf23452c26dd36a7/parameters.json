@@ -1,0 +1,9 @@
+{
+  "description": "대시 후 1.5 동안 치명타 피해 +6%",
+  "shopDescription": "",
+  "icon": "",
+  "effects/@0f99938b3940/duration": "1.5",
+  "effects/@0f99938b3940/isPercent": "False",
+  "effects/@0f99938b3940/value": "6",
+  "effects/@0f99938b3940/statType": "CritDamage"
+}

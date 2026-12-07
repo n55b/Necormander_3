@@ -25,8 +25,8 @@ using Object = UnityEngine.Object;
 public static class WorkshopStatusCheck
 {
     // 게임 콘텐츠 [화면 고르기] 목록 행 id(허브 + 전용 화면, 위에서부터). 자동 점검 헤더 검사와 아이템 검사가 같은 기대값을 쓴다.
-    internal static readonly string[] ScreenMenu={"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드"};
-    private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
+    internal static readonly string[] ScreenMenu={"게임 콘텐츠","탭/플레이어","탭/상태이상","탭/아이템","탭/몬스터","탭/소환수","탭/장비","탭/화면·연출","탭/사운드","탭/식당"};
+    private static readonly string[] Tiles={"플레이어 수치","소환수","몬스터","아이템","장비","상태이상","화면·연출","사운드","식당","대사 편집","UI·보상 번역","아트 원본","플레이테스트","콘텐츠 수치"};
 
     // capture: 행마다 화면을 남기는 편집기 쪽 저장 함수(검토용 캡처). 없으면 건너뛴다.
     public static IEnumerator Run(Action<string> capture=null)
@@ -198,7 +198,7 @@ public static class WorkshopStatusCheck
             Object.FindFirstObjectByType<RoomWorkshopWindow>()!=null,"the return to the workshop window");
         yield return Frames();
     }
-    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자와 말줄임으로 잘린 칸을 찾는다. 문제를 모두 모아 한 번에 실패한다.
+    // 제작실 캔버스의 글자: 고정 아틀라스에 없는 글자, 말줄임으로 잘린 칸, 마스크 가장자리에 1~2px 잘린 칸(EdgeCut)을 찾는다. 문제를 모두 모아 한 번에 실패한다.
     // 이름표(WorkshopTip)를 단 버튼은 가리키면 전체 이름이 보이므로 넘침만 뺀다(최근·고정 칩, 재료 칸 등).
     internal static void VerifyText(string row)
     {
@@ -212,10 +212,37 @@ public static class WorkshopStatusCheck
                 if(!text.font.HasCharacters(plain,out List<char> missing) && missing?.Count>0)
                     problems.Add("'"+text.text+"' has glyphs missing from "+text.font.name+": "+new string(missing.Distinct().ToArray()));
             }
+            if(EdgeCut(text) is string cut) problems.Add("'"+text.text+"' "+cut);
             if(text.GetComponentInParent<Button>() is Button owner && owner.GetComponent<WorkshopTip>()!=null) continue;
             if(text.overflowMode==TextOverflowModes.Ellipsis && text.isTextOverflowing) problems.Add("'"+text.text+"' does not fit its box");
         }
         Require(problems.Count==0,row+": "+string.Join(" / ",problems.Take(6))+(problems.Count>6 ? " … +"+(problems.Count-6) : ""));
+    }
+    // 픽셀 글꼴 글자는 텍스트 칸보다 1px쯤 밖으로 나온다. 칸이 마스크(RectMask2D) 가장자리에 붙어 있으면 그 줄이 잘려 첫 글자 왼쪽(끝 글자 오른쪽)이 흐려진다.
+    // 마스크의 왼쪽·오른쪽 가장자리를 3px 안쪽으로 걸친 글자를 찾는다. 세로(스크롤로 반쯤 가린 줄)와 입력칸(긴 글은 일부러 칸 안에서 밀린다)은 보지 않는다.
+    internal static string EdgeCut(TMP_Text text)
+    {
+        if(!text.gameObject.activeInHierarchy || text.GetComponentInParent<TMP_InputField>()!=null) return null;
+        var info=text.textInfo; if(info==null || info.characterCount==0) return null;
+        float min=float.MaxValue, max=float.MinValue;
+        for(int i=0;i<info.characterCount && i<info.characterInfo.Length;i++)
+        {
+            var glyph=info.characterInfo[i]; if(!glyph.isVisible) continue;
+            min=Mathf.Min(min,glyph.bottomLeft.x); max=Mathf.Max(max,glyph.topRight.x);
+        }
+        if(min>max) return null;
+        foreach(var mask in text.GetComponentsInParent<RectMask2D>())
+        {
+            if(!mask.enabled) continue;
+            var area=(RectTransform)mask.transform; var r=area.rect;
+            float left=r.xMin+mask.padding.x, right=r.xMax-mask.padding.z;
+            float a=area.InverseTransformPoint(text.transform.TransformPoint(new Vector3(min,0,0))).x;
+            float b=area.InverseTransformPoint(text.transform.TransformPoint(new Vector3(max,0,0))).x;
+            if(b<=left || a>=right) continue;   // 통째로 밖(가로로 밀린 칸)은 잘림이 아니다
+            if(a<left-.01f && a>left-3) return "is cut "+(left-a).ToString("0.#")+"px at the left edge of "+area.name;
+            if(b>right+.01f && b<right+3) return "is cut "+(b-right).ToString("0.#")+"px at the right edge of "+area.name;
+        }
+        return null;
     }
     internal static Button Find(string name)=>Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None)
         .Where(b=>b.name==name).OrderByDescending(b=>b.gameObject.activeInHierarchy).FirstOrDefault();

@@ -557,7 +557,10 @@ public static class ProjectDataBakeCheck
         using var fixture = new ProjectDataBakeFixture();
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
         var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
-        var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i)).Distinct().ToList();
+        // 지금 DATA에 그 아이템을 원본으로 하는 새 콘텐츠(변형)가 있으면 고르지 않는다. 구조를 굽는 원본은 그 변형과 함께 구워야 해서(R16)
+        // 검사가 엉뚱한 이유로 막힌다(26/12/06: 천갑옷을 원본으로 한 '사슬'이 생긴 뒤 (a) 굽기가 거부됐다). 고르는 규칙은 Rollback과 같다.
+        var templates = ProjectContentVariants.Definitions().Select(d => d.template).ToHashSet(StringComparer.Ordinal);
+        var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i) && !templates.Contains(ProjectDataBakeFixture.Guid(i))).Distinct().ToList();
         var a = picks.FirstOrDefault(i => i.effects.Count > 0 && !string.IsNullOrEmpty(i.effects[0].id));
         Require(a != null, "an item with a keyed effect");
         picks.Remove(a);
@@ -571,7 +574,7 @@ public static class ProjectDataBakeCheck
         int effects = a.effects.Count;
         string gone = a.effects[0].id, added = System.Guid.NewGuid().ToString("N").Substring(0, 12);
         string docA = ProjectDataBakeFixture.Document(a);
-        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemRoomEntryShieldEffect), ["order"] = effects });
+        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemShieldProcEffect), ["order"] = effects });
         fixture.Write(docA, "LISTS/effects/" + gone + ".json", Removed());
         fixture.Write(docA, "MEMBERS/" + shopGuid + "/itemPool.json", new JObject { ["included"] = false });
         fixture.Parameters(a, new JObject { ["effects/@" + added + "/amount"] = "9" });
@@ -604,7 +607,7 @@ public static class ProjectDataBakeCheck
 
         string[] chosen = { docA, Doc(inherit), Doc(joined), Doc(saveOnly), docC };
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(chosen, requireCleanGit: false));
-        Require(a.effects.Count == effects && a.effects.Last() is ItemRoomEntryShieldEffect shield && shield.id == added && shield.amount == 9f &&
+        Require(a.effects.Count == effects && a.effects.Last() is ItemShieldProcEffect shield && shield.id == added && shield.amount == 9f &&
             a.effects.All(e => e.id != gone), "(a) effects written to the .asset");
         Require(!shop.itemPool.Contains(a) && growth.items.Contains(a), "(a) shop membership off written to the registry");
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, docA)) ||
@@ -745,7 +748,7 @@ public static class ProjectDataBakeCheck
         int effects = a.effects.Count;
         var items = growth.items.ToList(); var pool = shop.itemPool.ToList();
         string added = System.Guid.NewGuid().ToString("N").Substring(0, 12), docA = ProjectDataBakeFixture.Document(a);
-        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemRoomEntryShieldEffect), ["order"] = effects });
+        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemShieldProcEffect), ["order"] = effects });
         fixture.Write(docA, "MEMBERS/" + ProjectDataBakeFixture.Guid(shop) + "/itemPool.json", new JObject { ["included"] = false });
         string variantDoc = ProjectDataBakeFixture.Variants + "/" + fixture.Variant(b, "QA 굽기 되돌리기", autoJoin: false);
         string path = ProjectDataBake.Plan().First(i => i.document == variantDoc).changes.First(c => c.StartsWith("새 에셋 ", StringComparison.Ordinal)).Substring(5).Split(" · ")[0];

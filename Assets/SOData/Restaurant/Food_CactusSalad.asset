@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Food_CactusSalad
+  m_EditorClassIdentifier: 
+  foodName: "\uC120\uC778\uC7A5 \uC0D0\uB7EC\uB4DC"
+  description: "\uAC00\uC2DC\uB97C \uB2E4\uB4EC\uC740 \uC11C\uC591\uC2DD \uC0D0\uB7EC\uB4DC."
+  icon: {fileID: 0}
+  kind: 1
+  style: 1
+  onHold: 0
+  startsUnlocked: 0
+  healRatio: 0.3
+  price: -1
+  buffEffects:
+  - rid: 7996499667414679648
+  tag: 3
+  tagBonus: 0
+  linkedRecipe: {fileID: 0}
+  ingredient: {fileID: 0}
+  hintDialogue: chef_hint_cactus_salad
+  unlockDialogue: 
+  references:
+    version: 2
+    RefIds:
+    - rid: 7996499667414679648
+      type: {class: ItemStatEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: 7e68703e10c8
+        label: 
+        displayText: 
+        statType: 15
+        value: 0.03
+        isPercent: 0

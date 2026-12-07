@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 134365f2a14112c4ea5843190200d2b3, type: 3}
+  m_Name: Special_SoulMarrowPorridge
+  m_EditorClassIdentifier: 
+  foodName: "\uC601\uD63C \uACE8\uC218\uC8FD"
+  description: "\uC601\uD63C\uC774 \uAE43\uB4E0 \uACE8\uC218\uC8FD."
+  icon: {fileID: 0}
+  kind: 2
+  style: 0
+  onHold: 0
+  startsUnlocked: 0
+  healRatio: 0.3
+  price: -1
+  buffEffects:
+  - rid: 7996499667414679655
+  tag: 6
+  tagBonus: 2
+  linkedRecipe: {fileID: 11400000, guid: 59d31d0d4eca2644da0b85cbd6ca72bd, type: 2}
+  ingredient: {fileID: 11400000, guid: 148685696360b344fa71471a5667414d, type: 2}
+  hintDialogue: 
+  unlockDialogue: chef_unlock_soul_porridge
+  references:
+    version: 2
+    RefIds:
+    - rid: 7996499667414679655
+      type: {class: ItemStatEffect, ns: , asm: Assembly-CSharp}
+      data:
+        id: 550de0e6d7c9
+        label: 
+        displayText: 
+        statType: 17
+        value: 20
+        isPercent: 0

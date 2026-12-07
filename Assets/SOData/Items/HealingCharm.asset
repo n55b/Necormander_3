@@ -17,19 +17,23 @@ MonoBehaviour:
   shopDescription: 
   icon: {fileID: -2128349049, guid: a4c09efa366b19e459a60c6fd884dde8, type: 3}
   tier: 4
+  priceOverride: -1
   maxStack: 1
   availableAsReward: 0
+  consumable: 0
   effects:
-  - rid: 2000000000000000001
+  - rid: 9109810224492970065
   formerAssetNames: []
   references:
     version: 2
     RefIds:
-    - rid: 2000000000000000001
-      type: {class: ItemRoomClearHealEffect, ns: , asm: Assembly-CSharp}
+    - rid: 9109810224492970065
+      type: {class: ItemHealProcEffect, ns: , asm: Assembly-CSharp}
       data:
         id: a6473175d85f
         label: "\uBC29 \uD074\uB9AC\uC5B4 \uC2DC \uCCB4\uB825 +10"
         displayText: 
+        trigger: 9
+        cooldown: 0
         value: 10
         isPercent: 0

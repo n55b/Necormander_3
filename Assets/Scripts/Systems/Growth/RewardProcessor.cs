@@ -3,7 +3,7 @@ using UnityEngine;
 
 // RoomPrefabDataSO와 방 프리팹은 enum의 정수값을 저장한다. 새 값은 끝에 추가한다.
 // 증강 방의 보상은 전투 전에 고른 카드가 정한다. 강화 상점은 일반 상점과 층당 수를 따로 관리한다.
-public enum RoomType { [UnityEngine.InspectorName("생성")] Spawn, [UnityEngine.InspectorName("일반")] Normal, [UnityEngine.InspectorName("엘리트")] Elite, [UnityEngine.InspectorName("보상")] Reward, [UnityEngine.InspectorName("상점")] Shop, [UnityEngine.InspectorName("보스")] Boss, [UnityEngine.InspectorName("증강")] Augment, [UnityEngine.InspectorName("강화 상점")] EnhanceShop }
+public enum RoomType { [UnityEngine.InspectorName("생성")] Spawn, [UnityEngine.InspectorName("일반")] Normal, [UnityEngine.InspectorName("엘리트")] Elite, [UnityEngine.InspectorName("보상")] Reward, [UnityEngine.InspectorName("상점")] Shop, [UnityEngine.InspectorName("보스")] Boss, [UnityEngine.InspectorName("증강")] Augment, [UnityEngine.InspectorName("강화 상점")] EnhanceShop, [UnityEngine.InspectorName("식당")] Restaurant }
 // Item은 주머니 아이템이다. MinionEnhance와 MinionEvolve는 rawData에 대상 MainMinionDataSO를 담는다.
 public enum RewardCategory { [UnityEngine.InspectorName("소환수")] Minion, [UnityEngine.InspectorName("변이")] Metamorphosis, [UnityEngine.InspectorName("보물")] Treasure, [UnityEngine.InspectorName("골드")] Gold, [UnityEngine.InspectorName("장비")] Equipment = 5, [UnityEngine.InspectorName("아이템")] Item, [UnityEngine.InspectorName("소환수 강화")] MinionEnhance, [UnityEngine.InspectorName("소환수 진화")] MinionEvolve }
 
@@ -73,7 +73,8 @@ public static class RewardProcessor
         if (items == null) return;
         foreach (var it in items)
         {
-            if (it == null || !it.availableAsReward || it.tier > maximumTier || RewardWeight(data, it) <= 0) continue;
+            // 소모품(식권)은 등급 추첨에서 빼고 따로 확률로 굴린다(RestaurantDrops.TryDropTicket).
+            if (it == null || !it.availableAsReward || it.consumable || it.tier > maximumTier || RewardWeight(data, it) <= 0) continue;
             int pending = reserved != null && reserved.TryGetValue(it, out int amount) ? amount : 0;
             if ((ItemPouch.Instance != null ? ItemPouch.Instance.CountOf(it) : 0) + pending < it.MaxStack) pool.Add(it);
         }
@@ -212,7 +213,7 @@ public static class RewardProcessor
                     displayData = BuildItemDisplayData(so),
                     rawData = so,
                     category = RewardCategory.Item,
-                    goldAmount = shopRegistry.ItemPrice(so.tier)
+                    goldAmount = ShopPrice(shopRegistry, so)
                 });
             }
         }
@@ -229,6 +230,15 @@ public static class RewardProcessor
         }
 
         return results;
+    }
+
+    /// <summary>상점 가격: 아이템의 '가격 직접 지정' → 식권이면 식당 규칙(-1 = 일반 요리 가격) → 등급 가격.</summary>
+    public static int ShopPrice(ShopRegistrySO shop, ItemSO so)
+    {
+        if (so.priceOverride >= 0) return so.priceOverride;
+        var rules = RestaurantData.Rules;
+        if (rules != null && rules.mealTicket == so) return rules.TicketPrice;
+        return shop != null ? shop.ItemPrice(so.tier) : so.Price;
     }
 
     // --- 세부 필터링 로직 ---

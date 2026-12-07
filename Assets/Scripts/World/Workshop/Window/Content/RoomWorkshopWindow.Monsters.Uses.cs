@@ -76,7 +76,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"등급");
         var f=d.byPath["tier"];
         var row=WorkshopUI.Box(detail,"tier",0,y,DetailW-6,24,Color.clear);
-        WorkshopUI.Label(row.transform,f.label,0,0,118,22,10).color=d.Changed(f) || members ? WorkshopUI.Mint : WorkshopUI.Paper;
+        WorkshopUI.Label(row.transform,f.label,2,0,116,22,10).color=d.Changed(f) || members ? WorkshopUI.Mint : WorkshopUI.Paper;
         if(m.tier==EnemyTier.Boss || m.isPhaseVariant || minions==null)
             WorkshopUI.Label(row.transform,m.isPhaseVariant ? "2페이즈 데이터 · 바꿀 수 없음" : m.tier==EnemyTier.Boss ? "보스 · 바꿀 수 없음" : TierName(m.tier)+" · 몬스터 등록부 없음",
                 120,0,176,22,8).color=MonsterColor(m.tier);
@@ -93,7 +93,7 @@ public sealed partial class RoomWorkshopWindow
         if(m.tier==EnemyTier.Elite && minions!=null)
         {
             var candidate=WorkshopUI.Box(detail,"엘리트 후보",0,y,DetailW-6,24,Color.clear);
-            WorkshopUI.Label(candidate.transform,"엘리트 후보",0,0,118,22,10).color=members ? WorkshopUI.Mint : WorkshopUI.Paper;
+            WorkshopUI.Label(candidate.transform,"엘리트 후보",2,0,116,22,10).color=members ? WorkshopUI.Mint : WorkshopUI.Paper;
             // 끄면 일반 목록 가입도 끈다(엘리트 등급이 일반 목록에 있어도 후보가 된다, MapGenerator.EligibleFloorElites).
             WorkshopUI.Toggle(candidate.transform,"값",120,1,90,()=>catalog.Elites.Contains(m),on=>Safe(()=>{
                 DraftStore.Edit(d,(files,_)=>{
@@ -160,13 +160,13 @@ public sealed partial class RoomWorkshopWindow
             int floor=b.floor;
             var row=WorkshopUI.Box(detail,"층 보스/"+floor,0,y,DetailW-6,20,Color.clear);
             // 최종 판정은 런타임(BossRoomEvent.IsFinalBoss)과 같은 LastBossFloor 하나로 한다.
-            WorkshopUI.Label(row.transform,floor+"층 보스"+(floor==map.LastBossFloor ? " · 최종(게임 클리어)" : ""),0,0,200,20,10);
+            WorkshopUI.Label(row.transform,floor+"층 보스"+(floor==map.LastBossFloor ? " · 최종(게임 클리어)" : ""),2,0,198,20,10);
             WorkshopUI.Button(row.transform,"해제",204,1,44,18,()=>Safe(()=>AssignBoss(e,floor,false)),false,"층 보스 해제/"+floor);
             y+=22;
         }
         if(!bosses.Any(b=>b.boss==m)) y=Note(detail,y,"어느 층의 보스도 아니라 보스 방에 나오지 않습니다");
         var assign=WorkshopUI.Box(detail,"층 보스 배정",0,y,DetailW-6,24,Color.clear);
-        WorkshopUI.Label(assign.transform,"층 배정",0,0,118,22,10);
+        WorkshopUI.Label(assign.transform,"층 배정",2,0,116,22,10);
         WorkshopUI.Stepper(assign.transform,"층 배정",120,1,76,()=>bossFloorPick,v=>{ bossFloorPick=(int)Math.Round(v); pendingBossFloor=null; },1,1,99);
         var pick=WorkshopUI.Button(assign.transform,"이 층 보스로 지정",200,1,96,20,()=>Safe(()=>AssignBoss(e,bossFloorPick,true)),false,"층 보스 지정");
         PixelText.Configure(pick.GetComponentInChildren<TMP_Text>(),8);

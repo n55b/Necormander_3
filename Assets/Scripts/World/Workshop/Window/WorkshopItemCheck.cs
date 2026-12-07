@@ -16,7 +16,7 @@ using static WorkshopStatusCheck;
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
-// 1~8은 목록·상세, 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 1~8은 목록·상세(5 효과 메뉴 분류·스크롤, 5b 상태이상 지속 시간 규칙, 5c 계기: 능력치 버프 타이머, 5d 계기 효과, 5e 시간 규칙·행동 바꾸기·칸 경고, 7b 커서 높이, 8b 시작 아이템 해제·재지정), 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
 // 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 여섯이면 숨고(켜진 탭 이름표가 위치), 넘침은 화면 묶음의 VerifyText가 본다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
@@ -93,12 +93,30 @@ public static class WorkshopItemCheck
         string document=Draft(cloth).entry.Document;
         int before=cloth.effects.Count;
         Click("효과 추가"); yield return Frames();
-        // 12/04 반응형 효과 네 종류(늘리기·퍼뜨리기·공통 조건)가 메뉴에 있고 상자가 화면(360) 안에 든다.
-        foreach(string kind in new[]{"치명타 시 반응형 스택","반응형 상태이상 퍼뜨리기","터짐 치명타 허용","처치 시 상태이상 전이"})
+        // 효과 메뉴(26/12/06 분류): 상시·계기 효과·치명타·상태이상 머리줄 아래에, 계기 효과가 아닌 모든 종류와 '계기 효과' 한 줄이 있다.
+        // 계기 효과의 행동(능력치 버프·피격 무효·투사체·보호막·회복)은 메뉴에 따로 나오지 않는다(카드의 [행동 ▼]).
+        // 상자는 종류 수와 상관없이 화면(360) 안이고, 안쪽 목록이 스크롤되어 맨 아래 종류까지 닿는다. 요약은 잘리지 않는다(VerifyText).
+        var menuKinds=ItemAuthoring.EffectTypes.Where(t=>!typeof(ItemProcEffect).IsAssignableFrom(t.type)).Select(t=>t.name).Append(RoomWorkshopWindow.TriggerMenuName).ToArray();
+        foreach(string kind in menuKinds.Concat(new[]{"능력치 보정","최대 대시 횟수 증가","상태이상 지속 시간 증가","치명타 초과분 변환","치명타 시 반응형 스택","반응형 상태이상 퍼뜨리기","터짐 치명타 허용","처치 시 상태이상 전이"}).Distinct())
             Require(WorkshopStatusCheck.Find("효과 종류/"+kind)?.gameObject.activeInHierarchy==true,"the effect menu offers "+kind);
+        foreach(var action in ItemAuthoring.EffectTypes.Where(t=>typeof(ItemProcEffect).IsAssignableFrom(t.type)))
+            Require(WorkshopStatusCheck.Find("효과 종류/"+action.name)==null,"the effect menu does not list the trigger action "+action.name+" on its own");
+        foreach(string group in ItemAuthoring.Groups)
+            Require(Texts().Any(t=>t.name=="효과 분류/"+group && t.text==group),"the effect menu has the group header "+group);
+        var kinds=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("효과 종류/",StringComparison.Ordinal))
+            .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).Select(b=>b.name.Substring("효과 종류/".Length)).ToArray();
+        Require(kinds.Length==menuKinds.Length,"the effect menu has one row per kind ("+kinds.Length+"/"+menuKinds.Length+")");
         var kindBox=Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Single(t=>t.name=="효과 종류" && t.gameObject.activeInHierarchy);
-        Require(-kindBox.anchoredPosition.y+kindBox.rect.height<=360,"the effect menu fits the 360px frame ("+(-kindBox.anchoredPosition.y)+"+"+kindBox.rect.height+")");
-        Click("효과 종류/방 입장 시 보호막"); yield return Frames();
+        Require(kindBox.anchoredPosition.y<=0 && -kindBox.anchoredPosition.y+kindBox.rect.height<=360,"the effect menu fits the 360px frame ("+(-kindBox.anchoredPosition.y)+"+"+kindBox.rect.height+")");
+        var menuScroll=kindBox.GetComponentInChildren<ScrollRect>();
+        Require(menuScroll!=null,"the effect menu lists its kinds in a scroll view");
+        menuScroll.verticalNormalizedPosition=0f; yield return Frames();
+        var lastKind=(RectTransform)WorkshopStatusCheck.Find("효과 종류/"+kinds.Last()).transform;
+        Require(InsideView(lastKind,menuScroll.viewport),"scrolling the effect menu reaches its last kind ("+kinds.Last()+")");
+        menuScroll.verticalNormalizedPosition=1f; yield return Frames();
+        Require(InsideView((RectTransform)WorkshopStatusCheck.Find("효과 종류/"+kinds.First()).transform,menuScroll.viewport),"scrolling back shows the first kind");
+        WorkshopStatusCheck.VerifyText("effect menu");
+        Click("효과 종류/"+RoomWorkshopWindow.TriggerMenuName); yield return Frames();   // 첫 행동(능력치 버프)으로 들어간다
         var added=Draft(cloth).files.Where(p=>p.Key.StartsWith("LISTS/effects/",StringComparison.Ordinal) && p.Value.Contains("\"type\"")).ToArray();
         Require(added.Length==1 && Draft(cloth).files.Keys.Count(k=>k.StartsWith("LISTS/",StringComparison.Ordinal))==1,"adding an effect writes one LISTS draft file");
         string id=added[0].Key.Substring("LISTS/effects/".Length).Replace(".json","");
@@ -113,6 +131,117 @@ public static class WorkshopItemCheck
         Click("변경 취소"); yield return Frames();
         Require(!Draft(cloth).files.Keys.Any(k=>k.StartsWith("LISTS/",StringComparison.Ordinal)) && !Draft(cloth).Dirty && cloth.effects.Count==before,"discarding drops the LISTS drafts");
         Debug.Log("[Workshop items] PASS effect add, move, delete, undo and discard");
+        // 5b. 상태이상 지속 시간 증가(CharacterStatus.ResolveDuration): 적에게 거는 것만 x(1+합), 경직·약점 노출·자초한 그로기 제외, 기절은 2초 상한
+        float Dur(StatusType type,float duration,bool bypass,bool enemy,float bonus)=>CharacterStatus.ResolveDuration(type,duration,bypass,enemy,bonus);
+        bool Same(float a,float b2)=>Mathf.Abs(a-b2)<.001f;
+        Require(Same(Dur(StatusType.Bleed,5f,false,true,.5f),7.5f),"an enemy's 5s bleed with +50% lasts 7.5s ("+Dur(StatusType.Bleed,5f,false,true,.5f)+")");
+        Require(Same(Dur(StatusType.Poison,0f,false,true,.5f),StatusRules.DefaultDuration(StatusType.Poison)*1.5f),"the default duration grows too");
+        Require(Same(Dur(StatusType.Stun,1f,false,true,.5f),Mathf.Clamp(1.5f,StatusRules.STUN_MIN,StatusRules.STUN_MAX)) && Same(Dur(StatusType.Stun,1.5f,false,true,.5f),StatusRules.STUN_MAX),
+            "stun grows but stops at the "+StatusRules.STUN_MAX+"s cap ("+Dur(StatusType.Stun,1.5f,false,true,.5f)+")");
+        Require(Same(Dur(StatusType.Hitstun,.2f,false,true,.5f),.2f) && Same(Dur(StatusType.Exposed,3f,false,true,.5f),3f),"hitstun and exposed do not grow");
+        Require(Same(Dur(StatusType.Stun,1f,false,false,.5f),1f) && Same(Dur(StatusType.Poison,5f,false,false,.5f),5f),"statuses on the player side do not grow");
+        Require(Same(Dur(StatusType.Stun,4f,true,true,.5f),4f),"a self-inflicted groggy (bypassLimits) is untouched");
+        Require(Same(Dur(StatusType.Freeze,2.5f,false,true,0f),2.5f),"without the item nothing changes");
+        var durationEffect=new ItemStatusDurationEffect{bonus=.2f};
+        Require(durationEffect.Describe(2)=="상태이상 지속 시간 +40%","two copies read +40% ("+durationEffect.Describe(2)+")");
+        Debug.Log("[Workshop items] PASS effect menu scroll and status duration rule");
+        // 5c. 계기: 능력치 버프(ItemTriggerBuffs): 다른 계기는 무시 → 계기로 켜짐(수치 x 개수, 시간은 그대로, 최대 체력은 막힘) → 다시 발동하면 시간만 갱신(중첩 없음)
+        //     → 개수가 바뀌면 수치만 다시 → 시간이 다 되면 꺼짐 → 주머니에서 빠지면 꺼짐
+        var dashBuff=new ItemTriggerBuffEffect{trigger=ItemBuffTrigger.Dash,duration=3f,statType=StatType.MoveSpeed,value=.1f,isPercent=true};
+        var hpBuff=new ItemTriggerBuffEffect{trigger=ItemBuffTrigger.Dash,duration=3f,statType=StatType.Health,value=10f,isPercent=false};
+        var timers=new ItemTriggerBuffs(); int applied=0, removed=0;
+        var owned=new System.Collections.Generic.List<(ItemTriggerBuffEffect effect,int count)>{(dashBuff,2),(hpBuff,1)};
+        timers.Fire(ItemBuffTrigger.Hurt,owned,_=>applied++);
+        Require(timers.Active.Count==0 && applied==0,"another trigger does not start the dash buff");
+        timers.Fire(ItemBuffTrigger.Dash,owned,_=>applied++);
+        var dashOn=timers.Find(dashBuff);
+        Require(dashOn!=null && dashOn.count==2 && Same(dashOn.remaining,3f) && Same(dashBuff.Amount(dashOn.count),.2f) && timers.Find(hpBuff)==null && applied==1,
+            "a dash starts the buff: value x2 copies, duration unchanged, max HP is blocked");
+        timers.Tick(2f,_=>removed++);
+        timers.Fire(ItemBuffTrigger.Dash,owned,_=>applied++);
+        Require(timers.Active.Count==1 && Same(timers.Find(dashBuff).remaining,3f) && removed==0,"firing again only resets the time (no stacking)");
+        owned[0]=(dashBuff,3); timers.Retain(owned,_=>applied++,_=>removed++);
+        Require(timers.Find(dashBuff)?.count==3 && Same(timers.Find(dashBuff).remaining,3f),"a third copy raises the value and keeps the time");
+        timers.Tick(3.01f,_=>removed++);
+        Require(timers.Active.Count==0 && removed==1,"the buff ends when its time runs out");
+        timers.Fire(ItemBuffTrigger.Dash,owned,_=>applied++);
+        timers.Retain(new System.Collections.Generic.List<(ItemTriggerBuffEffect effect,int count)>(),_=>applied++,_=>removed++);
+        Require(timers.Active.Count==0 && removed==2,"taking the item out of the pouch ends the buff");
+        Require(dashBuff.Describe(2)=="대시 후 3초 동안 이동 속도 +20%","two copies read '대시 후 3초 동안 이동 속도 +20%' ("+dashBuff.Describe(2)+")");
+        Require(ItemAuthoring.TriggerStatReason(StatType.Health,false)!=null && ItemAuthoring.TriggerStatReason(StatType.MoveSpeed,true)==null,"the stat picker blocks max HP but not move speed");
+        Debug.Log("[Workshop items] PASS trigger buff timers");
+        // 5d. 발동 효과(26/12/05): 피격 무효는 상태이상 피해(디버프 갈래)에 쓰지 않고, 아이템 피해는 치명타가 없으며, 투사체 피해 = 공격력 x 비율 x 개수
+        var enemyHit=new DamageInfo(10f,DamageType.Physical,null,category:DamageCategory.EnemyMinion);
+        var poisonTick=new DamageInfo(3f,DamageType.Poison,null,1f,"중독",category:DamageCategory.Debuff);
+        var trapHit=new DamageInfo(5f,DamageType.Fixed,null,category:DamageCategory.Trap);
+        Require(CharacterHealth.ConsumesHitBlock(enemyHit) && CharacterHealth.ConsumesHitBlock(trapHit) && !CharacterHealth.ConsumesHitBlock(poisonTick),"hit block covers enemy and trap hits but not status ticks");
+        Require(!DamageRules.CanCrit(new DamageInfo(10f,DamageType.Physical,null,category:DamageCategory.Item)),"item damage cannot crit");
+        var blade=new ItemProjectileEffect{trigger=ItemBuffTrigger.Dash,attackRatio=.25f,pierce=true};
+        Require(Same(blade.Damage(100f,1),25f) && Same(blade.Damage(100f,3),75f),"projectile damage is attack x 25% per copy (3 copies = 75%)");
+        Require(blade.Describe(3)=="대시할 때 진행 방향으로 투사체 1발 (공격력 75%, 관통)","projectile text ("+blade.Describe(3)+")");
+        var blockEffect=new ItemHitBlockEffect();
+        Require(blockEffect.trigger==ItemBuffTrigger.RoomEnter && blockEffect.Describe(1)=="방에 들어갈 때마다 다음 피격 1회 무효","hit block starts on room entry ("+blockEffect.Describe(1)+")");
+        Require(ItemProjectile.DefaultSprite!=null,"the projectile has a placeholder picture");
+        Debug.Log("[Workshop items] PASS proc effects: hit block rule, item damage, projectile damage");
+        // 5e. 계기 효과(26/12/06): 시간 규칙(재사용 대기·N초마다·막고 나서 다시 채움), 옛 효과를 옮긴 원본 두 개,
+        //     카드의 [행동 ▼](새 원소는 id 그대로 종류만, 원본 원소는 삭제 표시 + 같은 자리 새 원소, 기본값은 옮기지 않음), 칸 아래 경고
+        var clock=new ItemTriggerClock();
+        Require(clock.TryUse("a",2f) && !clock.TryUse("a",2f),"a cooldown ignores the same trigger at once");
+        clock.Tick(2.1f);
+        Require(clock.TryUse("a",2f),"the cooldown ends after its time");
+        var every=new ItemTriggerClock(); int fired=0;
+        for(int i=0;i<100;i++){ every.Tick(.1f); if(every.Due("p",3f)) fired++; }
+        Require(fired==3,"N seconds: first after the interval, then every interval ("+fired+" in 10s at 3s)");
+        var lag=new ItemTriggerClock(); lag.Due("q",3f); lag.Tick(10f);
+        Require(lag.Due("q",3f) && !lag.Due("q",3f),"a long gap fires once, not in a burst");
+        var refill=new ItemTriggerClock();
+        Require(!refill.Refill("h",45f,true,44f) && refill.Refill("h",45f,true,1f) && !refill.Refill("h",45f,false,99f),"the hit block refills 45s after it is missing and resets when full");
+        Require(new ItemHitBlockEffect{trigger=ItemBuffTrigger.Periodic,cooldown=45f}.Describe(1)=="45초마다 다음 피격 1회 무효","periodic hit block text");
+        Require(new ItemHitBlockEffect{rechargeAfterBlock=45f}.Describe(1)=="방에 들어갈 때마다 다음 피격 1회 무효, 막은 뒤 45초가 지나면 다시 채움","refill hit block text");
+        var shieldItem=Load("PortableShield");
+        // 옛 효과를 옮긴 것은 에셋 파일(옛 효과 id 그대로)로 본다. 실행 중 아이템에는 기획 DATA가 얹혀 효과를 바꿀 수 있다
+        // (26/12/07 기획이 휴대 방패의 보호막을 새 id 효과로 바꿨다). 실행 중에는 종류와 계기만 본다.
+        string shieldFile=File.ReadAllText(AssetDatabase.GetAssetPath(shieldItem)), charmFile=File.ReadAllText(AssetDatabase.GetAssetPath(charm));
+        Require(shieldFile.Contains("class: ItemShieldProcEffect") && shieldFile.Contains("id: 69794bb2a6cd") && shieldFile.Contains("trigger: 7") && shieldFile.Contains("amount: 6"),
+            "the portable shield asset is room entry + shield 6 with its old effect id");
+        Require(charmFile.Contains("class: ItemHealProcEffect") && charmFile.Contains("id: a6473175d85f") && charmFile.Contains("trigger: 9"),
+            "the healing charm asset is room clear + heal with its old effect id");
+        Require(shieldItem.effects.OfType<ItemShieldProcEffect>().Any(e=>e.trigger==ItemBuffTrigger.RoomEnter),"the live portable shield shields on room entry");
+        Require(charm.effects.Count==1 && charm.effects[0] is ItemHealProcEffect movedHeal && movedHeal.id=="a6473175d85f" && movedHeal.trigger==ItemBuffTrigger.RoomClear,
+            "the live healing charm keeps its original heal effect (the action swap below needs an original element)");
+        foreach(var variant in ProjectContentVariants.Entries.Select(v=>v.source).OfType<ItemSO>().Where(v=>v.DisplayName is "반격태세" or "잔상" or "기습타격"))
+            Require(!variant.effects.Any(e=>e is ItemShieldProcEffect),variant.DisplayName+" (a portable shield copy) keeps its shield removed by the same id");
+        yield return Select(Id(cloth));
+        int clothCount=cloth.effects.Count;
+        Click("효과 추가"); yield return Frames();
+        Click("효과 종류/"+RoomWorkshopWindow.TriggerMenuName); yield return Frames();
+        var proc=cloth.effects.Last();
+        string procId=proc.id, procPath=ItemAuthoring.EffectPath(proc);
+        Require(cloth.effects.Count==clothCount+1 && proc is ItemTriggerBuffEffect && Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Any(t=>t.name=="행동/"+procId && t.gameObject.activeInHierarchy),"the trigger row adds a stat buff card with an action row ("+cloth.effects.Count+"/"+(clothCount+1)+" "+proc?.GetType().Name+")");
+        Child<Button>("행동/"+procId,"값").onClick.Invoke(); yield return Frames();
+        Click("값/투사체"); yield return Frames();
+        Require(cloth.effects.Last() is ItemProjectileEffect changed && changed.id==procId && changed.trigger==ItemBuffTrigger.Dash &&
+            Draft(cloth).files["LISTS/effects/"+procId+".json"].Contains(typeof(ItemProjectileEffect).FullName),"changing a new effect's action keeps its id and trigger and rewrites its type");
+        Require(!Draft(cloth).values.Properties().Any(p=>p.Name.StartsWith(procPath+"/",StringComparison.Ordinal)),"default values are not carried (no changed fields)");
+        yield return Press(Key.LeftCtrl,Key.Z);
+        Require(cloth.effects.Last() is ItemTriggerBuffEffect,"Ctrl+Z puts the stat buff back");
+        Child<Button>(procPath+"/trigger","값").onClick.Invoke(); yield return Frames();
+        Click("값/"+DesignerInspectorLabels.EnumLabel(typeof(ItemBuffTrigger),"Periodic")); yield return Frames();
+        var warnLine=Texts().FirstOrDefault(t=>t.name=="칸 경고/"+procPath+"/cooldown");
+        Require(warnLine!=null && warnLine.text.Contains("간격"),"an N-seconds trigger with cooldown 0 shows the warning under the cooldown field");
+        WorkshopStatusCheck.VerifyText("trigger card");
+        capture?.Invoke("5e");
+        Click("변경 취소"); yield return Frames();
+        Require(!Draft(cloth).Dirty && cloth.effects.Count==clothCount,"discarding drops the trigger card test");
+        yield return Select(Id(charm));
+        Child<Button>("행동/a6473175d85f","값").onClick.Invoke(); yield return Frames();
+        Click("값/보호막"); yield return Frames();
+        Require(Draft(charm).files.TryGetValue("LISTS/effects/a6473175d85f.json",out var goneHeal) && goneHeal.Contains("removed") &&
+            charm.effects.Count==1 && charm.effects[0] is ItemShieldProcEffect newShield && newShield.id!="a6473175d85f" && newShield.trigger==ItemBuffTrigger.RoomClear,
+            "changing an original effect's action marks it removed and puts a new one in its place with the same trigger");
+        Click("변경 취소"); yield return Frames();
+        Require(!Draft(charm).Dirty && charm.effects[0] is ItemHealProcEffect,"discarding restores the heal");
+        Debug.Log("[Workshop items] PASS trigger clock, moved old effects, action change, field warning");
         // 6. 비율 보정 켠 능력치 보정: 고정치만 읽는 능력치는 흐리고 고를 수 없다
         yield return Select(Id(whetstone));
         var stat=whetstone.effects.OfType<ItemStatEffect>().First();
@@ -136,7 +265,21 @@ public static class WorkshopItemCheck
         Require(warning!=null && warning.gameObject.activeInHierarchy && warning.text.Contains((char)0xBDC1),"name input warns about a glyph missing from the atlas");
         Require(whetstone.DisplayName==missing,"name input writes the draft without leaving the field");
         capture?.Invoke("7");
+        // 7b. 커서는 한 줄 높이다: 빈 두 줄 칸(표시 문구)에서도, 글자를 넣은 뒤에도 같은 높이·같은 줄이다
+        var display=Child<TMP_InputField>(prefix+"/displayText","값");
+        display.text=""; display.Select(); display.ActivateInputField(); yield return Frames(3);
+        Rect? Bar()=>display.GetComponent<WorkshopCaret>().CheckBar;
+        var displayBox=((RectTransform)display.transform).rect; var emptyBar=Bar();
+        Require(display.isFocused && emptyBar.HasValue && emptyBar.Value.height<=display.textComponent.fontSize+4 && displayBox.height>=emptyBar.Value.height*2,
+            "the caret in an empty two-line box is one line tall ("+emptyBar+" in "+displayBox+")");
+        display.text="아"; display.stringPosition=1; yield return Frames(3);
+        var typedBar=Bar();
+        Require(typedBar.HasValue && Mathf.Abs(typedBar.Value.height-emptyBar.Value.height)<=1 && Mathf.Abs(typedBar.Value.yMax-emptyBar.Value.yMax)<=1 && typedBar.Value.x>emptyBar.Value.x,
+            "the caret keeps its line height after typing and moves right ("+typedBar+" vs "+emptyBar+")");
+        // 입력을 끝내면 다음 프레임에 그 글이 초안에 한 번 더 쓰인다. 끝난 뒤에 변경 취소해야 시험 글자가 남지 않는다.
+        display.DeactivateInputField(); yield return Frames(3);
         Click("변경 취소"); yield return Frames();
+        Require(!Draft(whetstone).Dirty,"the caret check leaves the whetstone draft clean");
         Debug.Log("[Workshop items] PASS blocked stat choice and missing-glyph warning");
         // 8. 시작 아이템은 지울 수 없고, 참조 버튼이 그 필드로 간다
         yield return Select(Id(charm));
@@ -152,6 +295,23 @@ public static class WorkshopItemCheck
         Require(GameObject.Find("Item detail")!=null && Draft(charm).live,"returning reopens the item screen");
         Require(!DraftStore.Unsaved.Any(),"item check leaves nothing unsaved");
         Debug.Log("[Workshop items] PASS starting-item delete block and reference jump");
+        // 8b. 시작 아이템 [해제] → 성장 레지스트리 문서에 빈 값(바로 저장) → [시작 아이템으로] → 키 없음(원본과 같음)·미저장 없음
+        string growthFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(growth))).Document), growthFile=Path.Combine(growthFolder,"parameters.json");
+        bool growthExisted=Directory.Exists(growthFolder);
+        JObject GrowthSaved()=>File.Exists(growthFile) ? JObject.Parse(File.ReadAllText(growthFile)) : new JObject();
+        bool Shown(string name)=>WorkshopStatusCheck.Find(name) is Button b && b.gameObject.activeInHierarchy;
+        Require(growth.startingItem==charm && Shown("시작 아이템 해제") && !Shown("시작 아이템"),"the starting item offers [해제]");
+        Click("시작 아이템 해제"); yield return Frames();
+        Require(growth.startingItem==null && GrowthSaved().ContainsKey("startingItem") && string.IsNullOrEmpty((string)GrowthSaved()["startingItem"]),
+            "[해제] clears the starting item and saves it ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
+        Require(Shown("시작 아이템") && !Shown("시작 아이템 해제"),"after [해제] the row offers [시작 아이템으로] again");
+        capture?.Invoke("8b");
+        Click("시작 아이템"); yield return Frames();
+        Require(growth.startingItem==charm && !GrowthSaved().ContainsKey("startingItem") && Shown("시작 아이템 해제"),
+            "choosing it again matches the original and drops the key ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
+        if(!growthExisted && Directory.Exists(growthFolder) && !Directory.EnumerateFiles(growthFolder,"*",SearchOption.AllDirectories).Any()) Directory.Delete(growthFolder,true);
+        Require(!DraftStore.Unsaved.Any(),"starting item clear check leaves nothing unsaved");
+        Debug.Log("[Workshop items] PASS starting item clear and choose again");
         // 9. 새 아이템 → 빈 아이템 → 만들기: 등장 꺼짐 초안(효과 없음 ⚠1), 세이브 해석 목록에만 가입
         var shop=ProjectParameterBindings.Registries().OfType<ShopRegistrySO>().First();
         Click("새 아이템"); yield return Frames();
@@ -384,6 +544,13 @@ public static class WorkshopItemCheck
     private static string Id(ItemSO item)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item));
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="아이템 목록").ToArray();
+    // 행이 스크롤 창 안에 보이는지(세로, 0.5px 여유).
+    private static bool InsideView(RectTransform row,RectTransform view)
+    {
+        var corners=new Vector3[4]; row.GetWorldCorners(corners);
+        float low=view.InverseTransformPoint(corners[0]).y, high=view.InverseTransformPoint(corners[2]).y; var r=view.rect;
+        return low>=r.yMin-.5f && high<=r.yMax+.5f;
+    }
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
     // 첫 쪽부터 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다(앞에서 연 아이템이 뒤 쪽이면 목록이 그 쪽에 머문다).
     private static IEnumerator Select(string id)

@@ -65,7 +65,7 @@ public static class CriticalItemsCheck
             pouch.Initialize(false);
             Check(pouch.CountOf(charm) == 1, "새 게임/재초기화 기본 1개");
             health.SetHP(50f);
-            float heal = charm.effects.OfType<ItemRoomClearHealEffect>().Sum(h => h.ResolveAmount(health));
+            float heal = charm.effects.OfType<ItemHealProcEffect>().Sum(h => h.ResolveAmount(health));
             typeof(ItemPouch).GetMethod("HandleRoomCleared", Private).Invoke(pouch, new object[] { null });
             Check(heal > 0f && Mathf.Approximately(health.CurHP, Mathf.Min(health.MaxHP, 50f + heal)), $"실제 방 클리어 회복 +{heal}");
 

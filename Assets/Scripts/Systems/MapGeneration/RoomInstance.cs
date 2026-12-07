@@ -86,7 +86,7 @@ public class RoomInstance : MonoBehaviour
     [Header("전투와 이벤트")]
     public bool isCleared = false;
     private bool shopVisitFinished;
-    public bool AllowsSprint => roomType == RoomType.Shop || roomType == RoomType.EnhanceShop
+    public bool AllowsSprint => roomType == RoomType.Shop || roomType == RoomType.EnhanceShop || roomType == RoomType.Restaurant
         ? shopVisitFinished : isCleared;
     public bool CanSprintAt(Vector2 feet) => AllowsSprint && groundTilemap != null && IsFloorAt(feet);
     public void FinishShopVisit() => shopVisitFinished = true;
@@ -151,6 +151,8 @@ public class RoomInstance : MonoBehaviour
     {
         doorObjects.Clear();
         roomType = type;
+        // 식당은 전용 방 프리팹이 없으면 보상방 모양을 빌린다. 방 이벤트를 식당으로 바꾼다(보상 상자는 숨긴다).
+        if (type == RoomType.Restaurant) RestaurantRoomEvent.Adopt(this);
         _roomEvent = GetComponent<IRoomEvent>();
 
         anchors.Clear();
@@ -304,6 +306,11 @@ public class RoomInstance : MonoBehaviour
             {
                 targetIcon = iconsParent.Find("EliteMiniMapIcon") ?? iconsParent.Find("elite");
             }
+            else if (roomType == RoomType.Restaurant)
+            {
+                // 전용 아이콘이 생기면 MiniMapIcons 프리팹에 RestaurantMiniMapIcon을 더한다. 그전에는 상점 아이콘을 빌린다.
+                targetIcon = iconsParent.Find("RestaurantMiniMapIcon") ?? iconsParent.Find("ShopMiniMapIcon") ?? iconsParent.Find("shop");
+            }
             else if (roomType == RoomType.Augment)
             {
                 // 아직 전용 아트가 없어서 유니티 기본 스프라이트를 빨갛게 물들인 네모다.
@@ -344,7 +351,7 @@ public class RoomInstance : MonoBehaviour
                 && _roomEvent is EliteRoomEvent eliteEvent
                 && eliteEvent.SkipEncounterForCurrentFloor;
 
-            // 전투를 시작하지 않는 방(스폰, 상점, 강화 상점, 보상방)에만 입장 즉시 BGM 및 이벤트 격발
+            // 전투를 시작하지 않는 방(스폰, 상점, 강화 상점, 보상방, 식당)에만 입장 즉시 BGM 및 이벤트 격발
             if (!RoomConnectivity.IsCombat(roomType) || skipElite)
             {
                 if (roomBGM != null && SoundManager.Instance != null)
@@ -420,7 +427,7 @@ public class RoomInstance : MonoBehaviour
         SetDoorsOpen(true);
         _roomEvent?.OnRoomCleared(this);
 
-        // 방 클리어 회복은 ItemRoomClearHealEffect 를 가진 아이템을 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
+        // 방 클리어 회복은 계기 효과(계기: 회복 + 방 클리어)를 가진 아이템을 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
         if (notify) OnAnyRoomCleared?.Invoke(this);
     }
 

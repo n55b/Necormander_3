@@ -306,10 +306,24 @@ ItemEffect.displayText|표시 문구|주머니에 보일 문구입니다. 비우
 ItemStatEffect.statType|능력치|
 ItemStatEffect.value|수치|
 ItemStatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
-ItemRoomClearHealEffect.value|회복량|
-ItemRoomClearHealEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
-ItemRoomEntryShieldEffect.amount|보호막(1개당)|
+ItemHealProcEffect.value|회복량(1개당)|계기마다 회복하는 양입니다. 개수만큼 합산합니다.
+ItemHealProcEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
+ItemShieldProcEffect.amount|보호막(1개당)|계기마다 보호막을 이 양 × 개수로 다시 채웁니다. 남은 보호막에 더하지 않습니다.
 ItemDashChargeEffect.copiesPerCharge|몇 개마다 +1|대시 횟수가 1 늘어나는 개수입니다.|개
+ItemStatusDurationEffect.bonus|지속 시간 증가(1개당)|적에게 거는 상태이상의 지속 시간이 늘어납니다. 개수만큼 합산합니다. 경직·약점 노출은 늘지 않고, 기절은 2초를 넘지 않습니다.|%|100
+ItemTriggerBuffEffect.duration|지속 시간|버프가 유지되는 시간입니다. 개수가 늘어도 그대로입니다.|초
+ItemTriggerBuffEffect.statType|능력치|
+ItemTriggerBuffEffect.value|수치|1개당 보정치입니다. 개수만큼 합산하고, 음수면 감소합니다.
+ItemTriggerBuffEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
+ItemProcEffect.trigger|계기|이 일이 일어나면 행동합니다. 방 입장은 새 방에 들어갈 때 1번, 대시는 LShift 대시, 회피는 회피율로 공격이 빗나간 경우(대시 무적 아님), 기본 공격 적중은 평타가 적에게 맞은 경우입니다.
+ItemProcEffect.cooldown|재사용 대기|발동한 뒤 이 시간 동안은 계기가 다시 일어나도 무시합니다. 계기가 'N초마다'면 이 값이 간격입니다. 0이면 대기 없음. 게임 시간이라 일시정지 중엔 멈추고 방을 옮기는 중에도 흐릅니다.|초
+ItemHitBlockEffect.rechargeAfterBlock|다시 채우는 시간|막아서 횟수가 모자라면 이 시간이 지난 뒤 무효 횟수로 다시 채웁니다. 0이면 계기로만 채웁니다.|초
+ItemHitBlockEffect.charges|무효 횟수|계기마다 다음 피격을 이 횟수만큼 무효로 합니다. 쌓이지 않고 이 값으로 맞춰지며, 상태이상 피해(중독·출혈 틱 등)에는 쓰지 않습니다.|회
+ItemProjectileEffect.attackRatio|피해(공격력 비율)|1개당 피해입니다. 25 = 공격력 25%. 보유 개수만큼 합산하며 치명타는 없습니다.|%|100
+ItemProjectileEffect.speed|속도|날아가는 속도입니다.|유닛/초
+ItemProjectileEffect.range|사거리|날아가는 거리입니다. 벽에 닿으면 먼저 멈춥니다.|유닛
+ItemProjectileEffect.pierce|관통|켜면 길 위의 적을 한 번씩 모두 맞히고, 끄면 첫 적에서 사라집니다.
+ItemProjectileEffect.sprite|그림|날아가는 그림입니다. 오른쪽을 향한 그림을 넣으면 날아가는 방향으로 돌아갑니다. 비우면 임시 그림을 씁니다.
 MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
 EnemyMinionDataSO.maxHP|최대 체력||체력
 EnemyMinionDataSO.attack|공격력|한 번 공격의 기본 피해입니다.|피해
@@ -479,6 +493,74 @@ CameraSettingsSO.roomBoundsMarginRight|기본 여백 · 오른쪽|기준선에�
 CameraSettingsSO.roomBoundsMarginBottom|기본 여백 · 아래|기준선에서 아래로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다.|칸
 CameraSettingsSO.roomBoundsMarginTop|기본 여백 · 위|기준선에서 위로 더 보여줄 칸 수. 음수면 그만큼 안쪽까지만 보입니다.|칸
 CameraSettingsSO.roomBoundsShakeOverflowPixels|흔들림 허용 넘침|화면 흔들림·타격 반동이 범위 밖으로 나갈 수 있는 최대 픽셀(640×360 기준). 0이면 범위 끝에서 흔들림이 막힙니다.|px
+MapGenerationDataSO.restaurantCount|식당 수|층마다 놓는 야전식당 방의 수입니다. 전투 없는 특수방이고 보스 층에서는 보스방보다 앞에 놓입니다. 0이면 나오지 않습니다.|개
+FloorTuningEntry.restaurantCount|식당 수|이 층의 야전식당 방 수입니다. -1이면 전역값을 씁니다.|개
+FoodSO.foodName|이름|메뉴 카드와 레시피북에 보이는 요리 이름입니다. 세이브는 에셋 이름으로 저장하므로 바꿔도 깨지지 않습니다.
+FoodSO.description|설명|메뉴 카드 설명입니다. 회복·버프 문구는 자동으로 덧붙습니다.
+FoodSO.icon|아이콘|메뉴 카드 아이콘입니다.
+FoodSO.kind|종류|고정 = 항상 메뉴(주먹밥), 일반 = 마을 레시피, 특산 = 특산 재료가 있어야 열립니다.
+FoodSO.style|스타일|소환수 선호 판정에 씁니다(서양 = 기사·용사, 동양 = 무사·장수, 구이 = 전사). 특산 요리가 '없음'이면 연결된 일반 레시피를 따릅니다.
+FoodSO.onHold|보류|켜면 메뉴와 마을 후보에 나오지 않습니다(데이터만 둡니다).
+FoodSO.startsUnlocked|처음부터 해금|새 프로필에서 이미 해금된 일반 레시피입니다. 연결된 특산 레시피의 힌트도 처음부터 보입니다.
+FoodSO.healRatio|회복|먹는 즉시 회복하는 최대 체력 비율입니다.|%|100
+FoodSO.price|가격|골드 가격입니다. -1이면 식당 규칙의 종류별 기본 가격입니다.|G
+FoodSO.buffEffects|버프|다음 식사 전까지 유지되는 효과입니다. 비우면 버프 없는 요리가 되어 기존 버프를 지우지 않습니다.
+FoodSO.tag|태그|빌드 태그입니다. 특산 메뉴 가중치와 '태그 1개당' 효과에 씁니다.
+FoodSO.tagBonus|태그 보너스|먹는 동안 이 태그를 몇 개 더 가진 것으로 칠지입니다(특산 요리 +2). 식당 규칙의 상한을 넘지 않습니다.|개
+FoodSO.linkedRecipe|연결 레시피|특산 요리의 일반 레시피입니다. 그 레시피를 해금하면 힌트가 공개되고 연구 ★도 함께 적용됩니다.
+FoodSO.ingredient|필요 재료|특산 요리를 만들 때 쓰는 특산 재료입니다(먹을 때 1개 소모).
+FoodSO.hintDialogue|힌트 대사|마을에서 이 레시피를 해금하면 요리사가 말하는 대사 ID입니다(글 › 대사 편집).
+FoodSO.unlockDialogue|해금 대사|재료를 들고 요리사에게 말을 걸어 이 특산 레시피를 해금할 때의 대사 ID입니다.
+SpecialIngredientSO.ingredientName|이름|화면에 보이는 재료 이름입니다.
+SpecialIngredientSO.description|설명|획득 문구와 판매 카드에 보입니다.
+SpecialIngredientSO.icon|아이콘|판매 카드 아이콘입니다.
+SpecialIngredientSO.onHold|보류|켜면 드랍과 메뉴에 나오지 않습니다(아직 정하지 않은 재료).
+SpecialIngredientSO.stage|스테이지|이 재료가 나오는 스테이지입니다(층 ÷ 스테이지당 층 수, 올림).
+SpecialIngredientSO.dropFromElite|엘리트 드랍|엘리트를 처치하면 떨어뜨립니다.
+SpecialIngredientSO.dropFromBoss|보스 드랍|스테이지 보스를 처치하면 떨어뜨립니다.
+SpecialIngredientSO.dropCount|드랍 개수|한 번에 얻는 개수입니다.|개
+SpecialIngredientSO.sellRatio|매입 비율|요리사가 사 주는 가격 = 특산 요리 기본 가격 × 이 비율입니다. -1이면 식당 규칙 값입니다.|%|100
+MinionFoodPreferenceSO.preferences|선호 음식|소환수 형태 하나가 한 줄입니다.
+MinionFoodPreference.minion|소환수 형태|이 선호를 가진 소환수 형태(진화 형태 기준)입니다.
+MinionFoodPreference.style|좋아하는 스타일|이 스타일 요리를 이 소환수를 데리고 먹으면 고유 강화가 다음 식사 전까지 붙습니다.
+MinionFoodPreference.damageBonus|소환수 피해 증가|자동 공격·대시·우클릭 스킬 피해 증가입니다.|%|100
+MinionFoodPreference.infusionChanceBonus|현현 확률 증가|평타 상태이상(현현 효과) 확률에 더합니다. 대시는 확률 없이 항상 걸려 영향이 없습니다.|%p|100
+MinionFoodPreference.bleedDurationBonus|출혈 지속 증가|먹는 동안 모든 출혈의 지속시간에 더합니다.|초
+MinionFoodPreference.bleedBurstRatioBonus|출혈 터짐 계수 증가|출혈 터짐 계수에 더합니다. 0.06이면 0.3 → 0.36입니다.
+MinionFoodPreference.exposeBonusPerStackBonus|약점 노출 스택당 증가|약점 노출 스택당 피해 증가에 더합니다. 약점 노출은 취약이 가득 찼을 때만 걸립니다.|%p|100
+MinionFoodPreference.reactionText|반응 문구|처음 먹었을 때 소환수 머리 위에 뜨는 문구입니다.
+RestaurantRulesSO.fixedFood|고정 요리|항상 메뉴에 있는 요리(야전 주먹밥)입니다.
+RestaurantRulesSO.mealTicket|식권 아이템|식권으로 쓰는 주머니 아이템입니다. 비우면 식권 기능이 꺼집니다.
+RestaurantRulesSO.normalSlots|일반 메뉴 칸|해금한 일반 레시피 중 무작위로 고르는 칸 수입니다.|칸
+RestaurantRulesSO.specialSlots|특산 메뉴 칸|특산 재료가 있을 때 여는 칸 수입니다.|칸
+RestaurantRulesSO.fixedPrice|고정 요리 가격|주먹밥 기본 가격입니다.|G
+RestaurantRulesSO.normalPrice|일반 요리 가격|일반 요리 기본 가격입니다. 식권 가격의 기본값입니다.|G
+RestaurantRulesSO.specialPrice|특산 요리 가격|특산 요리 기본 가격입니다. 재료 매입가의 기준입니다.|G
+RestaurantRulesSO.specialWeightBase|특산 가중치 기본|특산 메뉴 추첨 가중치의 기본값입니다.
+RestaurantRulesSO.specialWeightPerTag|특산 가중치 태그당|그 요리의 태그를 1개 가질 때마다 더하는 가중치입니다.
+RestaurantRulesSO.mealsPerFloor|층당 식사|한 층에서 골드로 먹을 수 있는 끼니 수입니다.|끼
+RestaurantRulesSO.clearBuffOnStageBoss|보스 처치 시 버프 해제|스테이지 보스를 처치하면 음식 버프를 풉니다(엘리트는 제외).
+RestaurantRulesSO.floorsPerStage|스테이지당 층|스테이지 하나의 층 수입니다. 특산 재료의 스테이지를 정합니다.|층
+RestaurantRulesSO.ticketsPerVisit|방문당 식권|식당 방문 한 번에 쓸 수 있는 식권 수입니다.|장
+RestaurantRulesSO.ticketExtraMeals|식권당 추가 식사|식권 한 장이 늘려 주는 이번 층 식사 횟수입니다.|끼
+RestaurantRulesSO.ticketRewardChance|식권 방 보상 확률|일반·증강 방 클리어 때 식권이 함께 떨어질 확률입니다.|%|100
+RestaurantRulesSO.ticketPrice|식권 상점 가격|-1이면 일반 요리 기본 가격과 같습니다.|G
+RestaurantRulesSO.ingredientSellRatio|재료 매입 비율|요리사가 사 주는 가격 = 특산 요리 기본 가격 × 이 비율입니다.|%|100
+RestaurantRulesSO.maxTagBonus|음식 태그 상한|음식으로 늘어나는 태그의 상한입니다.|개
+RestaurantRulesSO.cookName|요리사 이름|메뉴 창 제목과 대사 화자 이름입니다.
+VillageKitchenSO.expandCandidates|메뉴 늘리기 후보 수|요리사가 보여 주는 후보 수입니다. 남은 레시피가 적으면 그만큼만 나옵니다.|개
+VillageKitchenSO.expandBaseCost|메뉴 늘리기 기본 비용|첫 메뉴 늘리기 비용입니다.|페소
+VillageKitchenSO.expandCostGrowth|메뉴 늘리기 비용 증가|늘릴 때마다 비용에 곱하는 값입니다.|배
+VillageKitchenSO.researchBaseCost|연구 기본 비용|★1 → ★2 연구 비용입니다.|페소
+VillageKitchenSO.researchCostGrowth|연구 비용 증가|★가 오를 때마다 비용에 곱하는 값입니다.|배
+VillageKitchenSO.maxStars|최대 ★|해금하면 ★1입니다.|★
+VillageKitchenSO.buffBonusPerStar|★당 버프 증가|★가 하나 오를 때마다 버프 수치에 더하는 비율입니다. 연결된 특산 요리에도 적용됩니다.|%|100
+VillageKitchenSO.goldToCoinRatio|골드 → 페소 비율|런이 끝날 때 남은 골드를 페소로 바꾸는 비율입니다.|%|100
+VillageKitchenSO.eliteCoins|엘리트 페소|엘리트 1마리 처치당 페소입니다.|페소
+VillageKitchenSO.bossCoins|보스 페소|스테이지 보스 처치당 페소입니다.|페소
+VillageKitchenSO.settleOnDeath|죽어도 정산|끄면 보스를 잡고 끝난 런만 정산합니다.
+ItemSO.priceOverride|가격 직접 지정|-1이면 등급 가격입니다. 0 이상이면 상점에서 이 가격에 팝니다.|G
+ItemSO.consumable|소모품|켜면 다른 시스템이 써서 없애는 아이템입니다(식권). 능력치 효과·태그 집계에 들지 않습니다.
 ";
 
     private const string WordData = @"

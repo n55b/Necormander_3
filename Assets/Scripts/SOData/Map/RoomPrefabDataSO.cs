@@ -25,6 +25,8 @@ public class RoomPrefabDataSO : ScriptableObject
         {
             if (type == RoomType.Augment) CollectValidPrefabs(RoomType.Normal, candidates, diagnosticContext);
             else if (type == RoomType.EnhanceShop) CollectValidPrefabs(RoomType.Shop, candidates, diagnosticContext);
+            // 전용 식당 방이 없으면 전투 없는 보상방 모양을 빌린다. 방 이벤트는 RoomInstance.Initialize가 식당으로 바꾼다.
+            else if (type == RoomType.Restaurant) CollectValidPrefabs(RoomType.Reward, candidates, diagnosticContext);
         }
 
         if (candidates.Count == 0)

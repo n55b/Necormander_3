@@ -69,6 +69,8 @@ public class ItemSO : ScriptableObject
     [Header("등급")]
     [Tooltip("가격(상점 데이터의 등급별 가격)과 등급 색이 여기서 자동으로 나온다.")]
     public ItemTier tier = ItemTier.Tier4;
+    [Min(-1), Tooltip("상점 가격을 직접 정한다. -1이면 등급 가격(상점 데이터의 등급별 가격)을 쓴다.")]
+    public int priceOverride = -1;
 
     [Header("중첩")]
     [Min(1), Tooltip("같은 아이템의 최대 보유 수. 주머니 종류/칸 수에는 제한이 없다.")]
@@ -77,6 +79,9 @@ public class ItemSO : ScriptableObject
 
     [Tooltip("상점·방 보상에서 무작위로 등장할 수 있는 아이템. 기본 지급 전용 아이템은 끈다.")]
     public bool availableAsReward = true;
+
+    [Tooltip("다른 시스템이 써서 없애는 소모품(식권). 능력치 효과·태그 집계에 들지 않는다.")]
+    public bool consumable;
 
     [Header("효과")]
     [Tooltip("주머니에 들어 있는 동안 적용되는 효과들. 인스펙터에서 + 로 종류를 골라 추가한다.")]
@@ -91,7 +96,7 @@ public class ItemSO : ScriptableObject
 
     private void OnValidate() => ProjectParameters.IssueKeys(this, effects);
 
-    public int Price => ItemTierRules.Price(tier);
+    public int Price => priceOverride >= 0 ? priceOverride : ItemTierRules.Price(tier);
     public Color TierColor => ItemTierRules.TierColor(tier);
 
     /// <summary>툴팁 본문. 등급 표기를 설명 앞에 붙인다.</summary>

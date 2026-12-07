@@ -336,7 +336,8 @@ public static class WorkshopEquipmentCheck
         WorkshopUI.CloseOverlay(); yield return Frames();
         Debug.Log("[Workshop equipment] PASS new blank equipment: definition, values, first passive, unobtainable warning and icon sheet");
 
-        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': parameters에 이름 키 없음·LISTS는 바이퍼 문서 것뿐, 사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
+        // 15. 바이퍼 [새 장비] → 시작/복사 → 'QA 복사 장비': 이름 키 없음, 값·LISTS는 바이퍼의 DATA 문서와 같다(원본 에셋에 없는 DATA 패시브도 따라온다),
+        //     사본의 강화 선택지·손·패시브가 바이퍼와 같다(D9 물려받음)
         yield return Select(Id(viper));
         Click("새 장비"); yield return Frames();
         Click("시작/복사"); yield return Frames();
@@ -347,12 +348,16 @@ public static class WorkshopEquipmentCheck
         var twin=(EquipmentSO)copied.source;
         string copiedFolder=Path.Combine(ProjectContentStore.Root,copied.Document), copiedFile=Path.Combine(copiedFolder,"parameters.json");
         var copiedValues=File.Exists(copiedFile) ? JObject.Parse(File.ReadAllText(copiedFile)) : new JObject();
-        // 복사는 바이퍼 문서의 LISTS(DATA가 더한 행)만 그대로 가져온다. 빈 장비처럼 삭제 표시를 쓰지 않는다.
-        string[] Rows(string folder)=>Directory.Exists(Path.Combine(folder,"LISTS")) ? Directory.GetFiles(Path.Combine(folder,"LISTS"),"*",SearchOption.AllDirectories)
-            .Select(f=>Path.GetRelativePath(folder,f)).OrderBy(f=>f,StringComparer.Ordinal).ToArray() : Array.Empty<string>();
-        string viperFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(viper)).Document);
-        Require(!copiedValues.ContainsKey("equipmentName") && Rows(copiedFolder).SequenceEqual(Rows(viperFolder)),
-            "the copy writes no name key and only the viper's own LISTS ("+string.Join(",",Rows(copiedFolder))+"): "+copiedValues.ToString(Newtonsoft.Json.Formatting.None));
+        // 바이퍼의 DATA/BALANCE가 더한 행은 사본에 그 행(LISTS)과 값(passives/@행/...)으로 실린다. 이름 키는 없다.
+        // 바이퍼가 DATA로 고친 값·붙인 원소(예: 4d9e6d69의 교대 템포 패시브)는 복사본도 같은 파일로 들고 간다(ProjectContentVariants.Create). 이름만 title이 대신한다.
+        string viperFolder=Path.Combine(ProjectContentStore.Root,ProjectParameterBindings.EntryFor(Id(viper)).Document), viperFile=Path.Combine(viperFolder,"parameters.json");
+        var viperValues=File.Exists(viperFile) ? JObject.Parse(File.ReadAllText(viperFile)) : new JObject();
+        viperValues.Remove("equipmentName");
+        Func<string,string[]> listFiles=folder=>Directory.Exists(Path.Combine(folder,"LISTS"))
+            ? Directory.GetFiles(Path.Combine(folder,"LISTS"),"*.json",SearchOption.AllDirectories).Select(f=>f.Substring(folder.Length)+"="+JObject.Parse(File.ReadAllText(f)).ToString(Newtonsoft.Json.Formatting.None)).OrderBy(s=>s,StringComparer.Ordinal).ToArray()
+            : new string[0];
+        Require(!copiedValues.ContainsKey("equipmentName") && JToken.DeepEquals(copiedValues,viperValues) && listFiles(copiedFolder).SequenceEqual(listFiles(viperFolder)),
+            "the copy writes no name key and carries the viper's DATA values and LISTS: "+copiedValues.ToString(Newtonsoft.Json.Formatting.None)+" vs "+viperValues.ToString(Newtonsoft.Json.Formatting.None)+" · LISTS "+string.Join(",",listFiles(copiedFolder))+" vs "+string.Join(",",listFiles(viperFolder)));
         Require(twin.equipmentName=="QA 복사 장비" && twin.upgradeOptions.SequenceEqual(viper.upgradeOptions) && twin.handAnimationOverride==viper.handAnimationOverride &&
             twin.passives.Select(p=>p.id).SequenceEqual(viper.passives.Select(p=>p.id)),"the copy inherits the viper's upgrade options, hand and passives");
         capture?.Invoke("15");

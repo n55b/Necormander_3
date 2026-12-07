@@ -164,6 +164,15 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         return true;
     }
 
+    // ── 피격 무효(아이템 '발동: 피격 무효', 26/12/05) ──────────────────────────────
+    // 남은 횟수만큼, 실제로 맞는 피해 1번을 통째로 무효로 한다(피해·경직·넉백·상태이상 모두). '막음'을 띄우고 1 줄어든다.
+    // 회피(MISS)·무적으로 끝난 접촉에는 쓰지 않고(그 전에 끝난다), 상태이상 피해(갈래 디버프: 중독·출혈 틱, 빙결 해제, 터짐, 비폭)에도 쓰지 않는다.
+    private int hitBlocks;
+    public int HitBlocks => hitBlocks;
+    public void SetHitBlocks(int count) => hitBlocks = Mathf.Max(0, count);
+    public static bool ConsumesHitBlock(DamageInfo info)
+        => info.amount > 0f && info.category != DamageCategory.Debuff && info.category != DamageCategory.EnemyDebuff;
+
     /// <summary>사망 판정 전까지의 피격 처리. 무적·회피·이미 죽음이면 false. 관문을 지나면 reached 를 켠다
     /// (뒤에서 구독자가 예외를 내도 TakeDamage 의 finally 가 사망을 마무리하도록).</summary>
     private bool ApplyHit(ref DamageInfo info, ref bool reached)
@@ -190,10 +199,20 @@ public class CharacterHealth : MonoBehaviour, IDamageable
                 {
                     // 회피 성공
                     TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Miss, false);
+                    DamageEventBus.TriggerEvasionOccurred(this, attackerStat);
                     return false;
                 }
                 // else (명중 성공) 시 아래의 데미지 파이프라인으로 계속 진행됨
             }
+        }
+
+        // [피격 무효] 회피·무적을 지나 실제로 맞는 순간, 상태이상 피해가 아니면 1회를 쓰고 이 피격을 통째로 무효로 한다.
+        // 무효된 피격은 맞지 않은 것이라 false(적중 콜백 없음)이고 reached 도 켜지 않는다.
+        if (hitBlocks > 0 && ConsumesHitBlock(info))
+        {
+            hitBlocks--;
+            TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Shield, false); // 막음: 보호막 색·스타일의 0
+            return false;
         }
 
         reached = true;

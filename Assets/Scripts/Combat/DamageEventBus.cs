@@ -24,6 +24,10 @@ public static class DamageEventBus
     /// 가드 소모량 미리 계산에서는 발행하지 않는다. 치명타를 다시 추첨하지 않고 실제 결과를 전달한다.</summary>
     public static event Action<CharacterHealth, CharacterStat, DamageInfo, bool> OnAttackHitResolved;
 
+    /// <summary>회피율로 공격이 빗나갔을 때(피해자, 공격자 스탯). 대시 무적으로 피한 것은 포함하지 않는다.
+    /// 아이템 계기 효과의 회피 계기(ItemBuffTrigger.Evade, ItemPouch)가 듣는다.</summary>
+    public static event Action<CharacterHealth, CharacterStat> OnEvasionOccurred;
+
     /// <summary>
     /// 엔티티가 사망했을 때 사망자와 마지막 피해 정보를 알린다.
     /// </summary>
@@ -44,6 +48,11 @@ public static class DamageEventBus
     public static void TriggerAttackHitResolved(CharacterHealth target, CharacterStat attacker, DamageInfo info, bool critical)
     {
         OnAttackHitResolved?.Invoke(target, attacker, info, critical);
+    }
+
+    public static void TriggerEvasionOccurred(CharacterHealth target, CharacterStat attackerStat)
+    {
+        OnEvasionOccurred?.Invoke(target, attackerStat);
     }
 
     public static void TriggerEntityDied(CharacterHealth target, DamageInfo info)

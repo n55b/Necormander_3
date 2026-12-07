@@ -131,6 +131,9 @@ public class EliteRoomEvent : MonoBehaviour, IRoomEvent
 
     public void OnRoomCleared(RoomInstance room)
     {
+        // 야전식당: 싸운 엘리트만 특산 재료·처치 기록(전투를 건너뛴 층은 세지 않는다).
+        if (!SkipEncounterForCurrentFloor) RestaurantRun.OnEliteDefeated(GameManager.Instance != null ? GameManager.Instance.currentFloor : 1);
+
         // 보상 상자는 자리를 안 잡아뒀으면 방 정중앙, 다음 층 포탈도 방 중앙에 연다.
         RoomRewardBox.SpawnFor(room, rewardBoxPrefab, rewardSpawnPoint, Vector3.zero);
         FloorProceedPortal.OpenFor(portalObject, room);

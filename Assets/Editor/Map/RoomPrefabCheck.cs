@@ -64,7 +64,8 @@ public static class RoomPrefabCheck
             tuning.minNormalRooms = 2;
             tuning.shopCount = 1;
             tuning.augmentRoomCount = 1;
-            tuning.enhanceShopCount = tuning.eliteCount = tuning.rewardCount = 0;
+            // 방 5칸(시작·일반 2·상점·증강)만 세는 검사다. 식당 칸(기본 1, 보상방 모양을 빌림)은 이 목록에 보상방이 없어 놓을 자리가 없으니 뺀다.
+            tuning.enhanceShopCount = tuning.eliteCount = tuning.rewardCount = tuning.restaurantCount = 0;
             var planner = new DungeonLayoutPlanner(tuning, data);
             for (int seed = 0; seed < 16; seed++)
             {
