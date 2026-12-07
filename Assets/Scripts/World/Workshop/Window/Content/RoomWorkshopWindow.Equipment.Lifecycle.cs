@@ -10,7 +10,7 @@ using Entry = ProjectParameterBindings.Entry;
 // 삭제는 removed.json이다. 성장 목록에서 빠지고 세이브 해석은 GrowthRegistrySO.retired가 맡는다. 다른 장비의 강화 선택지·시작 장비가 가리키면 막는다.
 public sealed partial class RoomWorkshopWindow
 {
-    private bool creatingEquipment, newEquipBlank; private int newEquipPassive; private string newEquipTitle=""; private Entry newEquipSource;   // 생성 창. newEquipPassive 0 = 없음, n = AddablePassiveKinds[n-1]
+    private bool creatingEquipment, newEquipBlank; private int newEquipPassive; private string newEquipTitle=""; private Entry newEquipSource;   // 생성 창. newEquipPassive 0 = 없음, n = PassiveKinds[n-1]
     private string pendingEquipPurge;                                  // 파일까지 지우기: 첫 클릭에 문서를 기억하고 두 번째에 지운다
     private (string head,(string caption,string document,string path)[] rows)? equipBlockers;   // 삭제를 막은 곳(설명 칸 자리, DrawBlockers)
 
@@ -37,7 +37,7 @@ public sealed partial class RoomWorkshopWindow
         if(newEquipBlank)
         {
             WorkshopUI.Label(box,"첫 패시브",8,82,70,20,10);
-            WorkshopUI.Picker(box,content,"첫 패시브",82,82,116,new[]{"없음"}.Concat(AddablePassiveKinds.Select(k=>k.name)).ToArray(),()=>newEquipPassive,i=>newEquipPassive=i);
+            WorkshopUI.Picker(box,content,"첫 패시브",82,82,116,new[]{"없음"}.Concat(PassiveKinds.Select(k=>k.name)).ToArray(),()=>newEquipPassive,i=>newEquipPassive=i);
         }
         int y=Note(box,110,newEquipBlank ? "빈 장비: 기본값과 첫 패시브 하나로 시작합니다(아이콘·손·강화 선택지 없음)." :
             "복사: "+basis+"의 값·패시브·손·강화 선택지를 물려받습니다(저장된 값).");
@@ -57,7 +57,7 @@ public sealed partial class RoomWorkshopWindow
         OpenEquipment(ProjectContentVariants.Folder+"/"+id);
         if(newEquipBlank && newEquipPassive>0)
         {
-            var d=equipDraft; var kind=AddablePassiveKinds[newEquipPassive-1].type;
+            var d=equipDraft; var kind=PassiveKinds[newEquipPassive-1].type;
             try
             {
                 DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,d.entry.source,"passives",kind));

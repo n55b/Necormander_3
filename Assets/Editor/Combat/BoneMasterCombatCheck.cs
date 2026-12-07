@@ -328,6 +328,9 @@ public static class BoneMasterCombatCheck
             Check(!health.Invincible, "전환 소유자를 풀면 무적 해제");
 
             phase2 = Object.Instantiate(p2);
+            // 실제 전환(BoneMasterController.Phase2TransitionRoutine)처럼 Init 으로 컨트롤러를 잡는다. 브레인은 컨트롤러가 없으면 Init 에서 멈추고
+            // 그 뒤로는 null 검사 없이 _controller 를 부르므로(A-129), Init 없이 ExecutionRoutine 을 돌리면 NRE 다.
+            phase2.Init(boss);
             // 연출/피해 자식 루틴은 여기서는 실행하지 않고 카운터 결과만 주입한다.
             // 실제 ExecutionRoutine의 종료 조건을 검사하므로 성공 수 while로 되돌리면 실패한다.
             CheckExecution(phase2, boss, false);
@@ -455,10 +458,12 @@ public static class BoneMasterCombatCheck
     }
 
     // 미끄러질 거리가 0 이하면 벽 캐스트 없이 0. 예전엔 Clamp(벽까지, 0, 음수)가 음수를 돌려줘 뒤로 미끄러졌다.
-    private static void VerifySlideDistance(BossAIPatternSO pattern, BoneMasterController boss)
+    // _controller·SlideDistance 는 두 페이즈가 공유하는 BoneMasterBrainBase 한 벌이다(T22). 기반에서 찾아야 접근 수준과 무관하게 잡힌다.
+    private static void VerifySlideDistance(BoneMasterBrainBase pattern, BoneMasterController boss)
     {
-        var field = pattern.GetType().GetField("_controller", Private);
-        var slide = pattern.GetType().GetMethod("SlideDistance", Private);
+        var field = typeof(BoneMasterBrainBase).GetField("_controller", Private);
+        var slide = typeof(BoneMasterBrainBase).GetMethod("SlideDistance", Private);
+        Check(field != null && slide != null, "BoneMasterBrainBase._controller·SlideDistance 존재");
         var saved = field.GetValue(pattern);
         try
         {

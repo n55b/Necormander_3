@@ -154,7 +154,7 @@ public sealed class WorldSparkField : MonoBehaviour
 
     private static void Hit(CharacterHealth target, CharacterStat attacker, DamageInfo info, bool critical)
     {
-        if (target == null || info.category == DamageCategory.Debuff || info.isRedirected) return;
+        if (target == null || info.category == DamageCategory.Debuff) return;
         Vector2 feet = target.transform.position;
         var sr = target.HitBody;
         Vector2 point = sr != null ? (Vector2)sr.bounds.center : feet;

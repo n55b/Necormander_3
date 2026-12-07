@@ -443,12 +443,13 @@ public static class SaveCompatibilityCheck
         Require(SaveSystem.Load()?.currentFloor == (afterRestart ? 2 : 1), "checkpoint floor on disk before Continue");
         var menu = Object.FindFirstObjectByType<MainMenuManager>();
         const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        var loaderField = typeof(MainMenuManager).GetField("sceneLoader", privateInstance);
-        while (UnityNote.SceneLoader.IsLoading || menu == null || loaderField.GetValue(menu) == null)
+        while (UnityNote.SceneLoader.IsLoading || menu == null)
         {
             yield return null;
             menu = Object.FindFirstObjectByType<MainMenuManager>();
         }
+        // 찾은 프레임에는 MainMenuManager.Start(버튼 배선)가 아직 안 돌았을 수 있다. 한 프레임 더 기다린다.
+        yield return null;
         var button = (Button)typeof(MainMenuManager).GetField("loadButton", privateInstance).GetValue(menu);
         Require(button != null && button.interactable, "real Continue button is enabled");
 

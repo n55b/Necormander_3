@@ -641,11 +641,11 @@ public static class ArtDirectionPlayModeCheck
             // 공중 등장과 앞선 타격의 효과별 간격(PolishFeedback.next)이 끝나게 둔다.
             float settle = Time.time + .6f, cap = Time.realtimeSinceStartup + 3f;
             while (Time.time < settle && Time.realtimeSinceStartup < cap) yield return null;
-            DamageInfo Basic(bool redirected) => new DamageInfo(2f, DamageType.Fixed, player.gameObject, isRedirected: redirected,
+            DamageInfo Basic() => new DamageInfo(2f, DamageType.Fixed, player.gameObject,
                 category: DamageCategory.BasicAttack, bypassGuard: true) { playerBasicAttack = new PlayerBasicAttackRoll(null) };
             hp.SetHP(hp.MaxHP);
             int bursts = FeedbackBurst.ActiveCount;
-            hp.TakeDamage(Basic(false));
+            hp.TakeDamage(Basic());
             Check(motion != null && motion.IsRecoiling, "enemy recoil comes from PolishFeedback without PlayerFeedback or the spark field");
             Check(FeedbackBurst.ActiveCount > bursts || sounds > 0, "hit feedback plays while the player's PlayerFeedback is off");
             cap = Time.realtimeSinceStartup + 3f;
@@ -654,8 +654,6 @@ public static class ArtDirectionPlayModeCheck
             hp.SetHP(hp.MaxHP);
             hp.TakeDamage(new DamageInfo(1f, DamageType.Poison, player.gameObject, category: DamageCategory.Debuff));
             Check(!motion.IsRecoiling, "a status tick does not recoil the enemy");
-            hp.TakeDamage(Basic(true));
-            Check(!motion.IsRecoiling, "a redirected hit does not recoil the enemy");
 
             // X23-6: 빙결 색은 불꽃 선에도 남는다. 매 프레임 알파만 바꾸고 RGB는 SetTint가 쓴 값을 쓴다.
             var slash = AssetDatabase.LoadAssetAtPath<ImpactFeedback>("Assets/Prefabs/Effect/Combat/Hit/Slash Impact.prefab");

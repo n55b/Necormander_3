@@ -390,7 +390,7 @@
 - **무엇**: 적 반동을 연출 파이프라인(`PolishFeedback.ResolvedHit`)으로 옮긴다. 피격 방향은 `hitFrom`을 우선한다. 빙결 spark 색, 다중 드롭 등급 빛, 소환수 연출 색을 바로잡는다.
 - **왜**: 게임 감각인 적 반동이 GPU 불꽃 입자 클래스에 들어 있다. 유도탄 피격 방향 표시가 반대를 가리킨다. 희귀 아이템이 두 번째로 떨어지면 등급 신호가 보이지 않는다.
 - **어떻게**:
-  1. `WorldSparkField.cs:165-171` 블록을 `PolishFeedback.ResolvedHit`으로 옮기고 Debuff·`isRedirected`·`amount > 0` 조건을 더한다.
+  1. `WorldSparkField.cs:165-171` 블록을 `PolishFeedback.ResolvedHit`으로 옮기고 Debuff·(Phase 3 wave 2에서 삭제된) `isRedirected`·`amount > 0` 조건을 더한다.
   2. `PlayerFeedback.cs:38`을 `info.hitFrom ?? 공격자 위치`로 바꾼다(`CharacterHealth.cs:257`과 같은 규칙).
   3. `ImpactFeedback.cs:312-315`는 RGB를 그대로 두고 알파만 `_sparkColors` 기준으로 바꾼다.
   4. `PolishFeedback.Play:47`의 쿨다운 면제(accent)에 `DropLand`·`RarityGlow`를 더한다.
@@ -1187,6 +1187,7 @@
 - **작업량**: S
 
 #### C-051 · Debuff UI: 아무것도 하지 않는 플레이어 터미널, 죽은 분기, 자체 풀
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `Base_DebuffUITerminal`·`PlayerDebuffTerminal`을 `Legacy/Runtime/UI/Debuff`로 퇴역, `CharacterStatus.debuffTerminal`은 `EnemyDebuffTerminal`을 직접 받는다. `DebuffIcon.SetTriggeredState`(발동 전 모습 분기)를 지웠다.
 - **심각도·검증**: low · 확인
 - **함께 보고됨**: C-026(low · 확인, abstract 기반 + no-op PlayerDebuffTerminal. CharacterStatus `?.` 위험 주장은 정상 경로가 없어 성립하지 않고, DebuffPool(26줄)은 유지)
 - **위치**: `Assets/Scripts/UI/Debuff/DebuffIcon/DebuffIcon.cs:70`(`:70-81`). 관련: `:27`, `:52-56`, `Assets/Scripts/UI/Debuff/PlayerDebuffTerminal.cs:6-8`, `Define/Base_DebuffUITerminal.cs:10`, `Panel_Debuff.cs:16`, `DebuffPool.cs`, `CharacterStatus.cs:363`, `:444`, `:530`
@@ -1277,6 +1278,7 @@
 - **작업량**: L
 
 #### C-131 · TitleCrystalBall에 같은 갱신을 하는 경로가 4개 있다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 완료(C-146 포함). `TitleCrystalBall`의 Subscribe/Unsubscribe·OnValidate와 SO `Changed`·`OnValidate`를 지웠다. 갱신 경로는 Play의 Update와 에디터의 EditorTick·`TitleCrystalBallEditor` 직접 호출 둘이다.
 - **심각도·검증**: low · 개연
 - **함께 보고됨**: C-146(low · 개연, Refresh가 비활성 상태에서도 SO Changed를 구독하고 OnDestroy에서 풀지 않음 — 에디터 엣지, 재현하지 않음)
 - **위치**: `Assets/Scripts/UI/Menu/TitleCrystalBall.cs:94`(`:94-106` Subscribe). 관련: `:68-75`(EditorTick), `:87-92`(OnDestroy), `:123-126`(Refresh), `:135-163`(Update, `:138`), `:241-244`(OnValidate), `Assets/Scripts/SOData/Define/TitleCrystalBallSettingsSO.cs:73`·`:76`·`:87`, `Assets/Editor/UI/TitleCrystalBallEditor.cs:67`·`:120`·`:130-133`
@@ -1314,6 +1316,7 @@
 - **검증**: `Tools > Loading > Run Scene Transition Check`, `-Suite RenderBudget`(TravelStage), `-Suite Dungeon`(층 이동), `-Suite Save`.
 
 #### C-063 · SceneLoader에 읽히지 않는 직렬화 필드와 쓰이지 않는 진입점이 남아 있다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `SceneLoader`의 `loadingBackGround`·`loadingSprites`·`progressFill`·`SceneNames`·`LoadScene` 두 벌과 프리팹 LoadingBackGround·LoadingProgress/Fill을 지웠다. 씬 전환 입구는 `SceneLoader.Load` 하나(C-024 포함).
 - **심각도·검증**: low · 확인
 - **함께 보고됨**: C-024(low · 확인, 진행 막대·배경·문구가 항상 숨겨진 죽은 UI), C-032(low · 확인, loadingSprites·waitChangeDelay 미사용)
 - **위치**: `Assets/Scripts/UI/Menu/SceneLoader.cs:22`. 관련: `:8`(SceneNames), `:25-26`(waitChangeDelay와 툴팁), `:87-88`(LoadScene 두 개), `:118-120`(Show가 숨기기만), `Assets/Resources/UI/SceneLoader.prefab:195-199`, `Assets/Scripts/UI/Menu/MainMenuManager.cs:42`, `:105`, `:110`
@@ -1323,6 +1326,7 @@
 - **작업량**: S
 
 #### C-025 · Fader가 UI/스프라이트/화면 3모드와 FadeSignal 방송을 갖췄지만 인스턴스는 화면 커튼 1개뿐이다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `Fader`는 화면 커튼 전용이다(UI/Sprite 모드·신호 방송·인자 없는 FadeOut/FadeIn 삭제).
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Tool/Fader.cs:167`. 관련: `:22-27`, `:115`, `:138-146`, `:153`, `:186-`, `:245`, `Assets/Scripts/UI/Menu/SceneLoader.cs:107`, `Assets/Prefabs/UI/ScreenFadeCanvas.prefab`
 - **문제(왜)**: Fader GUID는 ScreenFadeCanvas.prefab에만 있고 그것은 FullScreen 모드라 신호를 듣지 않는다. 그래서 FadeSignal 리스너가 0개이고, `Fader.cs:245`와 `SceneLoader.cs:107`의 Fire는 받는 쪽이 없다. UI/Sprite 모드, OnSignal, SignalAction도 쓰이지 않는다. 기획자가 코드 없이 연출을 얹게 하려는 확장점이었지만 쓴 곳이 없다.
@@ -1331,6 +1335,7 @@
 - **작업량**: M
 
 #### C-034 · 화면 페이드가 두 계통(셰이더 전역 vs Fader 커튼)이고 커튼의 씬/층 설정 줄은 동작하지 않는다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `ScreenFadeCanvas`의 동작하지 않던 2·3번 줄을 지웠다(방이동 줄만 남음).
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Menu/SceneLoader.cs:137`(`:133-152`). 관련: `Fader.cs:167`, `ScreenFadeCanvas.prefab`(signal 2·3 줄), `DoorController.cs:78`, `:88`, `UIBasedMiniMap.cs:835`, `Assets/Scripts/UI/Tool/FadeSignal.cs`
 - **문제(왜)**: 씬·층 전환은 SceneLoader의 팔레트 페이드가, 방 이동은 CanvasGroup 커튼이 맡아 지속시간·곡선·색 조절 위치가 둘이다. 기획자가 프리팹의 signal 2/3 줄(0.5초, hold 0.2, 검정)을 고쳐도 아무 변화가 없다. FadeSignal·Fader 문서 주석도 실제 경로와 다르다.
@@ -1339,6 +1344,7 @@
 - **작업량**: S
 
 #### C-064 · FloorPortalGraphic.CaptureAsync는 동기 호출을 감싼 가짜 코루틴이다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `FloorPortalGraphic.CaptureAsync`를 지우고 `SceneLoader`가 `Capture(PolishFeedback.Player)`를 바로 부른다.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Menu/FloorPortalGraphic.cs:105`(`:105-109`). 관련: `SceneLoader.cs:184`
 - **문제(왜)**: 이름은 비동기인데 실제로는 동기다. 클로저 할당과 코루틴 한 프레임 처리만 늘고, 읽는 사람은 캡처가 여러 프레임에 걸친다고 오해한다. 에디터 검사들은 이미 동기 Capture를 직접 쓴다.
@@ -1392,6 +1398,7 @@
 - **작업량**: S
 
 #### C-042 · 낡은 주석·문서가 존재하지 않는 타입과 필드를 안내한다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리(Signal 부분). `Signal.cs` 요약이 버스 사용자를 `ShakeSignal` 하나로 적는다.
 - **심각도·검증**: low · 확인
 - **위치**: `Assets/Scripts/UI/Tool/Signal.cs:8`(`:8`, `:10`). 관련: `Assets/Scripts/UI/State/DashCooldownUI.cs:10`, `PlayerStateUI.cs:22-23`, `Assets/Scripts/UI/SkillExplain/SkillExplainSlotUI.cs:8`, `Assets/Prefabs/UI/InventoryUI_README.md:66`
 - **문제(왜)**: 'FadeKind'라는 타입은 없고(실제는 FadeSignal), '카메라 쉐이크 신호'는 구현이 없다. DashCooldownUI의 'ChargeText'는 존재하지 않는 필드다. README는 쓰이지 않는 RewardCardSurface에서 카드 색을 조절하라고 안내한다. ArrowImage(스킬 교체 UI)와 '플레이어 스킬(Q/E/R)'은 퇴역 기능 안내다.

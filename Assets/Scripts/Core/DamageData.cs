@@ -78,7 +78,6 @@ public struct DamageInfo
     public GameObject attacker;
     public float debuffMultiplier;
     public string popupText;
-    public bool isRedirected;
     public bool causesHitstun;
     public float knockbackForce;
     public float superArmorDamage; // 슈퍼아머 깎는 수치
@@ -113,18 +112,6 @@ public struct DamageInfo
     /// <summary>이 피해가 반응형 상태이상에 쌓을 스택.</summary>
     public int ReactiveStacks => statusStacks ?? StatusRules.REACTIVE_STACKS_PER_ACTION;
 
-    /// <summary>
-    /// [축3 = 사거리] 원거리(투사체)에서 온 피해인가. 기본 false = 근접.
-    ///
-    /// 갈래(축2)로 표현할 수 없어서 별도 축으로 뒀다 — 적 피해의 갈래 칸은 이미 '티어'
-    /// (EnemyMinion/Elite/Boss)가 쓰고 있고, 그것도 소스가 아니라 CharacterHealth 가 피격 순간에
-    /// 자동으로 채운다. EnemyRanged 를 갈래에 넣으면 "보스가 쏜 화살"이 티어와 사거리 중 하나만
-    /// 될 수 있어서 티어가 증발한다.
-    ///
-    /// 지금 이 값을 읽는 곳은 없다(옛 우클릭 카운터·가드가 근접만 받아칠 때 읽었다).
-    /// 태그하는 쪽도 Projectile 뿐이라, 투사체가 아닌 적 피해(보스 장판 등)는 전부 '근접'이 된다.
-    /// </summary>
-    public bool isRanged;
     // 읽는 곳 없음, 호출부 호환용. AI 패턴·검사가 이름 있는 인자로 넘기므로 지우지 않는다(옛 가드 무시 표식).
     public bool bypassGuard;
 
@@ -137,8 +124,8 @@ public struct DamageInfo
     /// </summary>
     public Vector2? hitFrom;
 
-    // 피해 갈래를 명시하는 호출은 category를 이름 있는 인자로 전달한다.
-    public DamageInfo(float amount, DamageType type = DamageType.Physical, GameObject attacker = null, float debuffMultiplier = 1f, string popupText = "", bool isRedirected = false, bool causesHitstun = false, float knockbackForce = 0f, float superArmorDamage = 0f, DamageCategory category = DamageCategory.None, StatusType? applyStatus = null, float statusDuration = 0f, bool isRanged = false, Vector2? hitFrom = null, bool bypassGuard = false)
+    // popupText 뒤 칸은 bool·float 가 이어져 칸이 빠지거나 밀려도 컴파일되므로 이름 있는 인자로 넘긴다(category 포함).
+    public DamageInfo(float amount, DamageType type = DamageType.Physical, GameObject attacker = null, float debuffMultiplier = 1f, string popupText = "", bool causesHitstun = false, float knockbackForce = 0f, float superArmorDamage = 0f, DamageCategory category = DamageCategory.None, StatusType? applyStatus = null, float statusDuration = 0f, Vector2? hitFrom = null, bool bypassGuard = false)
     {
         this.bypassGuard = bypassGuard;
         impactId = ++nextImpactId;
@@ -150,7 +137,6 @@ public struct DamageInfo
         feedbackComboFinish = false;
         minionSource = null;
         playerBasicAttack = null;
-        this.isRanged = isRanged;
         this.hitFrom = hitFrom;
         this.amount = amount;
         this.type = type;
@@ -158,7 +144,6 @@ public struct DamageInfo
         this.attacker = attacker;
         this.debuffMultiplier = debuffMultiplier;
         this.popupText = popupText;
-        this.isRedirected = isRedirected;
         this.causesHitstun = causesHitstun;
         this.knockbackForce = knockbackForce;
         this.superArmorDamage = superArmorDamage;

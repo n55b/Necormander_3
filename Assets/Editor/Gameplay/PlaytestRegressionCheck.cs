@@ -134,7 +134,6 @@ public static class PlaytestRegressionCheck
     {
         while (UnityNote.SceneLoader.IsLoading) yield return null;
         CheckAssets();
-        CheckCursorMaterials();
         CheckDash();
         CheckAuthoredWaterBanks();
         CheckWaves();
@@ -676,24 +675,6 @@ public static class PlaytestRegressionCheck
     {
         var go = new GameObject(name, typeof(Tilemap)); go.transform.SetParent(grid.transform, false); return go.GetComponent<Tilemap>();
     }
-    private static void CheckCursorMaterials()
-    {
-        var cursor = Object.Instantiate(AssetDatabase.LoadAssetAtPath<TargetCursorSO>("Assets/SOData/MouseCursor/TargetCursorSO.asset"));
-        var a = new GameObject("Target A", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
-        var b = new GameObject("Target B", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
-        var shared = a.sharedMaterial;
-        try
-        {
-            cursor.OnEffect(a.gameObject);
-            bool highlighted = a.sharedMaterial != shared;
-            cursor.OnEffect(b.gameObject);
-            cursor.OutEffect();
-            Require(highlighted && a.sharedMaterial == shared && b.sharedMaterial == shared,
-                "두 타깃 사이 커서를 옮긴 뒤 원래 공유 머티리얼 복원");
-        }
-        finally { Object.Destroy(a.gameObject); Object.Destroy(b.gameObject); Object.Destroy(cursor); }
-    }
-
     private static FieldInfo Field(object target, string name) => target.GetType().GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
     private static void Set(object target, string name, object value) => Field(target, name).SetValue(target, value);
     private static T Get<T>(object target, string name) => (T)Field(target, name).GetValue(target);

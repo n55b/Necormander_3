@@ -180,35 +180,6 @@ public class BaseHitBox : MonoBehaviour
     /// <summary>이벤트 펄스 전용 타격 모드 on/off. 이벤트당 다단히트(useEvent) 경로에서 켠다.</summary>
     public void SetManualHitOnly(bool value) => _manualHitOnly = value;
 
-    // ── 바깥에서 '이 히트박스가 뭘 때리려는지' 읽기 위한 창구 ──────────────
-    // 우클릭 카운터/가드가 쓴다: 판정 영역에 들어온 적 히트박스를, 그게 나를 때리기 '전에' 되받아치려면
-    // 실려 있는 피해량과 공격자를 알아야 한다. 읽기 전용이라 판정 경로에는 영향이 없다.
-
-    /// <summary>이 히트박스가 실어 나르는 피해 정보.</summary>
-    public DamageInfo Info => _damageInfo;
-
-    /// <summary>선딜이 끝나 실제로 때릴 수 있는 상태인가. 윈드업(콜라이더 꺼짐) 중이면 false.</summary>
-    public bool IsLive => _isInitialized && TryGetComponent<Collider2D>(out var c) && c.enabled;
-
-    /// <summary>대상 레이어에 이 레이어가 포함되는가.</summary>
-    public bool Targets(int layer) => (_targetLayer.value & (1 << layer)) != 0;
-
-    /// <summary>
-    /// 이미 누군가를 때렸는가. 히트박스는 타격 후에도 duration 이 끝날 때까지 콜라이더를 켠 채로
-    /// 남아 있어서, 이걸 안 보면 '맞고 지나간 잔해'를 아직 살아있는 공격으로 착각한다
-    /// (우클릭 카운터가 맞은 뒤에 눌러도 성공해버렸다).
-    /// </summary>
-    public bool HasHitAnyone => _hitTargets.Count > 0 || _tickCount.Count > 0;
-
-    /// <summary>
-    /// '이미 때린 대상' 기록을 지운다. 다음 물리 스텝에 범위 안 대상들을 다시 한 번 때린다.
-    ///
-    /// 애니메이션의 OnHitEvent 하나 = 타격 하나로 쓰기 위한 것. 적 공격 클립이 2타면 OnHitEvent 를
-    /// 2번 박는 것과 같은 방식이라(BaseEntity 의 [애니메이션 작업자 가이드라인] 참조), 타격 시점이
-    /// 그림에 직접 박혀 있어서 시간 배분을 따로 계산할 필요가 없다.
-    /// </summary>
-    public void ResetHitTargets() => _hitTargets.Clear();
-
     /// <summary>
     /// 지금 이 히트박스와 겹친 대상들을 즉시 1회씩 때린다(이 호출 = 1타).
     /// OnTriggerStay2D 의 매 프레임 재호출에 기대지 않는 '확정 타격'이라, 대상이 안 움직여
@@ -270,8 +241,6 @@ public class BaseHitBox : MonoBehaviour
     public void Init(DamageInfo damageInfo, LayerMask targetLayer, float overrideDuration = -1f, float startDelay = 0f, bool isAlly = false, System.Action<CharacterHealth> onHitEnemy = null)
     {
         _onHitEnemy = onHitEnemy;
-        // 지속 장판은 가드 영역 스캔과 직접 피격 양쪽에서 제외한다.
-        damageInfo.bypassGuard |= isContinuousDamage;
         _damageInfo = damageInfo;
         _targetLayer = targetLayer;
         

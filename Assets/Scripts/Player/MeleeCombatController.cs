@@ -175,9 +175,6 @@ public partial class MeleeCombatController : MonoBehaviour
         // 자주 나오는 공격이라 나타나는 연출은 생략한다.
         var caster = MinionSkillCaster.Spawn(main, casterPos, quiet: true);
 
-        // 이펙트 오버레이(예: DashDoll 의 Skill_Attack_Effect)는 이제 PlaySequenced 가 effectState 로 직접
-        // 겹쳐 재생한다 — 타격 이벤트가 이펙트 클립에 박힌 경우 그쪽에 relay 를 붙여야 하기 때문이다.
-
         // 프리팹: 소환수 SO(finisher)가 자기 것을 지정했으면 그걸, 아니면 컨트롤러의 Telegraph Prefab 으로 폴백.
         var finBoxPrefab = fin.hitBoxPrefab != null ? fin.hitBoxPrefab : telegraphPrefab;
         if (finBoxPrefab == null) return caster;
@@ -209,14 +206,15 @@ public partial class MeleeCombatController : MonoBehaviour
         box.ContactHitInterval = weapon != null ? weapon.basicRepeatHitInterval : 0f;
         var summonCtrl = _player.GetComponent<PlayerSkillController>();
         float autoMult = summonCtrl != null ? summonCtrl.AutoAttackDamageMultiplier : 1f;
-        var info = new DamageInfo(_player.Stat.ATK * fin.damageMultiplier * enhanceMult * autoMult, fin.element, _player.gameObject, 1f, !string.IsNullOrEmpty(main.minionName) ? $"{main.minionName} 마무리" : "Finisher", false, causesHitstun: fin.causesHitstun, knockbackForce: fin.knockbackForce, superArmorDamage: fin.superArmorDamage, category: DamageCategory.BasicAttack, applyStatus: fin.onHitStatus == StatusType.None ? (StatusType?)null : fin.onHitStatus); // 소환수 마무리 일격도 평타 갈래
+        var info = new DamageInfo(_player.Stat.ATK * fin.damageMultiplier * enhanceMult * autoMult, fin.element, _player.gameObject, 1f, !string.IsNullOrEmpty(main.minionName) ? $"{main.minionName} 마무리" : "Finisher", causesHitstun: fin.causesHitstun, knockbackForce: fin.knockbackForce, superArmorDamage: fin.superArmorDamage, category: DamageCategory.BasicAttack, applyStatus: fin.onHitStatus == StatusType.None ? (StatusType?)null : fin.onHitStatus); // 소환수 마무리 일격도 평타 갈래
         info.minionSource = caster;
         // 휘두름 1회 = 반응형 동작 1회. DamageInfo 는 구조체라 상자(Init)가 복사해 가므로, 이 휘두름의 틱·추가 타격이 모두 이 번호를 나눠 스택을 한 번만 쌓는다.
         info.statusActionId = DamageInfo.NewStatusAction();
 
         // 판정은 '언제 열지'를 애니메이션이 정한다 — 초로 박지 않는다.
-        //  · damageState 를 쓰면 그 태그가 재생되는 동안만 열린다 (MeleeDoll: Slash).
-        //  · hitEvent 를 쓰면 Aseprite 셀에 심어둔 event: 프레임에 열린다 (DashDoll).
+        //  · 클립에 OnHitEvent 와 OnAttackEndEvent 가 둘 다 있으면 그 사이를 창으로 hitCount 를 균등 틱한다.
+        //  · hitEvent(OnHitEvent)만 있으면 이벤트 프레임마다 1타 펄스다 (DashDoll).
+        //  · 둘 다 없으면 시퀀스 전체를 창으로 잡는 폴백이다(PlaySequenced 가 경고를 남긴다).
         // 그때까지는 콜라이더를 꺼둔 채로 기다린다. 히트박스를 미리 만들어두는 이유는
         // 텔레그래프(차오르는 바)가 '어디를 칠지'를 그동안 보여줘야 하기 때문이다.
         var col = go.GetComponent<Collider2D>();

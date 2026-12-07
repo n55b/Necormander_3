@@ -1661,6 +1661,7 @@
 - **검증**: -Suite Combat(BoneMasterCombatCheck), -Suite Workshop(WorkshopMonsterCheck, 보스 패턴 칸), -Suite ProjectContent, 오프라인 컴파일.
 
 #### A-030 · medium · 확인됨(confirmed) — BoneMaster 1·2페이즈 브레인이 약 250줄을 복붙으로 공유하고 이미 일부가 어긋나기 시작함
+- **처리(Phase 3 wave 2, 2026-12-07)**: 해결. `BoneMasterBrainBase`(Assets/Scripts/SOData/AIPatterns)가 1·2페이즈 공통 칸 39개와 거리별 패턴 선택·카운터 전조·도약·패턴 종료를 한 벌로 가진다(중복 약 270줄 제거). 칸 이름이 그대로라 에셋 값·DATA 키는 유지된다.
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/BoneMasterPhase2AIPatternSO.cs:827` (+관련: `Assets/Scripts/SOData/AIPatterns/BoneMasterAIPatternSO.cs`)
 - **분류**: duplication (출처 스윕: `boss-ai:runtime`)
@@ -1709,6 +1710,7 @@
 - **작업량**: S
 
 #### A-129 · low · 확인됨(confirmed) — _controller null 처리 불일치: ?.와 != null 검사 약 55곳과 무검사 호출이 공존
+- **처리(Phase 3 wave 2, 2026-12-07)**: 해결. 기반 `Init`이 개체가 `BoneMasterController`가 아니면 `LogError` 뒤 throw하고, 그 뒤의 `_controller?.`·`!= null` 분기를 모두 지웠다. `BoneMasterCombatCheck.CheckExecution`은 실제 페이즈 전환처럼 `Init` 뒤 집행을 돌린다.
 
 - **위치**: `Assets/Scripts/SOData/AIPatterns/BoneMasterAIPatternSO.cs:426` (+관련: `Assets/Scripts/SOData/AIPatterns/BoneMasterPhase2AIPatternSO.cs`)
 - **분류**: error-handling (출처 스윕: `boss-ai:design`)
@@ -1743,6 +1745,7 @@
 - **작업량**: S
 
 #### A-187 · low · 개연(plausible) — 2페이즈 브레인 교체가 BaseEntity.Initialize의 복제 로직을 다시 구현
+- **처리(Phase 3 wave 2, 2026-12-07)**: 보류(선택 항목, 진행하지 않음).
 
 - **위치**: `Assets/Scripts/Entities/Enemy/BoneMasterController.cs:505` (+관련: `Assets/Scripts/Entities/BaseEntity.cs`)
 - **분류**: duplication (출처 스윕: `boss-ai:design`)
@@ -2106,6 +2109,7 @@
 - **작업량**: M
 
 #### A-080 · low · 확인됨(confirmed) — CharacterStatus의 속도 버프 목록은 아무도 채우지 않는데 모든 개체의 Update가 매 프레임 돈다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 삭제. `CharacterStatus`의 속도 버프 목록·갱신 루프·`ApplySpeedBuff`와 빈 보호막 폭발 훅(`ExplodeExpiredShield`)을 지웠다(만료·빈 보호막 제거는 그대로).
 
 - **위치**: `Assets/Scripts/Entities/CharacterStatus.cs:215`
 - **분류**: dead-code (출처 스윕: `sweep-dead:sweep`)
@@ -2116,9 +2120,10 @@
 - **효과**: 상태이상 코드에서 쓰이지 않는 버프·보호막 폭발·궁수 기믹 흔적 약 30줄이 사라진다(성능 효과는 사실상 없음).
 - **작업량**: S
 - **함께 보고됨**:
-  - **A-143** · low · 확인됨(confirmed) — CharacterStatus의 죽은 멤버: 속도 버프 시스템·빈 보호막 폭발 훅·궁수 기믹 플래그·런타임 미사용 ActiveAllies. 위치 `Assets/Scripts/Entities/CharacterStatus.cs:16`. 더한 관점: 매 프레임 도는 UpdateInstances가 빈 리스트 순회와 빈 훅 호출을 계속한다. ApplyStatus의 XML 문서가 ApplyFixedStun에 붙어 IDE 툴팁이 거짓 정보를 보인다.
+  - **A-143** · low · 확인됨(confirmed) — CharacterStatus의 죽은 멤버: 속도 버프 시스템·빈 보호막 폭발 훅·궁수 기믹 플래그·런타임 미사용 ActiveAllies. 위치 `Assets/Scripts/Entities/CharacterStatus.cs:16`. 더한 관점: 매 프레임 도는 UpdateInstances가 빈 리스트 순회와 빈 훅 호출을 계속한다. ApplyStatus의 XML 문서가 ApplyFixedStun에 붙어 IDE 툴팁이 거짓 정보를 보인다. · **처리(Phase 3 wave 2)**: 속도 버프·빈 보호막 폭발 훅·`LastAttackMissed` 삭제.
 
 #### A-083 · low · 확인됨(confirmed) — 우클릭 카운터·가드 잔재: BaseHitBox 공개 API, 가드 펄스, DamageInfo.isRanged
+- **처리(Phase 3 wave 2, 2026-12-07)**: 수정됨. `BaseHitBox`의 다섯 멤버(`Info`·`IsLive`·`Targets`·`HasHitAnyone`·`ResetHitTargets`)·`bypassGuard |= isContinuousDamage`와 `DamageInfo.isRanged`·`isRedirected`를 지웠다(`PlayGuard`는 wave 1). A15 주석(MeleeCombatController)도 정리했다.
 
 - **위치**: `Assets/Scripts/Combat/BaseHitBox.cs:180` (+관련: `Assets/Scripts/Effect/VisualSquashStretch.cs`, `Assets/Scripts/Core/DamageData.cs`, `Assets/Scripts/Entities/Minion/MinionSkillCaster.cs`)
 - **분류**: dead-code (출처 스윕: `sweep-dead:sweep,player-combat:design`)
@@ -2130,6 +2135,7 @@
 - **작업량**: S
 
 #### A-084 · low · 확인됨(confirmed) — ArcMovement 컴포넌트 전체가 죽은 코드인데 플레이어 프리팹에 붙어 매 프레임 Update가 돈다(차지 투척 잔재)
+- **처리(Phase 3 wave 2, 2026-12-07)**: 퇴역. `ArcMovement`를 `Legacy/Runtime/Combat/ArcMovement.cs.txt`로 옮기고 `Player Melee.prefab`에서 컴포넌트를 뗐다.
 
 - **위치**: `Assets/Scripts/Combat/ArcMovement.cs:24` (+관련: `Assets/Prefabs/Player Melee.prefab`)
 - **분류**: dead-code (출처 스윕: `sweep-dead:sweep,player-combat:runtime`)

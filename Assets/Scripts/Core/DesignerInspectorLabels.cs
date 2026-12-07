@@ -406,7 +406,6 @@ Pulse.name|동작 이름 (호출 키)|Attack / Dash / Land / Hit / Guard / Appea
 Pulse.scale|최대 변형 배율 (가로 / 세로)|1,1 = 원래 모양. 1.2,0.8 = 가로 20% 늘리고 세로 20% 압축. 물리 판정은 변하지 않습니다. 최종 변형은 각 축 0.5~1.5로 제한됩니다.
 Pulse.curve|눌림·반동 곡선|X=전체 시간 중 진행률(0~1), Y=변형 적용량. 0=원래 모양, 1=설정한 최대 변형, 음수=반대 방향 반동. 양 끝은 0을 권장합니다.
 AnimPhase.tag|애니메이션 태그 (호출 키)|Aseprite/Animator의 실제 태그 이름과 정확히 일치해야 합니다. 한글로 번역하지 마세요.
-AnimPhase.offset|단계의 목표 위치 (로컬)|이 애니메이션 단계가 끝날 때 도달할 위치입니다. 이동 곡선으로 중간 속도를 조절합니다.
 ImpactFeedback.arcDelay|파동 사이 간격 (초)|원형 파동이 순차적으로 퍼지는 시간차. 0이면 동시에 재생합니다.
 ImpactFeedback.sparks|작은 빛 파편 목록|프리팹에 배치한 선 도형. 슬래시 원본 그림의 도트 크기와 독립적으로 움직입니다.
 ImpactFeedback.sparkDuration|빛 파편 수명 (초)|파편 하나가 사라질 때까지 걸리는 시간. 전체 이펙트 수명을 넘기지 않습니다.
@@ -447,28 +446,18 @@ StatEffect.statType|능력치|
 StatEffect.value|수치|
 StatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
 StatEffect.valuePerLevel|단계당 증가|강화 단계마다 더하는 값(수치와 같은 단위)입니다. 0이면 단계와 무관합니다.
-EquipmentStatusPassive.status|상태이상|
-EquipmentStatusPassive.applyChanceBonus|부여 확률 보너스||%p|100
-EquipmentStatusPassive.applyChancePerLevel|단계당 확률 증가||%p|100
-EquipmentStatusPassive.strengthBonus|강도 보너스||%|100
-EquipmentStatusPassive.strengthPerLevel|단계당 강도 증가||%|100
-EquipmentConditionBuffPassive.condition|발동 조건|
 EquipmentConditionBuffPassive.reapplyDelay|필요한 무피격 시간|이 시간 동안 맞지 않으면 버프가 켜집니다.|초
 EquipmentConditionBuffPassive.reapplyDelayPerLevel|단계당 시간 변화|음수면 단계가 오를수록 짧아집니다.|초
 EquipmentConditionBuffPassive.effects|버프 능력치|
-EquipmentTriggerBuffPassive.trigger|발동 계기|
 EquipmentTriggerBuffPassive.buffDuration|유지 시간|이 안에 타격하지 않으면 사라집니다.|초
 EquipmentTriggerBuffPassive.damageBonus|다음 타격 피해 증가||%|100
 EquipmentTriggerBuffPassive.damageBonusPerLevel|단계당 증가||%|100
 GrowthRegistrySO.startingEquipment|시작 장비|새 게임의 장비이자, 세이브의 장비를 찾지 못할 때 쓰는 장비입니다.
-BoneMasterAIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
-BoneMasterPhase2AIPatternSO.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 무제한. 마지막 조준 고정 구간에는 방향이 고정됩니다.
+BoneMasterBrainBase.sweepTurnSpeed|휩쓸기 최대 조준 회전 속도 (도/초)|0이면 속도 제한 없이 조준합니다. 공격 직전 조준 고정 시간에는 이 값과 무관하게 방향이 고정됩니다.
 BoneMasterPhase2AIPatternSO.executionCounterAttempts|집행 카운터 시도 횟수|성공 횟수가 아니라 카운터 기회를 준 횟수입니다. 이 횟수 후 집행을 끝냅니다.
 BoneMasterPhase2AIPatternSO.executionCastSpeedScale|집행 시전 시간 배율|1 = 원래 시간, 0.75 = 25% 짧은 시간. 작을수록 빨라집니다.
-BoneMasterAIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터의 확률. 0.3 = 30%. 페이크 확률과의 나머지는 일반(회색) 패턴입니다.
-BoneMasterPhase2AIPatternSO.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터 확률. 0.3 = 30%. 남은 비율은 일반 패턴입니다.
-BoneMasterAIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
-BoneMasterPhase2AIPatternSO.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 피격 시 보스가 회복합니다.
+BoneMasterBrainBase.realCounterChance|진짜 카운터 확률 (0~1)|노란색 카운터의 확률. 0.3 = 30%. 페이크 확률과의 나머지는 일반(회색) 패턴입니다.
+BoneMasterBrainBase.fakeCounterChance|페이크 카운터 확률 (0~1)|빨간색 카운터 확률. 0.2 = 20%. 맞으면 보스가 회복하며 즉시 시전하지 않습니다.
 CameraSettingsSO.sunIntensity|빛 강도|F8 태양 › 빛 강도. 방 기본광·하이라이트·구름 그늘에 곱합니다.
 CameraSettingsSO.sunHighlight|하이라이트|F8 태양 › 하이라이트. 해를 향한 가장자리의 밝기입니다.
 CameraSettingsSO.sunColor|햇빛 색|F8 태양 › 빨강·초록·파랑. 방 기본광 색에 곱합니다.

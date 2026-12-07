@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 // 제작실 장비 화면 검사. WorkshopMinionCheck 다음에 같은 조건으로 부른다: 실제 DATA(BALANCE/EQUIPMENT)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopMinionCheck와 같다).
 // P5-2: 1~8(탭/장비·강화 트리 목록·헤더 탭 여섯과 켜진 탭 이름표, 상세 줄 = 편집 칸 전부, 평타 한 칸·요약·실행 취소, 콤보 배율 Vector 칸,
-// 손 AOC 카탈로그·선택기·미리보기, 패시브 카드 문구, 패시브 추가·순서·삭제(LISTS)·상태이상형 안내, 저장·원본·이름·탭 왕복과 뒤로가기).
+// 손 AOC 카탈로그·선택기·미리보기, 패시브 카드 문구, 패시브 추가·순서·삭제(LISTS)·이벤트 버프 종류, 저장·원본·이름·탭 왕복과 뒤로가기).
 // P5-3: 9~13(강화 선택지 후보·얻을 수 없음 행, 얻는 길 [열기]·시작 장비 줄, 선택지를 비운 가지, 단계 줄로 본 요약·다음 강화 비용·단계 경고, [시작 장비로] 왕복).
 // 13은 성장 레지스트리 문서(BALANCE/REGISTRY)에 쓰고 원본값으로 되돌려 저장한다.
 // P5-4: 14~20(빈 장비·복사 장비 생성, 연결로 얻을 수 없음 해제, 참조·시작 장비 삭제 막힘, 삭제 → retired 해석 → 복원, F6 시험 장착·손·장비 패널 강화 ±, 편집으로 복귀).
@@ -133,7 +133,7 @@ public static class WorkshopEquipmentCheck
         capture?.Invoke("6");
 
         // 7. 패시브 추가(조건형 버프) → LISTS 파일·능력치 칸·살아 있는 두 패시브 → ▲ → 두 파일 order → 새 카드 × → 파일 지움 → 원래 카드 × → 삭제 표시·'패시브 없음'
-        // → Ctrl+Z 네 번 → 원래. 상태이상형 추가 → 안내 Note·경고 둘 → [변경 취소]
+        // → Ctrl+Z 네 번 → 원래. 교대 템포 추가 → 기본값·문구·경고 없음 → [변경 취소]
         string ListFile(string id)=>"LISTS/passives/"+id+".json";
         JObject ListJson(string id)=>draft.files.TryGetValue(ListFile(id),out var json) ? JObject.Parse(json) : null;
         Click("패시브 추가"); yield return Frames();
@@ -155,11 +155,11 @@ public static class WorkshopEquipmentCheck
         for(int i=0;i<4;i++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
         Require(gauntlet.passives.Count==1 && gauntlet.passives[0].id==statId && !draft.files.Keys.Any(k=>k.StartsWith("LISTS/",StringComparison.Ordinal)) && !draft.Dirty,
             "four Ctrl+Z restore the original passive");
-        // 상태이상형은 원칙(장비는 적에게 걸지 않음, 12/04)이라 메뉴에 없고, 교대 템포·반응 추격이 있다. 교대 템포 카드: 유지 시간·능력치 칸과 문구.
+        // 메뉴에 교대 템포·반응 추격이 있다(상태이상형은 Phase 3 B21에서 퇴역). 교대 템포 카드: 유지 시간·능력치 칸과 문구.
         Click("패시브 추가"); yield return Frames();
         bool Offered(string kind)=>WorkshopStatusCheck.Find("패시브 종류/"+kind)?.gameObject.activeInHierarchy==true;
-        Require(!Offered("상태이상형") && Offered("교대 템포") && Offered("반응 추격"),
-            "the add menu offers 교대 템포·반응 추격 and no status passive");
+        Require(Offered("교대 템포") && Offered("반응 추격"),
+            "the add menu offers 교대 템포·반응 추격");
         Click("패시브 종류/교대 템포"); yield return Frames();
         var tempo=gauntlet.passives.Last(); var fresh=new EquipmentSwapTempoPassive();   // 새 카드는 클래스 기본값으로 시작한다
         Require(tempo is EquipmentSwapTempoPassive t0 && t0.buffDuration==fresh.buffDuration && t0.effects.Count==fresh.effects.Count && t0.effects[0].statType==fresh.effects[0].statType,
@@ -170,7 +170,7 @@ public static class WorkshopEquipmentCheck
         WorkshopStatusCheck.VerifyText("equipment passives");
         Click("변경 취소"); yield return Frames();
         Require(!DraftStore.Unsaved.Any() && gauntlet.passives.Count==1,"revert leaves nothing unsaved");
-        Debug.Log("[Workshop equipment] PASS passive cards, LISTS add·move·remove, undo, event buff kinds and no status passive");
+        Debug.Log("[Workshop equipment] PASS passive cards, LISTS add·move·remove, undo, event buff kinds");
 
         // 8. 저장: 접촉당 타격 2 → parameters.json에 그 키 하나·상태 줄 반영 시점 → 원본으로 저장 → 키 없음. 이름 "건틀렛Q" → 위치·행 글 → 되돌림.
         // 탭/아이템 → 탭/장비가 건틀렛을 되살리고 ← 뒤로가 아이템으로

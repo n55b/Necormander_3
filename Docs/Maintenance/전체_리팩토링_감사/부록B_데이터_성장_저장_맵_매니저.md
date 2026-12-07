@@ -1591,6 +1591,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: S
 
 ### B-080 · low · confirmed — MouseManager·MouseCursorManager·TargetCursorSO가 사실상 죽은 코드인데 매 프레임 레이캐스트를 한다
+- **처리(Phase 3 wave 2, 2026-12-07)**: 처리. `MouseManager`·`MouseCursorManager`·`MouseCursorSO`·`DefaultCursorSO`·`TargetCursorSO`와 커서 에셋 2개를 `Legacy/Runtime/Managers/Mouse`·`Legacy/Runtime/SOData/Define`·`Legacy/Assets/SOData/MouseCursor`로 보관하고 `GameManager` 필드·프리팹 Input Systems 자식·`PlaytestRegressionCheck.CheckCursorMaterials`를 지웠다.
 - **함께 보고됨**: B-044(abstract SO 계층과 SO 에셋에 런타임 상태를 저장하는 문제, 실제 효과는 아군 외곽선 하나)
 - **위치**: `Assets/Scripts/Managers/Mouse/MouseManager.cs:36-38` (+ `MouseCursorManager.cs`, `SOData/Define/MouseCursorSO/TargetCursorSO.cs:8-9·23`, `DefaultCursorSO.cs`, `Assets/SOData/MouseCursor/TargetCursorSO.asset:15`, `GameManager.prefab`)
 - **문제(왜)**: `allyLayer`(Army, 7)를 쓰는 오브젝트가 없어 레이캐스트 결과는 늘 비어 있다. 레거시 Input을 쓰고, SO 에셋에 런타임 상태를 쓴다.
@@ -1619,6 +1620,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 - **작업량**: M
 
 ### B-087 · low · confirmed — DamageInfo에 은퇴한 패링·가드의 죽은 필드가 남아 있고, 위치 기반 bool 인자 15개짜리 생성자가 오용을 부른다
+- **처리(Phase 3 wave 2, 2026-12-07)**: `isRedirected`·`isRanged` 삭제됨(필드·생성자 인자·대입, 위치 인자 6개 이상 호출 0곳). `bypassGuard`·`DamageCategory.Parry`는 L4대로 유지.
 - **함께 보고됨**: B-054(`isRanged`·`bypassGuard`를 읽는 곳 없음)
 - **위치**: `Assets/Scripts/Core/DamageData.cs:74·110-115·127` (+ `CameraManager.cs:51`, `WorldSparkField.cs:157`, `WorldAtmosphere.cs:62`, `CombatHudMotion.cs:36`, `BaseHitBox.cs:268`, `EnemyMagicianAIPatternSO.cs`)
 - **문제(왜)**: 항상 false인 필드를 4개 시스템이 검사한다. 인자 순서를 바꾸면 컴파일은 되는데 의미가 틀어진다.
@@ -1900,7 +1902,7 @@ high는 4개뿐이다. 그래서 medium 가운데 플레이어 영향이 큰 항
 | 연결 규칙 쌍둥이 | `RoomConnectivity.PreviewDoorGraph·HasRequiredAccess` | ~50 | B-023: 런타임이 쓰지 않음(검사는 실제 규칙으로) |
 | 생성 쪽 죽은 API | `OnMapGenerated`, `PrepareSpawnCells`, `GetRandomPrefab`, 빈 UnityEvent 4 | ~40 | B-098: 구독·호출 0 |
 | `_myTiles` 지연 경로 | `RoomInstance.cs:520-565` | ~45 | B-103: 에디터 검사만 사용(나머지는 #if) |
-| DamageInfo 은퇴 필드 | `DamageData.cs` isRedirected·isRanged·bypassGuard, `DamageCategory.Parry` | ~20 + 호출부 | B-087: 항상 false |
+| DamageInfo 은퇴 필드 | `DamageData.cs` isRedirected·isRanged·bypassGuard, `DamageCategory.Parry`(isRedirected·isRanged는 Phase 3 wave 2에서 삭제, bypassGuard·Parry는 L4 유지) | ~20 + 호출부 | B-087: 항상 false |
 | InteractionPrompt | `IInteractable` + 구현 9 | ~30 | B-082: 런타임에서 읽는 곳 0 |
 | 매니저 죽은 공개 API | SoundManager·GameManager·UIPopUpManager·NPC | ~40 | B-061·B-077 |
 | 미사용 게터·필드 | B-058 목록 | ~25 | 선언 1회뿐 |

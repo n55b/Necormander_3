@@ -31,8 +31,7 @@ public class Projectile : MonoBehaviour
     protected Vector2 _direction;
     public GameObject Shooter => _shooter;
     /// <summary>이 투사체가 대상에 주는 피해. 이름은 옛 가드 판정에서 왔고, 지금은 모든 투사체 피해가 이 값을 쓴다.</summary>
-    public virtual DamageInfo GuardInfo => new DamageInfo(_damage, DamageType.Physical, _shooter,
-        isRanged: true, hitFrom: HitFromPoint);
+    public virtual DamageInfo GuardInfo => new DamageInfo(_damage, DamageType.Physical, _shooter, hitFrom: HitFromPoint);
 
     protected System.Collections.Generic.HashSet<Collider2D> _ignoredColliders = new System.Collections.Generic.HashSet<Collider2D>();
     // 한 번 맞히면 끝. Destroy 는 프레임 끝이라 같은 스텝에 겹친 두 대상이 둘 다 맞던 것을 막는다.
@@ -176,8 +175,6 @@ public class Projectile : MonoBehaviour
         if (damageable == null) damageable = other.GetComponentInChildren<IDamageable>();
         if (damageable == null || damageable.IsDead) return false;
 
-        // isRanged: 투사체는 attacker 로 '쏜 본체'를 넘기기 때문에, 이 표식이 없으면 맞은 쪽에서
-        // 화살인지 주먹인지 구분할 방법이 없다.
         // hitFrom: 맞은 쪽이 '어디서 날아왔는지'를 알아야 방향 판정을 할 수 있다.
         // attacker 는 쏜 본체라, 유도탄이면 실제 비행 방향과 전혀 다른 곳을 가리킨다.
         _consumed = true;

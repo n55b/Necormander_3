@@ -120,71 +120,6 @@ MonoBehaviour:
   PurchaseClip: {fileID: 8300000, guid: db355bc6eca9d204d96fc602c9c21eda, type: 3}
   globalBgmVolume: 1
   globalSfxVolume: 1
---- !u!1 &2998519205929229877
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 3099458651979108867}
-  - component: {fileID: 1447154648404685013}
-  - component: {fileID: 7293194052441138037}
-  m_Layer: 0
-  m_Name: Input Systems
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &3099458651979108867
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2998519205929229877}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3877437135718828404}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1447154648404685013
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2998519205929229877}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d4e215f413e2d464cb827f25916b419a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  allyLayer:
-    serializedVersion: 2
-    m_Bits: 128
-  currentType: 0
-  hoverObject: {fileID: 0}
---- !u!114 &7293194052441138037
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2998519205929229877}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 96cf2c7dda9411448b8a669893dcfb97, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  defaultCursorSO: {fileID: 11400000, guid: 48323580c6b127a489c12138667c3894, type: 2}
-  TargetCursorSO: {fileID: 11400000, guid: 711db87a09f5853488d77e0a4f93d9b6, type: 2}
-  currentCursorSO: {fileID: 0}
 --- !u!1 &3878380797755390178
 GameObject:
   m_ObjectHideFlags: 0
@@ -218,7 +153,6 @@ Transform:
   m_Children:
   - {fileID: 6304608831586431291}
   - {fileID: 5289285833282590543}
-  - {fileID: 3099458651979108867}
   - {fileID: 4843505950597086614}
   - {fileID: 4637696710973911203}
   - {fileID: 3358801496599450599}
@@ -242,8 +176,6 @@ MonoBehaviour:
   dataManager: {fileID: 5990352106904275992}
   cameraManager: {fileID: 0}
   hitStopManager: {fileID: 0}
-  mouseManager: {fileID: 1447154648404685013}
-  mouseCursorManager: {fileID: 7293194052441138037}
   inventoryManager: {fileID: 3438047193681337848}
   playerSkillInventoryManager: {fileID: 0}
   itemPouch: {fileID: 0}

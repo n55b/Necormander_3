@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -96,12 +95,6 @@ public sealed class FloorPortalGraphic : MaskableGraphic
             items = PortalItemStream.Create(this, hero.StartPoint);
         }
         finally { Destroy(material); }
-    }
-
-    public static IEnumerator CaptureAsync(PlayerController player, System.Action<FloorPortalGraphic> ready)
-    {
-        ready(Capture(player));
-        yield break;
     }
 
     public void SetProgress(float value)

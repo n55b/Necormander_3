@@ -349,13 +349,9 @@ public sealed partial class RoomWorkshopWindow
             switch(p)
             {
                 case EquipmentStatPassive stat when stat.effect!=null: Stat(path+"/effect",stat.effect); break;
-                case EquipmentStatusPassive status:
-                    list.Add((path+"/status","상태이상형 · 원칙 위반",StatusPassiveRule));
-                    list.Add((path+"/status","상태이상형이 발동하지 않음",StatusPassiveIdle));
-                    if(status.status==StatusType.None) list.Add((path+"/status","상태이상 없음","상태이상형 패시브의 상태이상이 비어 있습니다."));
-                    break;
                 case EquipmentConditionBuffPassive buff:
-                    if(buff.effects==null || !buff.effects.Any(x=>x!=null)) list.Add((path+"/condition","조건형 버프 능력치 없음","조건이 성립해도 올릴 능력치가 없습니다."));
+                    // 능력치가 하나도 없으면 effects 줄이 없으므로 늘 있는 무피격 시간 줄에 단다(이벤트 버프의 buffDuration과 같은 방식).
+                    if(buff.effects==null || !buff.effects.Any(x=>x!=null)) list.Add((path+"/reapplyDelay","조건형 버프 능력치 없음","조건이 성립해도 올릴 능력치가 없습니다."));
                     else for(int i=0;i<buff.effects.Count;i++) if(buff.effects[i]!=null) Stat(path+"/effects/"+i,buff.effects[i]);
                     break;
                 case EquipmentEventBuffPassive ev:

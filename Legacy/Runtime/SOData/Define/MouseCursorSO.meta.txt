@@ -1,0 +1,9 @@
+# 보관: 원래 위치 Assets/Scripts/SOData/Define/MouseCursorSO.meta (Phase 3 웨이브 2 X29-C B18(B-080), 2026-12-07). 사용처 0: 커서 텍스처 둘 다 비었고 Army 레이어 물체가 없어 호버가 한 번도 잡히지 않았다.
+fileFormatVersion: 2
+guid: 9ed14281183429c43ba7515788962f0c
+folderAsset: yes
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

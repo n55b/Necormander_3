@@ -231,7 +231,7 @@ public static class PolishFeedback
         Vector2 dir = (Vector2)health.transform.position - origin;
         bool strong = critical || info.feedbackComboFinish;
         // 적 반동은 그림 연출이라 여기서 낸다(입자 클래스를 바꾸거나 빼도 반동이 남는다). 문은 Squash 설정과 enemyRecoilPixels 그대로(D2).
-        if (info.amount > 0 && !info.isRedirected)
+        if (info.amount > 0)
         {
             var motion = health.GetComponentInParent<PixelActorMotion>();
             var settings = CameraSettingsSO.Instance;

@@ -33,7 +33,7 @@ public sealed class CombatHudMotion : MonoBehaviour
 
     private void Strike(CharacterHealth target, CharacterStat attacker, DamageInfo hit, bool critical)
     {
-        if (player == null || attacker != player.Stat || target == null || hit.isRedirected ||
+        if (player == null || attacker != player.Stat || target == null ||
             !DamageRules.IsPlayerSourced(hit.category) || hit.category == DamageCategory.Debuff) return;
         swingTime = Time.unscaledTime;
         swing = ((Vector2)(player.transform.position - target.transform.position)).normalized *

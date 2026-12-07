@@ -48,7 +48,7 @@ public class CameraManager : MonoBehaviour
         var key = (hit.impactId, hit.impactPulse, hit.feedbackHitIndex);
         var settings = CameraSettingsSO.Instance;
         if (offset != null && settings != null && PolishFeedback.Catalog != null && PolishFeedback.Catalog.enabled &&
-            !HitStopManager.IsPaused && hit.minionSource == null && !hit.isRedirected &&
+            !HitStopManager.IsPaused && hit.minionSource == null &&
             attacker != null && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null &&
             attacker == GameManager.Instance.PLAYERCONTROLLER.Stat && !recent.ContainsKey(key))
             offset.PushZoom(hit.feedbackComboFinish ? 1.5f : 1f);

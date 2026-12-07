@@ -1,0 +1,3 @@
+// 퇴역(리팩토링 Phase 3 웨이브 2, A1·A-084, 2026-12-07). 원래 위치: Assets/Scripts/Combat/ArcMovement.cs.meta
+fileFormatVersion: 2
+guid: 85c02b699436ce145b6b0a6d28b1825d

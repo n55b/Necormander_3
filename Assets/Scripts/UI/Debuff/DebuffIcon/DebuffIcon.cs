@@ -24,7 +24,7 @@ public class DebuffIcon : MonoBehaviour
         iconImage.sprite = sprite;
         UpdateStack(initialStack);
         // 상태이상 효과는 적용 즉시 시작되므로 풀에서 꺼낸 아이콘도 발동 상태로 표시한다.
-        SetTriggeredState(true);
+        ApplyTriggeredLook();
     }
 
     // 숫자(스택)만 갱신할 때 호출
@@ -47,37 +47,16 @@ public class DebuffIcon : MonoBehaviour
         if (stackText != null && stackTextPixels > 0) PixelText.Configure(stackText, stackTextPixels);
     }
 
-    public void SetTriggeredState(bool isTriggered)
+    // 발동 전(스택 중) 모습은 쓰는 곳이 없어 지웠다(C-051). 아이콘은 늘 발동 모습 하나다.
+    private void ApplyTriggeredLook()
     {
         var outline = GetComponent<Outline>();
-        if (outline == null)
-        {
-            outline = gameObject.AddComponent<Outline>();
-        }
-        
-        if (isTriggered)
-        {
-            outline.enabled = true;
-            outline.effectColor = triggeredOutlineColor;
-            outline.effectDistance = triggeredOutlineDistance; // 두꺼운 빨간 테두리
-            
-            // 발동된 디버프는 크기도 20% 키워서 강조
-            transform.localScale = Vector3.one * triggeredScale;
-            
-            // 색상을 약간 더 눈에 띄게 (필요시)
-            iconImage.color = Color.white;
-        }
-        else
-        {
-            outline.enabled = true;
-            outline.effectColor = Color.black; // 스택 중일 때는 얇은 검은 테두리
-            outline.effectDistance = new Vector2(1, -1);
-            
-            // 원래 크기 유지
-            transform.localScale = Vector3.one;
-            
-            // 스택 중일 때는 사아아알짝 어둡게 (발동 전 상태 강조)
-            iconImage.color = new Color(0.8f, 0.8f, 0.8f, 1f);
-        }
+        if (outline == null) outline = gameObject.AddComponent<Outline>();
+
+        outline.enabled = true;
+        outline.effectColor = triggeredOutlineColor;
+        outline.effectDistance = triggeredOutlineDistance;
+        transform.localScale = Vector3.one * triggeredScale;
+        iconImage.color = Color.white;
     }
 }

@@ -26,8 +26,6 @@ public class MainMenuManager : MonoBehaviour
              "진행 자체는 진짜와 똑같다. 끝까지 깨면 완료 기록도 정상적으로 써진다.")]
     [SerializeField] private bool debugForceTutorial = false;
 
-    private UnityNote.SceneLoader sceneLoader;
-
 private void Start()
     {
         // 타이틀로 돌아왔을 때 DontDestroyOnLoad로 살아남은 지난 BGM이 계속 나오는 문제 방지.
@@ -39,8 +37,6 @@ private void Start()
         // 타이틀에 있다는 건 어떤 튜토리얼도 진행 중이 아니라는 뜻이다. 튜토리얼 도중 타이틀로
         // 빠져나온 뒤 '이어하기'를 누르면 던전이 튜토리얼 맵으로 지어지던 것을 여기서 끊는다.
         TutorialFlow.IsRunning = false;
-
-        sceneLoader = UnityNote.SceneLoader.Instance;
 
         InitializeButtons();
 #if UNITY_EDITOR || LEVEL_WORKSHOP
@@ -113,12 +109,12 @@ private void Start()
             Debug.Log(debugForceTutorial
                 ? "<color=yellow>[MainMenuManager]</color> Debug Force Tutorial — 완료 기록을 무시하고 튜토리얼부터 시작합니다."
                 : "<color=cyan>[MainMenuManager]</color> 첫 플레이 — 튜토리얼부터 시작합니다.");
-            sceneLoader.LoadScene(tutorialSceneName);
+            UnityNote.SceneLoader.Load(tutorialSceneName);
             return;
         }
 
         // 지정된 게임 씬으로 이동
-        sceneLoader.LoadScene(startSceneName);
+        UnityNote.SceneLoader.Load(startSceneName);
     }
 
     private void OnLoadButtonClicked()
@@ -127,7 +123,7 @@ private void Start()
         Debug.Log("<color=cyan>[MainMenuManager]</color> Load Game 시작! 기존 세이브 파일을 유지하고 로드합니다.");
         
         // 지정된 게임 씬으로 이동
-        sceneLoader.LoadScene(gameSceneName);
+        UnityNote.SceneLoader.Load(gameSceneName);
     }
 
     private void GameExit()

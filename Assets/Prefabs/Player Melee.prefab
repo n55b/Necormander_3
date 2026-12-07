@@ -398,7 +398,6 @@ GameObject:
   - component: {fileID: 8147807942231057785}
   - component: {fileID: 2515561534420629188}
   - component: {fileID: 5914193569906731681}
-  - component: {fileID: 1667872381858726077}
   m_Layer: 8
   m_Name: CharacterStatStuff
   m_TagString: Untagged
@@ -438,7 +437,7 @@ MonoBehaviour:
   _superArmorGauge: 0
   _maxSuperArmorGauge: 100
   bloodPopExplosionPrefab: {fileID: 3747391856757494731, guid: b4b5441ba7997a743a7b9ac9a0acc1f8, type: 3}
-  debuffTerminal: {fileID: 1667872381858726077}
+  debuffTerminal: {fileID: 0}
 --- !u!114 &8147807942231057785
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -505,18 +504,6 @@ MonoBehaviour:
   setDoneActions:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &1667872381858726077
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2235908954508541628}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 98468ac72e8738a4b8396c5e0e92e323, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &5667133705545565858
 GameObject:
   m_ObjectHideFlags: 0
@@ -1007,7 +994,6 @@ GameObject:
   - component: {fileID: 1604435047591240911}
   - component: {fileID: 7993269466842838964}
   - component: {fileID: 7972545975472383977}
-  - component: {fileID: 3671673066107762978}
   - component: {fileID: 1807700438375551738}
   - component: {fileID: 8412499594907926683}
   - component: {fileID: 7483555610792978852}
@@ -1310,19 +1296,6 @@ MonoBehaviour:
     m_RotationOrder: 4
   clearedRoomSprint: 1.45
   hurtPushDistance: 0.25
---- !u!114 &3671673066107762978
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8389716956321753658}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 85c02b699436ce145b6b0a6d28b1825d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  visualTransform: {fileID: 1334913734161187280}
 --- !u!50 &1807700438375551738
 Rigidbody2D:
   serializedVersion: 5

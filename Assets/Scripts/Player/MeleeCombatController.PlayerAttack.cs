@@ -225,7 +225,7 @@ public partial class MeleeCombatController
         hitboxTransform.localScale = new Vector3(lightHitboxSize.x, lightHitboxSize.y, 1f);
         _activeHitbox.hitEffectAngle = angle; // Hit effects use the world-space direction.
 
-        var damage = new DamageInfo(_player.Stat.ATK * damageMultiplier, DamageType.Physical, gameObject, 1f, "", false,
+        var damage = new DamageInfo(_player.Stat.ATK * damageMultiplier, DamageType.Physical, gameObject, 1f, "",
             causesHitstun: true, knockbackForce: 2f, superArmorDamage: 20f, category: DamageCategory.BasicAttack)
         {
             playerBasicAttack = new PlayerBasicAttackRoll(weapon),

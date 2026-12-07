@@ -1,0 +1,17 @@
+# 보관: 원래 위치 Assets/SOData/MouseCursor/DefaultCursorSO.asset (Phase 3 웨이브 2 X29-C B18(B-080), 2026-12-07). 사용처 0: 커서 텍스처 둘 다 비었고 Army 레이어 물체가 없어 호버가 한 번도 잡히지 않았다.
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c145348cac26cca45a7ab70ceab2b9d1, type: 3}
+  m_Name: DefaultCursorSO
+  m_EditorClassIdentifier: 
+  cursorTexture: {fileID: 0}
+  cursorHotspot: {x: 0, y: 0}

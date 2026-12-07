@@ -4,16 +4,13 @@ using UnityEngine;
 public class CharacterStatus : MonoBehaviour
 {
     private class SlowInstance { public string EffectId; public float Reduction; public float EndTime; }
-    private class SpeedBuffInstance { public string EffectId; public float Increase; public float EndTime; }
     private class ShieldInstance { public float RemainingAmount; public float EndTime; public object Source; public ShieldInstance(float amount, float duration){ RemainingAmount = amount; EndTime = Time.time + duration; }}
 
     private List<SlowInstance> _activeSlows = new List<SlowInstance>();
-    private List<SpeedBuffInstance> _activeSpeedBuffs = new List<SpeedBuffInstance>();
     private List<ShieldInstance> _shieldInstances = new List<ShieldInstance>();
     private float _cachedMoveSpeedMultiplier = 1f;
     private float _cachedTotalShield = 0f;
 
-    public bool LastAttackMissed = false; // 궁수 발이부중 기믹용 (이전 기본 공격이 빗나갔는지 여부)
     public float MoveSpeedMultiplier => _cachedMoveSpeedMultiplier;
     public float TotalShield => _cachedTotalShield;
     /// <summary>유닛 등급. EnemyMinionDataSO.tier 에서 주입되고, 데이터가 없는 유닛은 Normal 로 남는다.
@@ -84,7 +81,7 @@ public class CharacterStatus : MonoBehaviour
     internal BaseHitBox BenchmarkExplosion => bloodPopExplosionPrefab;
 #endif
 
-    [SerializeField] private Base_DebuffUITerminal debuffTerminal;
+    [SerializeField] private EnemyDebuffTerminal debuffTerminal; // 머리 위 아이콘은 적만 쓴다. 플레이어 프리팹은 비워 둔다(C-051).
 
     private CharacterStat _stat;
     /// <summary>같은 몸의 체력. CharacterStat.Setup 이 묶은 참조라 ActiveEnemies 를 도는 쪽이 계층을 다시 뒤지지 않는다(Init 전이면 null).</summary>
@@ -133,25 +130,16 @@ public class CharacterStatus : MonoBehaviour
             if (Time.time > _activeSlows[i].EndTime) { _activeSlows.RemoveAt(i); continue; }
             multiplier *= (1.0f - _activeSlows[i].Reduction);
         }
-        for (int i = _activeSpeedBuffs.Count - 1; i >= 0; i--)
-        {
-            if (Time.time > _activeSpeedBuffs[i].EndTime) { _activeSpeedBuffs.RemoveAt(i); continue; }
-            multiplier *= (1.0f + _activeSpeedBuffs[i].Increase);
-        }
 
         _cachedMoveSpeedMultiplier = Mathf.Max(0.1f, multiplier);
 
         float sum = 0;
         for (int i = _shieldInstances.Count - 1; i >= 0; i--)
         {
-            if (Time.time > _shieldInstances[i].EndTime || _shieldInstances[i].RemainingAmount <= 0) 
-            { 
-                if (Time.time > _shieldInstances[i].EndTime && _shieldInstances[i].RemainingAmount > 0)
-                {
-                    ExplodeExpiredShield(_shieldInstances[i].RemainingAmount);
-                }
-                _shieldInstances.RemoveAt(i); 
-                continue; 
+            if (Time.time > _shieldInstances[i].EndTime || _shieldInstances[i].RemainingAmount <= 0)
+            {
+                _shieldInstances.RemoveAt(i);
+                continue;
             }
             sum += _shieldInstances[i].RemainingAmount;
         }
@@ -216,13 +204,6 @@ public class CharacterStatus : MonoBehaviour
         else { _activeSlows.Add(new SlowInstance { EffectId = id, Reduction = reduction, EndTime = Time.time + duration }); }
     }
 
-    public void ApplySpeedBuff(string id, float increase, float duration)
-    {
-        var existing = _activeSpeedBuffs.Find(s => s.EffectId == id);
-        if (existing != null) { existing.Increase = Mathf.Max(existing.Increase, increase); existing.EndTime = Time.time + duration; }
-        else { _activeSpeedBuffs.Add(new SpeedBuffInstance { EffectId = id, Increase = increase, EndTime = Time.time + duration }); }
-    }
-
     public void AddShield(float amount, float duration) { _shieldInstances.Add(new ShieldInstance(amount, duration)); UpdateInstances(); }
 
     /// <summary>특정 출처의 보호막만 갱신한다. 방 이동으로 다른 스킬 보호막을 지우거나 중복 누적하지 않는다.</summary>
@@ -232,13 +213,6 @@ public class CharacterStatus : MonoBehaviour
         _shieldInstances.RemoveAll(shield => ReferenceEquals(shield.Source, source));
         if (amount > 0f) _shieldInstances.Add(new ShieldInstance(amount, float.PositiveInfinity) { Source = source });
         UpdateInstances();
-    }
-
-    private void ExplodeExpiredShield(float amount)
-    {
-        if (IsEnemyTarget || InventoryManager.Instance == null) return;
-        
-        // [이벤트 버스] 쉴드 폭발 시 추가 이펙트 처리 (추후 연동 시 여기에 이벤트 추가)
     }
 
     public float ConsumeShield(float amount)
@@ -526,7 +500,7 @@ if (isNewlyApplied)
 
     public void ClearStatus()
     {
-        _activeSlows.Clear(); _activeSpeedBuffs.Clear(); _shieldInstances.Clear();
+        _activeSlows.Clear(); _shieldInstances.Clear();
         _statuses.Clear();
         _immuneUntil.Clear(); // 오브젝트 재사용 시 이전 유닛의 내성을 물려받지 않도록
         _cachedMoveSpeedMultiplier = 1f; _cachedTotalShield = 0f;

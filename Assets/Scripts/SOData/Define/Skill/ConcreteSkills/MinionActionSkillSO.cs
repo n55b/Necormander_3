@@ -64,9 +64,9 @@ public class MinionActionSkillSO : MinionSkillSO
 
     private bool UsesZones => zoneCount > 1 && hitBoxSize.x > 0f && hitBoxSize.y > 0f;
 
-    // 타격 구간은 이제 damageState(태그) 나 hitEvent(Aseprite 셀 이벤트)가 정한다.
+    // 타격 구간은 skillAnim 클립의 OnHitEvent(+OnAttackEndEvent, Aseprite 셀 이벤트)가 정한다.
     // 예전엔 hitDuration(초) -> hitEndRatio(비율) 였는데, 둘 다 그림과 따로 노는 숫자라
-    // 애니를 다시 타이밍할 때마다 손으로 맞춰줘야 했다. SkillSO 의 damageState/hitEvent 참조.
+    // 애니를 다시 타이밍할 때마다 손으로 맞춰줘야 했다. MinionAnimSet.hitEvent·MinionSkillCaster.PlaySequenced 참조.
 
     public override bool Execute(Transform user, MinionDataSO data, List<Transform> validTargets)
     {
@@ -158,13 +158,9 @@ public class MinionActionSkillSO : MinionSkillSO
         // 시전 시간 = skillAnim.duration. 애니메이션 전체가 여기 정확히 맞춰 스케일된다.
         float animDuration = animSet != null ? animSet.ResolvedDuration : 1f;
 
-        // 이펙트 오버레이(예: DashDoll 의 Skill_Attack_Effect)는 이제 PlaySequenced 가 effectState 로 직접
-        // 겹쳐 재생한다 — 타격 이벤트가 이펙트 클립에 박힌 경우 그쪽 애니메이터에 relay 를 붙여야 하기 때문.
-
         Debug.Log($"<color=cyan>[Minion Skill]</color> 미니언이 '{skillName}' 스킬을 사용했습니다! (대상: {closestTarget.name})");
 
-        // 언제 때릴지는 그림이 정한다 — damageState 태그가 재생되는 동안, 혹은 Aseprite 에 심어둔
-        // event:OnHitEvent 프레임에. 초로 박지 않으므로 시전 속도가 바뀌어도 알아서 따라온다.
+        // 언제 때릴지는 그림이 정한다 — Aseprite 에 심어둔 event:OnHitEvent 프레임에. 초로 박지 않으므로 시전 속도가 바뀌어도 알아서 따라온다.
         float eventWindow = animSet != null ? animSet.EventHitWindow : Mathf.Max(0.05f, animDuration * 0.15f);
 
         // 피해 정보 — 미니언은 자기 스탯이 없어 플레이어의 ATK 를 빌린다. 여기에 소환수 고유 배율을 곱한다.

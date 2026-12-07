@@ -69,13 +69,6 @@ public class TitleCrystalBallSettingsSO : ScriptableObject
     public GlassLayer layer2 = new GlassLayer
         { offset = new Vector2(-0.30f, 0.05f), radius = 0.70f, alpha = 0.3f, parallax = 0.07f };
 
-    /// <summary>값이 바뀌면 TitleCrystalBall 이 즉시 다시 그리도록 알림.</summary>
-    public event System.Action Changed;
-
-#if UNITY_EDITOR
-    private void OnValidate() => Changed?.Invoke();
-#endif
-
     /// <summary>처음 기본값으로 되돌린다 (그림은 유지).</summary>
     public void ResetToDefaults()
     {
@@ -84,6 +77,6 @@ public class TitleCrystalBallSettingsSO : ScriptableObject
         JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(fresh), this);
         titleSprite = sprite;
         if (Application.isPlaying) Destroy(fresh); else DestroyImmediate(fresh);
-        Changed?.Invoke();
+        // 다시 그리기는 호출부(TitleCrystalBallEditor)의 ball.Refresh()가 맡는다.
     }
 }

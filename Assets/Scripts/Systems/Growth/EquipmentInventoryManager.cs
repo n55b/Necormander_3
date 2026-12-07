@@ -344,45 +344,6 @@ public class EquipmentInventoryManager : MonoBehaviour
         }
     }
 
-    /// <summary>플레이어 Q/E 스킬 타격 시 착용 장비의 상태이상 확률을 굴려 target 에 부여(얼음 건틀릿 등).
-    /// CharacterHealth 가 '데미지 뒤'에 호출 → 빙결 자가붕괴 없음. 슈퍼아머/내성은 ApplyStatus 가 알아서 막는다.</summary>
-    public void TryProcEquipmentStatus(CharacterStatus targetStatus)
-    {
-        if (targetStatus == null || _equipped == null || _equipped.baseData == null
-            || _equipped.baseData.passives == null) return;
-        int level = _equipped.enhanceLevel;
-        foreach (var p in _equipped.baseData.passives)
-            if (p is EquipmentStatusPassive sp && sp.status != StatusType.None)
-            {
-                float chance = sp.EffectiveChance(level);
-                if (chance > 0f && Random.value < chance)
-                {
-                    // 출혈 틱 피해가 플레이어 공격력을 따르도록 power 를 넘긴다(다른 상태이상은 무시한다).
-                    var ps = GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null
-                        ? GameManager.Instance.PLAYERCONTROLLER.Stat : null;
-                    float power = ps != null ? ps.ATK * (1f + ps.PHYS_AMP) : 0f;
-                    targetStatus.ApplyStatus(sp.status, power: power);
-                }
-            }
-    }
-
-    /// <summary>Q/E 스킬 타격이 해당 상태이상을 부여할 확률 보너스 합(강화 반영). 스킬이 굴릴 때 질의.</summary>
-    public float GetStatusApplyChanceBonus(StatusType status) => SumStatus(status, true);
-
-    /// <summary>해당 상태이상의 강도 보너스 합(강화 반영). DoT/지속 계산이 질의.</summary>
-    public float GetStatusStrengthBonus(StatusType status) => SumStatus(status, false);
-
-    private float SumStatus(StatusType status, bool chance)
-    {
-        if (_equipped == null || _equipped.baseData == null || _equipped.baseData.passives == null) return 0f;
-        int level = _equipped.enhanceLevel;
-        float sum = 0f;
-        foreach (var p in _equipped.baseData.passives)
-            if (p is EquipmentStatusPassive sp && sp.status == status)
-                sum += chance ? sp.EffectiveChance(level) : sp.EffectiveStrength(level);
-        return sum;
-    }
-
     // 세이브의 장비를 해석하지 못해 시작 장비로 대신 들었을 때의 원본 기록과 그 대체 인스턴스.
     // 플레이어가 장비를 바꾸면(EquipEquipment·UpgradeTo가 새 인스턴스를 만든다) 대체가 끝나 원본을 더 되쓰지 않는다.
     private EquipmentSaveData _unresolved;

@@ -8,31 +8,21 @@ Duration  0.3   Vibrato  25   ☑ Fade Out
 
 끝입니다. 신호는 이미 게임이 쏘고 있습니다. 다른 순간에도 흔들고 싶으면 줄을 하나 더 추가해서 적피격 고르면 됩니다.
 
-페이드 넣기 — 두 경우뿐
+화면 페이드(커튼) 조절
 
-① 게임에서 뭔 일 생길 때 같이 사라지기 (문 지날 때 이 UI도)
+Fader는 화면 전체를 덮는 검은 커튼(Assets/Prefabs/UI/ScreenFadeCanvas) 하나에만 붙어 있습니다. 문·지도 이동이 코드로 직접 부르고, 신호 이름으로 Reactions의 줄을 골라 그 수치를 씁니다.
 
-UI에 Fader 붙이고 Reactions에 줄 하나:
-Signal    방이동
-Action    사라졌다나타나기
-Duration  0.15
+Signal        방이동           ← 어느 페이드의 줄인지
+Duration      0.5             ← 어두워지고 밝아지는 시간(초)
+Hold Duration 0.2             ← 깜깜한 채 머무는 시간(초). 이 사이에 순간이동이 일어납니다
+Curve / Color                 ← 빠르기 모양 / 커튼 색
 
-② UI 열고 닫을 때 스르륵
+줄이 없는 신호로 불리면 콘솔 경고와 함께 맨 윗줄 수치를 씁니다. UI나 스프라이트를 따로 페이드시키는 기능은 없습니다.
 
-Fader 붙이고:
-Reactions [0]   Signal 없음,  Duration 0.2
-☑ Fade In On Enable
-☑ Deactivate On Fade Out Complete
-그리고 닫기 버튼 OnClick의 SetActive(false)를 지우고 Fader.FadeOut()으로 바꿉니다. 여는 쪽은 손댈 것 없습니다.
-
-▎ ⚠️ 이거 안 바꾸면 페이드가 아예 안 보입니다. UI가 즉시 꺼져버려서요. 제일 흔한 실수입니다.
-
-함정 둘
+함정
 
 흔들림 — 레이아웃 자식에 붙이면 안 됩니다. 흔들렸다가 도로 돌아옵니다. 부모가 레이아웃을 잡고 있으면 그 아래 자유 노드를 찾아 붙이세요 (체력바는 Panel_HP가 아니라 BG_HPBar). Play 누르면 콘솔에 경고가 뜹니다.
 
-페이드 — 화면 전체를 어둡게 하려면 자식까지 텅 빈 오브젝트에. Fader는 붙은 자리와 그 아래 자식 전부를 뒤져서 판단합니다. 자식에 스프라이트나 UI가 하나라도 있으면 화면이 아니라 그것만 페이드되고, 경고도 안 뜹니다.
-
 확인
 
-컴포넌트 우클릭 → Test - Shake / Test - FadeOutIn. Play 중에만 됩니다.
+컴포넌트 우클릭 → Test - Shake / Test - FadeOutIn(방이동 줄). Play 중에만 됩니다.

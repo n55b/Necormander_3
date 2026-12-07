@@ -48,8 +48,8 @@ public class EnemyMagicianAIPatternSO : BaseAIPatternSO
             // 크기 적용
             circleObj.transform.localScale = new Vector3(explosionRadius, explosionRadius, 1f);
 
-            // 단발 폭발도 장판 피해다. 원거리 여부와 별개로 가드 스캔/직접 피격 모두 방어 불가.
-            DamageInfo info = new DamageInfo(entity.Stats.ATK, DamageRules.FromAttackType(entity.Stats.ATTACK_TYPE), entity.gameObject, 1f, "", false, false, 0f, isRanged: true, bypassGuard: true);
+            // 단발 폭발도 장판 피해다. 경직·넉백 없음은 기본값이다(bypassGuard 는 옛 가드 표식이라 읽는 곳이 없다).
+            DamageInfo info = new DamageInfo(entity.Stats.ATK, DamageRules.FromAttackType(entity.Stats.ATTACK_TYPE), entity.gameObject, bypassGuard: true);
             
             // 시전음은 이 패턴이 정한다(X16-6b). 상자가 판정이 켜질 때 한 번 낸다.
             magicCircle.ActivateCue = castSound;

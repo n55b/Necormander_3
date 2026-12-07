@@ -5,8 +5,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public enum SceneNames { [UnityEngine.InspectorName("시작 씬")] StartScene, [UnityEngine.InspectorName("전투 씬")] BattleScene }
-
 namespace UnityNote
 {
     /// <summary>씬 전환의 공통 입구. 맵 생성만이 아니라 GameManager의 전체 준비 완료까지 화면을 가린다.</summary>
@@ -18,9 +16,6 @@ namespace UnityNote
         private const string PrefabPath = "UI/SceneLoader";
 
         [SerializeField] private GameObject loadingScreen;
-        [SerializeField] private Image loadingBackGround;
-        [SerializeField] private Sprite[] loadingSprites;
-        [SerializeField] private Image progressFill;
         [SerializeField] private TMP_Text loadingText;
         [SerializeField, Tooltip("씬 준비 진행률이 이 실시간 초 동안 멈추면 실패로 보고 타이틀로 돌아간다. 저사양에서 오탐하면 늘린다")]
         private float stallSeconds = 30f;
@@ -80,12 +75,9 @@ namespace UnityNote
                 yield return FinishWhenReady(SceneManager.GetActiveScene());
         }
 
+        // 씬 전환의 유일한 입구. 신호는 층이동일 때만 층 이동 연출(포탈·방 정리·자원 해제)을 고른다.
         public static bool Load(string name, FadeSignal signal = FadeSignal.씬전환)
             => GetOrCreate().BeginLoad(name, signal);
-
-        // 기존 버튼/코드 진입점을 유지한다.
-        public void LoadScene(string name) => BeginLoad(name, FadeSignal.씬전환);
-        public void LoadScene(SceneNames name) => LoadScene(name.ToString());
 
         private bool BeginLoad(string name, FadeSignal signal)
         {
@@ -104,7 +96,6 @@ namespace UnityNote
             Show(); // LoadSceneAsync보다 먼저 가리고 클릭/플레이어 입력도 막는다.
             if (GameManager.Instance != null)
                 GameManager.Instance.PLAYERCONTROLLER?.SetInputBlocked(true, PlayerController.InputBlockOwner.SceneLoad);
-            Signal.Fire(signal);
             // 씬이 바뀌면 지난 씬 BGM(예: 보스방)을 끈다. 새 씬은 방 입장 시 자기 BGM을 다시 튼다.
             if (SoundManager.Instance != null) SoundManager.Instance.StopBGM();
             StartCoroutine(LoadSceneAsync(name, signal == FadeSignal.층이동));
@@ -115,9 +106,7 @@ namespace UnityNote
         {
             _isLoading = true;
             Progress = 0f;
-            progressFill.transform.parent.gameObject.SetActive(false);
             loadingText.gameObject.SetActive(false);
-            loadingBackGround.gameObject.SetActive(false);
             loadingScreen.GetComponent<Image>().color = Color.clear;
             loadingScreen.SetActive(true);
             SetFade(_loadingScene ? 0f : 1f);
@@ -180,8 +169,7 @@ namespace UnityNote
             // 무거운 씬 로드가 첫 프레임을 막아도 UI가 먼저 한 번 그려진 뒤 시작한다.
             MarkTravelStage("portal capture");
             FloorPortalGraphic portal = null;
-            if (nextFloor)
-                yield return FloorPortalGraphic.CaptureAsync(GameManager.Instance?.PLAYERCONTROLLER, captured => portal = captured);
+            if (nextFloor) portal = FloorPortalGraphic.Capture(PolishFeedback.Player);
             yield return null;
             // 처음 쓰는 씬은 셰이더·에셋 통합이 화면을 멈출 수 있어, 페이드가 덮인 다음 읽는다.
             var operation = !nextFloor && preparedScenes.Contains(name) ? StartStreaming(name) : null;
@@ -340,7 +328,7 @@ namespace UnityNote
             loadingText.text = "씬 준비 실패 · 잠시 후 돌아갑니다.";
             yield return new WaitForSecondsRealtime(FailureNoticeSeconds);
             _isLoading = _loadingScene = false;
-            string exit = WorkshopTrial.Active && WorkshopTrial.Available ? WorkshopTrial.SceneName : nameof(SceneNames.StartScene);
+            string exit = WorkshopTrial.Active && WorkshopTrial.Available ? WorkshopTrial.SceneName : "StartScene";
             if (BeginLoad(exit, FadeSignal.씬전환))
             {
                 // Show()가 덮개를 투명·페이드 0으로 되돌린다. 실패한 씬을 다시 드러내지 않도록 곧바로 덮는다.

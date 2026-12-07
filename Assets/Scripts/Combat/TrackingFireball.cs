@@ -14,8 +14,7 @@ public class TrackingFireball : Projectile
 
     protected override bool IsGuiding => _targetTransform != null;
     protected Transform _targetTransform;
-    public override DamageInfo GuardInfo => new DamageInfo(_damage, DamageType.Magic, _shooter,
-        isRanged: true, hitFrom: HitFromPoint);
+    public override DamageInfo GuardInfo => new DamageInfo(_damage, DamageType.Magic, _shooter, hitFrom: HitFromPoint);
 
     public void Init(Transform target, float damage, LayerMask targetLayer, GameObject shooter, float customSpeed, float customLifeTime)
     {

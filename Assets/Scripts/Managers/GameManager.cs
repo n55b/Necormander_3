@@ -31,9 +31,6 @@ public partial class GameManager : MonoBehaviour
     [SerializeField] public CameraManager cameraManager;
     [SerializeField] public HitStopManager hitStopManager;
 
-    [SerializeField] public MouseManager mouseManager;
-    [SerializeField] public MouseCursorManager mouseCursorManager;
-
     [Header("성장 시스템")]
     [SerializeField] public InventoryManager inventoryManager;
     [SerializeField] public EquipmentInventoryManager playerSkillInventoryManager;
@@ -220,8 +217,6 @@ public partial class GameManager : MonoBehaviour
         if (cameraManager == null) cameraManager = GetComponentInChildren<CameraManager>();
         if (hitStopManager == null) hitStopManager = GetComponentInChildren<HitStopManager>();
 
-        if (mouseManager == null) mouseManager = GetComponentInChildren<MouseManager>();
-        if (mouseCursorManager == null) mouseCursorManager = GetComponentInChildren<MouseCursorManager>();
         if (inventoryManager == null) inventoryManager = GetComponentInChildren<InventoryManager>();
         if (playerSkillInventoryManager == null) playerSkillInventoryManager = GetComponentInChildren<EquipmentInventoryManager>();
         if (itemPouch == null) itemPouch = GetComponentInChildren<ItemPouch>();

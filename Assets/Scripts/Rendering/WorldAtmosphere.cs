@@ -61,7 +61,7 @@ public sealed class WorldAtmosphere : MonoBehaviour
     }
     private void OnHit(CharacterHealth target, CharacterStat attacker, DamageInfo hit, bool critical)
     {
-        if (target == null || hit.isRedirected || !DamageRules.IsPlayerSourced(hit.category) ||
+        if (target == null || !DamageRules.IsPlayerSourced(hit.category) ||
             !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.Flash)) return;
         var sprite = target.HitBody;
         flash = sprite != null ? sprite.bounds.center : target.transform.position;

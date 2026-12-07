@@ -317,16 +317,6 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
         }
 
-        // [장비 상태이상 발동] 플레이어 Q/E 스킬 타격이면 착용 장비의 상태이상 확률을 굴려 부여(얼음 건틀릿 등).
-        // 스킬만(category==Skill) + 플레이어 것만(attacker==플레이어; 미니언 R 은 attacker=caster 라 제외). 위 블록과 같은 '데미지 뒤' 위치라 빙결 자가붕괴 없음.
-        if (info.category == DamageCategory.Skill && _status != null && curHP > 0f
-            && info.attacker != null && GameManager.Instance != null
-            && GameManager.Instance.PLAYERCONTROLLER != null
-            && info.attacker == GameManager.Instance.PLAYERCONTROLLER.gameObject
-            && EquipmentInventoryManager.Instance != null)
-        {
-            EquipmentInventoryManager.Instance.TryProcEquipmentStatus(_status);
-        }
         return true;
     }
 
