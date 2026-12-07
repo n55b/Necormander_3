@@ -284,8 +284,11 @@ public sealed partial class RoomWorkshopWindow
         }
         y=FieldRow(detail,y,d,"priceOverride",note:item.priceOverride>=0 ? null : "등급 가격 "+item.Price+" G");
         y=FieldRow(detail,y,d,"maxStack");
+        y=FieldWarnings(detail,y,d,"maxStack");
         y=FieldRow(detail,y,d,"description",lines:3);
+        y=FieldWarnings(detail,y,d,"description");
         y=FieldRow(detail,y,d,"shopDescription",lines:2);
+        y=FieldWarnings(detail,y,d,"shopDescription");
 
         Section(detail,ref y,"등장");
         if(removed)
@@ -298,6 +301,7 @@ public sealed partial class RoomWorkshopWindow
             bool InShop()=>shop!=null && shop.itemPool.Contains(item);
             string result=!item.availableAsReward ? "보상·상점에 나오지 않습니다(등장 꺼짐)" : InShop() ? "방 보상과 상점에 나옵니다" : "방 보상에 나옵니다";
             y=FieldRow(detail,y,d,"availableAsReward",note:result,redraw:true);
+            y=FieldWarnings(detail,y,d,"availableAsReward");
             y=FieldRow(detail,y,d,"consumable",note:item.consumable ? "방 보상 등급 추첨에서 빠집니다(식권은 식당 규칙 확률)" : null,redraw:true);
             if(shop!=null)
             {
@@ -331,6 +335,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"효과");
         var effects=item.effects ?? new List<ItemEffect>();
         if(effects.Count==0) y=Note(detail,y,"효과가 없습니다. 주머니에 넣어도 아무 일도 일어나지 않습니다.");
+        else y=FieldWarnings(detail,y,d,"effects");
         for(int n=0;n<effects.Count;n++) y=EffectCard(detail,y,d,item,n);
         WorkshopUI.Button(detail,"+ 효과 추가",2,y,100,18,()=>Safe(()=>OpenEffectTypes(d,item)),false,"효과 추가");
         y+=24;
@@ -342,7 +347,9 @@ public sealed partial class RoomWorkshopWindow
     private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ItemSO item,int n)=>EffectCard(detail,y,d,item,"effects",()=>item.effects,n);
     // 효과 카드 일반판: owner의 최상위 목록 list(ItemEffect 원소, LISTS/<list>). 요리 버프(FoodSO.buffEffects)도 같은 카드를 쓴다.
     // effects는 매번 다시 읽는다(값을 적용할 때마다 새 원소가 다시 만들어진다).
-    private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ScriptableObject owner,string list,Func<List<ItemEffect>> effects,int n)
+    // hide: 이 화면에서 쓰지 않는 칸(요리 보호막은 늘 방 입장이라 계기·재사용 대기를 숨긴다).
+    // allow: 이 화면에서 고를 수 있는 효과 종류(행동 바꾸기 목록도 이것으로 거른다, null = 전부).
+    private int EffectCard(RectTransform detail,int y,DraftStore.Draft d,ScriptableObject owner,string list,Func<List<ItemEffect>> effects,int n,Func<string,bool> hide=null,Func<Type,bool> allow=null)
     {
         var effect=effects()[n];
         if(effect==null) return Note(detail,y,(n+1)+". 빈 효과 칸 · 게임에서 무시됩니다(Unity에서 정리)");
@@ -359,16 +366,17 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Button(card,"×",280,2,16,16,()=>Structure((f,v)=>ProjectStructure.RemoveElement(f,v,owner,list,id)),false,"효과/"+id+"/삭제");
         y+=22;
         if(!string.IsNullOrEmpty(info.help)) y=Note(detail,y,info.help.Split(new[]{". "},StringSplitOptions.None)[0].TrimEnd('.')+".");
+        if(effect is ItemProcEffect) y=ActionRow(detail,y,d,owner,list,id,prefix,effect.GetType(),allow);
         static string Short(string label)=>label.Contains(" · ") ? label.Substring(label.LastIndexOf(" · ",StringComparison.Ordinal)+3) : label;
-        // 계기 칸을 맨 위에: 발동 효과는 계기가 바탕 클래스에 있어 반사 순서로는 행동 칸 뒤에 온다.
-        foreach(var f in d.fields.Where(f=>f.path.StartsWith(prefix+"/",StringComparison.Ordinal)).OrderBy(f=>f.path==prefix+"/trigger" ? 0 : 1).ToArray())
+        // 계기·재사용 대기 칸을 맨 위에: 계기 효과는 두 칸이 바탕 클래스에 있어 반사 순서로는 행동 칸 뒤에 온다.
+        foreach(var f in d.fields.Where(f=>f.path.StartsWith(prefix+"/",StringComparison.Ordinal)).OrderBy(f=>f.path==prefix+"/trigger" ? 0 : f.path==prefix+"/cooldown" ? 1 : 2).ToArray())
         {
             string leaf=f.path.Substring(prefix.Length+1);
-            if(leaf is "label" or "displayText") continue;
+            if(leaf is "label" or "displayText" || hide?.Invoke(leaf)==true) continue;
             Func<(float,string)> unit=null; Func<int,string> blocked=null;
             if(effect is ItemStatEffect && leaf=="value") unit=()=>Live() is ItemStatEffect s ? ItemAuthoring.StatUnit(s) : (1f,null);
-            if(effect is ItemRoomClearHealEffect && leaf=="value") unit=()=>On(V("isPercent")) ? (100f,"%") : (1f,null);
-            // 조건부 능력치: 수치 칸은 능력치 보정과 같은 단위, 능력치 칸은 시간제로 쓰지 않는 능력치(최대 체력 등)와 보정 방식이 맞지 않는 능력치를 막는다.
+            if(effect is ItemHealProcEffect && leaf=="value") unit=()=>On(V("isPercent")) ? (100f,"%") : (1f,null);
+            // 계기: 능력치 버프: 수치 칸은 능력치 보정과 같은 단위, 능력치 칸은 시간제로 쓰지 않는 능력치(최대 체력 등)와 보정 방식이 맞지 않는 능력치를 막는다.
             if(effect is ItemTriggerBuffEffect && leaf=="value") unit=()=>Live() is ItemTriggerBuffEffect tb ? ItemAuthoring.StatUnit(tb) : (1f,null);
             if(effect is ItemTriggerBuffEffect && leaf=="statType")
             {
@@ -380,10 +388,12 @@ public sealed partial class RoomWorkshopWindow
                 var names=Enum.GetNames(typeof(StatType));
                 blocked=i=>ItemAuthoring.StatReason((StatType)Enum.Parse(typeof(StatType),names[i]),On(V("isPercent")));
             }
-            y=FieldRow(detail,y,d,f.path,label:Short(f.label),unitOf:unit,redraw:leaf is "statType" or "isPercent",disabledReason:blocked);
+            y=FieldRow(detail,y,d,f.path,label:Short(f.label),unitOf:unit,redraw:leaf is "statType" or "isPercent" or "trigger" or "cooldown" or "rechargeAfterBlock",disabledReason:blocked);
+            y=FieldWarnings(detail,y,d,f.path);
         }
         y=FieldRow(detail,y,d,prefix+"/label",label:"메모");
         y=FieldRow(detail,y,d,prefix+"/displayText",label:"표시 문구",lines:2);
+        y=FieldWarnings(detail,y,d,prefix+"/displayText");
         // 치환어 칩: 누르면 표시 문구 입력칸의 커서 자리에 넣는다.
         var display=ChildNamed(detail,prefix+"/displayText")?.GetComponentInChildren<TMP_InputField>();
         int x=2;
@@ -408,40 +418,112 @@ public sealed partial class RoomWorkshopWindow
         card.sizeDelta=new Vector2(DetailW-6,y-top+2);
         return y+6;
     }
-    // 효과 종류 고르기. 상자는 화면(360) 안 가운데에 두고 최대 높이 320, 종류가 많으면 안쪽 목록이 세로로 스크롤된다(휠 한 칸 = 22px).
-    // 행: 이름 버튼(18, id "효과 종류/<이름>") + 설명(Micro 8, 끝까지 줄바꿈). 효과 종류가 늘어도 레이아웃을 고칠 필요가 없다.
-    private const int EffectMenuW=320, EffectMenuMaxH=320, EffectMenuPad=4, EffectHelpW=300;
+    // 계기 효과 카드의 '행동' 줄(26/12/06): 계기·재사용 대기·메모·표시 문구는 그대로 두고 행동(효과 종류)만 바꾼다.
+    // 새로 고른 행동의 칸은 그 행동의 기본값으로 시작한다. 고를 수 있는 행동이 하나뿐이면(요리 보호막) 줄을 두지 않는다.
+    private static readonly string[] CarriedLeaves={"trigger","cooldown","label","displayText"};
+    internal static (Type type,string name)[] ActionTypes(Func<Type,bool> allow)=>ItemAuthoring.EffectTypes
+        .Where(t=>typeof(ItemProcEffect).IsAssignableFrom(t.type) && (allow==null || allow(t.type)))
+        .Select(t=>(t.type,t.name.StartsWith("계기: ",StringComparison.Ordinal) ? t.name.Substring(4) : t.name)).ToArray();
+    private int ActionRow(RectTransform detail,int y,DraftStore.Draft d,ScriptableObject owner,string list,string id,string prefix,Type now,Func<Type,bool> allow)
+    {
+        var actions=ActionTypes(allow);
+        if(actions.Length<2) return y;
+        // 이름이 "효과/"로 시작하면 카드 틀로 읽힌다(자체 검사 Cards). 행동 줄은 "행동/<id>"다.
+        var row=WorkshopUI.Box(detail,"행동/"+id,0,y,DetailW-6,24,Color.clear);
+        WorkshopUI.Label(row.transform,"행동",2,0,116,22,10);
+        int current=Array.FindIndex(actions,a=>a.type==now);
+        refreshers.Add(WorkshopUI.Picker(row.transform,content,"값",120,1,90,actions.Select(a=>a.name).ToArray(),()=>current,i=>Safe(()=>{
+            if(i==current) return;
+            // 새 행동의 기본값과 같은 값은 옮기지 않는다(옮기면 '바뀐 칸'으로 보이고 [원본으로]가 생긴다).
+            var fresh=Activator.CreateInstance(actions[i].type);
+            string Default(string leaf)=>actions[i].type.GetField(leaf)?.GetValue(fresh) switch
+            {
+                null=>"", float v=>v.ToString(System.Globalization.CultureInfo.InvariantCulture), var v=>v.ToString()
+            };
+            static bool Same(string a,string b2)=>a==b2 || float.TryParse(a,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var x) &&
+                float.TryParse(b2,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var y2) && Mathf.Approximately(x,y2);
+            var carry=CarriedLeaves.Select(leaf=>new KeyValuePair<string,string>(leaf,d.byPath.TryGetValue(prefix+"/"+leaf,out var f) ? d.Value(f) : null))
+                .Where(pair=>pair.Value!=null && !Same(pair.Value,Default(pair.Key))).ToList();
+            DraftStore.Edit(d,(files,values)=>ProjectStructure.ReplaceElement(files,values,owner,list,id,actions[i].type,carry));
+            Draw(page);
+        }),null));
+        const string help="행동 · 계기가 일어났을 때 하는 일입니다. 바꾸면 계기·재사용 대기·메모·표시 문구는 그대로 두고, 행동 칸은 새 행동의 기본값으로 시작합니다. 되돌리려면 Ctrl+Z 또는 [변경 취소].";
+        WorkshopUI.Hover(row,()=>ShowHelp(help,"행동/"+id));
+        foreach(var sel in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(sel,()=>ShowHelp(help,"행동/"+id));
+        return y+24;
+    }
+    // 칸 아래 경고(26/12/06): 오른쪽 아래 경고 줄만으로는 놓치기 쉬워, 그 칸 바로 아래에 주황 글씨로 경고 내용을 띄운다(아이템 화면만).
+    // 칸을 고쳐 경고가 풀리면 다음 갱신에 글이 지워진다. 새로 생긴 경고는 다시 그릴 때 나온다(계기·재사용 대기 등은 바꾸면 다시 그린다).
+    private int FieldWarnings(RectTransform detail,int y,DraftStore.Draft d,string path)
+    {
+        if(d.entry.source is not ItemSO) return y;
+        var found=ItemWarnings(d.entry).Where(w=>w.field==path).ToList();
+        if(found.Count==0) return y;
+        string Text(IEnumerable<ItemAuthoring.Warning> list)=>string.Join("\n",list.Select(w=>"⚠ "+w.text.Split('\n')[0]));
+        var label=WorkshopUI.Label(detail,Text(found),2,y,DetailW-8,0,8);
+        label.name="칸 경고/"+path; label.color=Warn;
+        label.textWrappingMode=TextWrappingModes.Normal; label.overflowMode=TextOverflowModes.Overflow; label.alignment=TextAlignmentOptions.TopLeft;
+        label.GetComponent<PixelText>().PrepareForRender();
+        int height=Mathf.CeilToInt(label.GetPreferredValues(label.text,DetailW-8,0).y);
+        label.rectTransform.sizeDelta=new Vector2(DetailW-8,height);
+        refreshers.Add(()=>{ var now=ItemWarnings(d.entry).Where(w=>w.field==path).ToList(); label.text=now.Count==0 ? "" : Text(now); });
+        return y+height+2;
+    }
+    // 효과 종류 고르기(26/12/06 분류). 상자는 화면(360) 안 가운데에 두고 최대 높이 320, 넘치면 안쪽 목록이 세로로 스크롤된다(휠 한 칸 = 22px).
+    // 분류 머리줄(상시 · 계기 효과 · 치명타·상태이상, id "효과 분류/<분류>") 아래에 행: 이름 버튼(18, id "효과 종류/<이름>") + 한 줄 요약(Micro 8, 줄바꿈).
+    // 계기 효과는 '계기 효과' 한 줄이고 첫 행동(능력치 버프)으로 추가한다. 행동은 카드의 [행동 ▼]에서 고른다. 효과 종류가 늘어도 레이아웃은 그대로다.
+    private const int EffectMenuW=320, EffectMenuMaxH=320, EffectMenuPad=4, EffectHelpW=300, EffectGroupH=16;
+    internal const string TriggerMenuName="계기 효과 추가";   // 머리줄 '계기 효과'와 같은 말이 겹치지 않게
     private void OpenEffectTypes(DraftStore.Draft d,ItemSO item)=>OpenEffectTypes(d,item,"effects",null);
-    // allow: 고를 수 있는 효과 종류(null = 전부). 요리 버프는 게임이 적용하는 종류(능력치 보정·방 입장 보호막)만 보인다.
+    // allow: 고를 수 있는 효과 종류(null = 전부). 요리 버프는 게임이 적용하는 종류(능력치 보정·계기: 보호막)만 보인다.
     private void OpenEffectTypes(DraftStore.Draft d,ScriptableObject owner,string list,Func<Type,bool> allow)
     {
         var types=ItemAuthoring.EffectTypes.Where(t=>allow==null || allow(t.type)).ToList();
+        var actions=ActionTypes(allow);
+        // 메뉴 행: (분류, 버튼 이름, 요약, 추가할 종류)
+        var rows=new List<(string group,string name,string brief,Type type)>();
+        foreach(string group in ItemAuthoring.Groups)
+        {
+            if(group==ItemAuthoring.GroupTrigger)
+            {
+                if(actions.Length>0) rows.Add((group,TriggerMenuName,"계기(대시·피격·방 입장·N초마다 등)가 일어나면 행동 하나("+string.Join("·",actions.Select(x=>x.name))+")를 한다. 행동은 카드에서 고르고 바꿀 수 있다.",actions[0].type));
+                continue;
+            }
+            foreach(var t in types.Where(t=>ItemAuthoring.EffectGroup(t.type)==group)) rows.Add((group,t.name,ItemAuthoring.Brief(t.help),t.type));
+        }
         var overlay=WorkshopUI.Overlay(content,"효과 종류 선택");
-        // 설명 높이를 먼저 잰다(비트맵 글꼴 크기는 그리기 직전에 정해지므로 재기 전에 적용한다).
-        var probe=WorkshopUI.Label(overlay,types.Count>0 ? types[0].help : "",0,0,EffectHelpW,0,8);
+        // 요약 높이를 먼저 잰다(비트맵 글꼴 크기는 그리기 직전에 정해지므로 재기 전에 적용한다).
+        var probe=WorkshopUI.Label(overlay,"",0,0,EffectHelpW,0,8);
         probe.textWrappingMode=TextWrappingModes.Normal;
         probe.GetComponent<PixelText>().PrepareForRender();
-        var helpH=types.Select(t=>string.IsNullOrEmpty(t.help) ? 0 : Mathf.CeilToInt(probe.GetPreferredValues(t.help,EffectHelpW,0).y)).ToArray();
+        var briefH=rows.Select(r=>string.IsNullOrEmpty(r.brief) ? 0 : Mathf.CeilToInt(probe.GetPreferredValues(r.brief,EffectHelpW,0).y)).ToArray();
         probe.gameObject.SetActive(false); UnityEngine.Object.Destroy(probe.gameObject);
-        int RowH(int i)=>19+helpH[i]+6;
-        int total=2; for(int i=0;i<types.Count;i++) total+=RowH(i);
+        int RowH(int i)=>19+briefH[i]+4;
+        bool Starts(int i)=>i==0 || rows[i].group!=rows[i-1].group;
+        int total=2; for(int i=0;i<rows.Count;i++) total+=RowH(i)+(Starts(i) ? EffectGroupH : 0);
         int boxH=Mathf.Min(EffectMenuMaxH,total+EffectMenuPad*2);
         int boxY=Mathf.Max(20,(PixelViewport.Height-boxH)/2);
         var box=WorkshopUI.Frame(overlay,"효과 종류",160,boxY,EffectMenuW,boxH).rectTransform;
         int viewW=EffectMenuW-EffectMenuPad*2;
         var scroll=WorkshopUI.Scroll(box,"효과 종류 목록",EffectMenuPad,EffectMenuPad,viewW,boxH-EffectMenuPad*2,null,out _);
         int y=2;
-        for(int i=0;i<types.Count;i++)
+        for(int i=0;i<rows.Count;i++)
         {
-            var t=types[i];
-            WorkshopUI.Button(scroll,t.name,2,y,viewW-6,18,()=>Safe(()=>{
-                WorkshopUI.CloseOverlay();
-                DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,owner,list,t.type));
-                Draw(page);
-            }),false,"효과 종류/"+t.name);
-            if(helpH[i]>0)
+            var r=rows[i];
+            if(Starts(i))
             {
-                var help=WorkshopUI.Label(scroll,t.help,4,y+19,EffectHelpW,helpH[i],8);
+                var head=WorkshopUI.Label(scroll,r.group,2,y,viewW-6,EffectGroupH-2,10);
+                head.name="효과 분류/"+r.group; head.color=WorkshopUI.Mint;
+                y+=EffectGroupH;
+            }
+            WorkshopUI.Button(scroll,r.name,2,y,viewW-6,18,()=>Safe(()=>{
+                WorkshopUI.CloseOverlay();
+                DraftStore.Edit(d,(f,_)=>ProjectStructure.AddElement(f,owner,list,r.type));
+                Draw(page);
+            }),false,"효과 종류/"+r.name);
+            if(briefH[i]>0)
+            {
+                var help=WorkshopUI.Label(scroll,r.brief,4,y+19,EffectHelpW,briefH[i],8);
                 help.textWrappingMode=TextWrappingModes.Normal; help.overflowMode=TextOverflowModes.Overflow; help.alignment=TextAlignmentOptions.TopLeft;
             }
             y+=RowH(i);

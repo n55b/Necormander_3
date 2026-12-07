@@ -24,7 +24,7 @@ public static class RestaurantText
                 float amount = s.value * scale * (s.ScalesToPercent ? 100f : 1f);
                 yield return $"{s.StatTitle} {amount:+0.##;-0.##;0}{(s.ShowsPercentSign ? "%" : "")}";
             }
-            else if (e is ItemRoomEntryShieldEffect sh) yield return $"방 입장 보호막 {sh.amount * scale:0.##}";
+            else if (e is ItemShieldProcEffect sh) yield return $"방 입장 보호막 {sh.amount * scale:0.##}";
             else
             {
                 string line = e.Describe(1);

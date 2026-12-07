@@ -22,7 +22,7 @@ MonoBehaviour:
   healRatio: 0.3
   price: -1
   buffEffects:
-  - rid: 7996499667414679652
+  - rid: 9109810224492970063
   tag: 2
   tagBonus: 0
   linkedRecipe: {fileID: 0}
@@ -32,10 +32,12 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 7996499667414679652
-      type: {class: ItemRoomEntryShieldEffect, ns: , asm: Assembly-CSharp}
+    - rid: 9109810224492970063
+      type: {class: ItemShieldProcEffect, ns: , asm: Assembly-CSharp}
       data:
         id: cb8adccc18c5
         label: 
         displayText: 
+        trigger: 7
+        cooldown: 0
         amount: 6

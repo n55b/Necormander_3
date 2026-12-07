@@ -288,6 +288,49 @@ internal static class ProjectStructure
         string key=list+"/@"+Uri.EscapeDataString(id);
         foreach(string k in values.Properties().Select(p=>p.Name).Where(k=>k==key || k.StartsWith(key+"/",StringComparison.Ordinal)).ToArray()) values.Remove(k);
     }
+    // 원소 종류 바꾸기(26/12/06, 제작실 아이템 효과 카드의 '행동'): 같은 자리에 다른 종류의 원소를 둔다. carry = 새 원소에 옮길 값(칸 이름 → DATA 값).
+    // 이 문서가 LISTS로 더한 새 원소는 type만 바꾸고 id를 그대로 쓴다. 원래 원소(에셋·원본에 있던 것)는 삭제 표시를 쓰고 새 id의 원소를
+    // 그 자리에 둔다(모든 원소에 order를 쓴다, MoveElement와 같다). 두 경우 모두 옛 원소의 값 키를 지우고 carry를 새 원소의 값으로 쓴다.
+    // 돌려주는 값은 새 원소의 id다. 실행 취소·변경 취소는 DraftStore.Edit가 files·values를 통째로 되돌린다.
+    internal static string ReplaceElement(Dictionary<string,string> files,JObject values,ScriptableObject target,string list,string id,Type type,IEnumerable<KeyValuePair<string,string>> carry)
+    {
+        ListField(target.GetType(),list,out var element,target.name);
+        Element(element,type.FullName,target.name+"/LISTS/"+list);
+        var current=(Current(target,list)?.Cast<object>() ?? Enumerable.Empty<object>()).ToList();
+        var now=current.FirstOrDefault(o=>Key(o)==id) ?? throw new InvalidOperationException("목록에 없는 원소입니다: "+id);
+        if(now.GetType()==type) return id;
+        string path=ListPath(list,id);
+        var original=listOriginals.TryGetValue((target,list),out var held) ? held.list : Current(target,list);
+        bool kept=original!=null && original.Cast<object>().Any(o=>Key(o)==id);
+        string key=list+"/@"+Uri.EscapeDataString(id);
+        foreach(string k in values.Properties().Select(p=>p.Name).Where(k=>k==key || k.StartsWith(key+"/",StringComparison.Ordinal)).ToArray()) values.Remove(k);
+        string next=id;
+        if(!kept && files.TryGetValue(path,out var json) && Read(json,path).type!=null)
+        {
+            var data=JObject.Parse(json); data["type"]=type.FullName;
+            files[path]=ProjectContentStore.Json(data);
+        }
+        else
+        {
+            var ids=current.Select(Key).ToList();
+            if(ids.Any(k=>k==null)) throw new InvalidDataException(target.name+"/"+list+" · 목록 키가 비었습니다. 에셋을 열어 다시 저장하세요");
+            next=Guid.NewGuid().ToString("N").Substring(0,12);
+            int at=ids.IndexOf(id);
+            files[path]=ProjectContentStore.Json(new JObject{["removed"]=true});
+            ids[at]=next;
+            for(int i=0;i<ids.Count;i++)
+            {
+                string p=ListPath(list,ids[i]);
+                var data=files.TryGetValue(p,out var j) ? JObject.Parse(j) : new JObject();
+                if(i==at) data["type"]=type.FullName;
+                data["order"]=i;
+                files[p]=ProjectContentStore.Json(data);
+            }
+        }
+        string nextKey=list+"/@"+Uri.EscapeDataString(next);
+        foreach(var pair in carry ?? Enumerable.Empty<KeyValuePair<string,string>>()) if(pair.Value!=null) values[nextKey+"/"+pair.Key]=pair.Value;
+        return next;
+    }
     // 원래 상태(원래 목록에 있었는지, 변형이면 자동 가입)와 같으면 파일을 두지 않는다.
     internal static void SetMember(Dictionary<string,string> files,ScriptableObject target,ScriptableObject registry,string field,bool included)
     {

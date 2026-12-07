@@ -30,13 +30,20 @@ public class ItemPouch : MonoBehaviour
     private RoomInstance _shieldRoom;
     public int Revision { get; private set; }
     private CharacterStat _boundStat;
-    // 조건부 능력치(ItemTriggerBuffEffect): 계기 이벤트 → 정해진 시간 동안 능력치. 규칙은 ItemTriggerBuffs, 버프마다 출처가 달라 Refresh 의 상시 보정과 섞이지 않는다.
+    // 계기: 능력치 버프(ItemTriggerBuffEffect): 계기 이벤트 → 정해진 시간 동안 능력치. 규칙은 ItemTriggerBuffs, 버프마다 출처가 달라 Refresh 의 상시 보정과 섞이지 않는다.
     private readonly ItemTriggerBuffs _triggerBuffs = new ItemTriggerBuffs();
     private readonly List<(ItemTriggerBuffEffect effect, int count)> _ownedTriggerBuffs = new List<(ItemTriggerBuffEffect effect, int count)>();
     private MeleeDodgeController _boundDodge;
-    // 발동 효과(ItemProcEffect): 계기가 일어나면 행동 하나(피격 무효·투사체 등). 계기 이벤트는 조건부 능력치와 같이 쓴다.
+    // 그 밖의 계기 효과(ItemProcEffect): 계기가 일어나면 바로 끝나는 행동 하나(피격 무효·투사체 등). 능력치 버프도 ItemProcEffect 지만 시간이 있어 위 목록이 따로 맡는다.
     private readonly List<(ItemProcEffect effect, int count)> _ownedProcs = new List<(ItemProcEffect effect, int count)>();
     private bool HasTriggerEffects => _ownedTriggerBuffs.Count > 0 || _ownedProcs.Count > 0;
+    // 계기 효과의 시간(재사용 대기·N초마다·막고 나서 다시 채움). 키 = 아이템 인스턴스 + 효과 id(값을 고쳐 효과 객체가 다시 만들어져도 이어진다). 26/12/06
+    private readonly ItemTriggerClock _clock = new ItemTriggerClock();
+    private readonly Dictionary<ItemProcEffect, string> _keys = new Dictionary<ItemProcEffect, string>();
+    private readonly List<(ItemTriggerBuffEffect effect, int count)> _readyBuffs = new List<(ItemTriggerBuffEffect effect, int count)>();
+    internal ItemTriggerClock TriggerClock => _clock;   // 자체 검사·디버그용
+    // 계기: 보호막의 출처(효과마다 하나). 효과가 빠지면 그 보호막을 걷는다.
+    private readonly Dictionary<string, object> _shieldSources = new Dictionary<string, object>();
     internal ItemTriggerBuffs TriggerBuffs => _triggerBuffs;   // 자체 검사·디버그용
 
     // 초기화 순서와 무관하게 UI가 Revision 변경 때만 목록을 다시 그린다.
@@ -102,6 +109,8 @@ public class ItemPouch : MonoBehaviour
     {
         if (_boundStat != PlayerStat()) Refresh();
         if (_triggerBuffs.Active.Count > 0) _triggerBuffs.Tick(Time.deltaTime, RemoveTriggerBuff);
+        _clock.Tick(Time.deltaTime);   // 게임 시간: 일시정지(timeScale 0) 중 멈추고, 방 이동 중에도 흐른다
+        if (HasTriggerEffects && _boundStat != null) TickTimed(Time.deltaTime);
     }
 
     private void UnbindPlayer()
@@ -112,6 +121,7 @@ public class ItemPouch : MonoBehaviour
         {
             _boundStat.Mods.RemoveSource(this);
             _boundStat.Status?.SetShield(this, 0f);
+            foreach (var source in _shieldSources.Values) _boundStat.Status?.SetShield(source, 0f);
         }
         _shieldRoom = null;
         _boundStat = null;
@@ -122,13 +132,29 @@ public class ItemPouch : MonoBehaviour
     {
         _ownedTriggerBuffs.Clear();
         _ownedProcs.Clear();
+        _keys.Clear();
         var seen = new HashSet<ItemSO>();
         foreach (var so in _slots)
             if (so != null && so.effects != null && seen.Add(so))
                 foreach (var e in so.effects)
+                {
+                    if (e is ItemProcEffect any) _keys[any] = so.GetInstanceID() + "/" + any.id;
                     if (e is ItemTriggerBuffEffect buff) _ownedTriggerBuffs.Add((buff, CountOf(so)));
                     else if (e is ItemProcEffect proc) _ownedProcs.Add((proc, CountOf(so)));
+                }
+        _clock.Retain(_keys.Values);
+        foreach (var key in new List<string>(_shieldSources.Keys))
+            if (!_keys.ContainsValue(key)) { _boundStat?.Status?.SetShield(_shieldSources[key], 0f); _shieldSources.Remove(key); }
     }
+
+    private object SourceFor(ItemProcEffect effect)
+    {
+        string key = Key(effect);
+        if (!_shieldSources.TryGetValue(key, out var source)) _shieldSources[key] = source = new object();
+        return source;
+    }
+
+    private string Key(ItemProcEffect effect) => effect != null && _keys.TryGetValue(effect, out var key) ? key : effect?.id ?? "";
 
     private void ApplyTriggerBuff(ItemTriggerBuffs.Buff buff)
     {
@@ -143,8 +169,41 @@ public class ItemPouch : MonoBehaviour
     internal void FireTriggerBuffs(ItemBuffTrigger trigger)
     {
         if (_boundStat == null) return;
-        if (_ownedTriggerBuffs.Count > 0) _triggerBuffs.Fire(trigger, _ownedTriggerBuffs, ApplyTriggerBuff);
+        if (trigger == ItemBuffTrigger.Periodic) return;   // N초마다는 TickTimed 가 효과마다 따로 센다
+        if (_ownedTriggerBuffs.Count > 0)
+        {
+            // 재사용 대기 중인 버프는 빼고 넘긴다(계기가 맞는 것만 대기를 건다)
+            _readyBuffs.Clear();
+            foreach (var (buff, count) in _ownedTriggerBuffs)
+                if (buff != null && buff.trigger == trigger && count > 0 && _clock.TryUse(Key(buff), buff.cooldown)) _readyBuffs.Add((buff, count));
+            if (_readyBuffs.Count > 0) _triggerBuffs.Fire(trigger, _readyBuffs, ApplyTriggerBuff);
+        }
         if (_ownedProcs.Count > 0) RunProcs(trigger);
+    }
+
+    // N초마다(재사용 대기 칸이 간격)와 피격 무효의 '막고 나서 N초 뒤 다시 채움'. 게임 시간으로 센다. 26/12/06
+    private void TickTimed(float delta)
+    {
+        foreach (var (buff, count) in _ownedTriggerBuffs)
+            if (buff != null && buff.trigger == ItemBuffTrigger.Periodic && count > 0 && _clock.Due(Key(buff), buff.cooldown))
+            {
+                _readyBuffs.Clear();
+                _readyBuffs.Add((buff, count));
+                _triggerBuffs.Fire(ItemBuffTrigger.Periodic, _readyBuffs, ApplyTriggerBuff);
+            }
+        ItemProcContext? context = null;
+        foreach (var (effect, count) in _ownedProcs)
+        {
+            if (effect == null || count <= 0) continue;
+            var health = _boundStat.Health;
+            if (effect is ItemHitBlockEffect block && health != null &&
+                _clock.Refill(Key(block), block.rechargeAfterBlock, health.HitBlocks < block.charges, delta))
+                health.SetHitBlocks(Mathf.Max(health.HitBlocks, block.charges));
+            if (effect.trigger != ItemBuffTrigger.Periodic || !_clock.Due(Key(effect), effect.cooldown)) continue;
+            context ??= ProcContext(ItemBuffTrigger.Periodic);
+            try { effect.Execute(context.Value, count); }
+            catch (System.Exception ex) { Debug.LogException(ex); }
+        }
     }
 
     // 발동 효과: 계기가 맞는 것마다 행동 하나. 한 효과가 실패해도 나머지는 돈다.
@@ -153,7 +212,7 @@ public class ItemPouch : MonoBehaviour
         ItemProcContext? context = null;
         foreach (var (effect, count) in _ownedProcs)
         {
-            if (effect == null || effect.trigger != trigger || count <= 0) continue;
+            if (effect == null || effect.trigger != trigger || count <= 0 || !_clock.TryUse(Key(effect), effect.cooldown)) continue;
             context ??= ProcContext(trigger);
             try { effect.Execute(context.Value, count); }
             catch (System.Exception ex) { Debug.LogException(ex); }
@@ -169,7 +228,7 @@ public class ItemPouch : MonoBehaviour
         if (body != null) origin = body.bounds.center;
         Vector2 facing = player != null ? new Vector2(-Mathf.Sign(player.transform.localScale.x), 0f) : Vector2.right;
         Vector2 direction = trigger == ItemBuffTrigger.Dash && _boundDodge != null && _boundDodge.DashDirection.sqrMagnitude > 0f ? _boundDodge.DashDirection : facing;
-        return new ItemProcContext(_boundStat, origin, direction);
+        return new ItemProcContext(_boundStat, origin, direction, SourceFor);
     }
 
     private void BindDodge(MeleeDodgeController dodge)
@@ -378,36 +437,17 @@ public class ItemPouch : MonoBehaviour
         stat.Health.SetHP(target); // SetHP 가 새 최대치로 clamp 하고 체력바까지 갱신한다
     }
 
-    // ── 방 클리어 회복 ────────────────────────────────────────────────
-    /// <summary>
-    /// 방이 클리어될 때 ItemRoomClearHealEffect 를 가진 아이템만큼 회복시킨다.
-    ///
-    /// 예전엔 RoomInstance.MarkCleared 가 아이템과 무관하게 무조건 10 회복했다.
-    /// 이제 그 리소스는 전부 아이템을 거친다 — 주머니가 비어 있으면 한 톨도 차지 않는다.
-    ///
-    /// 회복량을 칸별로 다 더한 뒤 Heal 을 한 번만 부른다 — 체력바/플로팅 텍스트가
-    /// 아이템 갯수만큼 중복으로 뜨는 걸 막기 위해서다.
-    /// </summary>
+    // ── 방 클리어·방 입장 ─────────────────────────────────────────────
+    // 회복·보호막은 계기 효과(계기: 회복 + 방 클리어, 계기: 보호막 + 방 입장)가 맡는다(26/12/06). 예전엔 RoomInstance.MarkCleared 가
+    // 아이템과 무관하게 10 회복했지만, 지금은 그 리소스가 전부 아이템을 거친다 — 주머니가 비어 있으면 한 톨도 차지 않는다.
     private void HandleRoomCleared(RoomInstance room)
     {
         var health = GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null
             ? GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<CharacterHealth>()
             : null;
         if (health == null || health.IsDead) return;
-
-        float total = 0f;
-        for (int i = 0; i < slotCount; i++)
-        {
-            var so = _slots[i];
-            if (so == null || so.effects == null) continue;
-            foreach (var e in so.effects)
-                if (e is ItemRoomClearHealEffect he) total += he.ResolveAmount(health);
-        }
-
-        if (total <= 0f) return;
-        health.Heal(total);
+        FireTriggerBuffs(ItemBuffTrigger.RoomClear);
     }
-
 
     private void HandleRoomEntered(RoomInstance room)
     {
@@ -415,12 +455,6 @@ public class ItemPouch : MonoBehaviour
         if (_boundStat != PlayerStat()) Refresh();
         if (_boundStat == null || _boundStat.Status == null) return;
         _shieldRoom = room;
-        float amount = 0f;
-        foreach (var item in _slots)
-            if (item != null && item.effects != null)
-                foreach (var effect in item.effects)
-                    if (effect is ItemRoomEntryShieldEffect shield) amount += Mathf.Max(0f, shield.amount);
-        _boundStat.Status.SetShield(this, amount);
         FireTriggerBuffs(ItemBuffTrigger.RoomEnter);   // 방마다 1번(위의 _shieldRoom 확인을 같이 쓴다)
     }
 

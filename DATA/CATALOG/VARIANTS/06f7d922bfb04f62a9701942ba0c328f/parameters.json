@@ -1,7 +1,9 @@
 {
-  "description": "방마다 첫 피격 무효",
+  "description": "45초마다 1번 피해 무효",
   "shopDescription": "",
   "icon": "",
   "tier": "Tier3",
-  "maxStack": "1"
+  "maxStack": "1",
+  "effects/@1e98189b2a17/trigger": "Periodic",
+  "effects/@1e98189b2a17/cooldown": "45"
 }

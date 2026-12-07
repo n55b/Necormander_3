@@ -29,7 +29,9 @@ public sealed partial class RoomWorkshopWindow
     };
     private readonly GroupScreen restaurant=new("식당",RestaurantViews);
     // 요리 버프로 고를 수 있는 효과 종류(RestaurantRun이 적용하는 것).
-    internal static bool FoodBuffType(Type t)=>t==typeof(ItemStatEffect) || t==typeof(ItemRoomEntryShieldEffect);
+    // 보호막은 계기: 보호막(26/12/06, 옛 방 입장 시 보호막). 요리에서는 늘 방 입장 보호막이라 계기·재사용 대기 칸을 숨긴다.
+    internal static bool FoodBuffType(Type t)=>t==typeof(ItemStatEffect) || t==typeof(ItemShieldProcEffect);
+    private static bool FoodHiddenField(string leaf)=>leaf is "trigger" or "cooldown";
     private static bool IsRestaurant(ProjectParameterBindings.Entry e)=>e.source is FoodSO or SpecialIngredientSO or MinionFoodPreferenceSO or RestaurantRulesSO or VillageKitchenSO;
     private static readonly Dictionary<Type,string> RestaurantTitles=new()
     {
@@ -71,7 +73,7 @@ public sealed partial class RoomWorkshopWindow
         Section(detail,ref y,"버프");
         var effects=food.buffEffects ?? new List<ItemEffect>();
         if(effects.Count==0) y=Note(detail,y,food.kind==FoodKind.Fixed ? "버프 없는 요리입니다. 먹어도 지금 버프를 지우지 않습니다." : "버프가 없습니다. 먹어도 지금 버프를 지우지 않습니다.");
-        for(int n=0;n<effects.Count;n++) y=EffectCard(detail,y,d,food,"buffEffects",()=>food.buffEffects,n);
+        for(int n=0;n<effects.Count;n++) y=EffectCard(detail,y,d,food,"buffEffects",()=>food.buffEffects,n,FoodHiddenField,FoodBuffType);
         WorkshopUI.Button(detail,"+ 효과 추가",2,y,100,18,()=>Safe(()=>OpenEffectTypes(d,food,"buffEffects",FoodBuffType)),false,"효과 추가");
         y+=24;
         Section(detail,ref y,"태그");

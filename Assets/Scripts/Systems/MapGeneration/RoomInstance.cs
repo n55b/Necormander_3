@@ -418,7 +418,7 @@ public class RoomInstance : MonoBehaviour
         _roomEvent?.OnRoomCleared(this);
 
         // 방 클리어 회복은 여기서 빼냈다.
-        // 예전엔 무조건 10 회복이었는데, 이제는 ItemRoomClearHealEffect 를 가진 아이템을
+        // 예전엔 무조건 10 회복이었는데, 이제는 계기 효과(계기: 회복 + 방 클리어)를 가진 아이템을
         // 주머니에 넣고 있을 때만 발동한다 — ItemPouch.HandleRoomCleared 참조.
         OnAnyRoomCleared?.Invoke(this);
     }

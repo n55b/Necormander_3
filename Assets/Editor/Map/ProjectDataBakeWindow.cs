@@ -343,13 +343,15 @@ public static class ProjectDataBakeCheck
         fixture.Parameters(marionette, new JObject { ["passives/@" + row + "/damageBonus"] = "0.3", ["handAnimationOverride"] = hand, ["comboMultipliers/z"] = "2" });
         var marionetteItem = ProjectDataBake.Plan().FirstOrDefault(i => i.document == marionetteDoc);
         var changes = marionetteItem?.changes ?? new List<string>();
-        Require(marionetteItem != null && marionetteItem.error == null && changes.Contains("패시브 추가 1개 · " + nameof(EquipmentTriggerBuffPassive)) &&
+        // DATA가 이미 더한 행(12/04 교대 템포)도 같은 '패시브 추가' 줄에 나온다.
+        Require(marionetteItem != null && marionetteItem.error == null && changes.Any(c => c.StartsWith("패시브 추가 ", StringComparison.Ordinal) && c.Contains(nameof(EquipmentTriggerBuffPassive))) &&
             changes.Contains("패시브 삭제 " + gone) && changes.Any(c => c.Contains("(handAnimationOverride): ViperHand → " + hand)) &&
             changes.Any(c => c.Contains("(comboMultipliers/z): 1.5 → 2")),
             "(b) preview shows the passive rows, the hand and the third-hit multiplier: " + (marionetteItem?.error ?? string.Join(" | ", changes)));
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(new[] { marionetteDoc }, requireCleanGit: false));
-        Require(marionette.passives.Count == 2 && marionette.passives[0] is EquipmentStatPassive && marionette.passives[0].id == keep &&
-            marionette.passives[1] is EquipmentTriggerBuffPassive trigger && trigger.id == row && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
+        // DATA가 이미 더한 행(12/04 교대 템포)도 함께 구워지므로 개수·자리는 보지 않고, 남긴 첫 행·지운 행·새 행만 본다.
+        Require(marionette.passives.Count >= 2 && marionette.passives[0] is EquipmentStatPassive && marionette.passives[0].id == keep && marionette.passives.All(x => x.id != gone) &&
+            marionette.passives.OfType<EquipmentTriggerBuffPassive>().FirstOrDefault(x => x.id == row) is EquipmentTriggerBuffPassive trigger && Mathf.Approximately(trigger.damageBonus, 0.3f) &&
             File.ReadAllText(AssetDatabase.GetAssetPath(marionette)).Contains("id: " + row), "(b) the .asset passives are the kept stat row and the new trigger buff (+30%)");
         Require(marionette.handAnimationOverride == viperSC && Mathf.Approximately(marionette.comboMultipliers.z, 2f) && Mathf.Approximately(marionette.comboMultipliers.x, 1f),
             "(b) the .asset hand is the ViperSC override and the third-hit multiplier is 2");
@@ -596,7 +598,14 @@ public static class ProjectDataBakeCheck
         using var fixture = new ProjectDataBakeFixture();
         var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
         var shop = AssetDatabase.LoadAssetAtPath<ShopRegistrySO>("Assets/SOData/Registry/Shop Registry.asset");
-        var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i)).Distinct().ToList();
+        // 지금 DATA에 그 아이템을 원본으로 하는 새 콘텐츠(변형)가 있으면 고르지 않는다. 구조를 굽는 원본은 그 변형과 함께 구워야 해서(R16)
+        // 검사가 엉뚱한 이유로 막힌다(26/12/06: 천갑옷을 원본으로 한 '사슬'이 생긴 뒤 (a) 굽기가 거부됐다).
+        string variantsRoot = Path.Combine(ProjectContentStore.Root, ProjectDataBakeFixture.Variants);
+        var templated = new HashSet<string>(Directory.Exists(variantsRoot)
+            ? Directory.GetDirectories(variantsRoot).Select(dir => Path.Combine(dir, "definition.json")).Where(File.Exists)
+                .Select(file => (string)JObject.Parse(File.ReadAllText(file))["template"]).Where(t => t != null)
+            : Enumerable.Empty<string>());
+        var picks = growth.items.Where(i => i != null && i != growth.startingItem && shop.itemPool.Contains(i) && !templated.Contains(ProjectDataBakeFixture.Guid(i))).Distinct().ToList();
         var a = picks.FirstOrDefault(i => i.effects.Count > 0 && !string.IsNullOrEmpty(i.effects[0].id));
         Require(a != null, "an item with a keyed effect");
         picks.Remove(a);
@@ -610,7 +619,7 @@ public static class ProjectDataBakeCheck
         int effects = a.effects.Count;
         string gone = a.effects[0].id, added = System.Guid.NewGuid().ToString("N").Substring(0, 12);
         string docA = ProjectDataBakeFixture.Document(a);
-        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemRoomEntryShieldEffect), ["order"] = effects });
+        fixture.Write(docA, "LISTS/effects/" + added + ".json", new JObject { ["type"] = nameof(ItemShieldProcEffect), ["order"] = effects });
         fixture.Write(docA, "LISTS/effects/" + gone + ".json", Removed());
         fixture.Write(docA, "MEMBERS/" + shopGuid + "/itemPool.json", new JObject { ["included"] = false });
         fixture.Parameters(a, new JObject { ["effects/@" + added + "/amount"] = "9" });
@@ -643,7 +652,7 @@ public static class ProjectDataBakeCheck
 
         string[] chosen = { docA, Doc(inherit), Doc(joined), Doc(saveOnly), docC };
         Debug.Log("[ProjectDataBakeCheck] " + ProjectDataBake.Execute(chosen, requireCleanGit: false));
-        Require(a.effects.Count == effects && a.effects.Last() is ItemRoomEntryShieldEffect shield && shield.id == added && shield.amount == 9f &&
+        Require(a.effects.Count == effects && a.effects.Last() is ItemShieldProcEffect shield && shield.id == added && shield.amount == 9f &&
             a.effects.All(e => e.id != gone), "(a) effects written to the .asset");
         Require(!shop.itemPool.Contains(a) && growth.items.Contains(a), "(a) shop membership off written to the registry");
         Require(!Directory.Exists(Path.Combine(ProjectContentStore.Root, docA)) ||

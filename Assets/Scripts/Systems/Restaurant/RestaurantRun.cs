@@ -133,7 +133,7 @@ public static class RestaurantRun
         float amount = 0f;
         if (BuffFood != null && BuffFood.buffEffects != null)
             foreach (var e in BuffFood.buffEffects)
-                if (e is ItemRoomEntryShieldEffect sh) amount += Mathf.Max(0f, sh.amount);
+                if (e is ItemShieldProcEffect sh) amount += Mathf.Max(0f, sh.amount);   // 요리 보호막은 늘 방 입장(계기 칸은 쓰지 않는다)
         return amount * Scale();
     }
 

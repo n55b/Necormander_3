@@ -61,7 +61,9 @@ public static class WorkshopRestaurantCheck
         // 3. 효과 추가: 요리 버프로 쓸 수 있는 두 종류만 보인다. 고르지 않고 닫는다(초안 변경 없음).
         Click("효과 추가"); yield return Frames();
         var kinds=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("효과 종류/",StringComparison.Ordinal)).Select(b=>b.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
-        var expected=ItemAuthoring.EffectTypes.Where(t=>RoomWorkshopWindow.FoodBuffType(t.type)).Select(t=>"효과 종류/"+t.name).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
+        // 계기 효과(요리는 보호막)는 메뉴에 '계기 효과' 한 줄로 나온다(26/12/06).
+        var expected=ItemAuthoring.EffectTypes.Where(t=>RoomWorkshopWindow.FoodBuffType(t.type))
+            .Select(t=>"효과 종류/"+(typeof(ItemProcEffect).IsAssignableFrom(t.type) ? RoomWorkshopWindow.TriggerMenuName : t.name)).Distinct().OrderBy(n=>n,StringComparer.Ordinal).ToArray();
         Require(expected.Length==2 && kinds.SequenceEqual(expected),"the food effect menu offers only the applied kinds: "+string.Join(",",kinds));
         WorkshopUI.CloseOverlay(); yield return Frames();
         Require(!Draft(grill).Dirty,"closing the effect menu leaves the food draft clean");

@@ -81,6 +81,8 @@ public sealed partial class RoomWorkshopWindow
         var label=WorkshopUI.Label(parent,text,2,y,DetailW-6,0,8);
         if(name!=null) label.name=name;
         label.textWrappingMode=TextWrappingModes.Normal; label.overflowMode=TextOverflowModes.Overflow; label.alignment=TextAlignmentOptions.TopLeft;
+        // 비트맵 글꼴 크기는 그리기 직전에 정해진다. 재기 전에 적용해야 높이가 실제 줄 수와 맞는다(26/12/06: 효과 카드 설명 아래 빈칸).
+        label.GetComponent<PixelText>()?.PrepareForRender();
         int height=Mathf.CeilToInt(label.GetPreferredValues(text,DetailW-6,0).y);
         label.rectTransform.sizeDelta=new Vector2(DetailW-6,height);
         return y+height+2;
