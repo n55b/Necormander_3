@@ -143,7 +143,7 @@ public sealed partial class RoomWorkshopWindow
                         if(!WorkshopMath.IsFormula(typed)) {helpLabel.text=helpLine;helpLabel.color=WorkshopUI.Paper;return;}
                         bool ok=WorkshopMath.TryEvaluate(typed,out double value);
                         helpLabel.text=ok ? "= "+FormatNumber(value,field.type)+" · Enter 계산 → 한 번 더 Enter 적용" : "식 입력 중";
-                        helpLabel.color=ok ? (Color)WorkshopUI.Mint : new Color32(252,203,103,255);
+                        helpLabel.color=ok ? WorkshopUI.Mint : WorkshopUI.Caution;
                     }
                     dataInput.onValueChanged.AddListener(ShowResult);
                     var numberField=dataInput;

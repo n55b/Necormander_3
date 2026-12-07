@@ -262,11 +262,8 @@ public sealed partial class RoomWorkshopWindow
                 Btn("선택한 배치물 수치", 497, 225, 128, 18, SelectedObject);
                 break;
         }
-        undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
-        redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
+        DrawHistoryRow();
         removeButton = Btn("선택 삭제", 497, 269, 128, 20, Remove);
-        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
-        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
         HintOn(removeButton, "선택 삭제  " + KeysOf("delete") + " · Backspace");
         detail = WorkshopUI.Label(content, "", 497, 292, 130, 32);
 
@@ -283,6 +280,14 @@ public sealed partial class RoomWorkshopWindow
             button.name = "붓 크기";
             HintOn(button, "브러시 크기  " + KeysOf("brush") + "  ·  우클릭 작게");
         }
+    }
+    // 실행 취소·다시 실행 줄(y247). 도구 칸과 카메라 범위 칸(Camera.cs)이 같은 자리·단축키 안내로 쓴다.
+    private void DrawHistoryRow()
+    {
+        undoButton = Btn("실행 취소", 497, 247, 62, 20, () => History(false));
+        redoButton = Btn("다시 실행", 563, 247, 62, 20, () => History(true));
+        HintOn(undoButton, "실행 취소  " + KeysOf("undo"));
+        HintOn(redoButton, "다시 실행  " + KeysOf("redo") + " · Ctrl+Shift+Z");
     }
 
     private void SetTool(Tool choice)

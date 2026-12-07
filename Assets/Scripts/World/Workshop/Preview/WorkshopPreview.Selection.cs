@@ -8,7 +8,7 @@ using UnityEngine.Tilemaps;
 internal sealed partial class WorkshopPreview
 {
     private Transform area;
-    private readonly List<Transform> edges = new();
+    private readonly MarkerPool edges = new("Selection outline");
     private readonly List<string> highlighted = new();
     private static bool Visible(SpriteRenderer sprite) => sprite.enabled && sprite.gameObject.activeInHierarchy && sprite.color.a > 0;
 
@@ -71,7 +71,7 @@ internal sealed partial class WorkshopPreview
 
     public void PositionOutlines()
     {
-        int edge = 0;
+        edges.Begin(this);
         float pixel = 1f / Density;
         foreach (string key in highlighted)
         {
@@ -83,22 +83,10 @@ internal sealed partial class WorkshopPreview
             Line(center + Vector3.right * size.x / 2, pixel, size.y);
             Line(center - Vector3.right * size.x / 2, pixel, size.y);
         }
-        for (int i = edge; i < edges.Count; i++) edges[i].gameObject.SetActive(false);
+        edges.End();
         PositionGuide(pixel);
 
-        void Line(Vector3 center, float width, float height)
-        {
-            if (edge == edges.Count)
-            {
-                var outline=AddMarker(stage.transform, WorkshopUI.Mint, 1);
-                outline.name="Selection outline";
-                edges.Add(outline);
-            }
-            var line = edges[edge++];
-            line.gameObject.SetActive(true);
-            line.position = center;
-            line.localScale = new Vector3(width, height, 1);
-        }
+        void Line(Vector3 center, float width, float height) => edges.Next(center, width, height, WorkshopUI.Mint);
     }
     public void Area(Vector3 from,Vector3 to)
     {

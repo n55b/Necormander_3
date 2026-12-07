@@ -32,9 +32,7 @@ public sealed partial class RoomWorkshopWindow
     private List<(string field,string title,string text)> ClusterWarnings(Entry e)
     {
         var c=(EnemyClusterSO)e.source; var list=new List<(string field,string title,string text)>();
-        string missing=PixelText.MissingGlyphs(MonsterName(e));
-        if(missing.Length>0) list.Add((IsItemVariant(e) ? "title" : "clusterName","글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
+        if(GlyphWarning(MonsterName(e)) is var (glyphTitle,glyphText)) list.Add((IsItemVariant(e) ? "title" : "clusterName",glyphTitle,glyphText));
         var rows=c.enemies ?? new List<EnemyCount>();
         if(rows.Count==0) list.Add(("","적이 없음","구성이 비어 웨이브로 뽑혀도 아무도 나오지 않습니다."));
         for(int n=0;n<rows.Count;n++)

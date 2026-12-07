@@ -151,7 +151,7 @@ public sealed partial class RoomWorkshopWindow
             Btn(FoeName(foe),18+i%3*152,138+i/3*25,148,21,()=>{ trialFoeChoice[Doc.id]=foe!=null ? foe.name : ""; Draw(page); Say("시험 상대 · "+FoeName(foe)); },foe==current).name="시험 상대 "+FoeName(foe);
         }
         if(foes.Count==0)
-            WorkshopUI.Label(content,boss ? "등록된 보스가 없습니다 · Minion Registry의 보스 목록을 확인하세요." : "나올 수 있는 엘리트가 없습니다.",18,140,456,18).color=new Color32(255,140,140,255);
+            WorkshopUI.Label(content,boss ? "등록된 보스가 없습니다 · Minion Registry의 보스 목록을 확인하세요." : "나올 수 있는 엘리트가 없습니다.",18,140,456,18).color=WorkshopUI.Error;
         string note;
         if(boss)
         {
@@ -161,7 +161,7 @@ public sealed partial class RoomWorkshopWindow
         }
         else note="1층은 엘리트 전투가 없어서, 시험은 엘리트 전투가 있는 층 기준으로 합니다.";
         WorkshopUI.Label(content,note,18,236,456,18).color=WorkshopUI.Mint;
-        if(WorkshopTrial.WalkMode) WorkshopUI.Label(content,"걷기 모드가 켜져 있어 지금은 상대가 나오지 않습니다.",18,256,456,18).color=new Color32(252,203,103,255);
+        if(WorkshopTrial.WalkMode) WorkshopUI.Label(content,"걷기 모드가 켜져 있어 지금은 상대가 나오지 않습니다.",18,256,456,18).color=WorkshopUI.Caution;
     }
 }
 #endif

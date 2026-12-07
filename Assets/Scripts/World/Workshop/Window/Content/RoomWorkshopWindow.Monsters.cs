@@ -68,9 +68,7 @@ public sealed partial class RoomWorkshopWindow
         double V(string path)=>MonsterValue(e,path);
         bool variant=IsItemVariant(e);
         if(!variant && string.IsNullOrWhiteSpace(m.minionName)) list.Add(("minionName","이름이 비어 있음","게임의 엘리트·보스 이름 칸이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
-        string missing=PixelText.MissingGlyphs(MonsterName(e));
-        if(missing.Length>0) list.Add((variant ? "title" : "minionName","글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
+        if(GlyphWarning(MonsterName(e)) is var (glyphTitle,glyphText)) list.Add((variant ? "title" : "minionName",glyphTitle,glyphText));
         if(m.minionPrefab==null || !m.minionPrefab.TryGetComponent<BaseEntity>(out _))
             list.Add(("","프리팹 없음 · Unity에서 연결","프리팹이 없거나 루트에 BaseEntity가 없어 소환해도 능력치·AI가 들어가지 않습니다. 프리팹은 Unity 인스펙터에서 연결합니다."));
         if(m.aiPattern==null) list.Add(("aiPattern","AI 패턴 없음","게임 기본 패턴(GameManager의 DataManager)으로 움직입니다."));

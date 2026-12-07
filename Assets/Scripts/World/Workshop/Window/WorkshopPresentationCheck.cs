@@ -16,6 +16,7 @@ using UnityEngine.Localization.Tables;
 using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 화면·연출 화면 검사(이관 계획 P6 명세 9장, P6-2: 1~10·13, P6-3: 14~20, P6-6: 21). WorkshopEquipmentCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(PRESENTATION/CAMERA)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
@@ -460,7 +461,7 @@ public static class WorkshopPresentationCheck
         {
             var rect=(RectTransform)tuningFrame.transform;
             Vector2 logical=PixelViewport.CanvasToGamePoint(rect.GetComponentInParent<Canvas>(),rect.TransformPoint(rect.rect.center));
-            InputSystem.QueueStateEvent(mouse,new MouseState{position=PixelViewport.GameToScreenPoint(logical,PixelViewport.CalculateDisplayRect(Screen.width,Screen.height))});
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=PixelViewport.GameToScreenPoint(logical,PixelViewport.CalculateDisplayRect(UnityEngine.Screen.width,UnityEngine.Screen.height))});
             yield return Frames();
             captured=WorkshopReturn.CapturesPointer;
         }
@@ -564,15 +565,7 @@ public static class WorkshopPresentationCheck
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
     private static string Doc(Object data)=>ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(data))+"/"+Id(data);
-    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
-    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
-    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
-    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop presentation] "+message);

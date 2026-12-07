@@ -184,6 +184,43 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         return go.transform;
     }
 
+    // 줌·이동마다 다시 놓는 선과 칸 표시(크기 안내·격자·카메라 범위·출구·덮개 윤곽·선택 윤곽).
+    // Begin 뒤 Next로 하나씩 놓고 End가 이번에 쓰지 않은 꼬리를 끈다. 색·순서는 Next마다 다시 쓴다
+    // (같은 값을 다시 쓰는 묶음은 보이는 것이 바뀌지 않는다). 편집 효과(effectPool)는 수명이 달라 따로 둔다.
+    private sealed class MarkerPool
+    {
+        private readonly string name;
+        private readonly List<Transform> nodes = new();
+        private WorkshopPreview owner;
+        private int used;
+        public MarkerPool(string name) => this.name = name;
+        public void Begin(WorkshopPreview preview) { owner = preview; used = 0; }
+        public void Next(Vector3 center, float width, float height, Color color, int order = 15000)
+        {
+            if (used == nodes.Count)
+            {
+                var created = owner.AddMarker(owner.stage.transform, color, 1);
+                created.name = name;
+                nodes.Add(created);
+            }
+            var node = nodes[used++];
+            node.gameObject.SetActive(true);
+            node.position = center;
+            node.localScale = new Vector3(Mathf.Abs(width), Mathf.Abs(height), 1);
+            var r = node.GetComponent<SpriteRenderer>();
+            r.color = color; r.sortingOrder = order;
+        }
+        public void End() { for (int i = used; i < nodes.Count; i++) nodes[i].gameObject.SetActive(false); }
+    }
+
+    // 칸 한 개의 월드 모서리(낮은 쪽, 높은 쪽). 타일맵 셀 크기가 음수여도 낮은 쪽이 먼저 온다.
+    private static (Vector3 low, Vector3 high) CellCorners(Tilemap map, Vector3Int cell)
+    {
+        var a = map.CellToWorld(cell);
+        var b = map.CellToWorld(cell + new Vector3Int(1, 1, 0));
+        return (Vector3.Min(a, b), Vector3.Max(a, b));
+    }
+
     private bool disposed;
     public void Dispose()
     {

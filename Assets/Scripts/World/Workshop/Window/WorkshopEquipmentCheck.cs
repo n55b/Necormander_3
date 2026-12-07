@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 장비 화면 검사. WorkshopMinionCheck 다음에 같은 조건으로 부른다: 실제 DATA(BALANCE/EQUIPMENT)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopMinionCheck와 같다).
@@ -209,7 +210,7 @@ public static class WorkshopEquipmentCheck
         var branch=new[]{viperAS,marionette}; var branchBrief=branch.ToDictionary(x=>x,x=>Row(x).brief);
         Click("upgradeOptions/×/1"); yield return Frames();
         Require(viperDraft.values["upgradeOptions"]?.ToString()==Id(sc) && viper.upgradeOptions.Length==1 && viper.upgradeOptions[0]==sc,"× drops AS from the draft and the live options");
-        foreach(var lost in branch) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
+        foreach(var lost in branch) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==WorkshopUI.Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
         Press(Child<Button>("upgradeOptions","추가")); yield return Frames();
         var offered=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="Grid").Select(b=>b.name).ToArray();
         Require(offered.ToHashSet().SetEquals(new[]{viperAS,serendipity,marionette}.Select(x=>"추가/"+x.equipmentName)),"the add picker offers AS, serendipity and marionette: "+string.Join(", ",offered));
@@ -234,12 +235,12 @@ public static class WorkshopEquipmentCheck
         var below=new[]{viper,sc,serendipity,viperAS,marionette}; var belowBrief=below.ToDictionary(x=>x,x=>Row(x).brief);
         Click("upgradeOptions/×/0"); yield return Frames();
         Require(gauntlet.upgradeOptions.Length==0,"× empties the gauntlet options");
-        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
+        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==WorkshopUI.Warn,lost.name+" is unobtainable ("+Row(lost).brief+")");
         Require(Row(gauntlet).brief=="시작" && Row(gauntlet).stripe==WorkshopUI.Mint,"the gauntlet stays the start ("+Row(gauntlet).brief+")");
         capture?.Invoke("11");
         // 다른 장비를 고르면 건틀렛 초안은 live가 아니어서 SO는 저장값으로 돌아간다. 목록은 초안의 선택지(DraftStore.Pending)로 판정해야 한다(X25-3)
         yield return Select(Id(viper));
-        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==Warn,lost.name+" stays unobtainable by the unsaved gauntlet draft ("+Row(lost).brief+")");
+        foreach(var lost in below) Require(Row(lost).brief.StartsWith("⚠",StringComparison.Ordinal) && Row(lost).stripe==WorkshopUI.Warn,lost.name+" stays unobtainable by the unsaved gauntlet draft ("+Row(lost).brief+")");
         yield return Select(gauntletId);
         Click("변경 취소"); yield return Frames();
         foreach(var back in below) Require(Row(back).brief==belowBrief[back] && Row(back).stripe==WorkshopUI.Mint,back.name+" is obtainable again ("+Row(back).brief+")");
@@ -281,7 +282,7 @@ public static class WorkshopEquipmentCheck
         Click("시작 장비"); yield return Frames();
         Require(growth.startingEquipment==viper && (string)GrowthSaved()["startingEquipment"]==Id(viper),"[시작 장비로] saves the viper as the start ("+GrowthSaved().ToString(Newtonsoft.Json.Formatting.None)+")");
         yield return Select(gauntletId);
-        Require(window.CheckEquipmentWarnings.FirstOrDefault()=="얻을 수 없음" && Row(gauntlet).stripe==Warn,"the gauntlet is no longer obtainable: "+string.Join(",",window.CheckEquipmentWarnings));
+        Require(window.CheckEquipmentWarnings.FirstOrDefault()=="얻을 수 없음" && Row(gauntlet).stripe==WorkshopUI.Warn,"the gauntlet is no longer obtainable: "+string.Join(",",window.CheckEquipmentWarnings));
         Require(Named("강화 전").GetComponentsInChildren<TMP_Text>().Any(t=>t.text.StartsWith("얻을 수 없음",StringComparison.Ordinal)),"the obtain row says unobtainable");
         capture?.Invoke("13");
         Click("시작 장비"); yield return Frames();
@@ -322,7 +323,7 @@ public static class WorkshopEquipmentCheck
         Require(!DraftStore.Unsaved.Any() && Live()==copy && copy.passives.Count==1 && copy.passives[0] is EquipmentStatPassive && copy.equipmentName=="QA 빈 장비" && Listed(blank.id),
             "the blank is saved, live with one stat passive, named by its title and in the bound growth list");
         var last=ListRows().Last();
-        Require(last.name=="장비/"+blank.id && RowOf(blank.id).brief.StartsWith("⚠",StringComparison.Ordinal) && RowOf(blank.id).stripe==Warn && FirstWarning()=="얻을 수 없음",
+        Require(last.name=="장비/"+blank.id && RowOf(blank.id).brief.StartsWith("⚠",StringComparison.Ordinal) && RowOf(blank.id).stripe==WorkshopUI.Warn && FirstWarning()=="얻을 수 없음",
             "the new row ends the list unobtainable ("+RowOf(blank.id).brief+" · "+FirstWarning()+")");
         Require(Texts().Any(t=>t.text.Contains("세이브 키 content_"+blank.id)),"the detail shows the save key");
         Click("경고/0"); yield return Frames();
@@ -366,7 +367,7 @@ public static class WorkshopEquipmentCheck
         Require(marionette.upgradeOptions.Contains(copy) && RowOf(blank.id).stripe==WorkshopUI.Mint && RowOf(blank.id).brief!=blankBrief,
             "linking the blank under the marionette makes it obtainable ("+RowOf(blank.id).brief+")");
         yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(!marionette.upgradeOptions.Contains(copy) && !Draft(marionette).Dirty && RowOf(blank.id).stripe==Warn && RowOf(blank.id).brief==blankBrief,
+        Require(!marionette.upgradeOptions.Contains(copy) && !Draft(marionette).Dirty && RowOf(blank.id).stripe==WorkshopUI.Warn && RowOf(blank.id).brief==blankBrief,
             "Ctrl+Z unlinks it and the warning returns");
         Debug.Log("[Workshop equipment] PASS linking a new equipment clears the unobtainable warning");
 
@@ -464,7 +465,6 @@ public static class WorkshopEquipmentCheck
         Require(!DraftStore.Unsaved.Any(),"equipment check leaves nothing unsaved");
         Debug.Log("[Workshop equipment] PASS return to the equipment screen");
     }
-    private static readonly Color Warn=new Color32(255,176,64,255);
     // 목록 행의 요약 칸 글(오른쪽 정렬 라벨)과 막대 색.
     private static (string brief,Color stripe) Row(EquipmentSO data)=>RowOf(Id(data));
     private static (string brief,Color stripe) RowOf(string id)
@@ -474,7 +474,6 @@ public static class WorkshopEquipmentCheck
     }
     // 경고 줄의 첫 경고 제목(없으면 "").
     private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
-    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
 
     private static EquipmentSO Load(string name)
     {
@@ -483,10 +482,8 @@ public static class WorkshopEquipmentCheck
         return data;
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static ScriptableObject Live()=>DraftStore.All.SingleOrDefault(d=>d.live)?.entry.source;
     private static Transform Detail()=>GameObject.Find("Equipment detail").transform.Find("Content");
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     // PlayerEquipmentVisualController.GetBaseController와 같은 판정(카탈로그 굽기와 같다).
     private static RuntimeAnimatorController BaseOf(RuntimeAnimatorController controller)
     {
@@ -505,11 +502,6 @@ public static class WorkshopEquipmentCheck
     // 줄의 라벨(FieldRow가 줄의 첫 자식으로 만든다).
     private static TMP_Text Caption(string row)=>Named(row).Cast<Transform>().Select(c=>c.GetComponent<TMP_Text>()).First(t=>t!=null);
     private static string Text(string name)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.gameObject.activeInHierarchy && t.name==name).text;
-    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
-    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop equipment] "+message);

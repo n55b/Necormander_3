@@ -1010,6 +1010,7 @@
 - **검증**: `-Suite Workshop`(화면·연출, 몬스터 화면), `-Suite CombatPolish`, `-Suite ArtDirection`, `-Suite ProjectContent`.
 
 #### C-087 · 재생하는 코드가 없는 연출 번호와 항상 false인 분기가 남아 있다
+- **처리(Phase 3 wave 3, 2026-12-07)**: 수정됨(C-028 함께). 퇴역 연출 번호 10개(26·28·42·43·46·80·82·83·97·99)를 `DesignerInspectorLabels.RetiredCues`에 모으고 `FeedbackCatalog.asset`의 칸을 지웠다. `FeedbackSetup`의 누락 보충·`RequireCatalog`는 퇴역 번호를 건너뛰고(남은 칸이 있으면 `-Suite World` 실패), `PolishFeedback`의 `guardCue`·`guardBursts`는 지웠다. 제작실 처치음·시전음 고르기 목록에서도 퇴역 번호는 빠진다. 열거형 번호는 유지.
 - **심각도·검증**: low · 확인
 - **함께 보고됨**: C-028(low · 확인, 은퇴한 가드 연출 PerfectGuard* 전용 예산 분기)
 - **위치**: `Assets/Scripts/Effect/PlayerFeedback.cs:82-84`. 관련: `Assets/Scripts/Effect/PolishFeedback.cs:11`, `:42`, `:49-51`, `:57`, `:70`, `Assets/Scripts/Core/DesignerInspectorLabels.cs:52-56`(RetiredCues)

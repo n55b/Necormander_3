@@ -214,7 +214,7 @@ public sealed partial class RoomWorkshopWindow
             if (favorite)
             {
                 var star = WorkshopUI.Label(slot.transform, "★", 22, 0, 12, 12);
-                star.color = new Color32(252, 203, 103, 255); star.raycastTarget = false;
+                star.color = WorkshopUI.Caution; star.raycastTarget = false;
             }
         }
         // Pins the material in use; lit while it is pinned. Without one (select, exit...) it opens the list to star from.

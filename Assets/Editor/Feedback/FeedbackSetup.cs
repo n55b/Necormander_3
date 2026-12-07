@@ -22,8 +22,8 @@ public static class FeedbackSetup
         // 카탈로그는 기획 수치의 원본이라 새로 만들지 않는다(옛 생성 경로와 그 후보 문서 파싱은 퇴역, X06-1).
         var catalog=AssetDatabase.LoadAssetAtPath<FeedbackCatalog>(CatalogPath);
         if(catalog==null) throw new Exception("[FeedbackSetup] 카탈로그 없음: "+CatalogPath);
-        // FeedbackCue 에 새로 추가된 번호는 기본값 설정을 붙인다(기존 기획 수치는 그대로).
-        var missing=Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>().Where(c=>catalog.Find(c)==null).ToArray();
+        // FeedbackCue 에 새로 추가된 번호는 기본값 설정을 붙인다(기존 기획 수치는 그대로). 퇴역 번호는 칸을 만들지 않는다.
+        var missing=LiveCues().Where(c=>catalog.Find(c)==null).ToArray();
         if(missing.Length>0)
         {
             catalog.effects=(catalog.effects??Array.Empty<FeedbackRecipe>()).Concat(missing.Select(c=>Default(c,burst))).ToArray();
@@ -95,18 +95,14 @@ public static class FeedbackSetup
             case FeedbackCue.DashEnd: r.shape=FeedbackShape.Ring; r.count=1; r.radius=.6f; break;
             case FeedbackCue.DashReady: r.shape=FeedbackShape.Cross; r.count=2; r.radius=.2f; r.color=new Color(.5f,1,1); break;
             case FeedbackCue.DashTrail: r.shape=FeedbackShape.Slash; r.count=1; r.radius=.22f; r.color=new Color(.4f,.85f,1,.5f); r.interval=.025f; break;
-            case FeedbackCue.MinionCommand: case FeedbackCue.MinionReturn: case FeedbackCue.SoulReturn:
+            case FeedbackCue.MinionCommand: case FeedbackCue.SoulReturn:
                 r.shape=FeedbackShape.Link; r.count=1; r.radius=.45f; r.duration=.35f; break;
             case FeedbackCue.MinionAppear: r.shape=FeedbackShape.Inward; r.count=9; r.duration=.35f; r.radius=.7f; break;
-            case FeedbackCue.MinionReady: r.shape=FeedbackShape.Arc; r.count=1; r.radius=.3f; break;
             case FeedbackCue.MarionetteHit: r.shape=FeedbackShape.Slash; r.count=2; r.radius=.6f; r.color=new Color(.8f,.45f,1); r.interval=.015f; break;
             case FeedbackCue.MinionFamily: r.shape=FeedbackShape.Arc; r.count=2; r.minimumTier=2; break;
             case FeedbackCue.Evolve: r.shape=FeedbackShape.Inward; r.count=12; r.radius=1.3f; r.duration=.8f; r.scaleWithTier=false; break;
             case FeedbackCue.Heal: r.shape=FeedbackShape.Cross; r.count=2; r.color=new Color(.5f,1,.55f); r.drift=Vector2.up; r.duration=.65f; break;
             case FeedbackCue.LowHealth: r.prefab=null; r.color=new Color(.65f,.05f,.12f,.09f); break;
-            case FeedbackCue.ProjectileTrail: case FeedbackCue.ReflectedTrail: case FeedbackCue.HomingTrail:
-                r.shape=FeedbackShape.Slash; r.count=1; r.width=.02f; r.radius=.15f;
-                if(cue!=FeedbackCue.ProjectileTrail) r.color=new Color(.45f,.85f,1,.75f); break;
             case FeedbackCue.GroundHit: r.shape=FeedbackShape.Dots; r.duration=.35f; r.color=new Color(.5f,.4f,.35f,.7f); break;
             case FeedbackCue.PierceHit: r.shape=FeedbackShape.Slash; r.count=2; break;
             case FeedbackCue.ProjectileExpire: r.shape=FeedbackShape.Inward; r.duration=.2f; break;
@@ -152,7 +148,6 @@ public static class FeedbackSetup
             case FeedbackCue.HurtDirection: r.prefab=null; r.color=new Color(.65f,.05f,.12f,.25f); r.duration=.25f; break;
             case FeedbackCue.ImpactSound:
                 r.prefab=null; r.audio=HitSound(.34f,0f,.03f,1,2,3,4); break;
-            case FeedbackCue.SoundVariation: r.prefab=null; break;
         }
         return r;
     }
@@ -291,10 +286,12 @@ public static class FeedbackSetup
         }
     }
     // 효과 수는 FeedbackCue 에서 센다. 번호를 추가할 때마다 숫자를 고치지 않아도 된다.
+    // 퇴역 번호(DesignerInspectorLabels.RetiredCues)는 칸이 없어야 한다: 남은 칸은 제작실 연출·사운드 목록과 F7에 고쳐도 효과 없는 줄로 보인다.
+    private static System.Collections.Generic.IEnumerable<FeedbackCue> LiveCues() =>
+        Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>().Where(c => !DesignerInspectorLabels.RetiredCues.Contains(c));
     private static void RequireCatalog(FeedbackCatalog c)
     {
-        var expected = Enum.GetValues(typeof(FeedbackCue)).Cast<FeedbackCue>();
-        Require(c != null && c.effects != null && c.effects.Select(r => r.cue).OrderBy(cue => cue).SequenceEqual(expected), "모든 연출 번호의 단일 등록");
+        Require(c != null && c.effects != null && c.effects.Select(r => r.cue).OrderBy(cue => cue).SequenceEqual(LiveCues()), "퇴역 번호를 뺀 모든 연출 번호의 단일 등록");
         foreach(var r in c.effects) Require(!string.IsNullOrEmpty(r.title)&&r.duration>0,"효과 이름/수명 "+r.cue);
     }
     private static void Require(bool value,string label) { if(!value) throw new Exception("[FeedbackSetup] 실패: "+label); }

@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 몬스터 화면 검사. WorkshopItemCheck 다음에 같은 조건으로 부른다: 원본 적 문서를 실제 DATA에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
@@ -651,7 +652,6 @@ public static class WorkshopMonsterCheck
     }
     private static Transform Detail()=>GameObject.Find("Monster detail").transform.Find("Content");
     private static string Id(EnemyMinionDataSO data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(EnemyMinionDataSO data)=>WorkshopStatusCheck.Draft(data);
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="몬스터 목록").ToArray();
     // 표 보기의 이름 칸 버튼("표/<GUID>"), 위에서 아래 순.
@@ -662,7 +662,6 @@ public static class WorkshopMonsterCheck
     // 표 보기 칸 글("표/<GUID>/<열>")과 그 행의 ⚠ 수(빈 칸은 0).
     private static string Cell(string id,string column)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.name=="표/"+id+"/"+column).text;
     private static int TableWarnings(string id)=>Cell(id,"⚠") is {Length:>0} n ? int.Parse(n,CultureInfo.InvariantCulture) : 0;
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름(적 "몬스터/", 패턴 "패턴/").
     private static IEnumerator Select(string id,string prefix="몬스터/")
@@ -670,10 +669,6 @@ public static class WorkshopMonsterCheck
         yield return WorkshopStatusCheck.Page("몬스터 이전 쪽","몬스터 다음 쪽",()=>Rows().Any(r=>r.name==prefix+id));
         Click(prefix+id); yield return Frames();
     }
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
-    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop monsters] "+message);

@@ -22,7 +22,9 @@ public static class PlaytestRegressionCheck
     private const string Deadline = Key + ".Deadline";
     public static void Run()
     {
-        if (!Application.isBatchMode) throw new InvalidOperationException("새 batchmode 에디터에서만 실행하세요.");
+        // 빈 씬을 열고 Play에 들어가 열린 씬·세이브를 바꾸므로 다른 배치 검사처럼 격리 복사본(제품 회사명)에서만 돈다.
+        if (!Application.isBatchMode || PlayerSettings.companyName != "NecromanderVerification")
+            throw new InvalidOperationException("격리된 검증 복사본의 batchmode 에디터에서만 실행하세요.");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SessionState.SetBool(Key, true);
         SessionState.SetFloat(Deadline, (float)EditorApplication.timeSinceStartup + 180);

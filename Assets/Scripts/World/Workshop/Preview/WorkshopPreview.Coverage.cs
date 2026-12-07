@@ -12,7 +12,7 @@ internal sealed partial class WorkshopPreview
     internal static readonly Color32 CoverageCellColor = new(145, 244, 139, 192);    // Physics2D collider gizmo
     private const int CoverageCellOrder = 14950, CoverageOutlineOrder = 14955;
 
-    private readonly List<Transform> coverageEdges = new();
+    private readonly MarkerPool coverageEdges = new("Layer coverage edge");
     private readonly List<(Vector3 from, Vector3 to, Vector3 inward)> coverageSegments = new();
     private readonly HashSet<Vector3Int> coverageCells = new();
     private Tilemap coverageMap;
@@ -151,27 +151,18 @@ internal sealed partial class WorkshopPreview
     private void PlaceCoverageEdges()
     {
         coverageDensity = Density;
-        int used = 0;
+        coverageEdges.Begin(this);
         if (!coverageHidden && coverageLayer >= 0)
         {
             float pixel = 1f / Density;
             foreach (var (from, to, inward) in coverageSegments)
             {
-                if (used == coverageEdges.Count)
-                {
-                    var line = AddMarker(stage.transform, CoverageOutlineColor, 1);
-                    line.name = "Layer coverage edge";
-                    line.GetComponent<SpriteRenderer>().sortingOrder = CoverageOutlineOrder;
-                    coverageEdges.Add(line);
-                }
-                var node = coverageEdges[used++];
-                node.gameObject.SetActive(true);
                 var size = to - from;
-                node.position = (from + to) * .5f + inward * (pixel * .5f);
-                node.localScale = new Vector3(Mathf.Max(Mathf.Abs(size.x), pixel), Mathf.Max(Mathf.Abs(size.y), pixel), 1);
+                coverageEdges.Next((from + to) * .5f + inward * (pixel * .5f), Mathf.Max(Mathf.Abs(size.x), pixel),
+                    Mathf.Max(Mathf.Abs(size.y), pixel), CoverageOutlineColor, CoverageOutlineOrder);
             }
         }
-        for (int i = used; i < coverageEdges.Count; i++) coverageEdges[i].gameObject.SetActive(false);
+        coverageEdges.End();
     }
 
     private void EnsureCoverageMap(Tilemap source)

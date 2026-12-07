@@ -9,7 +9,7 @@ public static class PolishFeedback
     private static FeedbackCatalog catalog;
     private static bool loaded;
     private static int accentFrame = -1;
-    private static int frame, bursts, sounds, guardBursts;
+    private static int frame, bursts, sounds;
     // 연출을 꺼도 전투/보상 추첨의 Unity Random 상태가 바뀌지 않는다.
     private static readonly System.Random visualRandom = new System.Random();
     internal static float VisualRange(float min, float max) => min+(max-min)*(float)visualRandom.NextDouble();
@@ -48,7 +48,7 @@ public static class PolishFeedback
         if (playSound && r != null && tier >= r.minimumTier) PlaySound(cue, position);
         if(c.intensity<=0 || r==null || !r.enabled || r.intensity<=0) return null;
         if(tier<r.minimumTier) return null;
-        if(frame!=Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; guardBursts=0; }
+        if(frame!=Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; }
         int id=(int)cue;
         // Reserve one marker for a decisive dodge or killing blow when the regular pool is saturated.
         // 보상 묶음은 한 프레임에 여러 개가 떨어진다. 착지·등급 빛이 아이템마다 나야 DropLanded가 불려 등급 연출이 빠지지 않는다.
@@ -56,16 +56,12 @@ public static class PolishFeedback
             cue == FeedbackCue.DropLand || cue == FeedbackCue.RarityGlow ||
             (cue == FeedbackCue.ProjectileGraze && accentFrame != Time.frameCount);
         if(!accent && Time.time<next[id]) return null;
-        // 성공을 알려주는 두 표시는 전투 이펙트가 몰린 프레임에도 누락하지 않는다.
-        bool guardCue=cue==FeedbackCue.PerfectGuardFlash || cue==FeedbackCue.PerfectGuardRing;
-        if(guardCue && guardBursts>=2) return null;
-        if(!accent && !guardCue && (bursts>=c.burstsPerFrame || FeedbackBurst.ActiveCount>=c.simultaneousBursts)) return null;
+        if(!accent && (bursts>=c.burstsPerFrame || FeedbackBurst.ActiveCount>=c.simultaneousBursts)) return null;
         next[id]=Time.time+r.interval;
         if(cue==FeedbackCue.Distortion) FeedbackDistortionFeature.Add(position);
         if(r.prefab==null) return null;
         if(accent) accentFrame = Time.frameCount;
         bursts++;
-        if(guardCue) guardBursts++;
         float angle=direction.sqrMagnitude>.001f?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
         var burst=FeedbackBurst.Spawn(r.prefab,position,Quaternion.Euler(0,0,angle));
         burst.Begin(r,position+(Vector3)direction,target,tier,sprite,tint);
@@ -82,7 +78,7 @@ public static class PolishFeedback
         var r = c != null ? c.Find(cue) : null;
         if (c == null || !c.enabled || r == null || !r.enabled || SoundManager.Instance == null) return false;
         if (r.audio == null || !r.audio.HasClip) return false;
-        if (frame != Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; guardBursts=0; }
+        if (frame != Time.frameCount) { frame=Time.frameCount; bursts=0; sounds=0; }
         if (sounds >= c.soundsPerFrame && r.audio.priority > 64) return false;
         if (!r.audio.Play(position, c, r.title)) return false;
         sounds++;

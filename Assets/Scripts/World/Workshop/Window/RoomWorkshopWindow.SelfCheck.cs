@@ -1839,8 +1839,33 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (step.page == "Content") Run("헤더 · 화면 고르기", HeaderTabs);
             // 번역은 표(언어)를 고른 뒤에 검색칸이 있다. 검색어가 있는 동안은 목록이 비어 번역 본문의 글자는 보지 않는다.
             if (step.search != null) yield return SearchCheck(step.name, step.search, step.page == "Translations" ? "UI Text Table · ko" : null);
-            if (step.page == "Translations") yield return KeywordTableCheck();
+            if (step.page == "Translations") { yield return KeywordTableCheck(); yield return TranslationGlyphCheck(); }
         }
+    }
+
+    // D1-047: 번역·대사 본문은 제작판에서 아틀라스를 다시 굽지 못해 없는 글자가 게임에 빈칸으로 나온다. 미리보기(WorkshopUI.TextPreview)가
+    // 경고 줄 "글꼴 경고"를 띄워야 한다. 새 번역 본문에 정적 아틀라스에 없는 '뷁'(U+BDC1)을 넣고 본다. 저장하지 않으므로 DATA에 쓰지 않는다.
+    private IEnumerator TranslationGlyphCheck()
+    {
+        const char Absent = (char)0xBDC1;
+        Window?.CheckTranslationPicker();
+        yield return null;
+        Window?.CheckButton("UI Text Table · ko")?.onClick.Invoke();
+        yield return null;
+        Window?.CheckButton("새 번역")?.onClick.Invoke();
+        yield return null;
+        var body = Window != null ? Window.CheckInput("새 번역 본문") : null;
+        if (body != null) body.text = "QA" + Absent;
+        yield return null;
+        Run("번역 · 글꼴 경고", () =>
+        {
+            if (body == null) return "[새 번역 본문] 입력칸을 찾지 못했습니다.";
+            string warning = Window.CheckText("글꼴 경고");
+            return warning == null ? "미리보기에 '글꼴 경고' 줄이 없습니다."
+                : warning.IndexOf(Absent) < 0 ? "'글꼴 경고'에 U+BDC1이 없습니다: " + warning : null;
+        });
+        Window?.CheckTranslationPicker();
+        yield return null;
     }
 
     // 키워드 사전(KeywordDictionary의 LocalizedString)도 DATA 번역이 런타임에 덮으므로 번역 화면이 그 표를 열 수 있어야 한다(X25-11).
@@ -2195,7 +2220,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         WorkshopUI.Frame(t, "Report", 40, 18, 560, 324);
         bool all = passed == results.Count;
         var head = WorkshopUI.Label(t, $"자동 점검 결과 · 통과 {passed} / 전체 {results.Count}", 54, 24, 420, 22, 14);
-        head.color = all ? WorkshopUI.Mint : new Color32(255, 140, 140, 255);
+        head.color = all ? WorkshopUI.Mint : WorkshopUI.Error;
         // One line per area in two columns, then every failure with its reason, so the window alone tells the whole story.
         var groups = results.GroupBy(r => r.name.Split(new[] { " · " }, StringSplitOptions.None)[0]).ToList();
         int rows = (groups.Count + 1) / 2;
@@ -2204,18 +2229,18 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             int ok = groups[n].Count(r => r.ok), total = groups[n].Count();
             var line = WorkshopUI.Label(t, (ok == total ? "통과  " : "실패  ") + groups[n].Key + "  " + ok + " / " + total,
                 n < rows ? 60 : 320, 52 + n % rows * 17, 256, 15, 11);
-            if (ok != total) line.color = new Color32(255, 140, 140, 255);
+            if (ok != total) line.color = WorkshopUI.Error;
         }
         int y = 52 + rows * 17;
         var failed = results.Where(r => !r.ok).ToList();
         y += 6;
         WorkshopUI.Label(t, failed.Count == 0 ? "모든 항목을 통과했습니다." : "실패한 항목", 60, y, 520, 14, 10).color =
-            failed.Count == 0 ? WorkshopUI.Mint : new Color32(255, 140, 140, 255);
+            failed.Count == 0 ? WorkshopUI.Mint : WorkshopUI.Error;
         y += 16;
         foreach (var r in failed)
         {
             if (y > 296) { WorkshopUI.Label(t, "… 실패 " + (failed.Count - failed.IndexOf(r)) + "개 더", 60, y, 520, 13, 9); break; }
-            WorkshopUI.Label(t, r.name + " — " + r.detail, 60, y, 528, 13, 9).color = new Color32(255, 140, 140, 255);
+            WorkshopUI.Label(t, r.name + " — " + r.detail, 60, y, 528, 13, 9).color = WorkshopUI.Error;
             y += 13;
         }
         WorkshopUI.Button(t, "닫기", 500, 316, 86, 20, () => Destroy(gameObject));

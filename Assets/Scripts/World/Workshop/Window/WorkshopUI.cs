@@ -14,6 +14,8 @@ internal static class WorkshopUI
 {
     public static readonly Color Ink=new Color32(30,29,40,255), Panel=new Color32(47,45,59,255),
         ButtonColor=new Color32(73,64,82,255), Mint=new Color32(145,226,194,255), Paper=new Color32(245,236,221,255);
+    // 경고 세 단계: Error = 실패·막힘, Caution = 확인이 필요한 안내, Warn = 확인 필요·글꼴 경고 줄.
+    public static readonly Color Error=new Color32(255,140,140,255), Caution=new Color32(252,203,103,255), Warn=new Color32(255,176,64,255);
     public static Canvas Canvas(string name,int order)
     {
         var go=new GameObject(name,typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
@@ -587,7 +589,27 @@ internal static class WorkshopUI
         Button(panel.transform,"물결",508,2,94,row,()=>Wrap("<wave>","</wave>"));
         Button(panel.transform,"민트색",410,2+row,94,row,()=>Wrap("<color=#AFDFC9>","</color>"));
         Button(panel.transform,"다시 재생",508,2+row,94,row,Replay);
+        // 대사·번역 본문도 정적 아틀라스로 그려지고 제작판은 아틀라스를 다시 굽지 못한다(D1-047). 미리보기 맨 아래 줄에 알린다.
+        var glyphs=GlyphLine(panel.transform,8,height-12,392,()=>field.text);
+        field.onValueChanged.AddListener(_=>glyphs());
         Replay();
+    }
+
+    // 글꼴 경고 줄(Micro 8, 이름 "글꼴 경고"): text에 정적 비트맵 아틀라스에 없는 글자가 있을 때만 보인다. 반환값은 refresher다(만들 때 한 번 부른다).
+    // 검사(WorkshopItemCheck·WorkshopMonsterCheck·번역 · 글꼴 경고)가 이 이름으로 찾는다.
+    internal static Action GlyphLine(Transform parent,int x,int y,int w,Func<string> text)
+    {
+        var glyphs=Label(parent,"",x,y,w,12,8);
+        glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
+        if(WorkshopTrial.Library!=null) glyphs.GetComponent<PixelText>().UseFaceResolver(WorkshopTrial.Library.FontForInput);   // 없는 글자를 보여 준다
+        void Refresh()
+        {
+            string missing=PixelText.MissingGlyphs(text());
+            glyphs.gameObject.SetActive(missing.Length>0);
+            glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
+        }
+        Refresh();
+        return Refresh;
     }
 
     internal static void TitleButton()

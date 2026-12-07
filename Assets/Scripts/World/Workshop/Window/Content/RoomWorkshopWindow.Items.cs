@@ -52,12 +52,7 @@ public sealed partial class RoomWorkshopWindow
         var item=(ItemSO)e.source;
         int? maxStack=DraftStore.Pending(e.Document,"maxStack") is string stack ? Math.Max(1,(int)Number(stack)) : null;
         var list=ItemAuthoring.Warnings(item,ItemGrowth,ItemShop,ItemReward(e),maxStack,ItemInShop(e));
-        void Glyphs(string field,string text)
-        {
-            string missing=PixelText.MissingGlyphs(text);
-            if(missing.Length>0) list.Add(new ItemAuthoring.Warning(field,"글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-                "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
-        }
+        void Glyphs(string field,string text){ if(GlyphWarning(text) is var (title,body)) list.Add(new ItemAuthoring.Warning(field,title,body)); }
         Glyphs(IsItemVariant(e) ? "title" : "itemName",item.DisplayName);
         Glyphs("description",item.description); Glyphs("shopDescription",item.shopDescription);
         foreach(var effect in item.effects ?? new List<ItemEffect>()) if(effect!=null) Glyphs(ItemAuthoring.EffectPath(effect)+"/displayText",effect.displayText);

@@ -27,7 +27,7 @@ internal sealed partial class WorkshopPreview
     {
         if(startMarker!=null) startMarker.gameObject.SetActive(local.HasValue);
         if(!local.HasValue) return;
-        if(startMarker==null) startMarker=AddMarker(art,new Color32(252,203,103,255),.55f);
+        if(startMarker==null) startMarker=AddMarker(art,WorkshopUI.Caution,.55f);
         startMarker.position=World(local.Value);
     }
 

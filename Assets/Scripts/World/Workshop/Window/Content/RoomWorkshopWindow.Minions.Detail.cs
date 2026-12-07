@@ -195,14 +195,12 @@ public sealed partial class RoomWorkshopWindow
 
     // 확인 필요. 제목은 Micro 8로 경고 줄 버튼(122px)에 들어간다. field는 누르면 그 탭(MinionTabOf)으로 가서 스크롤할 줄이다.
     // 얻을 수 없음(진화형인데 진화 전이 없음)은 경고가 아니라 목록 요약 '꺼짐'과 경고 줄의 쉬는 문구다.
-    private List<(string field,string title,string text)> MinionWarnings(Entry e)
+    internal List<(string field,string title,string text)> MinionWarnings(Entry e)
     {
         var m=Main(e); var list=new List<(string field,string title,string text)>();
         bool variant=IsItemVariant(e);
         if(!variant && string.IsNullOrWhiteSpace(m.minionName)) list.Add(("minionName","이름이 비어 있음","선택·카드 화면의 이름이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
-        string missing=PixelText.MissingGlyphs(MonsterName(e));
-        if(missing.Length>0) list.Add((variant ? "title" : "minionName","글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
+        if(GlyphWarning(MonsterName(e)) is var (glyphTitle,glyphText)) list.Add((variant ? "title" : "minionName",glyphTitle,glyphText));
         if(!string.IsNullOrEmpty(m.rewardItemData?.itemName) && m.rewardItemData.itemName!=m.minionName)
             list.Add(("minionName","카드 이름이 이름과 다름 · Unity","보상·마을 카드는 rewardItemData.itemName("+m.rewardItemData.itemName+")을 보입니다. Unity 인스펙터에서 비우면 이 이름을 따릅니다."));
         if(m.minionIcon==null) list.Add(("minionIcon","아이콘 없음","목록·슬롯·카드의 그림이 비어 보입니다."));

@@ -11,6 +11,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
@@ -381,10 +382,8 @@ public static class WorkshopItemCheck
     private static Transform Detail()=>GameObject.Find("Item detail").transform.Find("Content");
     private static bool On(DraftStore.Draft d,string path)=>bool.TryParse(d.Value(d.byPath[path]),out bool on) && on;
     private static string Id(ItemSO item)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(item));
-    private static DraftStore.Draft Draft(ItemSO item)=>WorkshopStatusCheck.Draft(item);
     private static Button[] Rows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
         .Where(b=>b.gameObject.activeInHierarchy && b.transform.parent.name=="아이템 목록").ToArray();
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
     private static bool Close(Color a,Color b)=>Mathf.Abs(a.r-b.r)<.01f && Mathf.Abs(a.g-b.g)<.01f && Mathf.Abs(a.b-b.b)<.01f;
     // 첫 쪽부터 그 행이 보일 때까지 쪽을 넘긴 뒤 누른다(앞에서 연 아이템이 뒤 쪽이면 목록이 그 쪽에 머문다).
     private static IEnumerator Select(string id)
@@ -392,7 +391,6 @@ public static class WorkshopItemCheck
         yield return WorkshopStatusCheck.Page("아이템 이전 쪽","아이템 다음 쪽",()=>Rows().Any(r=>r.name=="아이템/"+id));
         Click("아이템/"+id); yield return Frames();
     }
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
     private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
     internal static IEnumerator Press(params Key[] keys)=>Send<Keyboard,KeyboardState>(new KeyboardState(keys),new KeyboardState());
     private static IEnumerator MouseBack()=>Send<Mouse,MouseState>(new MouseState().WithButton(MouseButton.Back),new MouseState());
@@ -411,8 +409,6 @@ public static class WorkshopItemCheck
         }
         finally { InputSystem.RemoveDevice(device); InputSystem.settings=previous; Object.Destroy(settings); }
     }
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop items] "+message);

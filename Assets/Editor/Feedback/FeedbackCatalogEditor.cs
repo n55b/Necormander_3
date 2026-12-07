@@ -66,7 +66,6 @@ public sealed class FeedbackCatalogEditor : Editor
         {
             var entry=effects.GetArrayElementAtIndex(i);
             int cue=entry.FindPropertyRelative("cue").intValue;
-            if(DesignerInspectorLabels.RetiredCues.Contains((FeedbackCue)cue)) continue;
             string label=$"{cue:00} · {entry.FindPropertyRelative("title").stringValue}";
             if(!string.IsNullOrWhiteSpace(search)&&!label.Contains(search)) continue;
             EditorGUILayout.BeginHorizontal();

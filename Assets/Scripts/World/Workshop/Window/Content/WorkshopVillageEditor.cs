@@ -93,10 +93,11 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
                 Selected.WorkshopActor.gameObject.SetActive(!Selected.WorkshopActor.gameObject.activeSelf);
                 Draw();
             });
-            var field = WorkshopUI.Box(panel,"NPC 인사말",8,132,213,54,WorkshopUI.ButtonColor);
+            // 상자를 10px 줄여 그 아래 y176에 글꼴 경고 줄을 둔다(배포판은 인사말을 정적 비트맵 글꼴로 그린다, D1-047). [대사 미리보기]는 y190.
+            var field = WorkshopUI.Box(panel,"NPC 인사말",8,132,213,44,WorkshopUI.ButtonColor);
             greeting=field.gameObject.AddComponent<TMP_InputField>();
             greeting.textViewport=field.rectTransform;
-            var body=WorkshopUI.Label(field.transform,"",4,1,204,51,10);
+            var body=WorkshopUI.Label(field.transform,"",4,1,204,41,10);
             body.GetComponent<PixelText>().UseFaceResolver(WorkshopTrial.Library.FontForInput);
             body.alignment=TextAlignmentOptions.TopLeft;
             body.textWrappingMode=TextWrappingModes.Normal;
@@ -105,6 +106,8 @@ internal sealed class WorkshopVillageEditor : MonoBehaviour
             greeting.SetTextWithoutNotify(Selected.WorkshopGreeting ?? "");
             WorkshopUI.StyleInput(greeting);
             greeting.onValueChanged.AddListener(value=>Selected.WorkshopGreeting=value);
+            var glyphs=WorkshopUI.GlyphLine(panel,8,176,213,()=>greeting.text);
+            greeting.onValueChanged.AddListener(_=>glyphs());
             WorkshopUI.Button(panel,"대사 미리보기",8,190,213,19,()=>{
                 if (string.IsNullOrWhiteSpace(Selected.WorkshopGreeting)) { status.text="인사말을 입력하세요."; return; }
                 if (DialogueUI.Instance==null) { status.text="대화창이 준비되지 않았습니다."; return; }

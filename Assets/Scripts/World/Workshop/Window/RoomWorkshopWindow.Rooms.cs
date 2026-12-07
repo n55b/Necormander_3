@@ -138,7 +138,7 @@ public sealed partial class RoomWorkshopWindow
             title.alignment = TextAlignmentOptions.MidlineLeft;
             PixelText.Configure(title, 12);
             var meta = WorkshopUI.Label(open.transform, row.meta, 33, 16, 218, 13);
-            meta.color = row.broken ? new Color32(255, 140, 140, 255) : row.draft ? new Color32(252, 203, 103, 255) : WorkshopUI.Mint;
+            meta.color = row.broken ? WorkshopUI.Error : row.draft ? WorkshopUI.Caution : WorkshopUI.Mint;
             RoomThumbnail(row.template, 254, y + 2, 26);
             Btn("복제", 511, y + 4, 38, 22, row.duplicate).name = "복제 " + row.title;
             Btn("삭제", 553, y + 4, 36, 22, () => { pendingDelete = row; Draw(page); }).name = "삭제 " + row.title;
@@ -183,7 +183,7 @@ public sealed partial class RoomWorkshopWindow
         if (!deletable)
         {
             var why = WorkshopUI.Label(content, "삭제 불가 · " + row.blocked, 166, 176, 310, 36);
-            why.textWrappingMode = TextWrappingModes.Normal; why.color = new Color32(255, 140, 140, 255);
+            why.textWrappingMode = TextWrappingModes.Normal; why.color = WorkshopUI.Error;
         }
         else if (!row.draft)
             WorkshopUI.Label(content, "프리팹은 휴지통으로 이동해 복구할 수 있습니다.", 166, 176, 310, 16);
@@ -198,7 +198,7 @@ public sealed partial class RoomWorkshopWindow
         // A saved room with unsaved work: dropping only the work is offered first; the prefab stays as saved.
         if (row.discard != null)
         {
-            WorkshopUI.Label(content, "수정 중인 임시 작업이 있습니다 · 버리면 저장된 상태로", 166, 216, 310, 16).color = new Color32(252, 203, 103, 255);
+            WorkshopUI.Label(content, "수정 중인 임시 작업이 있습니다 · 버리면 저장된 상태로", 166, 216, 310, 16).color = WorkshopUI.Caution;
             Btn("임시 작업만 버리기", 166, 240, 118, 24, () =>
             {
                 pendingDelete = null;
@@ -322,7 +322,7 @@ public sealed partial class RoomWorkshopWindow
         var state = WorkshopUI.Label(content, "", 116, 190, 410, 16);
         string warning = RoomWarnings();
         var note = WorkshopUI.Label(content, warning != null ? "확인 · " + warning : "RoomPrefabData 등록은 직접 해 주세요.", 116, 208, 410, 16);
-        if (warning != null) note.color = new Color32(252, 203, 103, 255);
+        if (warning != null) note.color = WorkshopUI.Caution;
         Button confirm = null;
         void Refresh(string typed)
         {
@@ -336,7 +336,7 @@ public sealed partial class RoomWorkshopWindow
             bool overwrite = target == source && IsSavedPrefab;
             if (problem == null && !WorkshopPrefabs.EventFits(template, saveTag)) problem = "이 방의 이벤트와 맞지 않는 태그입니다.";
             state.text = problem ?? (overwrite ? "기존 프리팹을 덮어씁니다." : exists ? "같은 이름의 방이 이미 있습니다. 다른 이름을 쓰세요." : "새 프리팹으로 저장합니다.");
-            state.color = problem != null || exists && !overwrite ? new Color32(255, 140, 140, 255) : WorkshopUI.Mint;
+            state.color = problem != null || exists && !overwrite ? WorkshopUI.Error : WorkshopUI.Mint;
             if (confirm != null)
             {
                 confirm.interactable = problem == null && (!exists || overwrite);
@@ -377,7 +377,7 @@ public sealed partial class RoomWorkshopWindow
             // Second step of 저장 안 하고 나가기: the work cannot be brought back, so say what goes.
             WorkshopUI.Label(content, "저장하지 않고 나갈까요?", 166, 94, 300, 24, 15);
             WorkshopUI.Label(content, IsSavedPrefab ? "임시 작업을 버리고 마지막 저장 상태로 돌아갑니다." : "한 번도 저장하지 않은 방이라 통째로 사라집니다.", 166, 124, 310, 18);
-            WorkshopUI.Label(content, "버린 작업은 되돌릴 수 없습니다.", 166, 144, 310, 18).color = new Color32(255, 140, 140, 255);
+            WorkshopUI.Label(content, "버린 작업은 되돌릴 수 없습니다.", 166, 144, 310, 18).color = WorkshopUI.Error;
             Btn("버리고 나가기", 166, 226, 150, 24, DiscardAndLeave).name = "버리고 나가기";
             Btn("취소", 324, 226, 150, 24, () => { discardConfirm = false; Draw(page); }, true).Select();
             return;

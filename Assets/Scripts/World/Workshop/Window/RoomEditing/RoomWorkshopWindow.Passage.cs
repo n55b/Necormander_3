@@ -4,25 +4,15 @@ using UnityEngine.UI;
 
 public sealed partial class RoomWorkshopWindow
 {
-    private Vector2 passagePreviousCenter;
-    private int passagePreviousZoom;
     private bool showPassageOverlay, passageOverview;
     private (Vector3 focus, int removed, int added, int reachable) passageResult;
     private RectTransform passageBefore, passageAfter;   // 연결 전(preview)·연결 후(comparison) 그림 칸
 
     private void OpenPassage()
     {
-        EndStroke();
-        passagePreviousCenter = preview.Center;
-        passagePreviousZoom = preview.Zoom;
         showPassageOverlay = true;
         passageOverview = false;
-        comparison = new WorkshopPreview(catalog.FindRoom(Doc.template), Doc, catalog, true);
-        preview.ResizeFrame(310,176);
-        comparison.ResizeFrame(310,176);
-        preview.HighlightSelection(System.Array.Empty<string>());
-        preview.Hover(null,Vector3.zero,false,Color.clear);
-        preview.MarkStart(null);
+        OpenSplit(() => new WorkshopPreview(catalog.FindRoom(Doc.template), Doc, catalog, true));
         preview.ShowDoorMarkers(false);
         comparison.ShowDoorMarkers(false);
         SelectPassage(dir);
@@ -45,17 +35,7 @@ public sealed partial class RoomWorkshopWindow
         Draw(Page.Passage);
     }
 
-    private void ClosePassage()
-    {
-        comparison.Dispose(); comparison = null;
-        preview.ShowOverlay(false);
-        preview.ShowDoorMarkers(true);
-        preview.ResizeFrame(MapWidth,WorkshopPreview.Height);
-        if (passagePreviousZoom == 0) preview.Overview();
-        preview.Center = passagePreviousCenter; preview.Zoom = passagePreviousZoom; preview.SetView();
-        RefreshSelection(); preview.MarkStart(start);
-        Draw(Page.Map);
-    }
+    private void ClosePassage() => CloseSplit();
 
     private void DrawPassage()
     {

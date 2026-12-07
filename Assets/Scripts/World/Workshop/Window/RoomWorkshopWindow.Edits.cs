@@ -49,8 +49,9 @@ public sealed partial class RoomWorkshopWindow
     }
     private void RememberView()
     {
-        WorkshopTrial.View=page==Page.Passage ? passagePreviousCenter : preview.Center;
-        WorkshopTrial.Zoom=page==Page.Passage ? passagePreviousZoom : preview.Zoom;
+        // 연결 미리보기 중에는 미리보기 전 편집 보기(분할 보기 공통 editView, Comparison.cs)로 시험을 시작한다.
+        WorkshopTrial.View=page==Page.Passage ? editView.center : preview.Center;
+        WorkshopTrial.Zoom=page==Page.Passage ? editView.zoom : preview.Zoom;
     }
     private void Rebuild()
     {

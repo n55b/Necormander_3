@@ -4,7 +4,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEditor;
@@ -12,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 플레이어·소환수 화면 검사. WorkshopMonsterCheck 다음에 같은 조건으로 부른다: 실제 DATA(BALANCE/PLAYER·BALANCE/MINION)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // ProjectPlayerTuning·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopItemCheck와 같다).
@@ -250,8 +250,7 @@ public static class WorkshopMinionCheck
         Click("표 보기"); yield return Frames();
         Require(TableRows().Length==7,"the table shows the seven minions ("+TableRows().Length+")");
         foreach(string group in new[]{"자동 공격","대쉬","스킬"}){ Click("표 묶음/"+group); yield return Frames(); WorkshopStatusCheck.VerifyText("minion table "+group); }
-        Color warn=new Color32(255,176,64,255);
-        Require(Label("표/"+knightId+"/skill").color==warn && Label("표/"+championId+"/skill").color==warn && Label("표/"+fighterId+"/skill").color!=warn,
+        Require(Label("표/"+knightId+"/skill").color==WorkshopUI.Warn && Label("표/"+championId+"/skill").color==WorkshopUI.Warn && Label("표/"+fighterId+"/skill").color!=WorkshopUI.Warn,
             "the shared knight·champion skill is yellow and the fighter's is not");
         var breaker=knight.minionSkill; float cooldown=breaker.cooldownTime;
         Press(Child<Button>("표/"+knightId+"/skill:cooldownTime","값")); yield return Frames();
@@ -741,11 +740,8 @@ public static class WorkshopMinionCheck
         return data;
     }
     private static string Id(ScriptableObject data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static ScriptableObject Live()=>DraftStore.All.SingleOrDefault(d=>d.live)?.entry.source;
     private static Transform Detail()=>GameObject.Find("Minion detail").transform.Find("Content");
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
-    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
     private static string ButtonText(string button)=>WorkshopStatusCheck.Find(button)?.GetComponentInChildren<TMP_Text>().text;
     // 목록 행("소환수/<GUID>"), 위에서 아래 순.
     private static Button[] ListRows()=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
@@ -761,14 +757,8 @@ public static class WorkshopMinionCheck
     }
     // 스킬 보기의 목록 행("스킬/<id>").
     private static Button[] SkillRows()=>ListRows().Where(r=>r.name.StartsWith("스킬/",StringComparison.Ordinal)).ToArray();
-    // 그 소환수의 경고 제목 전부(경고 줄은 첫 경고만 보인다). MinionWarnings는 창의 비공개 메서드라 리플렉션으로 부른다(고르지 않은 소환수도 된다).
-    private static string[] WarningTitles(ProjectParameterBindings.Entry e)
-    {
-        var method=typeof(RoomWorkshopWindow).GetMethod("MinionWarnings",BindingFlags.NonPublic|BindingFlags.Instance);
-        Require(method!=null,"RoomWorkshopWindow.MinionWarnings exists");
-        var list=(List<(string field,string title,string text)>)method.Invoke(Object.FindFirstObjectByType<RoomWorkshopWindow>(),new object[]{e});
-        return list.Select(w=>w.title).ToArray();
-    }
+    // 그 소환수의 경고 제목 전부(경고 줄은 첫 경고만 보인다). 창의 MinionWarnings를 바로 부른다(고르지 않은 소환수도 된다).
+    private static string[] WarningTitles(ProjectParameterBindings.Entry e)=>Object.FindFirstObjectByType<RoomWorkshopWindow>().MinionWarnings(e).Select(w=>w.title).ToArray();
     // 경고 줄의 첫 경고 제목(없으면 "").
     private static string FirstWarning()=>WorkshopStatusCheck.Find("경고/0") is Button b && b.gameObject.activeInHierarchy ? b.GetComponentInChildren<TMP_Text>().text : "";
     // 그 행이 보일 때까지 앞 쪽으로, 그다음 뒤 쪽으로 넘긴 뒤 누른다. prefix는 보기의 행 이름 앞부분(소환수 보기 "소환수/", 스킬 보기 "스킬/").
@@ -792,11 +782,6 @@ public static class WorkshopMinionCheck
     private static string Value(string row)=>Child<Button>(row,"값").GetComponentInChildren<TMP_Text>().text;
     private static TMP_Text Caption(string row)=>Named(row).Cast<Transform>().Select(c=>c.GetComponent<TMP_Text>()).First(t=>t!=null && t.text==row);
     private static string Text(string name)=>Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t=>t.gameObject.activeInHierarchy && t.name==name).text;
-    private static RectTransform Named(string name)=>WorkshopStatusCheck.Named(name);
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
-    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop minions] "+message);

@@ -326,12 +326,7 @@ public sealed partial class RoomWorkshopWindow
         int cards=RewardSelectionUI.CardCount;   // 강화 상점도 보상창 프리팹을 쓴다
         if(options.Count(o=>o!=null)>cards) list.Add(("upgradeOptions","선택지 "+(cards+1)+"개 이상","강화 카드는 "+cards+"장이라 "+(cards+1)+"번째부터 상점에 나오지 않습니다."));
         if(!variant && string.IsNullOrWhiteSpace(eq.equipmentName)) list.Add(("equipmentName","이름이 비어 있음","강화 상점 카드·설명창의 이름이 비어 보입니다. 목록은 에셋 이름을 씁니다."));
-        void Glyphs(string field,string text)
-        {
-            string missing=PixelText.MissingGlyphs(text);
-            if(missing.Length>0) list.Add((field,"글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
-                "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드)."));
-        }
+        void Glyphs(string field,string text){ if(GlyphWarning(text) is var (title,body)) list.Add((field,title,body)); }
         Glyphs(variant ? "title" : "equipmentName",ContentTitle(e)); Glyphs("description",eq.description);
         if(string.IsNullOrWhiteSpace(eq.description)) list.Add(("description","설명 없음","강화 상점 카드와 설명창(V)의 설명이 비어 보입니다."));
         if(eq.icon==null) list.Add(("icon","아이콘 없음","강화 상점 카드·설명창·포탈 아이템 줄의 그림이 비어 보입니다."));

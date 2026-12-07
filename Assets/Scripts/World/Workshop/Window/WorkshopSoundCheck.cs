@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static WorkshopStatusCheck;
 
 // 제작실 사운드 화면 검사(이관 계획 P6 명세 10장, P6-5). WorkshopPresentationCheck 다음에 같은 조건으로 부른다:
 // 실제 DATA(AUDIO/…, BALANCE/MINION, CATALOG/VARIANTS)에 쓰므로 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다. internal 멤버를 쓰므로 런타임 어셈블리에 둔다.
@@ -22,8 +23,6 @@ using Object = UnityEngine.Object;
 // 캡처 sound-<n>. 끝나면 미저장이 없다.
 public static class WorkshopSoundCheck
 {
-    private static readonly Color Warn=new Color32(255,176,64,255);
-
     public static IEnumerator Run(Action<string> capture=null)
     {
         var window=Object.FindFirstObjectByType<RoomWorkshopWindow>();
@@ -111,14 +110,14 @@ public static class WorkshopSoundCheck
 
         // 5. 왜 안 나는지: 소리 켜기 끔 → 이유 '꺼져 있습니다'(주황) → 볼륨 0 → 꺼짐이 먼저 → Ctrl+Z 둘 → 막는 까닭 없음
         Press(Child<Button>(first+"/enabled","값")); yield return Frames();
-        Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal) && Label(first+"/이유").color==Warn,"turning the sound off says why: "+Label(first+"/이유").text);
+        Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal) && Label(first+"/이유").color==WorkshopUI.Warn,"turning the sound off says why: "+Label(first+"/이유").text);
         // 볼륨 칸은 [Range]가 없어 슬라이더 없이 스테퍼(0.1씩)다. 0 이하가 될 때까지 −(같은 칸 연속 쓰기는 실행 취소 하나)
         for(int n=0;n<20 && fighter.sounds[0].volume>0;n++){ Press(Child<Button>(first+"/volume","−")); yield return Frames(1); }
         Require(fighter.sounds[0].volume<=0,"− lowers the card volume to zero ("+fighter.sounds[0].volume+")");
         Require(Label(first+"/이유").text.StartsWith("꺼져 있습니다",StringComparison.Ordinal),"the first blocking reason stays first: "+Label(first+"/이유").text);
         capture?.Invoke("5");
         for(int n=0;n<3 && draft.Dirty;n++) yield return WorkshopItemCheck.Press(Key.LeftCtrl,Key.Z);
-        Require(!draft.Dirty && Label(first+"/이유").color!=Warn,"Ctrl+Z clears the blocking reason: "+Label(first+"/이유").text);
+        Require(!draft.Dirty && Label(first+"/이유").color!=WorkshopUI.Warn,"Ctrl+Z clears the blocking reason: "+Label(first+"/이유").text);
         Debug.Log("[Workshop sound] PASS why it is silent");
 
         // 6. 소리 추가: [+ 소리 추가] → '맞았을 때' → LISTS 원소(type SoundEntry) + 조건 OnHurt·이름 → 새 카드 × → 파일 없음 · 미저장 없음
@@ -159,7 +158,7 @@ public static class WorkshopSoundCheck
             window.CheckGroup==uiDoc+"|windows/@"+window1.id,"adding a window writes a LISTS element and opens it ("+window.CheckGroup+")");
         // 빈 창 묶음은 기본 소리가 대신 난다(UISoundSettings.PlayWindow): 막는 까닭이 아니라 안내다.
         var openWhy=Label("windows/@"+Uri.EscapeDataString(window1.id)+"/open/이유");
-        Require(openWhy.color!=Warn && openWhy.text.Contains("기본 열림"),"an empty window sound says the default plays: "+openWhy.text);
+        Require(openWhy.color!=WorkshopUI.Warn && openWhy.text.Contains("기본 열림"),"an empty window sound says the default plays: "+openWhy.text);
         capture?.Invoke("7");
         Click("창 빼기"); yield return Frames();
         Require(ui.windows.Count==windows && !uiDraft.Dirty && window.CheckGroup.StartsWith(uiDoc+"|#",StringComparison.Ordinal),"[이 창 빼기] removes it again");
@@ -357,14 +356,7 @@ public static class WorkshopSoundCheck
     }
     private static string Id(Object data)=>AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
     private static string Doc(Object data)=>ProjectParameterBindings.Group(AssetDatabase.GetAssetPath(data))+"/"+Id(data);
-    private static DraftStore.Draft Draft(ScriptableObject data)=>WorkshopStatusCheck.Draft(data);
     private static Button Active(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b=>b.gameObject.activeInHierarchy && b.name==name);
-    private static TMP_Text[] Texts()=>WorkshopStatusCheck.Texts();
-    private static TMP_Text Label(string name)=>WorkshopStatusCheck.Label(name);
-    private static T Child<T>(string parent,string child) where T:Component=>WorkshopStatusCheck.Child<T>(parent,child);
-    private static void Press(Button button)=>WorkshopStatusCheck.Press(button);
-    private static void Click(string name)=>WorkshopStatusCheck.Click(name);
-    private static IEnumerator Frames(int count=2)=>WorkshopStatusCheck.Frames(count);
     private static void Require(bool condition,string message)
     {
         if(!condition) throw new InvalidOperationException("[Workshop sound] "+message);

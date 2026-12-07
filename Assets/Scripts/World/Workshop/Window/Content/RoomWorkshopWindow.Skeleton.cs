@@ -131,6 +131,12 @@ public sealed partial class RoomWorkshopWindow
         else if(f.type.IsEnum)
         {
             var names=Enum.GetNames(f.type);
+            // 퇴역 연출 번호는 카탈로그 칸이 없어 골라도 아무것도 나지 않는다(처치음·시전음). 지금 값이 퇴역 번호일 때만 남긴다.
+            if(f.type==typeof(FeedbackCue))
+            {
+                string current=d.Value(f);
+                names=names.Where(n=>n==current || !DesignerInspectorLabels.RetiredCues.Contains((FeedbackCue)Enum.Parse(f.type,n))).ToArray();
+            }
             refreshers.Add(choices!=null ? WorkshopUI.Choice(row.transform,path,120,1,90,20,choices,()=>Array.IndexOf(names,d.Value(f)),i=>Write(names[i])) :
                 WorkshopUI.Picker(row.transform,content,"값",120,1,90,names.Select(n=>DesignerInspectorLabels.EnumLabel(f.type,n)).ToArray(),
                 ()=>Array.IndexOf(names,d.Value(f)),i=>Write(names[i]),disabledReason));
@@ -139,16 +145,12 @@ public sealed partial class RoomWorkshopWindow
         {
             var input=Input(row.transform,"값",d.Value(f),120,1,176,20*lines,lines>1);
             input.onValueChanged.AddListener(Write);   // 포커스 없이 넣은 값(검사·붙여넣기)도 바로 초안에 든다
-            var glyphs=WorkshopUI.Label(row.transform,"",120,20*lines+2,176,12,8);
-            glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
-            glyphs.GetComponent<PixelText>().UseFaceResolver(catalog.FontForInput);   // 없는 글자를 보여 준다
+            var glyphs=WorkshopUI.GlyphLine(row.transform,120,20*lines+2,176,()=>d.Value(f));
             refreshers.Add(()=>
             {
                 string value=d.Value(f);
                 if(!input.isFocused && input.text!=value) input.SetTextWithoutNotify(value);
-                string missing=PixelText.MissingGlyphs(value);
-                glyphs.gameObject.SetActive(missing.Length>0);
-                glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
+                glyphs();
             });
         }
         else if(f.IsReference && !f.readOnly)
@@ -233,7 +235,14 @@ public sealed partial class RoomWorkshopWindow
         foreach(var s in row.GetComponentsInChildren<Selectable>()) WorkshopUI.Hover(s,()=>ShowHelp(help,f.path));
         return y+height;
     }
-    private static readonly Color Warn=new Color32(255,176,64,255);
+    private static Color Warn=>WorkshopUI.Warn;
+    // 확인 필요 목록의 글꼴 경고 한 줄(아이템·장비·소환수·몬스터·군집 이름). 없는 글자가 없으면 null.
+    private static (string title,string text)? GlyphWarning(string text)
+    {
+        string missing=PixelText.MissingGlyphs(text);
+        return missing.Length==0 ? null : ("글꼴에 없는 글자 "+missing.Substring(0,Math.Min(3,missing.Length)),
+            "화면 글꼴에 없는 글자: "+missing+" · 아틀라스를 다시 만들어야 게임에 보입니다(Tools > UI > Rebuild Pixel Font Atlases, Windows 제작판은 다음 빌드).");
+    }
     // 참조 값(id)의 이름. 비었으면 "(없음)", 카탈로그에 없으면 id 그대로(다른 판·기존 연결).
     private string RefTitle(string id)=>string.IsNullOrEmpty(id) ? "(없음)" :
         Array.Find(EnsureCatalog(),e=>e.id==id) is ProjectParameterBindings.Entry e ? ContentTitle(e) : id;
@@ -245,15 +254,12 @@ public sealed partial class RoomWorkshopWindow
         WorkshopUI.Label(row.transform,"이름",0,0,118,22,10);
         var input=Input(row.transform,"이름",d.Title ?? d.entry.Title,120,1,176,20);
         input.onValueChanged.AddListener(v=>Safe(()=>{ DraftStore.SetTitle(d,v); Refresh(); }));
-        var glyphs=WorkshopUI.Label(row.transform,"",120,22,176,12,8);
-        glyphs.name="글꼴 경고"; glyphs.color=Warn; glyphs.overflowMode=TextOverflowModes.Truncate;
-        glyphs.GetComponent<PixelText>().UseFaceResolver(catalog.FontForInput);
+        var glyphs=WorkshopUI.GlyphLine(row.transform,120,22,176,()=>input.text);
         void Show()
         {
             string title=d.Title ?? d.entry.Title;
             if(!input.isFocused && input.text!=title) input.SetTextWithoutNotify(title);
-            string missing=PixelText.MissingGlyphs(input.text);
-            glyphs.gameObject.SetActive(missing.Length>0); glyphs.text="⚠ 글꼴에 없는 글자: "+missing;
+            glyphs();
         }
         Show(); refreshers.Add(Show);
         WorkshopUI.Hover(row,()=>ShowHelp(help,"definition.json/title"));

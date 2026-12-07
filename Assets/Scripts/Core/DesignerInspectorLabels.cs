@@ -60,9 +60,13 @@ public static class DesignerInspectorLabels
     }
     private static string Key(FieldInfo f) => f.DeclaringType.Name + "." + f.Name;
 
-    // 은퇴한 우클릭 가드 연출. 재생하는 코드가 없어 연출 설정 화면에서 숨긴다(번호·에셋 데이터는 호환을 위해 보존).
+    // 퇴역한 연출 번호(재생하는 코드 없음, X22-13·C-087). 카탈로그(FeedbackCatalog.asset)에 칸이 없고 FeedbackSetup의 누락 보충·
+    // 등록 검사도 건너뛴다. 열거형 멤버와 번호는 정수 직렬화 때문에 남긴다(번호를 당기면 다른 효과가 된다).
+    // 되살리려면 여기서 빼고 Tools/연출/프리팹 배선 확인 및 누락 연결을 실행한다(기본 칸이 다시 생긴다).
     public static readonly HashSet<FeedbackCue> RetiredCues = new HashSet<FeedbackCue>
     {
+        FeedbackCue.MinionReady, FeedbackCue.MinionReturn, FeedbackCue.ProjectileTrail, FeedbackCue.HomingTrail,
+        FeedbackCue.ReflectedTrail, FeedbackCue.SoundVariation, FeedbackCue.ProjectileReflect,
         FeedbackCue.PerfectGuardFlash, FeedbackCue.PerfectGuardRing, FeedbackCue.GuardRaise
     };
 
