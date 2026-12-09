@@ -65,6 +65,8 @@ internal sealed class SpriteGroundContactBaker : AssetPostprocessor
             var atlas = sprites[0].texture;
             if (!names.Add(atlas.name)) throw new InvalidDataException("Duplicate ground-contact atlas name: " + path);
             var pixels = ReadAtlas(atlas);
+            // Props stand on wide bases (tent pegs, splayed roots); characters keep their single-row foot contact.
+            bool prop = path.StartsWith(Root + "Tile/", StringComparison.Ordinal);
             var frames = new Dictionary<RectInt,SpriteGroundContacts.Entry>();
             foreach (var sprite in sprites)
             {
@@ -73,7 +75,12 @@ internal sealed class SpriteGroundContactBaker : AssetPostprocessor
                 if (frames.ContainsKey(r)) continue;
                 var low = Support(r, pixels, atlas.width, false);
                 if (low.y < 0) continue;
-                frames.Add(r, new SpriteGroundContacts.Entry { rect = r, low = low, high = Support(r,pixels,atlas.width,true) });
+                var footprint = prop ? Footprint(r, pixels, atlas.width) : null;
+                // The contact sits mid-way along the base outline; otherwise the lowest-row centre.
+                if (footprint != null) low.x = (footprint[0].x + footprint[footprint.Length-1].x) * .5f;
+                else if (prop) low.x = BaseCenter(r, pixels, atlas.width, (int)low.y);
+                frames.Add(r, new SpriteGroundContacts.Entry { rect = r, low = low, high = Support(r,pixels,atlas.width,true),
+                    footprint = footprint });
             }
             sheets.Add(new SpriteGroundContacts.Sheet { texture = atlas.name,
                 frames = frames.Values.OrderBy(f => f.rect.y).ThenBy(f => f.rect.x).ThenBy(f => f.rect.width).ThenBy(f => f.rect.height).ToArray() });
@@ -109,6 +116,73 @@ internal sealed class SpriteGroundContactBaker : AssetPostprocessor
             return new Vector2(mid+.5f,top ? y+1 : y);
         }
         return new Vector2(0,-1);
+    }
+
+    // Centre of the opaque span across the lowest few rows, so one root tip or tent peg does not own the contact.
+    private static float BaseCenter(RectInt rect, Color32[] pixels, int stride, int bottom)
+    {
+        int band = Mathf.Max(2, Mathf.RoundToInt(rect.height * .04f));
+        int first = rect.width, last = -1;
+        for (int y = bottom; y < Mathf.Min(rect.height, bottom + band); y++)
+        {
+            int start = (rect.y+y)*stride+rect.x;
+            for (int x = 0; x < rect.width; x++)
+            {
+                if (pixels[start+x].a < 128) continue;
+                first = Mathf.Min(first,x);
+                last = Mathf.Max(last,x);
+            }
+        }
+        return last < first ? rect.width * .5f : (first + last + 1) * .5f;
+    }
+
+    // Lower convex hull of each column's lowest opaque texel: the outline a sloped base rests on.
+    // Hull bridges doorways and gaps so openings do not read as raised ground.
+    private static Vector2[] Footprint(RectInt rect, Color32[] pixels, int stride)
+    {
+        var bottom = new int[rect.width];
+        float lowestBottom = float.MaxValue;
+        for (int x = 0; x < rect.width; x++)
+        {
+            bottom[x] = -1;
+            for (int y = 0; y < rect.height; y++)
+                if (pixels[(rect.y+y)*stride+rect.x+x].a >= 128) { bottom[x] = y; lowestBottom = Mathf.Min(lowestBottom, y); break; }
+        }
+        // Overhangs are not ground. Walk out from the lowest column and skip columns whose underside jumps well above
+        // the base just walked (a leaning totem's body, a fence rail between posts); a gentle climb is a sloped base.
+        int start = 0;
+        for (int x = 0; x < rect.width; x++) if (bottom[x] >= 0 && bottom[x] == lowestBottom) { start = x; break; }
+        var kept = new bool[rect.width];
+        kept[start] = true;
+        for (int dir = -1; dir <= 1; dir += 2)
+        {
+            int last = bottom[start];
+            for (int x = start + dir; x >= 0 && x < rect.width; x += dir)
+            {
+                if (bottom[x] < 0) continue;
+                if (bottom[x] - last > 8 || bottom[x] - lowestBottom > rect.height * .3f) continue;
+                kept[x] = true;
+                last = bottom[x];
+            }
+        }
+        var points = new List<Vector2>();
+        for (int x = 0; x < rect.width; x++) if (kept[x]) points.Add(new Vector2(x+.5f, bottom[x]));
+        if (points.Count < 2) return null;
+        var hull = new List<Vector2>();
+        foreach (var p in points)
+        {
+            while (hull.Count >= 2)
+            {
+                Vector2 a = hull[hull.Count-2], b = hull[hull.Count-1];
+                if ((b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x) > 0) break;
+                hull.RemoveAt(hull.Count-1);
+            }
+            hull.Add(p);
+        }
+        // A level base is the old single floor line; skip it to keep the table small.
+        float lowest = float.MaxValue, highest = float.MinValue;
+        foreach (var p in hull) { lowest = Mathf.Min(lowest,p.y); highest = Mathf.Max(highest,p.y); }
+        return highest - lowest < 2 ? null : hull.ToArray();
     }
 
     internal static Color32[] ReadAtlas(Texture2D atlas)

@@ -17,6 +17,9 @@ public sealed class YSortableObject : MonoBehaviour
     [SerializeField] private bool occludesPlayer;
 
     [SerializeField] private Transform shadowContact;
+    [Tooltip("켜면 그림자를 가장 낮은 픽셀 한 줄을 바닥선으로 투영합니다. 끄면(기본) 소품 그림자는 그림의 밑변 윤곽에 붙습니다. 나무(TreeCanopyWind)는 항상 한 줄 바닥선을 씁니다.")]
+    [SerializeField] private bool flatShadowBase;
+    internal bool ShadowFollowsFootprint => !flatShadowBase && Canopy == null;
     public bool CastsGroundShadow { get; set; } = true;
     public Vector3 ShadowGroundPosition => shadowContact != null
         ? shadowContact.position : SpriteGroundContacts.Resolve(Renderer, GroundPosition);

@@ -10,11 +10,13 @@ public sealed class GroundShadowField : MonoBehaviour
     private const int MaxLights = 8;
     [Tooltip("지면에 붙은 오브젝트의 그림자를 밑동 쪽으로 끌어올리는 픽셀 수. 밑동과 그림자 사이 틈(선)을 덮습니다.")]
     [SerializeField, Range(0, 4)] private float contactSeatPixels = 1.5f;
-    private readonly Vector4[] lights = new Vector4[MaxLights], cones = new Vector4[MaxLights], lampColors = new Vector4[MaxLights];
+    private readonly Vector4[] lights = new Vector4[MaxLights], cones = new Vector4[MaxLights], lampColors = new Vector4[MaxLights],
+        floors = new Vector4[MaxLights];
     private readonly float[] priorities = new float[MaxLights];
     private readonly Dictionary<Sprite, Pose> poses = new();
     private readonly Dictionary<Texture, Batch> batches = new();
     private Camera worldCamera;
+    private WorldAtmosphere atmosphere;
     private Shader shader;
     private Rect visible;
     private Bounds batchBounds;
@@ -24,6 +26,32 @@ public sealed class GroundShadowField : MonoBehaviour
         internal Vector2[] points, uv;
         internal ushort[] triangles;
         internal Vector4 rect;
+        internal Vector2[] footprint;
+        internal float[] columns;
+
+        // Strip edges at every hull corner plus a few texels apart, so the floor is exact between neighbours.
+        internal float[] Columns(Sprite sprite)
+        {
+            if (columns != null) return columns;
+            float texel = 1 / sprite.pixelsPerUnit, left = -sprite.pivot.x * texel, right = left + sprite.rect.width * texel;
+            var edges = new List<float> { left, right };
+            for (float x = left + 4 * texel; x < right; x += 4 * texel) edges.Add(x);
+            foreach (var corner in footprint) if (corner.x > left && corner.x < right) edges.Add(corner.x);
+            edges.Sort();
+            var unique = new List<float>();
+            foreach (float x in edges) if (unique.Count == 0 || x - unique[unique.Count - 1] > texel * .25f) unique.Add(x);
+            return columns = unique.ToArray();
+        }
+
+        // Sprite-local floor height under x, following the baked base outline.
+        internal float FloorAt(float x)
+        {
+            var hull = footprint;
+            if (x <= hull[0].x) return hull[0].y;
+            for (int i = 1; i < hull.Length; ++i)
+                if (x <= hull[i].x) return Mathf.Lerp(hull[i-1].y, hull[i].y, (x - hull[i-1].x) / Mathf.Max(.0001f, hull[i].x - hull[i-1].x));
+            return hull[hull.Length-1].y;
+        }
     }
 
     private sealed class Batch
@@ -56,6 +84,7 @@ public sealed class GroundShadowField : MonoBehaviour
     private void Awake()
     {
         worldCamera = GetComponent<Camera>();
+        atmosphere = GetComponent<WorldAtmosphere>();
         WallContactShadows.BindScene(PixelArtUpscaleRig.SceneGround);
         shader = Resources.Load<Shader>("WorldAtmosphere/GroundProjection");
     }
@@ -86,7 +115,7 @@ public sealed class GroundShadowField : MonoBehaviour
                     if (bounds.max.x < visible.xMin || bounds.min.x > visible.xMax ||
                         bounds.max.y < visible.yMin || bounds.min.y > visible.yMax) continue;
                 }
-                Append(actor.Renderer, actor.ShadowGroundPosition, false, actor.Canopy);
+                Append(actor.Renderer, actor.ShadowGroundPosition, false, actor.Canopy, false, actor.ShadowFollowsFootprint);
             }
             var pieces = AirborneShadow.Active;
             for (int i = 0; i < pieces.Count; ++i)
@@ -95,7 +124,14 @@ public sealed class GroundShadowField : MonoBehaviour
                 Append(part.Picture, part.Floor, part.IsHand, null, true);
             }
         }
-        foreach (var batch in batches.Values) batch.Flush(batchBounds);
+        // Shadows read the floor/wall mask so they stop at wall lines.
+        var floor = atmosphere != null ? atmosphere.Floor : null;
+        foreach (var batch in batches.Values)
+        {
+            if (floor != null && floor.Texture != null) floor.Bind(batch.material);
+            else batch.material.SetFloat("_HasFloorMask", 0);
+            batch.Flush(batchBounds);
+        }
     }
 
     private void BindLights(Vector2 center, CameraSettingsSO settings)
@@ -103,6 +139,7 @@ public sealed class GroundShadowField : MonoBehaviour
         int count = 0;
         float ambient = 1;
         var active = GroundShadowLight.Active;
+        var owners = GroundShadowLight.Owners;
         for (int i = 0; i < active.Count; ++i)
         {
             var lamp = active[i];
@@ -126,11 +163,13 @@ public sealed class GroundShadowField : MonoBehaviour
             for (int j = Mathf.Min(count, MaxLights - 1); j > slot; --j)
             {
                 lights[j] = lights[j-1]; cones[j] = cones[j-1]; lampColors[j] = lampColors[j-1]; priorities[j] = priorities[j-1];
+                floors[j] = floors[j-1];
             }
             count = Mathf.Min(count + 1, MaxLights);
             priorities[slot] = priority;
             lights[slot] = new Vector4(position.x, position.y, 1/radius, luminance);
             lampColors[slot] = lamp.color.linear;
+            floors[slot] = i < owners.Count ? (Vector4)owners[i].FloorPosition : (Vector4)position;
             float outer = Mathf.Cos(Mathf.Deg2Rad * .5f * lamp.pointLightOuterAngle);
             float inner = Mathf.Cos(Mathf.Deg2Rad * .5f * lamp.pointLightInnerAngle);
             var forward = lamp.transform.up;
@@ -147,9 +186,10 @@ public sealed class GroundShadowField : MonoBehaviour
         Shader.SetGlobalVectorArray("_GroundLights", lights);
         Shader.SetGlobalVectorArray("_GroundCones", cones);
         Shader.SetGlobalVectorArray("_GroundLampColors", lampColors);
+        Shader.SetGlobalVectorArray("_GroundLightFloors", floors);
     }
 
-    private void Append(SpriteRenderer picture, Vector2 ground, bool hand, TreeCanopyWind canopy, bool airborne = false)
+    private void Append(SpriteRenderer picture, Vector2 ground, bool hand, TreeCanopyWind canopy, bool airborne = false, bool footprint = false)
     {
         if (picture == null || !picture.enabled || picture.forceRenderingOff || !picture.gameObject.activeInHierarchy ||
             !visible.Contains(ground) || picture.sprite == null || picture.color.a <= .01f) return;
@@ -157,7 +197,7 @@ public sealed class GroundShadowField : MonoBehaviour
         if (!poses.TryGetValue(sprite, out var pose))
         {
             pose = new Pose { points = sprite.vertices, uv = sprite.uv, triangles = sprite.triangles,
-                rect = UnityEngine.Sprites.DataUtility.GetOuterUV(sprite) };
+                rect = UnityEngine.Sprites.DataUtility.GetOuterUV(sprite), footprint = SpriteGroundContacts.Footprint(sprite) };
             poses.Add(sprite, pose);
         }
         var bounds = picture.bounds;
@@ -178,14 +218,21 @@ public sealed class GroundShadowField : MonoBehaviour
         var batch = GetBatch(sprite.texture);
         int start = batch.points.Count;
         var matrix = picture.localToWorldMatrix;
-        for (int i = 0; i < pose.points.Length; ++i)
+        // A sloped base (a tent seen at an angle) rests on its outline, not on one level line through its lowest peg;
+        // otherwise the far side of the base counts as height and its shadow slides away from the cloth.
+        if (footprint && !airborne && !picture.flipY && pose.footprint != null)
+            AppendFootprint(batch, picture, pose, matrix, ground, floor, gust);
+        else
         {
-            Vector2 p = pose.points[i];
-            if (picture.flipX) p.x = -p.x;
-            if (picture.flipY) p.y = -p.y;
-            batch.Vertex(matrix.MultiplyPoint3x4(p), pose.uv[i], floor, gust, pose.rect);
+            for (int i = 0; i < pose.points.Length; ++i)
+            {
+                Vector2 p = pose.points[i];
+                if (picture.flipX) p.x = -p.x;
+                if (picture.flipY) p.y = -p.y;
+                batch.Vertex(matrix.MultiplyPoint3x4(p), pose.uv[i], floor, gust, pose.rect);
+            }
+            for (int i = 0; i < pose.triangles.Length; ++i) batch.indices.Add(start + pose.triangles[i]);
         }
-        for (int i = 0; i < pose.triangles.Length; ++i) batch.indices.Add(start + pose.triangles[i]);
 
         // The dense contact lobe remains visible when a side light makes the cast silhouette edge-on.
         float width = Mathf.Clamp(bounds.extents.x * (hand ? .64f : .36f), .075f, .56f);
@@ -195,14 +242,44 @@ public sealed class GroundShadowField : MonoBehaviour
         AppendContact(batch, ground, width, floor);
     }
 
+    // Vertical strips over the sprite rectangle. Each strip edge carries the floor under it, so the floor varies only with x
+    // and stays exact; the coarse tight mesh would interpolate it across hull corners and smear the base into streaks.
+    private static void AppendFootprint(Batch batch, SpriteRenderer picture, Pose pose, Matrix4x4 matrix, Vector2 ground,
+        Vector4 floor, Vector4 gust)
+    {
+        var sprite = picture.sprite;
+        float texel = 1 / sprite.pixelsPerUnit;
+        float left = -sprite.pivot.x * texel, width = sprite.rect.width * texel;
+        float bottom = -sprite.pivot.y * texel, top = bottom + sprite.rect.height * texel;
+        float groundLocal = matrix.inverse.MultiplyPoint3x4(ground).y;
+        var columns = pose.Columns(sprite);
+        int start = batch.points.Count;
+        for (int c = 0; c < columns.Length; ++c)
+        {
+            float x = columns[c];
+            float u = Mathf.Lerp(pose.rect.x, pose.rect.z, (x - left) / width);
+            float side = picture.flipX ? -x : x;
+            var contact = floor;
+            contact.y = matrix.MultiplyPoint3x4(new Vector2(side, Mathf.Max(groundLocal, pose.FloorAt(x)))).y;
+            batch.Vertex(matrix.MultiplyPoint3x4(new Vector2(side, bottom)), new Vector2(u, pose.rect.y), contact, gust, pose.rect);
+            batch.Vertex(matrix.MultiplyPoint3x4(new Vector2(side, top)), new Vector2(u, pose.rect.w), contact, gust, pose.rect);
+            if (c == 0) continue;
+            int a = start + 2 * (c - 1);
+            batch.indices.Add(a); batch.indices.Add(a + 1); batch.indices.Add(a + 3);
+            batch.indices.Add(a); batch.indices.Add(a + 3); batch.indices.Add(a + 2);
+        }
+    }
+
     private static void AppendContact(Batch batch, Vector2 ground, float width, Vector4 floor)
     {
         int i = batch.points.Count;
         Vector2 size = new Vector2(width, Mathf.Max(.038f, width * .37f));
-        batch.Vertex(ground - size, Vector2.zero, floor, default, default);
-        batch.Vertex(ground + new Vector2(-size.x,size.y), Vector2.up, floor, default, default);
-        batch.Vertex(ground + size, Vector2.one, floor, default, default);
-        batch.Vertex(ground + new Vector2(size.x,-size.y), Vector2.right, floor, default, default);
+        // The projection shader leans the lobe toward the cast shadow by part of this half-width.
+        var lean = new Vector4(size.x, size.y, 0, 0);
+        batch.Vertex(ground - size, Vector2.zero, floor, lean, default);
+        batch.Vertex(ground + new Vector2(-size.x,size.y), Vector2.up, floor, lean, default);
+        batch.Vertex(ground + size, Vector2.one, floor, lean, default);
+        batch.Vertex(ground + new Vector2(size.x,-size.y), Vector2.right, floor, lean, default);
         batch.indices.Add(i); batch.indices.Add(i+1); batch.indices.Add(i+2);
         batch.indices.Add(i); batch.indices.Add(i+2); batch.indices.Add(i+3);
     }
