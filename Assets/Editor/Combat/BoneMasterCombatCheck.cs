@@ -160,6 +160,7 @@ public static class BoneMasterCombatCheck
             throw new InvalidOperationException("플레이를 끈 뒤 실행하세요.");
 
         VerifyPlayerTargetWithoutGameManager();
+        VerifyCounterGaugeBar();
 
         var scene = EditorSceneManager.NewPreviewScene();
         var randomState = UnityEngine.Random.state;
@@ -537,6 +538,29 @@ public static class BoneMasterCombatCheck
             Check(helper.Invoke(null, null) == null, "GameManager 없음 → PlayerTarget() 은 예외 없이 null");
         }
         finally { GameManager.Instance = saved; }
+    }
+
+    // 카운터 게이지 바는 프리팹에서 직접 연결한다(자동 탐색·Resources 스프라이트 폴백 없음).
+    private static void VerifyCounterGaugeBar()
+    {
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemy/Boss/Boss Bone Master.prefab");
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var bar = go.GetComponentInChildren<CounterGaugeBarUI>(true);
+            Check(bar != null, "본마스터 프리팹에 CounterGaugeBarUI 존재");
+            var fill = (UnityEngine.UI.Image)typeof(CounterGaugeBarUI).GetField("fillImage", Private).GetValue(bar);
+            var gauge = (BossCounterGauge)typeof(CounterGaugeBarUI).GetField("gauge", Private).GetValue(bar);
+            Check(fill != null && gauge != null && fill.sprite != null, "카운터 게이지 바의 fillImage·gauge·스프라이트가 프리팹에 연결됨");
+            // 프리뷰에서는 자동 OnEnable 이 없으므로 구독을 직접 연다.
+            Call(bar, "OnEnable");
+            fill.fillAmount = 0f;
+            gauge.OpenWindow(10f);
+            Check(fill.enabled && Mathf.Approximately(fill.fillAmount, gauge.Ratio), "게이지가 열리면 바가 켜지고 fillAmount = Ratio");
+            Call(bar, "OnDisable");
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
 
     private static void Call(object target, string method) => target.GetType().GetMethod(method, Private).Invoke(target, null);

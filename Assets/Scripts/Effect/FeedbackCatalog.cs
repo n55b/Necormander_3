@@ -96,8 +96,7 @@ public enum ExistingFeedbackCue
     [InspectorName("히트스톱")] HitStop,
     [InspectorName("문 테두리 빛")] DoorOutline,
     [InspectorName("층 이동 포탈")] FloorPortal,
-    [InspectorName("나무 흔들림 분산")] TreeMotion,
-    [InspectorName("보스 집행 예고선 테두리")] ExecutionLane
+    [InspectorName("나무 흔들림 분산")] TreeMotion
 }
 
 [Serializable]

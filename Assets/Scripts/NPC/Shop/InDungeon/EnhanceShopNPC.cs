@@ -33,7 +33,7 @@ public class EnhanceShopNPC : NPCBase
     public override bool Interact(GameObject interactor)
     {
         var psi = EquipmentInventoryManager.Instance;
-        var inv = GameManager.Instance != null ? GameManager.Instance.inventoryManager : null;
+        var inv = InventoryManager.Instance;
         if (psi == null || inv == null || UpgradeLimitReached || _isOpen) return false;
 
         if (!psi.CanEnhanceEquipped())

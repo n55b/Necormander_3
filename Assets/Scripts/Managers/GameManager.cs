@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public partial class GameManager : MonoBehaviour
 {
-    public static GameManager Instance;
+    // 에디터 검사가 고정물을 끼우려고 바꾼다(InternalsVisibleTo). 런타임은 Awake·OnDestroy만 쓴다.
+    public static GameManager Instance { get; internal set; }
 
     [Header("플레이어")]
     [SerializeField] private GameObject playerPrefab;
@@ -28,8 +29,6 @@ public partial class GameManager : MonoBehaviour
 
     [Header("핵심 관리자 연결")]
     [SerializeField] public DataManager dataManager;
-    [SerializeField] public CameraManager cameraManager;
-    [SerializeField] public HitStopManager hitStopManager;
 
     [Header("성장 시스템")]
     [SerializeField] public InventoryManager inventoryManager;
@@ -216,8 +215,6 @@ public partial class GameManager : MonoBehaviour
         Debug.Log("<b>[GameManager]</b> Starting Initialization Sequence...");
 
         if (dataManager == null) dataManager = GetComponentInChildren<DataManager>();
-        if (cameraManager == null) cameraManager = GetComponentInChildren<CameraManager>();
-        if (hitStopManager == null) hitStopManager = GetComponentInChildren<HitStopManager>();
 
         if (inventoryManager == null) inventoryManager = GetComponentInChildren<InventoryManager>();
         if (playerSkillInventoryManager == null) playerSkillInventoryManager = GetComponentInChildren<EquipmentInventoryManager>();
@@ -227,17 +224,13 @@ public partial class GameManager : MonoBehaviour
         if (offscreenEnemyArrowManager == null) offscreenEnemyArrowManager = GetComponentInChildren<OffscreenEnemyArrowManager>();
         if (globalvolume == null) globalvolume = GameObject.Find("Global Volume")?.GetComponent<Volume>();
 
-        if (dataManager != null) dataManager.Initialize();
-
         InitializeRunGrowth();
 
         // [증강] static 상태라 씬을 다시 로드해도 안 죽는다. 새 씬을 시작할 때마다 반드시 비운다 —
         // 안 그러면 지난 층의 페널티가 그대로 남고, DamageEventBus 구독까지 중복으로 쌓인다.
         ActiveAugment.ResetAll();
 
-        if (cameraManager != null) cameraManager.Initialize();
-        if (hitStopManager != null) hitStopManager.Initialize();
-
+        // Camera·HitStop은 OnEnable에서 스스로 Initialize한다(CameraManager는 실행 순서 -100이라 여기보다 먼저).
         if (rewardManager != null) rewardManager.Initialize();
         if (offscreenEnemyArrowManager != null) offscreenEnemyArrowManager.Initialize();
 

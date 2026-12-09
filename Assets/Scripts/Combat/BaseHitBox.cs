@@ -91,12 +91,6 @@ public class BaseHitBox : MonoBehaviour
         }
 
         foreach (var mask in GetComponentsInChildren<SpriteMask>(true)) mask.enabled = false;
-        // The execution lane used two extra world-width lines on top of the vector boundary.
-        if (TryGetComponent<AmbientOutlinePulse>(out var pulse) && pulse.CatalogCue == ExistingFeedbackCue.ExecutionLane)
-        {
-            pulse.enabled = false;
-            foreach (var line in GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-        }
     }
 
     // 공격자의 SortingGroup 안에 붙으면 바닥 예고 층으로 빠져나온다. 풀 상자는 다른 공격자 밑으로 옮길 때 다시 본다.

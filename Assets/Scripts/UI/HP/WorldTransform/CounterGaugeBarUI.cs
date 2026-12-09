@@ -9,34 +9,15 @@ using UnityEngine.UI;
 public class CounterGaugeBarUI : MonoBehaviour
 {
     [SerializeField] private GameObject root;      // 켜고 끌 패널(비어 있으면 Image 를 켜고 끈다)
-    [SerializeField] private Image fillImage;       // Filled / Horizontal
-    [SerializeField] private BossCounterGauge gauge; // 비워두면 자동 탐색
-
-    [Tooltip("Image 에 스프라이트가 안 꽂혀 있을 때 대신 쓸 Resources 경로. Filled 타입은 스프라이트가 없으면 아무것도 안 그려진다.")]
-    [SerializeField] private string fallbackSpriteResourcePath = "Sprites/UI/Generated/UI_HpbarWhite";
+    // 본마스터 프리팹에서 직접 연결한다: fillImage = CounterGaugeImage 의 Filled Image(스프라이트 UI_HpbarWhite),
+    // gauge = 형제 가지 CharacterStatStuff 의 BossCounterGauge. Filled 는 스프라이트가 없으면 아무것도 그리지 않는다.
+    [SerializeField] private Image fillImage;
+    [SerializeField] private BossCounterGauge gauge;
 
     private void Awake()
     {
-        // [버그 수정 — 카운터 게이지 바가 절대 안 뜨던 문제 ①: 자동 탐색이 구조적으로 실패]
-        // 보스 프리팹의 계층은
-        //     루트 ├ CharacterStatStuff (CharacterHealth + BossCounterGauge)
-        //          └ Canvas → CounterGaugeImage (이 스크립트)
-        // 라서 게이지와 이 바는 '형제 가지'에 있다. GetComponentInParent 는
-        // CounterGaugeImage → Canvas → 루트 만 훑으므로 BossCounterGauge 에 영원히 닿지 못했다.
-        // 루트에서 아래로 훑는 경로를 폴백으로 더한다(BoneMasterController 가 게이지를 찾는 방식과 동일).
-        if (gauge == null) gauge = GetComponentInParent<BossCounterGauge>();
-        if (gauge == null) gauge = transform.root.GetComponentInChildren<BossCounterGauge>(true);
-
-        if (fillImage == null) fillImage = GetComponent<Image>();
-
-        // [버그 수정 ③] 프리팹의 Image 는 m_Type: 1(Filled) 인데 m_Sprite 가 비어 있다.
-        // Filled 는 스프라이트가 없으면 fillAmount 를 아무리 넣어도 화면에 아무것도 안 그린다.
-        if (fillImage != null && fillImage.sprite == null && !string.IsNullOrEmpty(fallbackSpriteResourcePath))
-        {
-            var fallback = Resources.Load<Sprite>(fallbackSpriteResourcePath);
-            if (fallback != null) fillImage.sprite = fallback;
-            else Debug.LogWarning($"[CounterGaugeBarUI] 폴백 스프라이트를 찾지 못했습니다: Resources/{fallbackSpriteResourcePath}");
-        }
+        if (gauge == null || fillImage == null)
+            Debug.LogWarning($"[CounterGaugeBarUI] {name}: gauge 또는 fillImage 가 연결되지 않았습니다.", this);
     }
 
     private void OnEnable()

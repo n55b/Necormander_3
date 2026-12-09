@@ -475,7 +475,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
 
     private static SaveData CapturePouch()
     {
-        var checkpoint = new SaveData { gold = GameManager.Instance.inventoryManager.GOLD };
+        var checkpoint = new SaveData { gold = InventoryManager.Instance.GOLD };
         ItemPouch.Instance.SaveToData(checkpoint);
         return checkpoint;
     }
@@ -727,7 +727,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
         var status = player.GetComponentInChildren<CharacterStatus>();
         var prefab = status.BenchmarkExplosion;
         Vector3 center = player.transform.position;
-        int startingGold = GameManager.Instance.inventoryManager.GOLD;
+        int startingGold = InventoryManager.Instance.GOLD;
         var startingItems = new HashSet<GroundItem>(FindObjectsByType<GroundItem>(FindObjectsSortMode.None));
         var sparks = WorldSparkField.Current;
         var manager = FloatingTextManager.Instance;
@@ -811,7 +811,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             int before = ItemPouch.Instance.CountOf(data);
             if (item.Interact(player.gameObject) && !item.Interact(player.gameObject) && ItemPouch.Instance.CountOf(data) == before + 1 && !item.IsAvailable) picked++;
         }
-        report.sceneResources.Add($"{prefix}area clear={room.isCleared} items={items.Length} picked={picked} gold={GameManager.Instance.inventoryManager.GOLD-startingGold}");
+        report.sceneResources.Add($"{prefix}area clear={room.isCleared} items={items.Length} picked={picked} gold={InventoryManager.Instance.GOLD-startingGold}");
     }
 
     private IEnumerator VerifyFlows()

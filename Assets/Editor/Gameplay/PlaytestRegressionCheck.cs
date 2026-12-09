@@ -122,7 +122,7 @@ public static class PlaytestRegressionCheck
         box.Init(default, 0, .5f, 1f);
         var props = new MaterialPropertyBlock();
         box.GetComponentInChildren<SpriteRenderer>().GetPropertyBlock(props);
-        Require(props.GetVector("_ThreatCue").x == 1 && box.GetComponentsInChildren<LineRenderer>().All(line => !line.enabled),
+        Require(props.GetVector("_ThreatCue").x == 1 && box.GetComponentsInChildren<LineRenderer>(true).Length == 0,
             "Execution lane uses the common countdown and one boundary");
         box.ForceActivate();
         box.GetComponentInChildren<SpriteRenderer>().GetPropertyBlock(props);
