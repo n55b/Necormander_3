@@ -991,7 +991,6 @@ MonoBehaviour:
   usedPipAlpha: 0.35
   dashCount: []
   cooldownFill: {fileID: 7781272231092814026}
-  dashIcon: {fileID: 4355247330410520386}
   worldPips: {fileID: 5889955933116648173}
   worldPipFills:
   - {fileID: 6152106431372087477}
@@ -1550,6 +1549,7 @@ GameObject:
   - component: {fileID: 1146334193206289414}
   - component: {fileID: 3033540683093233313}
   - component: {fileID: 3456508631239584499}
+  - component: {fileID: 2013430791687300020}
   m_Layer: 5
   m_Name: PlayerStateUI
   m_TagString: Untagged
@@ -1648,6 +1648,10 @@ MonoBehaviour:
   swapCooldownText: {fileID: 151075875615278617}
   swapReadyColor: {r: 1, g: 1, b: 1, a: 1}
   swapUnavailableColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
+  swapBurstColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+  swapBurstPulseRate: 2.5
+  swapGlowWidth: 1
+  swapGlowFrame: {fileID: 0}
   activeSlotScale: 1.15
   standbySlotScale: 0.9
   standbyIconAlpha: 0.6
@@ -1659,16 +1663,33 @@ MonoBehaviour:
     SkillIcon: {fileID: 1797911469231240220}
     CooldownFill: {fileID: 4111923499676928051}
     CooldownText: {fileID: 162269975672049733}
-    ArrowImage: {fileID: 0}
-    SkillChangeButton: {fileID: 0}
   minionSkillSlot:
     SlotRoot: {fileID: 8080524559712951000}
     SkillIcon: {fileID: 4499342310527320339}
     CooldownFill: {fileID: 4226887366143657427}
     CooldownText: {fileID: 4449052604660960719}
-    ArrowImage: {fileID: 0}
-    SkillChangeButton: {fileID: 0}
   shieldTextColor: {r: 0.75, g: 0.93, b: 1, a: 1}
+--- !u!114 &2013430791687300020
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2864501795986684358}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be2922412a7aef74d96ebfc6a8e23f90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targets:
+  - {fileID: 7230002428586878986}
+  - {fileID: 3917819819035439897}
+  nearAlpha: 0.35
+  nearPadding: 6
+  exitExtraPadding: 4
+  fadeOutDuration: 0.12
+  fadeInDuration: 0.25
+  playerBodyName: Body
 --- !u!1 &3026339311157683912
 GameObject:
   m_ObjectHideFlags: 0
