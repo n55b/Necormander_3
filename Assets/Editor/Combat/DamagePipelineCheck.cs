@@ -197,6 +197,14 @@ public static class DamagePipelineCheck
             var basic = new DamageInfo(1, DamageType.Physical, striker.transform.root.gameObject, category: DamageCategory.BasicAttack);
             Require(!health.TakeDamage(basic) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Miss,
                 $"회피한 평타는 false + Miss 팝업 ({string.Join(",", kinds)})");
+            health.Stat.Mods.RemoveSource(evade);
+            kinds.Clear();
+            // 아이템 피격 무효: 1회를 쓰고 false, 숫자 0 대신 Block('막음') 팝업(F1, 2026-12-09).
+            float hp = health.CurHP;
+            health.SetHitBlocks(1);
+            Require(!health.TakeDamage(new DamageInfo(5, DamageType.Physical, attacker)) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Block
+                    && health.HitBlocks == 0 && Mathf.Approximately(health.CurHP, hp),
+                $"피격 무효는 false + Block 팝업, 1회 소모, 체력 그대로 ({string.Join(",", kinds)}, 남은 {health.HitBlocks}, 체력 {hp}->{health.CurHP})");
         }
         finally { health.TakeDamageEvent -= popup; Discard(health); Discard(striker); }
     }

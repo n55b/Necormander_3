@@ -95,17 +95,6 @@ public class DataManager : MonoBehaviour
         _prepareTargets.Clear();
         var pickup = GroundItem.ItemPrefab;
         if (pickup != null) AddPrepareTarget(pickup.gameObject, 8);
-        var catalog = PolishFeedback.Catalog;
-        var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (catalog != null && catalog.enabled && player != null)
-        {
-            var dodge = player.GetComponent<MeleeDodgeController>();
-            var footsteps = player.GetComponentInChildren<BodyAnimationEventRelay>(true);
-            if (PolishFeedback.ExistingEnabled(ExistingFeedbackCue.DashSmoke) && dodge != null)
-                AddPrepareTarget(dodge.DashEffectPrefab, catalog.prewarmMovementCount);
-            if (PolishFeedback.ExistingEnabled(ExistingFeedbackCue.WalkSmoke) && footsteps != null)
-                AddPrepareTarget(footsteps.WalkEffectPrefab, catalog.prewarmMovementCount);
-        }
         var tuning = generation != null ? generation.GetTuningForFloor(floor) : null;
         // 예열은 배율이 1보다 작아도 줄이지 않는다(보수적). 모자라면 전투 중 Instantiate가 끊김을 낸다.
         float scale = tuning != null ? Mathf.Max(1f, tuning.enemyCountScale) : 1f;

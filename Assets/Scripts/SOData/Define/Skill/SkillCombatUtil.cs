@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -44,6 +45,22 @@ public static class SkillCombatUtil
         return (mouse - fromWorld).normalized;
     }
 
+    /// <summary>
+    /// layerMask만 받던 옛 질의(…All)와 같은 판정의 필터: 트리거는 프로젝트 설정(Physics2D.queriesHitTriggers)을 따르고 깊이는 거르지 않는다.
+    /// 결과 목록을 다시 쓰는 List 겹침 함수에 넘긴다(X27A). 배열 겹침은 칸이 모자라면 말없이 잘라서 쓰지 않는다(B-049).
+    /// </summary>
+    public static ContactFilter2D QueryFilter(int layerMask)
+    {
+        var filter = new ContactFilter2D { useTriggers = Physics2D.queriesHitTriggers };
+        filter.SetLayerMask(layerMask);
+        return filter;
+    }
+
+    // 대시·텔레포트 판정이 매 호출 결과 배열을 새로 받지 않도록 다시 쓰는 목록(X27A-3). 아래 루프들은 충돌체 값만 읽고
+    // 다른 질의·피해 콜백을 부르지 않아 순회 중 같은 목록이 다시 채워지지 않는다. 피해 콜백이 끼는 BossCombat·TrapSpike는 일부러 새 결과를 받는다.
+    private static readonly List<RaycastHit2D> castHits = new List<RaycastHit2D>();
+    private static readonly List<Collider2D> overlapHits = new List<Collider2D>();
+
     /// <summary>Wall 콜라이더와 타일 모두로 제동한다. 물은 이동 중 통과 가능하므로 검사하지 않는다.</summary>
     public static Vector2 ClampToWall(Vector2 from, Vector2 dir, float distance, float radius = 0.4f)
     {
@@ -51,7 +68,8 @@ public static class SkillCombatUtil
         dir.Normalize();
         radius = Mathf.Max(0f, radius);
         float allowed = distance;
-        foreach (var hit in Physics2D.CircleCastAll(from, radius, dir, distance, Layers.WallMask))
+        Physics2D.CircleCast(from, radius, dir, QueryFilter(Layers.WallMask), castHits, distance);
+        foreach (var hit in castHits)
         {
             Vector2 away = from - hit.collider.ClosestPoint(from);
             if (hit.distance == 0f && away.sqrMagnitude > 0.000001f && Vector2.Dot(dir, away) >= 0f)
@@ -103,7 +121,8 @@ public static class SkillCombatUtil
         // 벽·사물에 기대 선 몸은 접촉 허용치만큼 파고들어 있어, 나란히 놓인 다음 충돌체의 모서리가 그만큼 앞을 막는 것처럼 보인다.
         // 그 정도 턱은 무시하고 쓸어 본다(타일 판정과 같은 허용치).
         Vector2 sweep = Vector2.Max(Vector2.zero, size - Vector2.one * ContactTolerance * 2f);
-        foreach (var hit in Physics2D.BoxCastAll(center, sweep, 0f, dir, distance, Layers.WallMask))
+        Physics2D.BoxCast(center, sweep, 0f, dir, QueryFilter(Layers.WallMask), castHits, distance);
+        foreach (var hit in castHits)
         {
             if (hit.collider.isTrigger) continue;
             Vector2 away = center - hit.collider.ClosestPoint(center);
@@ -139,7 +158,8 @@ public static class SkillCombatUtil
         if (map != null && !map.HasGroundSupport(center, size)) return false;
         Vector2 core = Vector2.Max(Vector2.zero, size - Vector2.one * ContactTolerance * 2f);
         // 대시는 폭탄 항아리를 통과하지만(충돌체가 Player_Dash 제외) 그 안에서 멈추면 걷기 레이어로 돌아올 때 밀려나므로 착지로 받지 않는다.
-        foreach (var col in Physics2D.OverlapBoxAll(center, core, 0f, Layers.WallMask | Layers.UnsteppableMask | Layers.ObjectMask))
+        Physics2D.OverlapBox(center, core, 0f, QueryFilter(Layers.WallMask | Layers.UnsteppableMask | Layers.ObjectMask), overlapHits);
+        foreach (var col in overlapHits)
             if (!col.isTrigger && (col.gameObject.layer != Layers.ObjectLayer || TrapBombBarrel.IsPot(col))) return false;
         return true;
     }

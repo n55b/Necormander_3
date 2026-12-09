@@ -78,6 +78,14 @@ public class MeleeDodgeController : MonoBehaviour
         _lastRechargeTime = EffectiveRechargeTime;
     }
 
+    // 첫 대시 때 생성 비용이 몰리지 않게 로딩 중 대시 연기를 풀에 채운다.
+    private void Start()
+    {
+        var catalog = PolishFeedback.Catalog;
+        if (catalog != null && catalog.enabled && PolishFeedback.ExistingEnabled(ExistingFeedbackCue.DashSmoke))
+            AutoDestroyEffect.Prewarm(dashEffectPrefab, catalog.prewarmMovementCount);
+    }
+
     private void Update()
     {
         SyncItemBonuses();
@@ -124,14 +132,10 @@ public class MeleeDodgeController : MonoBehaviour
         return true;
     }
 
-    public GameObject DashEffectPrefab => dashEffectPrefab;
-
     private void PlayDashEffect()
     {
         if (dashEffectPrefab == null || !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.DashSmoke)) return;
-        var data = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
-        GameObject fx = data != null ? data.TakePreparedObject(dashEffectPrefab, transform.position) : null;
-        if (fx == null) fx = Instantiate(dashEffectPrefab, transform.position, Quaternion.identity);
+        var fx = AutoDestroyEffect.Spawn(dashEffectPrefab, transform.position);
         Vector3 scale = fx.transform.localScale;
         scale.x = Mathf.Abs(scale.x) * (_dashDir.x < 0f ? 1f : -1f);
         fx.transform.localScale = scale;

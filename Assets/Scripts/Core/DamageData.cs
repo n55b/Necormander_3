@@ -57,7 +57,8 @@ public enum DamageCategory
 /// 문자열 키였을 때는 오타나 번역이 회피·보호막 스타일을 조용히 일반 피해로 떨어뜨렸고, 출처 이름(popupText)이 키를 덮었다(X26-3).
 /// 치명타·막타(Critical·Finisher)는 종류가 아니라 Hit·Combo 위의 표시라 이벤트의 치명타 인자와 남은 체력으로 고른다.
 /// </summary>
-public enum DamagePopupKind { Hit, Combo, Miss, Shield }
+// Block = 아이템 피격 무효가 한 번 막음(숫자 대신 '막음'). 새 값은 뒤에만 붙인다.
+public enum DamagePopupKind { Hit, Combo, Miss, Shield, Block }
 
 [System.Serializable]
 public struct DamageInfo

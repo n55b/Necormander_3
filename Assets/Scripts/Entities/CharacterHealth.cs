@@ -71,7 +71,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     public void AddInvulnerable(object owner) => (_invulnerableOwners ??= new System.Collections.Generic.HashSet<object>()).Add(owner);
     public void RemoveInvulnerable(object owner) => _invulnerableOwners?.Remove(owner);
 
-    /// <summary>피해 숫자 팝업(양, 속성, 종류, 치명타). 회피는 0·Miss, 보호막 흡수는 흡수량·Shield 로 따로 울린다.</summary>
+    /// <summary>피해 숫자 팝업(양, 속성, 종류, 치명타). 회피는 0·Miss, 보호막 흡수는 흡수량·Shield, 피격 무효는 0·Block 으로 따로 울린다.</summary>
     public event Action<int, DamageType, DamagePopupKind, bool> TakeDamageEvent;
     public event Action<float> TakeHealEvent;
 
@@ -211,7 +211,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         if (hitBlocks > 0 && ConsumesHitBlock(info))
         {
             hitBlocks--;
-            TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Shield, false); // 막음: 보호막 색·스타일의 0
+            TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Block, false); // 막음: 보호막 색·스타일의 '막음'
             return false;
         }
 

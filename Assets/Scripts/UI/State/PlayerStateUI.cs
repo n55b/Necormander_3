@@ -441,13 +441,15 @@ public class PlayerStateUI : MonoBehaviour
     private TextMeshProUGUI _swapBuffText;
     private string _shownSwapBuffs;
     private readonly System.Text.StringBuilder _swapBuffBuilder = new System.Text.StringBuilder();
+    private readonly List<(EquipmentEventBuffPassive passive, float remaining)> _activeSwapBuffs = new List<(EquipmentEventBuffPassive passive, float remaining)>();
 
     private void RefreshSwapBuffs()
     {
         var equipment = EquipmentInventoryManager.Instance;
         if (swapCooldownText == null || equipment == null) return;
         _swapBuffBuilder.Clear();
-        foreach (var (passive, remaining) in equipment.ActiveEventBuffs)
+        equipment.ActiveEventBuffs(_activeSwapBuffs);
+        foreach (var (passive, remaining) in _activeSwapBuffs)
         {
             if (_swapBuffBuilder.Length > 0) _swapBuffBuilder.Append("  ");
             // 장비가 적은 패시브 이름(label)을 그대로 쓴다. 강화 장비는 '교대 템포 강화'처럼 자기 이름이 나온다.

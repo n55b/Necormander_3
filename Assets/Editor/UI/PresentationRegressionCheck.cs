@@ -1151,8 +1151,9 @@ public static class PresentationRegressionCheck
         finally { Time.captureDeltaTime = originalStep; Object.Destroy(warning.gameObject); }
     }
 
-    // Phase 4 웨이브 0(X27-U0e): 걷기·대시 연기(AutoDestroyEffect: Walk_Smog_Effect·DashSmogEffect)의 생성 기준선.
-    // 웨이브 0은 기록만 하고, 연기를 풀링한 웨이브 1 레인이 이 줄을 Require로 바꾼다. 기기 부하와 무관한 개수만 센다.
+    // Phase 4 웨이브 0(X27-U0e) 기준선, 웨이브 1(X27-U1·U2)부터 Require: 걷기·대시 연기(AutoDestroyEffect: Walk_Smog_Effect·DashSmogEffect)는
+    // 풀(AutoDestroyEffect.Spawn·Prewarm)에서 다시 켜고, 발걸음 색 조회는 할당하지 않는다. 기기 부하와 무관한 개수만 센다.
+    // 웨이브 0은 I == S(연기마다 새 인스턴스)였다. 풀이면 I는 미리 채운 두 풀(prewarmMovementCount씩)을 넘지 않는다.
     // S = 새로 켜진 연기(처음 본 활성 인스턴스, 또는 꺼져 있다 다시 켜진 인스턴스 = 풀 재사용), I = 관찰한 서로 다른 인스턴스(시작 시 남아 있던 것 포함),
     // N = 'Instantiate' 프로파일러 마커 호출 수(연기 외 생성도 포함), B = 발걸음 색 조회 100회의 GC.Alloc 샘플 수(footstepColorAllocs).
     private static IEnumerator MeasureMovementDust(string scene)
@@ -1240,9 +1241,16 @@ public static class PresentationRegressionCheck
                 allocs = PlaytestRegressionCheck.GcAllocs(() => { for (int i = 0; i < 100; i++) map.FootstepColor(at); }).ToString();
             }
         }
-        Debug.Log($"[Performance] movement dust {scene}: spawns={spawns} instances={active.Count} " +
+        string line = $"[Performance] movement dust {scene}: spawns={spawns} instances={active.Count} " +
             $"instantiate={(marker.Valid ? instantiates.ToString() : "missing")} footstepColorAllocs={allocs} travel={travel:0.0}" +
-            (leftRoom ? " invalid: left room" : ""));
+            (leftRoom ? " invalid: left room" : "");
+        // N(instantiate)은 연기 외 생성도 섞여 기록만 한다.
+        Debug.Log(line);
+        var catalog = PolishFeedback.Catalog;
+        int prewarm = catalog != null ? catalog.prewarmMovementCount : 0;
+        Require(!leftRoom && spawns >= 8 && active.Count <= 2 * prewarm, "걷기·대시 연기 풀 재사용(S >= 8, I <= 2 x " + prewarm + "): " + line);
+        // "unverified"(확인 할당도 못 셈)도 실패로 본다: 0을 '할당 없음'으로 읽지 않는다.
+        if (scene == "BattleScene") Require(allocs == "0", "발걸음 색 조회 할당 없음(B == 0): " + line);
     }
 
     // Phase 4 웨이브 0(X27-U8/X24-6 관문): 모든 방을 방문한 시드 907 층에서 방마다 미니맵을 다시 그리는 비용.

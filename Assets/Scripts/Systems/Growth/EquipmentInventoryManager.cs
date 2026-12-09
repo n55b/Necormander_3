@@ -30,10 +30,14 @@ public class EquipmentInventoryManager : MonoBehaviour
     private class EventBuffState { public EquipmentEventBuffPassive passive; public float remaining; }
     private readonly List<EventBuffState> _eventBuffs = new List<EventBuffState>();
 
-    /// <summary>지금 켜진 이벤트 버프와 남은 시간(교대 UI 옆 버프 표시용).</summary>
-    public IEnumerable<(EquipmentEventBuffPassive passive, float remaining)> ActiveEventBuffs
+    /// <summary>
+    /// 지금 켜진 이벤트 버프와 남은 시간을 into에 비우고 채운다(교대 UI 옆 버프 표시용). HUD가 매 프레임 부르므로
+    /// 반복자(yield)를 만들지 않고 호출자가 다시 쓰는 목록을 받는다(X27A-2).
+    /// </summary>
+    public void ActiveEventBuffs(List<(EquipmentEventBuffPassive passive, float remaining)> into)
     {
-        get { foreach (var s in _eventBuffs) if (s.remaining > 0f) yield return (s.passive, s.remaining); }
+        into.Clear();
+        foreach (var s in _eventBuffs) if (s.remaining > 0f) into.Add((s.passive, s.remaining));
     }
 
     /// <summary>

@@ -504,7 +504,7 @@ public static class PlaytestRegressionCheck
         rb.position = new Vector2(2.5f, .15f); Physics2D.SyncTransforms(); player.SetDashLayer(false);
         Require(rb.position.x < 1 && SkillCombatUtil.IsSafeBoxLanding(rb.position + body.offset, size), "물 위에서 강제 중단돼도 안전 지점 복귀");
         Physics2D.simulationMode = SimulationMode2D.FixedUpdate;
-        LogDashAllocations(start, size, player);
+        CheckDashAllocations(start, size, player);
         playerHost.SetActive(false); bank.SetActive(false);
         MapGenerator.Instance = null; Object.Destroy(playerHost); Object.Destroy(bank); Object.Destroy(grid); Object.Destroy(host);
     }
@@ -527,36 +527,56 @@ public static class PlaytestRegressionCheck
         return recorder.sampleBlockCount;
     }
 
-    // Phase 4 웨이브 0(X27A-0e): 대시 착지·상호작용 탐색·이벤트 버프 순회의 호출당 할당 기준선. 웨이브 0은 기록만 하고,
-    // 할당을 없앤 웨이브 1 레인이 여기 Require(== 0)를 건다. 측정은 CheckDash가 만든 지도·몸을 그대로 쓴다(지우기 전).
-    private static void LogDashAllocations(Vector2 start, Vector2 size, PlayerController player)
+    /// <summary>GC.Alloc 기록기가 이 실행에서 할당을 세는가. 세지 못하면 0 할당 단언이 늘 참이 되므로 그때는 단언 대신 건너뛴다.</summary>
+    internal static bool GcAllocsAvailable(string probe)
     {
-        // 기록기가 0을 돌려주면 '0 할당'과 구분할 수 없으므로 일부러 할당하는 호출로 먼저 확인한다.
-        if (GcAllocs(() => GC.KeepAlive(new byte[64])) <= 0)
-        {
-            Debug.Log("[Performance] gc-alloc GcAllocs unavailable: GC.Alloc 기록기가 확인 할당을 세지 못해 측정을 건너뜀 " +
-                "(대안: com.unity.test-framework의 UnityEngine.TestTools.Constraints.Is.Not.AllocatingGCMemory)");
-            return;
-        }
+        if (GcAllocs(() => GC.KeepAlive(new byte[64])) > 0) return true;
+        Debug.Log($"[Performance] gc-alloc {probe} unavailable: GC.Alloc 기록기가 확인 할당을 세지 못해 측정을 건너뜀 " +
+            "(대안: com.unity.test-framework의 UnityEngine.TestTools.Constraints.Is.Not.AllocatingGCMemory)");
+        return false;
+    }
+
+    // Phase 4 X27A-1·2·3: 대시 착지·벽 제동·상호작용 탐색·이벤트 버프 목록의 호출당 할당 0. 웨이브 0 기록(README X27)은 착지·착지 검사·
+    // 벽 제동·상호작용 = 1·1·0·2였다(벽 제동은 그때 벽이 없어 결과가 비었다). 결과 배열·반복자를 다시 쓰는 목록으로 바꾼 뒤 모두 0이어야 한다.
+    // 측정은 CheckDash가 만든 지도·몸을 그대로 쓴다(지우기 전).
+    private static void CheckDashAllocations(Vector2 start, Vector2 size, PlayerController player)
+    {
+        if (!GcAllocsAvailable("dash")) return;
         // 리플렉션 Invoke는 인자 배열을 만들어 그 자체가 할당이다. 델리게이트로 한 번 묶어 측정 밖으로 뺀다.
         var interact = (Action)Delegate.CreateDelegate(typeof(Action), player,
             VerifyKit.Method(typeof(PlayerController), "CheckForInteractable"));
         var landing = SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size); // 앞 단언의 '좁은 물 건너편' 착지점
-        var probes = new List<(string name, Action act)>
+        // 벽 제동은 실제로 벽에 닿아야 결과가 생긴다(빈 결과는 옛 CircleCastAll도 할당하지 않았다). 출발점 왼쪽에 Wall 충돌체를 둔다.
+        var wallHost = new GameObject("Alloc probe wall"); wallHost.layer = Layers.Wall;
+        wallHost.AddComponent<BoxCollider2D>().size = new Vector2(1, 12); wallHost.transform.position = new Vector2(start.x - 3f, 0);
+        Physics2D.SyncTransforms();
+        // 이벤트 버프 목록은 실제 매니저가 없어도 잰다. 꺼진 호스트라 OnEnable의 이벤트 구독이 일어나지 않는다.
+        var equipmentHost = new GameObject("Alloc probe equipment"); equipmentHost.SetActive(false);
+        var equipment = equipmentHost.AddComponent<EquipmentInventoryManager>();
+        var buffs = new List<(EquipmentEventBuffPassive passive, float remaining)>();
+        try
         {
-            ("GetSafeBoxDestination", () => SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size)),
-            ("IsSafeBoxLanding", () => SkillCombatUtil.IsSafeBoxLanding(landing, size)),
-            ("ClampToWall", () => SkillCombatUtil.ClampToWall(start, Vector2.right, 4.5f)),
-            ("CheckForInteractable", interact),
-        };
-        var equipment = EquipmentInventoryManager.Instance;
-        if (equipment != null)
-            probes.Add(("ActiveEventBuffs", () => { foreach (var buff in equipment.ActiveEventBuffs) GC.KeepAlive(buff.passive); }));
-        else Debug.Log("[Performance] gc-alloc ActiveEventBuffs=skipped (EquipmentInventoryManager 없음)");
-        foreach (var (name, act) in probes)
+            Require(SkillCombatUtil.ClampToWall(start, Vector2.left, 4.5f).x > start.x - 3f, "할당 탐침의 벽 제동이 실제 Wall 충돌체에 닿음");
+            var probes = new List<(string name, Action act)>
+            {
+                ("GetSafeBoxDestination", () => SkillCombatUtil.GetSafeBoxDestination(start, Vector2.right, 4.5f, size)),
+                ("IsSafeBoxLanding", () => SkillCombatUtil.IsSafeBoxLanding(landing, size)),
+                ("ClampToWall", () => SkillCombatUtil.ClampToWall(start, Vector2.left, 4.5f)),
+                ("CheckForInteractable", interact),
+                ("ActiveEventBuffs", () => equipment.ActiveEventBuffs(buffs)),
+            };
+            foreach (var (name, act) in probes)
+            {
+                act(); // 첫 호출의 JIT·정적 초기화·목록 용량 확보 할당은 빼고 두 번째 호출을 센다.
+                int allocs = GcAllocs(act);
+                Debug.Log($"[Performance] gc-alloc {name}={allocs}");
+                Require(allocs == 0, $"{name} 호출당 GC 할당 0 ({allocs})");
+            }
+        }
+        finally
         {
-            act(); // 첫 호출의 JIT·정적 초기화 할당은 빼고 두 번째 호출을 센다.
-            Debug.Log($"[Performance] gc-alloc {name}={GcAllocs(act)}");
+            Object.DestroyImmediate(wallHost);
+            Object.DestroyImmediate(equipmentHost);
         }
     }
 

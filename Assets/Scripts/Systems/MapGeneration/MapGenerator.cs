@@ -156,9 +156,18 @@ public class MapGenerator : MonoBehaviour
         if (settings==null) return Color.white;
         if (TryGetNearbyWater(position,out _)) return settings.waterColor;
         var tile=globalGroundTilemap!=null?globalGroundTilemap.GetTile(globalGroundTilemap.WorldToCell(position)):null;
-        string name=tile!=null?tile.name.ToLowerInvariant():"";
-        return name.Contains("stone")||name.Contains("rock")||name.Contains("brick")?settings.stoneColor:settings.dirtColor;
+        if (tile==null) return settings.dirtColor;
+        // 발걸음마다 tile.name(새 문자열)을 읽지 않게 타일 종류별 판정을 한 번만 한다. 물 판정은 주변 칸이라 캐시하지 않는다.
+        if (!_stoneTiles.TryGetValue(tile,out bool stone))
+        {
+            string name=tile.name;
+            _stoneTiles[tile]=stone=name.IndexOf("stone",System.StringComparison.OrdinalIgnoreCase)>=0
+                ||name.IndexOf("rock",System.StringComparison.OrdinalIgnoreCase)>=0
+                ||name.IndexOf("brick",System.StringComparison.OrdinalIgnoreCase)>=0;
+        }
+        return stone?settings.stoneColor:settings.dirtColor;
     }
+    private readonly Dictionary<TileBase,bool> _stoneTiles=new();
 
     public bool TryGetNearbyWater(Vector3 position, out Vector3 water)
     {

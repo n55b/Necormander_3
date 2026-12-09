@@ -247,6 +247,7 @@ public sealed partial class RoomWorkshopWindow
     {
         string title=d.Title ?? d.entry.Title;
         if(pending!=d.entry.Document){ pending=d.entry.Document; Draw(page); Say("한 번 더 누르면 "+title+" 폴더를 지웁니다. 되돌릴 수 없습니다."); return; }
+        purgeBlockers.Remove(d.entry.Document);   // Purge보다 먼저: 지우기가 막혀 던져도 다음 그리기가 git을 다시 읽는다
         ProjectContentVariants.Purge(d.entry);
         DraftStore.Forget(d.entry.Document); ForgetRecent(Area.Content,d.entry.Document);
         pending=null;

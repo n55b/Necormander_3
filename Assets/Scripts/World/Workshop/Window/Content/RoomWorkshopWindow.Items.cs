@@ -624,7 +624,8 @@ public sealed partial class RoomWorkshopWindow
     // 삭제 표시한 새 콘텐츠의 [파일까지 지우기](아이템·몬스터, 두 번 누르기). 삭제를 저장하지 않았거나 Git에 올린 적 있으면 막고 이유를 보인다. 다음 y.
     private int PurgeRow(RectTransform detail,int y,DraftStore.Draft d,bool armed,string id,Action purge,string warning)
     {
-        string reason=!ProjectStructure.IsRemoved(d.basis) ? "삭제를 저장한 뒤 파일까지 지울 수 있습니다." : ProjectContentVariants.PurgeBlocker(d.entry.id);
+        string reason="삭제를 저장한 뒤 파일까지 지울 수 있습니다.", doc=d.entry.Document;
+        if(ProjectStructure.IsRemoved(d.basis) && !purgeBlockers.TryGetValue(doc,out reason)) purgeBlockers[doc]=reason=ProjectContentVariants.PurgeBlocker(d.entry.id);   // git 2번은 처음 한 번만(purgeBlockers)
         WorkshopUI.Button(detail,armed ? "한 번 더 누르면 지움" : "파일까지 지우기",2,y,120,18,()=>Safe(purge),armed,id).interactable=reason==null;
         return Note(detail,y+20,reason ?? "Git에 올린 적 없는 새 콘텐츠라 폴더를 지울 수 있습니다. "+warning);
     }

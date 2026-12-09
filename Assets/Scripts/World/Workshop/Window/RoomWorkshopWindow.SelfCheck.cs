@@ -300,7 +300,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     // k배로 부푼다. 그래서 시작과 매번 뒤에 yield해 실제 클릭처럼 지금 화면 하나만 있는 상태에서 잰다(끝의 yield는 다음 단계의 열기 시간도 깨끗이 둔다).
     // 개수는 CheckRedraw 호출 구간만 더한다(프레임 사이 다른 갱신이 섞이지 않게). 지연 Destroy 비용은 들지 않는다.
     // git 0 판정은 배치에서만 Run으로 남긴다: 배치 복사본 DATA에는 삭제 표시(removed.json)가 없고 화면 열기는 콘텐츠 단계보다 먼저라
-    // 삭제된 새 콘텐츠의 상세(PurgeRow, 그릴 때마다 git 2번)를 여는 화면이 없다. 메뉴 실행은 사용자 창 상태가 그 상세를 열고 있을 수 있어 줄만 남긴다.
+    // 삭제된 새 콘텐츠의 상세(PurgeRow, 첫 그리기에만 git 2번 — 이후는 purgeBlockers 캐시)를 여는 화면이 없다. 메뉴 실행은 사용자 창 상태가 그 상세를 열고 있을 수 있어 줄만 남긴다.
     private IEnumerator DrawCheck(string name, string extra = "")
     {
         const int N = 20;
