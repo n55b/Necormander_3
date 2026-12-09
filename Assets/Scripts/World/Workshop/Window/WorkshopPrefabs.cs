@@ -143,6 +143,23 @@ public static class WorkshopPrefabs
 
     // A fresh document over a base template: every authored tile erased, every editable object removed,
     // and one exit per side laid out as an exact cross around cell (0, 0).
+    // 상점 주인: 상점 방의 기능 배치물(ShopNPC 진열, EnhanceShopNPC 강화). 새 빈 방도 이것은 남긴다.
+    internal static bool IsShopKeeper(Transform node) =>
+        node != null && (node.GetComponent<ShopNPC>() != null || node.GetComponent<EnhanceShopNPC>() != null);
+
+    internal const string ShopKeeperProblem = "상점 방에 상점 NPC가 없습니다 · 새 상점 방을 다시 만들거나 기존 상점 방을 복제하세요.";
+
+    // 상점 태그로 저장할 방에 남는 상점 주인이 하나도 없는지. 팔레트에는 NPC가 없으니 원본 방의 NPC 중 지우지 않은 것만 센다.
+    internal static bool MissingShopKeeper(WorkshopCatalog.Template template, WorkshopRoom doc, RoomTag tag)
+    {
+        if (tag != RoomTag.Shop || template?.room == null || doc == null) return false;
+        var root = template.room.transform;
+        var removed = new HashSet<Transform>(doc.pieces
+            .Where(p => p != null && p.removed && !string.IsNullOrEmpty(p.source))
+            .Select(p => WorkshopCatalog.Resolve(root, p.source)).Where(t => t != null));
+        return !root.GetComponentsInChildren<Transform>(true).Any(n => IsShopKeeper(n) && !removed.Contains(n));
+    }
+
     internal static WorkshopRoom Empty(WorkshopCatalog.Template template, string title, int size = 1)
     {
         var doc = WorkshopRoom.Create(template);
@@ -151,6 +168,7 @@ public static class WorkshopPrefabs
         doc.clearTiles = true;
         doc.singleDoors = true;
         var ground = WorkshopCatalog.Map(root, 0);
+        Func<Vector2Int, Vector3> cellLocal = null;
         if (ground != null)
         {
             // New rooms are centred on cell (0, 0) so the cursor reads X 0 Y 0 at the middle of the cross.
@@ -158,6 +176,7 @@ public static class WorkshopPrefabs
             var cellSize = ground.GetComponentInParent<Grid>()?.cellSize ?? Vector3.one;
             Vector3 Local(Vector2Int cell) => root.InverseTransformPoint(ground.transform.TransformPoint(
                 new Vector3((cell.x + .5f) * cellSize.x, (cell.y + .5f) * cellSize.y, 0)));
+            cellLocal = Local;
             var reach = Sizes[Mathf.Clamp(size, 0, Sizes.Length - 1)];
             var existing = new HashSet<Vector2Int>(root.GetComponentsInChildren<RoomAnchor>(true).Select(a => a.direction));
             foreach (var direction in new[] { Vector2Int.right, Vector2Int.up, Vector2Int.left, Vector2Int.down })
@@ -167,10 +186,19 @@ public static class WorkshopPrefabs
                 doc.SetDoor(direction, Local(center + new Vector2Int(direction.x * reach.x, direction.y * reach.y)));
             }
         }
+        int keepers = 0;
         foreach (var node in root.GetComponentsInChildren<Transform>(true))
         {
             if (!WorkshopGeometry.IsEditablePiece(root, node)) continue;
             string key = WorkshopCatalog.PathOf(root, node);
+            // 상점 주인(ShopNPC·EnhanceShopNPC)은 방의 기능이라 지우지 않는다. 빈 바닥 밖에 서지 않게 가운데 양옆(±6칸, 상호작용 범위가 겹치지 않는 간격)으로 옮긴다.
+            // 옮긴 배치물이라 sourceName을 남겨, 바탕 방이 바뀌어 경로가 다른 오브젝트를 가리키면 초안 목록이 잡게 한다.
+            if (IsShopKeeper(node))
+            {
+                var spot = cellLocal != null ? cellLocal(new Vector2Int(keepers++ % 2 == 0 ? -6 : 6, 2)) : root.InverseTransformPoint(node.position);
+                doc.pieces.Add(new WorkshopRoom.Piece { id = key, source = key, sourceName = node.name, local = spot });
+                continue;
+            }
             // sourceName은 비운다: 새 빈 방은 바탕의 배치물을 모두 지우므로 바탕 방이 바뀌어 경로가 밀려도 결과가 같다.
             // 이름을 남기면 바탕(보통 DefaultRoom)을 저장할 때마다 그 바탕으로 만든 새 방 초안이 모두 '열 수 없음'으로 잠긴다.
             doc.pieces.Add(new WorkshopRoom.Piece { id = key, source = key, local = root.InverseTransformPoint(node.position), removed = true });
@@ -191,6 +219,7 @@ public static class WorkshopPrefabs
         doc.Validate(catalog);
         // 방 이벤트 규칙은 Validate가 아니라 여기서 막는다: Validate에 넣으면 규칙 전에 만든 초안이 열리지도 않아 고칠 수 없다.
         if (!EventFits(template, tag)) throw new IOException("이 방의 이벤트와 맞지 않는 태그입니다 · " + Label(tag));
+        if (MissingShopKeeper(template, doc, tag)) throw new IOException(ShopKeeperProblem);
         int enemies = AllowsEnemies(template) ? 0 : doc.pieces.Count(p => string.IsNullOrEmpty(p.source) && !p.removed && catalog.FindPiece(p.catalog)?.enemy == true);
         if (enemies > 0) throw new IOException("일반 전투가 없는 방에 고정 적 " + enemies + "개 · 지운 뒤 저장하세요.");
         EnsureFolder(Folder(tag));
