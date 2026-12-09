@@ -162,6 +162,17 @@ internal static class GroundShadowRenderCheck
                 Capture(camera, contact, 152, 120, scene + "-Shadow-" + atlas.name + "-" + sprite.name.Replace('/', '_'));
             }
             File.WriteAllLines(Path.Combine(ProjectVerification.Output, scene + "-ShadowContacts.csv"), lines);
+            // GroundShadowField는 정렬 기준점(SampledGround)이 화면 + ContactReach 밖이면 그림자를 건너뛴다. 실제 씬의 접점이 그 안에 있어야 한다.
+            float reach = 0; string farthest = "-";
+            foreach (var actor in Object.FindObjectsByType<YSortableObject>(FindObjectsSortMode.None))
+            {
+                if (!actor.CastsGroundShadow || actor.HasManualShadowContact || actor.Renderer == null || actor.Renderer.sprite == null) continue;
+                float gap = Vector2.Distance(actor.ShadowGroundPosition, actor.GroundPosition);
+                if (gap > reach) { reach = gap; farthest = actor.name + " / " + actor.Renderer.sprite.name; }
+            }
+            Debug.Log(FormattableString.Invariant($"[GroundShadowRenderCheck] {scene} contact reach max={reach:F3} ({farthest}), limit {GroundShadowField.ContactReach}"));
+            if (reach > GroundShadowField.ContactReach)
+                throw new InvalidOperationException($"{scene}: shadow contact {reach:F2} units from the sorting pivot on {farthest} exceeds GroundShadowField.ContactReach");
             var terrain = Object.FindFirstObjectByType<WallContactShadows>();
             if (terrain != null)
             {

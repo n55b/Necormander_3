@@ -16,7 +16,9 @@ public sealed class GroundShadowField : MonoBehaviour
     private readonly Dictionary<Texture, Batch> batches = new();
     private Camera worldCamera;
     private Shader shader;
-    private Rect visible;
+    // 그림 밑단 접점(ShadowGroundPosition)과 정렬 기준점(GroundPosition)의 최대 거리(월드 단위). GroundShadowRenderCheck가 실제 씬에서 이 값을 넘지 않는지 본다.
+    internal const float ContactReach = 6.5f;   // 2026-12-09 관측 최대 3.17(마을 Tent_Center)의 약 2배
+    private Rect visible, reach;
     private Bounds batchBounds;
 
     private sealed class Pose
@@ -71,6 +73,7 @@ public sealed class GroundShadowField : MonoBehaviour
         // Include sources whose projected tips can enter before their feet.
         visible = new Rect(center - halfSize - Vector2.one * 4, 2 * halfSize + Vector2.one * 8);
         batchBounds = new Bounds((Vector3)center, new Vector3(visible.width + 12, visible.height + 12, 20));
+        reach = new Rect(visible.position - Vector2.one * ContactReach, visible.size + Vector2.one * (2 * ContactReach));
         BindLights(center, settings);
         if ((LightingPreview.Current?.shadows ?? settings.groundShadowStrength) > 0)
         {
@@ -79,9 +82,11 @@ public sealed class GroundShadowField : MonoBehaviour
             {
                 var actor = actors[i];
                 if (!actor.CastsGroundShadow || actor.Renderer == null) continue;
-                // Baked contacts lie inside the art, absent contacts fall back to the sorting pivot.
+                // Baked contacts lie inside the art, absent contacts fall back to the sorting pivot. Contacts stay within
+                // ContactReach of the pivot (GroundShadowRenderCheck), so actors beyond it skip the Renderer.bounds read.
                 if (!actor.HasManualShadowContact && !visible.Contains(actor.SampledGround))
                 {
+                    if (!reach.Contains(actor.SampledGround)) continue;
                     var bounds = actor.Renderer.bounds;
                     if (bounds.max.x < visible.xMin || bounds.min.x > visible.xMax ||
                         bounds.max.y < visible.yMin || bounds.min.y > visible.yMax) continue;
