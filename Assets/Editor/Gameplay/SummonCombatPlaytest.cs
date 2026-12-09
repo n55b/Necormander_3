@@ -823,7 +823,61 @@ public static class SummonCombatPlaytest
             }
         }
 
+        yield return CastAllocProbe(player, skills, enemy, ice);
         UnityEngine.Object.Destroy(enemy);
+    }
+
+    /// <summary>
+    /// X27A-8 측정(기록만, 단언 없음): 소환수 시전 한 번(CastMinionSkill)과 그 안의 클립 읽기(animationClips·events)의 GC 할당.
+    /// allocs는 GC.Alloc 샘플 수(PlaytestRegressionCheck.GcAllocs), bytes는 Mono 사용 힙 증가량이라 근사다.
+    /// 4 KiB 확인 할당을 못 세면 bytes=unverified로 남긴다. 첫 시전의 JIT·캐시 할당은 빼고 두 번째를 센다.
+    /// </summary>
+    private static IEnumerator CastAllocProbe(PlayerController player, PlayerSkillController skills, GameObject enemy, MainMinionDataSO ice)
+    {
+        if (!PlaytestRegressionCheck.GcAllocsAvailable("summon cast")) yield break;
+        enemy.SetActive(true);
+        yield return 0.3f;
+        var cast = (Func<MainMinionDataSO, Transform, List<Transform>, MinionSkillCaster>)Delegate.CreateDelegate(
+            typeof(Func<MainMinionDataSO, Transform, List<Transform>, MinionSkillCaster>), skills,
+            VerifyKit.Method(typeof(PlayerSkillController), "CastMinionSkill"));
+        var collect = VerifyKit.Method(typeof(PlayerSkillController), "CollectTargets");
+        long Used() => UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+        long probeStart = Used(); GC.KeepAlive(new byte[4096]);
+        bool bytesOk = Used() - probeStart >= 4096;
+
+        MinionSkillCaster caster = null;
+        long bytes = 0;
+        var targets = (List<Transform>)collect.Invoke(null, null);
+        cast(ice, player.transform, targets); // 예열
+        yield return 1.5f;
+        targets = (List<Transform>)collect.Invoke(null, null);
+        int allocs = PlaytestRegressionCheck.GcAllocs(() =>
+        {
+            long before = Used();
+            caster = cast(ice, player.transform, targets);
+            bytes = Used() - before;
+        });
+        Out($"[gc-alloc] summon cast bytes={(bytesOk ? bytes.ToString() : "unverified")} allocs={allocs} cast={(caster != null ? "ok" : "failed")}");
+
+        var anim = caster != null ? caster.GetComponentInChildren<Animator>() : null;
+        if (anim != null && anim.runtimeAnimatorController != null)
+        {
+            var first = (Func<Animator, string, string>)Delegate.CreateDelegate(typeof(Func<Animator, string, string>),
+                VerifyKit.Method(typeof(MinionSkillCaster), "FirstClipName"));
+            var hasEvent = (Func<Animator, string[], string, bool>)Delegate.CreateDelegate(typeof(Func<Animator, string[], string, bool>),
+                VerifyKit.Method(typeof(MinionSkillCaster), "HasEvent"));
+            var clipLength = (Func<Animator, string, float>)Delegate.CreateDelegate(typeof(Func<Animator, string, float>),
+                VerifyKit.Method(typeof(MinionSkillCaster), "ClipLength"));
+            string clip = first(anim, "OnHitEvent");
+            var sequence = new[] { clip };
+            Action reads = () => { first(anim, "OnHitEvent"); hasEvent(anim, sequence, "OnHitEvent"); hasEvent(anim, sequence, "OnAttackEndEvent"); clipLength(anim, clip); };
+            reads();
+            long readBytes = 0;
+            int readAllocs = PlaytestRegressionCheck.GcAllocs(() => { long before = Used(); reads(); readBytes = Used() - before; });
+            Out($"[gc-alloc] summon clip reads bytes={(bytesOk ? readBytes.ToString() : "unverified")} allocs={readAllocs}");
+        }
+        else Out("[gc-alloc] summon clip reads skipped: 시전체에 애니메이터 없음");
+        yield return 1.5f;
     }
 
     /// <summary>

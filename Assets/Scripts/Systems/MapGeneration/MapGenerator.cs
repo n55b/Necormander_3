@@ -307,6 +307,28 @@ public class MapGenerator : MonoBehaviour
         _currentRoom = room;
         AmbientBirdFlock.Visit(room, LastLayoutSeed);
         UpdateTileAnimationScope(room);
+        UpdateSurfaceScope(room);
+    }
+
+    // 기준 방 경계에서 표면 상자까지의 거리가 그 방 표면의 visibleDistance 안인 방만 FeedbackSurface를 켠다.
+    // 더 먼 표면은 플레이어가 기준 방 어디에 있어도 Update가 거리 검사에서 바로 돌아간다. 기준 방이 없으면 모두 켠다.
+    private void UpdateSurfaceScope(RoomInstance room)
+    {
+        if (!IsMapGenerationCompleted) return;
+        Bounds at = room != null ? room.WorldBounds : default;
+        foreach (var r in _allRooms)
+        {
+            if (r == null) continue;
+            bool active = room == null || r == room;
+            if (!active)
+            {
+                Bounds surfaces = r.SurfaceBounds;
+                float dx = Mathf.Max(0f, Mathf.Max(at.min.x - surfaces.max.x, surfaces.min.x - at.max.x));
+                float dy = Mathf.Max(0f, Mathf.Max(at.min.y - surfaces.max.y, surfaces.min.y - at.max.y));
+                active = dx * dx + dy * dy <= r.SurfaceReach * r.SurfaceReach;
+            }
+            r.SetSurfacesActive(active);
+        }
     }
 
     /// <summary>이 월드 좌표가 들어 있는 방. 현재 방을 먼저 보고(bounds 검사를 거쳐 믿는다), 아니면 생성된 방을 차례로 본다. 없으면 null.</summary>
@@ -1188,6 +1210,7 @@ public class MapGenerator : MonoBehaviour
                 _isGenerating = false;
                 IsMapGenerationCompleted = true;
                 UpdateTileAnimationScope(_currentRoom);
+                UpdateSurfaceScope(_currentRoom);
 
                 // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
                 // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이

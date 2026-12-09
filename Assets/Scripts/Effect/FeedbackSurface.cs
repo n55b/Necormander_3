@@ -15,6 +15,8 @@ public sealed class FeedbackSurface : MonoBehaviour
     private SpriteRenderer visualRenderer;
     private float dropRevealStart;
     private bool revealingDrop;
+    internal Kind SurfaceKind => kind;
+    internal float VisibleDistance => visibleDistance;
     private void Start()
     {
         pickup=GetComponent<GroundItem>();
@@ -46,6 +48,7 @@ public sealed class FeedbackSurface : MonoBehaviour
     {
         if (revealingDrop) SetDropAlpha(1f);
         revealingDrop = false;
+        wasNear = false;
     }
 
     private void SetDropAlpha(float alpha)

@@ -442,13 +442,23 @@ public class PlayerStateUI : MonoBehaviour
     private string _shownSwapBuffs;
     private readonly System.Text.StringBuilder _swapBuffBuilder = new System.Text.StringBuilder();
     private readonly List<(EquipmentEventBuffPassive passive, float remaining)> _activeSwapBuffs = new List<(EquipmentEventBuffPassive passive, float remaining)>();
+    private readonly List<(string label, int seconds)> _shownSwapBuffKey = new List<(string label, int seconds)>();
 
     private void RefreshSwapBuffs()
     {
         var equipment = EquipmentInventoryManager.Instance;
         if (swapCooldownText == null || equipment == null) return;
-        _swapBuffBuilder.Clear();
         equipment.ActiveEventBuffs(_activeSwapBuffs);
+        // 문구의 입력(버프 수·이름·보이는 정수 초)이 같으면 문자열을 다시 만들지 않는다(매 프레임 할당 방지).
+        bool same = _activeSwapBuffs.Count == _shownSwapBuffKey.Count;
+        for (int i = 0; same && i < _activeSwapBuffs.Count; i++)
+            same = _shownSwapBuffKey[i].label == _activeSwapBuffs[i].passive.label
+                && _shownSwapBuffKey[i].seconds == Mathf.CeilToInt(_activeSwapBuffs[i].remaining);
+        if (same) return;
+        _shownSwapBuffKey.Clear();
+        foreach (var (passive, remaining) in _activeSwapBuffs)
+            _shownSwapBuffKey.Add((passive.label, Mathf.CeilToInt(remaining)));
+        _swapBuffBuilder.Clear();
         foreach (var (passive, remaining) in _activeSwapBuffs)
         {
             if (_swapBuffBuilder.Length > 0) _swapBuffBuilder.Append("  ");

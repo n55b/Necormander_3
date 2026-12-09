@@ -29,7 +29,7 @@ public sealed partial class RoomWorkshopWindow
     internal Vector2Int CheckPivot => StampPivot;
 
     internal void CheckOpen(WorkshopRoom room) => Begin(room, true);
-    internal void CheckRebuild() => Rebuild();
+    internal void CheckRebuild() => Rebuild(true);   // 점검은 문서를 직접 고친 뒤(칸 지우기·타일 직접 놓기 포함) 부르므로 늘 처음부터 다시 만든다
     internal void CheckBeginStroke() => before = Doc.Serialize();
     internal void CheckEndStroke() => EndStroke();
     internal void CheckUndo() => History(false);
@@ -254,6 +254,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
     // Names, sizes and times of the user's drafts and stamps, compared before and after the check.
     private static string UserData()
     {
+        WorkshopDrafts.Flush();   // 미룬 방 임시 저장을 먼저 쓴다: 전후 비교에 늦은 쓰기가 끼지 않게
         string List(string folder) => !Directory.Exists(folder) ? "-" : string.Join(";", Directory.GetFiles(folder)
             .OrderBy(f => f).Select(f => Path.GetFileName(f) + "@" + File.GetLastWriteTimeUtc(f).Ticks + "/" + new FileInfo(f).Length));
         return List(WorkshopDrafts.Folder) + "|" + List(DraftStore.UserFolder) + "|" + List(WorkshopStamp.Folder) + "|" + WorkshopPreview.Juice + WorkshopTrial.WalkMode +
@@ -334,7 +335,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         if (Application.isBatchMode) Run("그리기 · " + name + " · git 0", () => failure ?? (git == 0 ? null : "다시 그리기 한 번에 git " + gitPer + "번"));
         else if (failure != null) Info("그리기 · " + name + " 측정 실패 · " + failure);
     }
-    private static int FileCount(string folder) => Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json").Length : 0;
+    private static int FileCount(string folder) { WorkshopDrafts.Flush(); return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json").Length : 0; }
     private void Run(string name, Func<string> body)
     {
         try
@@ -1601,7 +1602,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
         // 일반 방 원본 → [전투 설정] → [웨이브 추가] → 군집 이름 [군집 열기] → 군집 보기·그 군집 → ← 뒤로 → 같은 방.
         // 실행 취소로 원본과 같아지면 방의 임시 저장이 지워진다. 임시 저장 폴더(점검 중에는 임시 폴더)에 새 파일이 남지 않아야 한다.
         var template = catalog.DefaultRoom;
-        string[] Drafts() => Directory.Exists(WorkshopDrafts.Folder) ? Directory.GetFiles(WorkshopDrafts.Folder).Select(Path.GetFileName).ToArray() : Array.Empty<string>();
+        string[] Drafts() { WorkshopDrafts.Flush(); return Directory.Exists(WorkshopDrafts.Folder) ? Directory.GetFiles(WorkshopDrafts.Folder).Select(Path.GetFileName).ToArray() : Array.Empty<string>(); }
         var draftsBefore = Drafts();
         int waves = 0;
         failure = Try(() =>
@@ -2277,7 +2278,7 @@ internal sealed class WorkshopSelfCheck : MonoBehaviour
             if (kept.Value == null) PlayerPrefs.DeleteKey(kept.Key);
             else PlayerPrefs.SetString(kept.Key, kept.Value);
         DraftStore.Flush(); DraftStore.TestFolder = null;
-        WorkshopDrafts.TestFolder = null;
+        WorkshopDrafts.Flush(); WorkshopDrafts.TestFolder = null;
         WorkshopWorkspace.UseDefaultHome();
         try { if (Directory.Exists(root)) Directory.Delete(root, true); }
         catch (Exception ex) { Debug.LogWarning("[자동 점검] 임시 폴더를 지우지 못했습니다: " + ex.Message); }

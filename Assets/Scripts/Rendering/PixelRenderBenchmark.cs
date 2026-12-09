@@ -354,6 +354,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             MapGenerator.Instance.SetNextLayoutSeed(report.seed);
         }
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += Seed;
+        surfaceScopeViolations = 0;
+        var scopeWatch = StartCoroutine(WatchSurfaceScope());
         try
         {
             var navIds = new HashSet<int>();
@@ -421,6 +423,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     yield return ClearFloorEncounter(floor, startingPouch);
                 }
                 if (checkPouch && floor < floorCount) previousPouch = CapturePouch();
+                report.sceneResources.Add($"floor-{floor} surfaceScope violations={surfaceScopeViolations}");
+                surfaceScopeViolations = 0;
                 if (floorJournal == null) File.WriteAllText(output, JsonUtility.ToJson(report, true));
                 else
                 {
@@ -444,7 +448,29 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 File.Delete(floorJournal);
             }
         }
-        finally { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Seed; }
+        finally
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Seed;
+            StopCoroutine(scopeWatch);
+        }
+    }
+
+    // 플레이어가 선 방(RoomAt)과 CurrentRoom이 3프레임 넘게 어긋난 프레임 수(U3). 표면·타일 애니메이션 범위는
+    // SetCurrentRoom이 정하므로 0이 아니면 플레이어 곁 표면이 꺼져 있을 수 있다. 로딩·생성 중과 방 밖(null)은 세지 않는다.
+    private int surfaceScopeViolations;
+    private IEnumerator WatchSurfaceScope()
+    {
+        int mismatched = 0;
+        while (true)
+        {
+            yield return null;
+            var map = MapGenerator.Instance;
+            var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+            if (UnityNote.SceneLoader.IsLoading || map == null || !map.IsMapGenerationCompleted || player == null) { mismatched = 0; continue; }
+            var room = map.RoomAt(player.transform.position);
+            if (room == null || room == map.CurrentRoom) mismatched = 0;
+            else if (++mismatched > 3) surfaceScopeViolations++;
+        }
     }
 
     private static SaveData CapturePouch()

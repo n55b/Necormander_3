@@ -139,7 +139,8 @@ public static class DungeonLayoutCheck
                     if (firstNormal == null)
                     {
                         firstNormal = signature;
-                        VerifyDoorTravel(map);
+                        var doorTravel = VerifyDoorTravel(map);
+                        while (doorTravel.MoveNext()) yield return doorTravel.Current;
                         var mapTeleport = VerifyMapTeleport(map);
                         while (mapTeleport.MoveNext()) yield return mapTeleport.Current;
                         var shop = VerifyShop(map);
@@ -646,14 +647,17 @@ public static class DungeonLayoutCheck
         return string.Join("|", rooms.Concat(doors)) + "|" + map.FloorElite?.name;
     }
 
-    private static void VerifyDoorTravel(MapGenerator map)
+    private static IEnumerator VerifyDoorTravel(MapGenerator map)
     {
         var start = map.AllRooms[0];
         var neighbor = map.GetConnectedRooms(start).First();
         Require(RoomConnectivity.TryGetFacingAnchors(start, neighbor, false, out var anchor, out _), "spawn has a neighbor");
         var door = anchor.GetComponent<DoorController>();
+        // X27-U8: 방 UI는 층마다 한 번 만들고 문 이동은 보이기·색·위치와 플레이어 마커 부모만 바꾼다.
+        var mapObjects = MiniMapCheck.MapObjects(UIBasedMiniMap.Instance);
         var moved = (bool)typeof(DoorController).GetMethod("DoTeleport", Private)
             .Invoke(door, new object[] { GameManager.Instance.PLAYERCONTROLLER });
+        MiniMapCheck.RequireNoChurn(mapObjects, UIBasedMiniMap.Instance, "door move");
         var hud = GetHudMap();
         Require(moved && map.CurrentRoom == neighbor && hud != null &&
             hud.Cast<RectTransform>().Any(child => child.gameObject.activeSelf &&
@@ -700,6 +704,12 @@ public static class DungeonLayoutCheck
                 $"player minimap marker stays inside its room frame while outside {far.name}");
         }
         finally { update.Invoke(minimap, new object[] { map.CurrentRoom }); }
+
+        // Destroy는 프레임 끝에 일어나므로 몇 프레임 뒤 문 이동 전 오브젝트가 모두 살아 있는지 본다.
+        int frame = Time.frameCount;
+        float wait = Time.realtimeSinceStartup + 2f;
+        while (Time.frameCount < frame + 2 && Time.realtimeSinceStartup < wait) yield return null;
+        MiniMapCheck.RequireNoChurn(mapObjects, null, "door move (after frame)");
     }
 
     private static int CountRoomUi(RectTransform container)

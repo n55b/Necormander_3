@@ -20,6 +20,8 @@ public static class WorkshopPrefabs
     internal static readonly RoomTag[] Tags = (RoomTag[])Enum.GetValues(typeof(RoomTag));
     // Set by the editor assembly; rebuilding the catalog needs editor-only code.
     public static Action RebuildCatalog;
+    // 방 프리팹을 저장·삭제한 횟수. 프리팹 내용을 읽는 캐시(초안 목록 WorkshopDrafts.List, 몬스터 화면 배선 색인)가 굽기 없이도 다시 읽게 한다.
+    internal static int Changes;
 
 #if UNITY_EDITOR
     internal static bool Available => true;
@@ -201,7 +203,7 @@ public static class WorkshopPrefabs
             PrefabUtility.SaveAsPrefabAsset(root, target, out bool saved);
             if (!saved) throw new IOException("프리팹을 저장하지 못했습니다 · " + target);
         }
-        finally { PrefabUtility.UnloadPrefabContents(root); }
+        finally { PrefabUtility.UnloadPrefabContents(root); Changes++; }
         RebuildCatalog?.Invoke();
         return target;
 #else
@@ -215,6 +217,7 @@ public static class WorkshopPrefabs
         // 목록의 삭제 버튼이 이미 막지만, 다른 길로 불러도 같은 관문을 지난다.
         if (DeleteBlocker(catalog, template, WorkshopDrafts.List(catalog)) is string blocker) throw new IOException(blocker);
         string path = PathOf(template) ?? throw new IOException("삭제할 프리팹을 찾을 수 없습니다.");
+        Changes++;
         if (!AssetDatabase.MoveAssetToTrash(path)) throw new IOException("프리팹을 삭제하지 못했습니다 · " + path);
         WorkshopDrafts.Delete(template.id);
         RebuildCatalog?.Invoke();
@@ -268,20 +271,69 @@ internal static class WorkshopDrafts
     internal static string TestFolder;
     internal static string PathFor(string id) =>
         Guid.TryParseExact(id, "N", out _) ? Path.Combine(Folder, id + ".json") : throw new InvalidDataException("방 ID가 유효하지 않습니다.");
-    internal static void Write(string id, string json) => ProjectContentStore.ReplaceFile(PathFor(id), json);
+    internal static void Write(string id, string json)
+    {
+        string path = PathFor(id);
+        pending.Remove(path);   // 늦게 도는 옛 쓰기가 이 값을 덮지 않게
+        ProjectContentStore.ReplaceFile(path, json);
+    }
     internal static void Delete(string id)
     {
         string path = PathFor(id);
+        pending.Remove(path);
         if (File.Exists(path)) File.Delete(path);
+    }
+
+    // 편집마다 쓰는 복구(방 편집의 Recover)는 fsync라 2만 칸 방에서 편집 한 번이 길어진다. 경로째 모아 Tick이 0.5초에 한 번 쓴다(DraftStore와 같다).
+    // 남은 쓰기는 Flush가 바로 쓴다: 목록 읽기(List), 시험 시작(Play), 창 비활성·파괴, Application.quitting, 스크립트 다시 불러오기 전, 검사가 폴더를 읽기 전.
+    // ponytail: 강제 종료 직전 0.5초의 편집은 잃는다. 줄이려면 간격을 줄인다.
+    private static readonly Dictionary<string, string> pending = new(StringComparer.Ordinal);
+    private static float next;
+    internal static void WriteSoon(string id, string json) => pending[PathFor(id)] = json;   // 경로는 지금 폴더(점검의 TestFolder 포함)로 정한다
+    internal static void Tick() { if (pending.Count > 0 && Time.realtimeSinceStartup >= next) Flush(); }
+    internal static void Flush()
+    {
+        next = Time.realtimeSinceStartup + .5f;
+        if (pending.Count == 0) return;
+        var writes = pending.ToArray();
+        pending.Clear();
+        foreach (var (path, json) in writes)
+            try { ProjectContentStore.ReplaceFile(path, json); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.LogWarning("[Workshop] 방 임시 저장을 쓰지 못했습니다 · " + path + " · " + e.Message); }
+    }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset()
+    {
+        pending.Clear(); read.Clear();
+        Application.quitting -= Flush; Application.quitting += Flush;
+#if UNITY_EDITOR
+        AssemblyReloadEvents.beforeAssemblyReload -= Flush; AssemblyReloadEvents.beforeAssemblyReload += Flush;
+#endif
+    }
+
+    // 읽은 초안(경로 → 파일 시각·길이와 그 결과). 목록을 그릴 때마다 모든 파일을 다시 읽지 않는다.
+    // 파일이 바뀌면(시각·길이) 그 파일만 다시 읽고, 원본 카탈로그(굽기가 방 배열을 새로 만든다)·방 저장·삭제(WorkshopPrefabs.Changes)가 바뀌면 모두 다시 읽는다.
+    // 방을 열 때(Begin) 그 문서는 편집할 실물이 되므로 Release가 여기서 뺀다: 편집 중인 문서를 목록이 들고 있지 않는다.
+    private static readonly Dictionary<string, (DateTime time, long length, Entry entry)> read = new(StringComparer.Ordinal);
+    private static (WorkshopCatalog catalog, WorkshopCatalog.Template[] rooms, int changes) readFor;
+    internal static void Release(WorkshopRoom doc)
+    {
+        foreach (var path in read.Where(r => r.Value.entry.doc == doc).Select(r => r.Key).ToArray()) read.Remove(path);
     }
 
     internal static List<Entry> List(WorkshopCatalog catalog)
     {
+        Flush();
         var list = new List<Entry>();
-        if (!Directory.Exists(Folder)) return list;
+        if (readFor != (catalog, catalog.rooms, WorkshopPrefabs.Changes)) { read.Clear(); readFor = (catalog, catalog.rooms, WorkshopPrefabs.Changes); }
+        if (!Directory.Exists(Folder)) { read.Clear(); return list; }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string path in Directory.GetFiles(Folder, "*.json"))
         {
-            var entry = new Entry { time = File.GetLastWriteTimeUtc(path) };
+            var file = new FileInfo(path);
+            seen.Add(path);
+            if (read.TryGetValue(path, out var known) && known.time == file.LastWriteTimeUtc && known.length == file.Length) { list.Add(known.entry); continue; }
+            var entry = new Entry { time = file.LastWriteTimeUtc };
             try
             {
                 var doc = JsonUtility.FromJson<WorkshopRoom>(File.ReadAllText(path)) ?? throw new InvalidDataException("임시 저장을 읽을 수 없습니다.");
@@ -306,8 +358,10 @@ internal static class WorkshopDrafts
                 entry.error = error.Message;
                 entry.doc = new WorkshopRoom { id = Path.GetFileNameWithoutExtension(path), title = Path.GetFileNameWithoutExtension(path) };
             }
+            read[path] = (entry.time, file.Length, entry);
             list.Add(entry);
         }
+        foreach (var gone in read.Keys.Where(p => !seen.Contains(p)).ToArray()) read.Remove(gone);
         return list.OrderByDescending(e => e.time).ToList();
     }
 
