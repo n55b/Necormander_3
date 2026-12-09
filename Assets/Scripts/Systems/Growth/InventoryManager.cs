@@ -63,6 +63,7 @@ public class InventoryManager : MonoBehaviour
         if (GetSummon(slot) == null) return false;
         if (activeSummonSlot == slot) return true;
         activeSummonSlot = slot;
+        _keptActiveSlot = -1;   // 플레이어가 고른 칸이 세이브의 옛 활성 칸을 대신한다
         OnMinionUpdated?.Invoke();
         return true;
     }
@@ -241,6 +242,8 @@ public class InventoryManager : MonoBehaviour
     // 세이브에서 해석하지 못한 키(에셋 이름 변경·누락). 실물 없이 들고 있다가 다음 저장에 그대로 돌려 쓴다.
     // 칸은 비어 있는 것으로 취급하고, 장착으로 칸이 바뀌면 보존한 이름을 버린다.
     private readonly string[] _unresolvedMinion = new string[SLOT_COUNT];
+    // 세이브의 활성 칸이 찾지 못한 소환수 칸이라 다른 칸을 활성으로 옮겼을 때 원래 칸(-1 = 없음). 그 칸이 보존 이름으로 남아 있는 동안 저장은 이 값을 되쓴다.
+    private int _keptActiveSlot = -1;
     private readonly List<TreasureSaveData> _keptTreasures = new List<TreasureSaveData>();
 
     public void Initialize(bool hasSave)
@@ -367,6 +370,7 @@ public class InventoryManager : MonoBehaviour
         if (slot < 0) slot = activeSummonSlot;
         summonEnhanceLevels[slot] = 0;
         activeSummonSlot = slot;
+        _keptActiveSlot = -1;
         return EquipMinion(slot, minion);
     }
 
@@ -406,7 +410,8 @@ public class InventoryManager : MonoBehaviour
         data.augmentMaxHpBonus = augmentMaxHpBonus;
         data.mainSummonEnhanceLevel = summonEnhanceLevels[SLOT_MAIN];
         data.secondSummonEnhanceLevel = summonEnhanceLevels[SLOT_SECOND];
-        data.activeSummonSlot = activeSummonSlot;
+        data.activeSummonSlot = _keptActiveSlot >= 0 && _unresolvedMinion[_keptActiveSlot] != null &&
+            GetSummon(_keptActiveSlot) == null ? _keptActiveSlot : activeSummonSlot;
 
         // Slots 저장
         data.slots ??= new List<CoreSlotSaveData>();
@@ -482,6 +487,9 @@ public class InventoryManager : MonoBehaviour
         // 강화 단계 복원. 필드가 없던 옛 세이브는 2번째 칸 0, 활성 슬롯 0 으로 읽힌다.
         activeSummonSlot = data.activeSummonSlot;
         NormalizeActiveSlot();
+        int savedActive = data.activeSummonSlot;
+        _keptActiveSlot = savedActive != activeSummonSlot && savedActive >= 0 && savedActive < SLOT_COUNT &&
+            _unresolvedMinion[savedActive] != null ? savedActive : -1;
         var first = GetSummonAt(SLOT_MAIN);
         var second = GetSummonAt(SLOT_SECOND);
         // 보존한 이름의 칸은 저장된 단계를 그대로 들고 있다가 되쓴다. 다른 소환수가 들어오면 EquipMinion이 0으로 돌린다.

@@ -105,9 +105,10 @@ public partial class GameManager : MonoBehaviour
         StopAllCoroutines(); // 모든 코루틴 정지
         HitStopManager.SetPaused(true, HitStopManager.PauseOwner.GameOver);
 
-        // 게임 오버 시 세이브 데이터를 삭제하여 이전 층에서 이어서 하기 방지
+        // 게임 오버 시 세이브 데이터를 삭제하여 이전 층에서 이어서 하기 방지. 실패하면 게임 오버 창의 버튼이 다시 지운다(GameOverManager.LeaveRun).
         SaveSystem.DeleteSave();
-        RestaurantRun.SettleRun(died: true);   // 야전식당 페소(런 사이에 남는 재화) 정산
+        // 튜토리얼은 런이 아니다: 그 골드·처치로 페소를 정산하지 않는다.
+        if (!TutorialFlow.IsRunning) RestaurantRun.SettleRun(died: true);   // 야전식당 페소(런 사이에 남는 재화) 정산
 
         GameOverManager.Instance.TriggerGameOver();
     }

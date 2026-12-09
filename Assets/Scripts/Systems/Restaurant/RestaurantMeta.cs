@@ -55,12 +55,35 @@ public static class RestaurantMeta
             if (data.version > RestaurantMetaData.CURRENT_VERSION) { unsupported = true; return null; }   // 모르는 판은 건드리지 않는다
             if (data.version <= 0) return null;
             data.Normalize();
+            MigrateKeys(data);
             return data;
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
         {
             Debug.LogWarning("[RestaurantMeta] 읽지 못했습니다: " + path + " · " + e.Message);
             return null;
+        }
+    }
+
+    // 이름을 바꾼 요리·소환수의 옛 키(formerAssetNames)를 지금 이름으로 옮긴다. 찾지 못한 키는 원문 그대로 둔다.
+    private static void MigrateKeys(RestaurantMetaData data)
+    {
+        static void Foods(List<string> keys)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                var food = RestaurantData.FindFood(keys[i]);
+                if (food != null && food.name != keys[i]) keys[i] = food.name;
+            }
+        }
+        Foods(data.unlockedRecipes); Foods(data.recipeStarNames); Foods(data.revealedHints);
+        Foods(data.unlockedSpecials); Foods(data.expandCandidates);
+        var prefs = RestaurantData.Preferences?.preferences;
+        if (prefs == null) return;
+        for (int i = 0; i < data.discoveredPreferences.Count; i++)
+        {
+            var match = prefs.Find(p => p != null && p.minion != null && p.minion.MatchesSaveKey(data.discoveredPreferences[i]));
+            if (match != null) data.discoveredPreferences[i] = match.minion.name;
         }
     }
 
