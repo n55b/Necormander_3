@@ -18,14 +18,14 @@ MonoBehaviour:
   - id: 4239afa4298d1ef44bb781519ca139a8
     asset: {fileID: 11400000, guid: 4239afa4298d1ef44bb781519ca139a8, type: 2}
   editableFonts:
-  - bitmap: {fileID: 11400000, guid: f3d625fabf726f64e8d1d16766b7274c, type: 2}
-    source: {fileID: 12800000, guid: 4fcccd358b164b35bdd6b31c6fcbcdeb, type: 3}
-  - bitmap: {fileID: 11400000, guid: 5301ed5cbfc017b49a9a45b33315d456, type: 2}
-    source: {fileID: 12800000, guid: 5d99a8a9069ef3142aed691ea58a473f, type: 3}
   - bitmap: {fileID: 11400000, guid: ee5a8b1f66e2c7f46803b160db34e9b2, type: 2}
     source: {fileID: 12800000, guid: 7e13d29ca343492db1490bdf47a640f5, type: 3}
+  - bitmap: {fileID: 11400000, guid: f3d625fabf726f64e8d1d16766b7274c, type: 2}
+    source: {fileID: 12800000, guid: 4fcccd358b164b35bdd6b31c6fcbcdeb, type: 3}
   - bitmap: {fileID: 11400000, guid: 61229034152b5a148ad6c9842697206f, type: 2}
     source: {fileID: 12800000, guid: a56230a89faee5f47ae4eced182e6b09, type: 3}
+  - bitmap: {fileID: 11400000, guid: 5301ed5cbfc017b49a9a45b33315d456, type: 2}
+    source: {fileID: 12800000, guid: 5d99a8a9069ef3142aed691ea58a473f, type: 3}
   - bitmap: {fileID: 11400000, guid: d444c6b1524a1254d830953411e86ba2, type: 2}
     source: {fileID: 12800000, guid: 2926c8b7970c4f8b87757172d591e058, type: 3}
   assets:

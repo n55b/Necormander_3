@@ -225,7 +225,7 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         {
             // 상태이상 틱은 '막음' 글자를 띄우지 않는다(틱마다 뜨면 시끄럽다).
             if (info.category != DamageCategory.Debuff && info.category != DamageCategory.EnemyDebuff)
-                TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Shield, false);
+                TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Block, false);   // 피격 무효와 같은 '막음'(26/12/10 병합 뒤 맞춤)
             return false;
         }
 
