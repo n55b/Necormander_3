@@ -329,6 +329,9 @@ public class RoomInstance : MonoBehaviour
     public void ForceEnter()
     {
         hasBeenVisited = true;
+        // 부르는 쪽은 플레이어를 이 방에 옮긴 뒤 부른다. 리지드바디 위치만 바꾼 경로(벤치·에디터 검사)는 방 트리거가
+        // 다음 물리 단계에야 SetCurrentRoom을 부르므로 그 사이 표면·타일 애니메이션 범위가 옛 방에 남지 않게 여기서 맞춘다.
+        if (MapGenerator.Instance != null) MapGenerator.Instance.SetCurrentRoom(this);
 
         if (roomBGM != null && SoundManager.Instance != null)
         {
@@ -532,6 +535,41 @@ public class RoomInstance : MonoBehaviour
             if (active) c.map.RemoveTileAnimationFlags(c.cell, TileAnimationFlags.PauseAnimation);
             else        c.map.AddTileAnimationFlags(c.cell, TileAnimationFlags.PauseAnimation);
         }
+    }
+
+    // 이 방의 FeedbackSurface(드롭 제외). 생성이 끝난 뒤 처음 읽을 때 모은다(방 위치가 그때 확정된다).
+    // 그 뒤 방 아래에 새로 생긴 표면은 목록에 없어 켜진 채로 남는다.
+    private FeedbackSurface[] _surfaces;
+    private Bounds _surfaceBounds;
+    private float _surfaceReach;
+    private bool _surfacesActive = true;
+
+    private void CollectSurfaces()
+    {
+        if (_surfaces != null) return;
+        var found = new List<FeedbackSurface>();
+        foreach (var surface in GetComponentsInChildren<FeedbackSurface>(true))
+        {
+            if (surface.SurfaceKind == FeedbackSurface.Kind.Drop) continue;
+            if (found.Count == 0) _surfaceBounds = new Bounds(surface.transform.position, Vector3.zero);
+            else _surfaceBounds.Encapsulate(surface.transform.position);
+            _surfaceReach = Mathf.Max(_surfaceReach, surface.VisibleDistance);
+            found.Add(surface);
+        }
+        _surfaces = found.ToArray();
+    }
+
+    /// <summary>표면 위치들을 감싸는 월드 상자와 그중 가장 긴 visibleDistance. MapGenerator.UpdateSurfaceScope가 읽는다.</summary>
+    public Bounds SurfaceBounds { get { CollectSurfaces(); return _surfaceBounds; } }
+    public float SurfaceReach { get { CollectSurfaces(); return _surfaceReach; } }
+
+    public void SetSurfacesActive(bool active)
+    {
+        CollectSurfaces();
+        if (_surfacesActive == active) return;
+        _surfacesActive = active;
+        foreach (var surface in _surfaces)
+            if (surface != null) surface.enabled = active;
     }
 #if UNITY_EDITOR
     // 이 방이 스탬프한 글로벌 셀. 에디터 검사(DashWallSweep)만 읽는다. 스탬프 전이면 비어 있다고 답한다.

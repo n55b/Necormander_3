@@ -700,7 +700,7 @@
 - **왜**: C#의 `??`는 UnityEngine.Object의 가짜 null을 보지 않아 에디터와 빌드의 동작이 달라질 수 있다. 정적 캐시와 Instance 정리 규칙이 클래스마다 다르다. 단, 1.2절대로 도메인 리로드가 켜져 있어 '플레이 세션 사이에 낡은 정적 값이 남는다'는 주장은 지금은 재현되지 않는다. 이 테마의 효과는 규약 통일과 설정 변경에 대한 대비다.
 - **어떻게**:
   1. 21곳(git grep 기준, 원 보고 24곳)을 `if (!x.TryGetComponent(out T c)) c = x.gameObject.AddComponent<T>();`로 일괄 치환한다. 같은 이유로 `colorConfig ??=` 같은 Unity 객체 null 병합도 쓰지 않는다.
-  2. OnDestroy 해제가 없는 수제 싱글턴(UISoundController 등)에만 해제를 더한다. `ScreenCurtain`은 `Singleton<ScreenCurtain>`(persistAcrossScenes)로 바꾼다. HitStopManager·SceneLoader·BossCounterPipsUI는 그대로 둔다.
+  2. OnDestroy 해제가 없는 수제 싱글턴(UISoundController 등)에만 해제를 더한다. `ScreenCurtain`은 지금처럼 스스로 DontDestroyOnLoad하는 수제 싱글턴으로 둔다(Phase 4 wave 4에서 `Singleton<T>`의 `persistAcrossScenes`를 지웠다). HitStopManager·SceneLoader·BossCounterPipsUI는 그대로 둔다.
   3. `StatusEffectPalette._sharedResolved`와 `BaseHitBox._colorConfigLoaded`에 SubsystemRegistration 리셋을 더해 다른 캐시(StatusRules·UISoundSettings·WorldFloorMask·PolishFeedback.Reset)와 규약을 맞춘다.
   4. 팔레트 경로 상수 하나(예: `WorldAtmosphere.PalettePath`)를 두고 8곳이 참조한다. `TextMotionLibrary.PaletteColor`를 유일한 CPU 조회 함수로 두고 `FloorPortalGraphic.TravelColor`·`WorkshopUI.PaletteAt`가 이를 쓴다.
   5. `CameraRoomBounds.Init`에 `SceneManager.sceneUnloaded` 구독을 더해 `compressed.Clear(); current = null;`(`SpriteGroundContacts.cs:21-25`와 같은 방식).

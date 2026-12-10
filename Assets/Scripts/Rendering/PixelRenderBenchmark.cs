@@ -354,6 +354,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             MapGenerator.Instance.SetNextLayoutSeed(report.seed);
         }
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += Seed;
+        surfaceScopeViolations = 0;
+        var scopeWatch = StartCoroutine(WatchSurfaceScope());
         try
         {
             var navIds = new HashSet<int>();
@@ -421,6 +423,8 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                     yield return ClearFloorEncounter(floor, startingPouch);
                 }
                 if (checkPouch && floor < floorCount) previousPouch = CapturePouch();
+                report.sceneResources.Add($"floor-{floor} surfaceScope violations={surfaceScopeViolations}");
+                surfaceScopeViolations = 0;
                 if (floorJournal == null) File.WriteAllText(output, JsonUtility.ToJson(report, true));
                 else
                 {
@@ -444,12 +448,34 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
                 File.Delete(floorJournal);
             }
         }
-        finally { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Seed; }
+        finally
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Seed;
+            StopCoroutine(scopeWatch);
+        }
+    }
+
+    // 플레이어가 선 방(RoomAt)과 CurrentRoom이 3프레임 넘게 어긋난 프레임 수(U3). 표면·타일 애니메이션 범위는
+    // SetCurrentRoom이 정하므로 0이 아니면 플레이어 곁 표면이 꺼져 있을 수 있다. 로딩·생성 중과 방 밖(null)은 세지 않는다.
+    private int surfaceScopeViolations;
+    private IEnumerator WatchSurfaceScope()
+    {
+        int mismatched = 0;
+        while (true)
+        {
+            yield return null;
+            var map = MapGenerator.Instance;
+            var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+            if (UnityNote.SceneLoader.IsLoading || map == null || !map.IsMapGenerationCompleted || player == null) { mismatched = 0; continue; }
+            var room = map.RoomAt(player.transform.position);
+            if (room == null || room == map.CurrentRoom) mismatched = 0;
+            else if (++mismatched > 3) surfaceScopeViolations++;
+        }
     }
 
     private static SaveData CapturePouch()
     {
-        var checkpoint = new SaveData { gold = GameManager.Instance.inventoryManager.GOLD };
+        var checkpoint = new SaveData { gold = InventoryManager.Instance.GOLD };
         ItemPouch.Instance.SaveToData(checkpoint);
         return checkpoint;
     }
@@ -701,7 +727,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
         var status = player.GetComponentInChildren<CharacterStatus>();
         var prefab = status.BenchmarkExplosion;
         Vector3 center = player.transform.position;
-        int startingGold = GameManager.Instance.inventoryManager.GOLD;
+        int startingGold = InventoryManager.Instance.GOLD;
         var startingItems = new HashSet<GroundItem>(FindObjectsByType<GroundItem>(FindObjectsSortMode.None));
         var sparks = WorldSparkField.Current;
         var manager = FloatingTextManager.Instance;
@@ -785,7 +811,7 @@ public sealed class PixelRenderBenchmark : MonoBehaviour
             int before = ItemPouch.Instance.CountOf(data);
             if (item.Interact(player.gameObject) && !item.Interact(player.gameObject) && ItemPouch.Instance.CountOf(data) == before + 1 && !item.IsAvailable) picked++;
         }
-        report.sceneResources.Add($"{prefix}area clear={room.isCleared} items={items.Length} picked={picked} gold={GameManager.Instance.inventoryManager.GOLD-startingGold}");
+        report.sceneResources.Add($"{prefix}area clear={room.isCleared} items={items.Length} picked={picked} gold={InventoryManager.Instance.GOLD-startingGold}");
     }
 
     private IEnumerator VerifyFlows()

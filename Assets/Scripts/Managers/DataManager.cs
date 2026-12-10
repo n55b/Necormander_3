@@ -4,7 +4,7 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// 게임의 정적 데이터(미니언 정보, 조합 정보, 설정값)를 제공하는 순수 데이터 제공 클래스입니다.
+/// 레지스트리 게터 + 층 로딩 때 쓰는 적·이펙트 사전 준비 풀과 그 보충 코루틴.
 /// </summary>
 public class DataManager : MonoBehaviour
 {
@@ -23,18 +23,9 @@ public class DataManager : MonoBehaviour
     // 데이터 게터
     public List<EnemyMinionDataSO> ENEMY_MINION_DATA => minionRegistry != null ? minionRegistry.enemyMinionData : null;
     public List<EnemyMinionDataSO> ELITE_MINION_DATA => minionRegistry != null ? minionRegistry.eliteMinionData : null; // 엘리트 데이터 접근
-    public List<EnemyMinionDataSO> BOSS_MINION_DATA => minionRegistry != null ? minionRegistry.bossMinionData : null; // 보스 데이터 접근
     public ShopRegistrySO SHOP_REGISTRY => shopRegistry;
     public List<EnemyClusterSO> ENEMY_CLUSTERS => clusterRegistry != null ? clusterRegistry.enemyClusters : new List<EnemyClusterSO>();
     public AugmentTableSO AUGMENT_TABLE => augmentTable;
-
-    /// <summary>
-    /// 다른 매니저들이 준비되기 전에 가장 먼저 초기화되어야 합니다.
-    /// </summary>
-    public void Initialize()
-    {
-        Debug.Log("<color=green>[DataManager]</color> Initialized.");
-    }
 
     [Header("몬스터·등장 및 이펙트 사전 준비")]
     [SerializeField, Min(0), InspectorName("종류별 최대 준비 수")]
@@ -95,17 +86,6 @@ public class DataManager : MonoBehaviour
         _prepareTargets.Clear();
         var pickup = GroundItem.ItemPrefab;
         if (pickup != null) AddPrepareTarget(pickup.gameObject, 8);
-        var catalog = PolishFeedback.Catalog;
-        var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        if (catalog != null && catalog.enabled && player != null)
-        {
-            var dodge = player.GetComponent<MeleeDodgeController>();
-            var footsteps = player.GetComponentInChildren<BodyAnimationEventRelay>(true);
-            if (PolishFeedback.ExistingEnabled(ExistingFeedbackCue.DashSmoke) && dodge != null)
-                AddPrepareTarget(dodge.DashEffectPrefab, catalog.prewarmMovementCount);
-            if (PolishFeedback.ExistingEnabled(ExistingFeedbackCue.WalkSmoke) && footsteps != null)
-                AddPrepareTarget(footsteps.WalkEffectPrefab, catalog.prewarmMovementCount);
-        }
         var tuning = generation != null ? generation.GetTuningForFloor(floor) : null;
         // 예열은 배율이 1보다 작아도 줄이지 않는다(보수적). 모자라면 전투 중 Instantiate가 끊김을 낸다.
         float scale = tuning != null ? Mathf.Max(1f, tuning.enemyCountScale) : 1f;

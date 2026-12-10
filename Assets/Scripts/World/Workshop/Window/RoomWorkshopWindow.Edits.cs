@@ -28,6 +28,7 @@ public sealed partial class RoomWorkshopWindow
             RememberMap();
             WorkshopTrial.View=preview.Center; WorkshopTrial.Zoom=preview.Zoom;
             WorkshopTrial.TrialFoe=TrialFoe();
+            WorkshopDrafts.Flush();   // 미룬 방 임시 저장을 시험 전에 쓴다
             WorkshopTrial.Play(start);
         });
     }
@@ -53,11 +54,22 @@ public sealed partial class RoomWorkshopWindow
         WorkshopTrial.View=page==Page.Passage ? editView.center : preview.Center;
         WorkshopTrial.Zoom=page==Page.Passage ? editView.zoom : preview.Zoom;
     }
-    private void Rebuild()
+    // full: 늘 처음부터(점검 CheckRebuild). 아니면 지도 화면에서 같은 문서의 배치물만 바뀐 편집(놓기·붙여넣기·지우기)은 그림을 다시 만들지 않고
+    // 그 배치물만 맞춘다(WorkshopPreview.SyncPieces). 그 뒤는 OpenMap(false)가 바꾸는 것만 한다: 전체 보기 배율, 선택 윤곽·상세 줄, 패널 다시 그리기.
+    private void Rebuild(bool full=false)
     {
         // Removed objects pop away and new ones hop in (편집 효과); the snapshot is null while effects are off.
         var shown=preview?.SnapshotPieces();
         RememberView();
+        if(!full && page==Page.Map && comparison==null && preview!=null && preview==drawnPreview && preview.SyncPieces(Doc,catalog))
+        {
+            preview.RefitOverview();
+            RefreshSelection();
+            ApplyViewSettings(false);
+            Draw(Page.Map);
+            preview.ReactToRebuild(shown);
+            return;
+        }
         OpenMap(false,palette.Length>0 ? palette[materialIndex].id : null);
         preview.ReactToRebuild(shown);
     }

@@ -35,6 +35,7 @@ public sealed partial class RoomWorkshopWindow
     {
         // Saving writes a prefab, which needs the editor. The Windows creator never opens the room map.
         if (!PrefabMode) throw new InvalidOperationException(RoomsNeedEditor);
+        WorkshopDrafts.Release(room);   // 목록 캐시가 읽어 둔 문서라면 편집할 실물이 되므로 캐시에서 뺀다
         notice="";
         savePanel=false; leavePrompt=false; pendingDelete=null;
         room.Validate(catalog);

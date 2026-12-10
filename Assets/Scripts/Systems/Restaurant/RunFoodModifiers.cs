@@ -31,7 +31,7 @@ public static class RunFoodModifiers
         foreach (var name in boostedMinions)
             foreach (var p in prefs.preferences)
             {
-                if (p == null || p.minion == null || p.minion.name != name || active.ContainsKey(p.minion)) continue;
+                if (p == null || p.minion == null || !p.minion.MatchesSaveKey(name) || active.ContainsKey(p.minion)) continue;
                 active[p.minion] = p;
                 BleedDurationBonus = Mathf.Max(BleedDurationBonus, p.bleedDurationBonus);
                 BleedBurstRatioBonus = Mathf.Max(BleedBurstRatioBonus, p.bleedBurstRatioBonus);

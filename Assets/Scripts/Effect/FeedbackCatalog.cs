@@ -96,8 +96,7 @@ public enum ExistingFeedbackCue
     [InspectorName("히트스톱")] HitStop,
     [InspectorName("문 테두리 빛")] DoorOutline,
     [InspectorName("층 이동 포탈")] FloorPortal,
-    [InspectorName("나무 흔들림 분산")] TreeMotion,
-    [InspectorName("보스 집행 예고선 테두리")] ExecutionLane
+    [InspectorName("나무 흔들림 분산")] TreeMotion
 }
 
 [Serializable]
@@ -157,7 +156,7 @@ public class FeedbackCatalog : ScriptableObject
     [InspectorName("미리 준비할 일반 타격 프리팹")]
     public PooledHitEffect[] prewarmHitPrefabs;
     [InspectorName("이동·대시 연기 미리 준비할 개수")]
-    [Tooltip("걷기와 대시 연기를 각각 로딩 중 준비합니다. 0이면 기존처럼 사용할 때 생성합니다. DataManager의 전체 준비 상한도 적용됩니다.")]
+    [Tooltip("걷기와 대시 연기를 각각 로딩 중 준비합니다. 0이면 기존처럼 사용할 때 생성합니다.")]
     [Range(0, 24)] public int prewarmMovementCount = 6;
     [InspectorName("빙결 연출 미리 준비할 개수")]
     [Tooltip("등장 가능한 몬스터에 연결된 빙결 이펙트를 로딩 중 준비합니다. 0이면 사용할 때 생성합니다.")]

@@ -24,6 +24,9 @@ public static class RestaurantRun
     private static readonly List<string> specialMenu = new List<string>();
     private static readonly Dictionary<string, int> ingredients = new Dictionary<string, int>();
     private static readonly List<string> boosted = new List<string>();   // 선호 강화가 걸린 소환수 형태(에셋 이름)
+    // 세이브에서 찾지 못한 요리·재료 키(지웠거나 아직 굽지 않은 에셋). 다른 세이브 키처럼 원문 그대로 다음 저장에 되쓴다.
+    private static string _keptBuffFood;
+    private static readonly Dictionary<string, int> keptIngredients = new Dictionary<string, int>();
 
     private static CharacterStat _boundStat;
     private static RoomInstance _shieldRoom;
@@ -44,6 +47,7 @@ public static class RestaurantRun
     {
         BuffFood = null; BuffStars = 1; Floor = 0; MealsEaten = 0; TicketsUsed = 0; ElitesKilled = 0; BossesKilled = 0;
         normalMenu.Clear(); specialMenu.Clear(); ingredients.Clear(); boosted.Clear();
+        _keptBuffFood = null; keptIngredients.Clear();
         _boundStat = null; _shieldRoom = null; _settled = false; LastSettledCoins = -1;
         RunFoodModifiers.Clear();
     }
@@ -57,11 +61,18 @@ public static class RestaurantRun
         if (data != null)
         {
             BuffFood = RestaurantData.FindFood(data.buffFood);
+            if (BuffFood == null && !string.IsNullOrEmpty(data.buffFood)) _keptBuffFood = data.buffFood;
             BuffStars = Mathf.Max(1, data.buffStars);
             ElitesKilled = data.elitesKilled; BossesKilled = data.bossesKilled;
             for (int i = 0; i < data.ingredientNames.Count && i < data.ingredientCounts.Count; i++)
-                if (RestaurantData.FindIngredient(data.ingredientNames[i]) != null && data.ingredientCounts[i] > 0)
-                    ingredients[data.ingredientNames[i]] = data.ingredientCounts[i];
+            {
+                string key = data.ingredientNames[i];
+                if (string.IsNullOrEmpty(key) || data.ingredientCounts[i] <= 0) continue;
+                var found = RestaurantData.FindIngredient(key);
+                // 옛 이름으로 찾았으면 지금 이름으로 옮긴다(재료 창·요리 비용은 지금 이름으로 센다).
+                if (found != null) ingredients[found.name] = (ingredients.TryGetValue(found.name, out int had) ? had : 0) + data.ingredientCounts[i];
+                else keptIngredients[key] = data.ingredientCounts[i];
+            }
             boosted.AddRange(data.boostedMinions.Where(n => !string.IsNullOrEmpty(n)));
             if (data.floor == floor)
             {   // 같은 층을 이어 하면 식사·식권·메뉴가 그대로다(지금은 층 이동 때만 저장하므로 보통 다른 층이다).
@@ -78,11 +89,12 @@ public static class RestaurantRun
         if (data == null) return;
         data.restaurant = new RestaurantRunSaveData
         {
-            buffFood = BuffFood != null ? BuffFood.name : "",
+            buffFood = BuffFood != null ? BuffFood.name : _keptBuffFood ?? "",
             buffStars = BuffStars,
             floor = Floor, meals = MealsEaten, tickets = TicketsUsed,
             normalMenu = new List<string>(normalMenu), specialMenu = new List<string>(specialMenu),
-            ingredientNames = ingredients.Keys.ToList(), ingredientCounts = ingredients.Values.ToList(),
+            ingredientNames = ingredients.Keys.Concat(keptIngredients.Keys).ToList(),
+            ingredientCounts = ingredients.Values.Concat(keptIngredients.Values).ToList(),
             elitesKilled = ElitesKilled, bossesKilled = BossesKilled,
             boostedMinions = new List<string>(boosted),
         };
@@ -150,6 +162,7 @@ public static class RestaurantRun
     private static void SetBuff(FoodSO food, IEnumerable<string> boostedMinions)
     {
         BuffFood = food;
+        _keptBuffFood = null;   // 새로 먹은 요리가 못 찾은 옛 버프를 대신한다
         BuffStars = food != null ? RestaurantMeta.StarsOf(food.ResearchRecipe) : 1;
         boosted.Clear();
         if (boostedMinions != null) boosted.AddRange(boostedMinions);

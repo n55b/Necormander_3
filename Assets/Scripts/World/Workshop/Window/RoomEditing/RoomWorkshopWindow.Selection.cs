@@ -158,7 +158,7 @@ public sealed partial class RoomWorkshopWindow
             try
             {
                 string path=files[i];
-                var saved=WorkshopStamp.Read(path,catalog);
+                var saved=ReadStamp(path);
                 var choice=Btn(saved.title+" · "+saved.cells.Count+"칸",x,y,196,27,()=>{
                     if(preview.Map(saved.layer)==null) {Say("이 방에는 도장 레이어가 없습니다.");return;}
                     layer=saved.layer; SyncPalette(); stamp.Clear();
@@ -183,6 +183,18 @@ public sealed partial class RoomWorkshopWindow
         }
         if(pendingStampDelete!=null && !File.Exists(pendingStampDelete.Value.path)) pendingStampDelete=null;
         if(pendingStampDelete!=null) DrawStampDeleteConfirm();
+    }
+
+    // 읽은 도장(경로 → 파일 시각·길이, 그때의 카탈로그 타일 배열과 결과). 서랍을 그릴 때마다 쪽의 파일을 다시 읽지 않는다.
+    // 도장을 쓰면 시각을 바꾸고(앞으로 옮김) 굽기는 타일 배열을 새로 만들므로 그때만 다시 읽는다. 읽지 못한 파일은 기억하지 않는다(매번 같은 오류 줄).
+    private static readonly Dictionary<string,(DateTime time,long length,WorkshopCatalog.TileEntry[] tiles,WorkshopStamp stamp)> stampsRead=new(StringComparer.Ordinal);
+    private WorkshopStamp ReadStamp(string path)
+    {
+        var file=new FileInfo(path);
+        if(stampsRead.TryGetValue(path,out var known) && known.time==file.LastWriteTimeUtc && known.length==file.Length && known.tiles==catalog.tiles) return known.stamp;
+        var stamp=WorkshopStamp.Read(path,catalog);
+        stampsRead[path]=(file.LastWriteTimeUtc,file.Length,catalog.tiles,stamp);
+        return stamp;
     }
 
     private void FinishArea(bool over,Vector3 world)

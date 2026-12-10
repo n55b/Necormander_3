@@ -42,15 +42,20 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     private readonly string[] compass={"동","북","서","남"};
     private WorkshopCatalog.Piece[] enemies, props;
     private WorkshopCatalog.TileEntry[] palette;
-    // Every unsaved room lives in its draft slot until it is saved as a prefab.
-    private static void WriteRecovery(string id,string json) => WorkshopDrafts.Write(id,json);
+    // Every unsaved room lives in its draft slot until it is saved as a prefab. 쓰기는 0.5초에 한 번으로 모은다(WorkshopDrafts.WriteSoon).
+    private static void WriteRecovery(string id,string json) => WorkshopDrafts.WriteSoon(id,json);
     private static bool dirty;
     private static string[] rememberedSelection=Array.Empty<string>();
     private static Vector3? rememberedStart;
     private static (Tool,int,int,int,int) rememberedTools;
     private static string rememberedTile;
+    // 삭제를 저장한 새 콘텐츠의 [파일까지 지우기] 막는 이유(문서 → 이유, null = 지울 수 있음). PurgeRow가 그릴 때마다 git을 2번 부르지 않게 기억한다.
+    // 바깥(터미널·Git 도구)에서 커밋하면 달라지므로 창이 초점을 되찾을 때 비우고, 지운 문서는 PurgeContent가 뺀다.
+    // 오래된 값은 버튼과 안내 줄에만 쓰인다: 실제 Purge가 PurgeBlocker를 다시 불러 확인하므로 잘못 지우는 일은 없다.
+    private readonly Dictionary<string,string> purgeBlockers=new(StringComparer.Ordinal);
 
     private void Awake()=>RegisterPages();
+    private void OnApplicationFocus(bool on){ if(on) purgeBlockers.Clear(); }
     private void Start()
     {
         WorkshopTrial.Library=catalog;
@@ -82,8 +87,10 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
         UnityEditor.EditorApplication.playModeStateChanged+=WarnUnsavedOnExit;
 #endif
     }
+    private void OnDisable()=>WorkshopDrafts.Flush();   // 미룬 방 임시 저장을 잃지 않게
     private void OnDestroy()
     {
+        WorkshopDrafts.Flush();
 #if LEVEL_WORKSHOP && !UNITY_EDITOR
         Application.wantsToQuit-=WantsToQuit;
 #endif
@@ -307,7 +314,7 @@ public sealed partial class RoomWorkshopWindow : MonoBehaviour
     // 화면 전체의 키 입력. 지도 입력은 지도 페이지의 Keys(UpdateMap, Input.cs)가 맡는다.
     private void Update()
     {
-        DraftStore.Tick();
+        DraftStore.Tick(); WorkshopDrafts.Tick();
         // The coverage of the working layer belongs to the map page; the comparison and passage views hide it.
         if(preview!=null) preview.ShowCoverage(page==Page.Map);
         var keys=Keyboard.current;

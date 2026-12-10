@@ -113,9 +113,13 @@ public class PopupSystem : MonoBehaviour
         if (!_iconShown || _interactionIcon == null) return;
         _iconShown = false;
         _iconTarget = null;
-        var icon = _interactionIcon;
-        SpriteVisibility.For(icon).FadeOut(.09f, () => icon.gameObject.SetActive(false));
+        FadeOutIcon(_interactionIcon);
     }
+
+    // 람다가 잡는 지역 변수를 이 메서드에 둔다: HideInteractionIcon 안에 두면 컴파일러가 클로저를 메서드 입구에서 만들어
+    // 아이콘이 없어 바로 돌아가는 매 프레임 호출(주변에 상호작용 대상 없음)마다 할당이 생긴다(X27A-1).
+    private static void FadeOutIcon(SpriteRenderer icon) =>
+        SpriteVisibility.For(icon).FadeOut(.09f, () => icon.gameObject.SetActive(false));
 
     public static void ReleaseInteractionIcon()
     {

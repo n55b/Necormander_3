@@ -583,11 +583,15 @@ public static class WorkshopItemCheck
         Require(!growth.items.Contains(made) && growth.ResolveSavedItem("content_"+blank.id)==made,"a deleted new item keeps its save key");
         Click("아이템 필터/삭제됨"); yield return Frames();
         Require(Rows().Any(r=>r.name=="아이템/"+blank.id),"the deleted filter lists it");
-        // 측정(Phase 4 X27W-2 기준선): 삭제를 저장한 새 아이템의 상세는 그릴 때마다 PurgeRow가 git 2번(status·ls-files)을 부른다. 고치기 전 기대값 10.
-        int gitRuns=ProjectGit.Runs;
+        // (X27W-2) 삭제를 저장한 새 아이템의 상세는 PurgeRow의 막는 이유(git status·ls-files)를 처음 그릴 때만 읽고 기억한다(purgeBlockers).
+        // 고치기 전에는 다시 그릴 때마다 git 2번이라 5번에 10이었다. 먼저 한 번 그려 기억을 채운다(사이 프레임에 창 초점이 바뀌면 비워진다).
         var itemWindow=UnityEngine.Object.FindFirstObjectByType<RoomWorkshopWindow>();
+        itemWindow.CheckRedraw();
+        int gitRuns=ProjectGit.Runs;
+        var redraw=System.Diagnostics.Stopwatch.StartNew();
         for(int i=0;i<5;i++) itemWindow.CheckRedraw();
-        WorkshopSelfCheck.Info("[Workshop items] 삭제된 새 아이템 상세 git runs per 5 redraws = "+(ProjectGit.Runs-gitRuns));
+        WorkshopSelfCheck.Info("[Workshop items] 삭제된 새 아이템 상세 5회 다시 그리기 = "+redraw.Elapsed.TotalMilliseconds.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" ms");   // 같은 실행의 ms 기록(정지 방지 항목이라 판정하지 않는다)
+        Require(ProjectGit.Runs==gitRuns,"(X27W-2) redrawing a deleted new item's detail runs no git (git runs per 5 redraws = "+(ProjectGit.Runs-gitRuns)+")");
         yield return Frames();
         // 격리 복사본은 Workshop 실행 동안 DATA를 커밋한 Git 저장소라(ps1) 막는 까닭이 없어야 한다. 화면의 두 번 누름 경로를 실제로 돈다(D1-015).
         string blocker=ProjectContentVariants.PurgeBlocker(blank.id);
