@@ -924,7 +924,8 @@ public static class PresentationRegressionCheck
                     yield return null;
                 } while (player.IsInputBlocked && Time.unscaledTime < until);
                 Require(!player.IsInputBlocked && Vector2.Distance(player.transform.position, destination) < .2f,
-                    "ordinary doorway arrives and restores input");
+                    $"ordinary doorway arrives and restores input (blocked {player.IsInputBlocked}, at {(Vector2)player.transform.position} want {destination}, " +
+                    $"overlap {string.Join(",", Physics2D.OverlapCircleAll(destination, .5f).Where(c => !c.isTrigger && c.attachedRigidbody != player.GetComponent<Rigidbody2D>()).Select(c => c.name))})");
                 Require(carried.SequenceEqual(Enumerable.Range(0,pouch.SlotCount).Select(pouch.Get)), "travel preserves every inventory slot");
             }
             finally { Object.Destroy(door); Object.Destroy(exit); }
