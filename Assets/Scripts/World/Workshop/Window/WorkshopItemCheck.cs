@@ -16,7 +16,7 @@ using static WorkshopStatusCheck;
 // 제작실 아이템 화면 검사. 상태이상 검사(WorkshopStatusCheck) 다음에 같은 조건으로 부른다: 새 아이템·삭제 표시를 실제 DATA에 쓰므로
 // 격리 복사본의 배치 실행(-Suite Workshop)에서만 부른다.
 // DraftStore·ProjectParameters·WorkshopUI 같은 internal 멤버를 쓰므로 런타임 어셈블리에 둔다(WorkshopStatusCheck와 같다).
-// 1~8은 목록·상세(5 효과 메뉴 분류·2열·설명 줄·스크롤·행동 칸, 5b 상태이상 지속 시간 규칙, 5c 계기: 능력치 버프 타이머, 5d 계기 효과, 5e 시간 규칙·행동 바꾸기·칸 경고, 7b 커서 높이, 8b 시작 아이템 해제·재지정), 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
+// 1~8은 목록·상세(5 효과 메뉴 분류·2열·설명 줄·스크롤·행동 칸, 5b 상태이상 지속 시간 규칙, 5c 계기: 능력치 버프 타이머, 5d 계기 효과, 5e 시간 규칙·행동 바꾸기·칸 경고, 5f 묶음 1 능력치, 5g 묶음 2~5, 7b 커서 높이, 8b 시작 아이템 해제·재지정), 9~14는 생성·이름(경고 있는 첫 F6은 경고만)·삭제·영구 삭제(최근 작업에서 빠짐)·복원·표 보기·크게 보기, 15는 시험 지급과 복귀, 16은 헤더 탭의 도메인 이동, 17은 뒤로가기·위치 표시다. 검사가 만든 새 아이템은 지우고 원본 삭제는 복원한다.
 // 위치 표시는 논리 경로(CheckLocation)를 읽는다. 그려진 라벨은 탭이 여섯이면 숨고(켜진 탭 이름표가 위치), 넘침은 화면 묶음의 VerifyText가 본다.
 // 모든 변경을 되돌리고 아이템 상세("Item detail")를 연 채로 끝난다.
 public static class WorkshopItemCheck
@@ -48,7 +48,12 @@ public static class WorkshopItemCheck
         yield return Select(clothId);
         var expected=ProjectParameters.Fields(cloth).Select(f=>f.path).Where(p=>!p.StartsWith("formerAssetNames/",StringComparison.Ordinal)).ToHashSet();
         var shown=Detail().Cast<Transform>().Select(t=>t.name).Where(n=>expected.Contains(n) || n.Contains("/@")).ToHashSet();
-        Require(shown.SetEquals(expected),"item detail covers every ItemSO field; hidden: "+string.Join(",",expected.Except(shown))+" extra: "+string.Join(",",shown.Except(expected)));
+        // 딸린 칸(26/12/09)은 앞 칸을 켰을 때만 보인다: 체력 기준(체력 조건), 단계별 배수(비례), 확률 개수 합산(확률 < 100%), 1개당 N 감소·N 최소(N > 1),
+        // 연속 시간(연속 횟수 > 1), 지속 시간(방 동안 버프), 양(교대 대기 초기화), 켜지는 때(성장 목표 자신). 숨김 규칙은 5g와 카드 그리기가 맡는다.
+        string[] dependentLeaves={"threshold","stepTable","chancePerCopy","nthPerCopy","nthMin","streakWindow","duration","amount","activation"};
+        var hiddenFields=expected.Except(shown).ToArray();
+        Require(hiddenFields.All(path=>path.Contains("/@") && dependentLeaves.Contains(path.Substring(path.LastIndexOf('/')+1))) && !shown.Except(expected).Any(),
+            "item detail covers every ItemSO field; hidden: "+string.Join(",",hiddenFields)+" extra: "+string.Join(",",shown.Except(expected)));
         Require(!Texts().Any(t=>t.text.StartsWith("필드 없음",StringComparison.Ordinal)),"no missing field rows");
         WorkshopStatusCheck.VerifyText("item detail");
         capture?.Invoke("2");
@@ -213,6 +218,192 @@ public static class WorkshopItemCheck
         Require(blockEffect.trigger==ItemBuffTrigger.RoomEnter && blockEffect.Describe(1)=="방에 들어갈 때마다 다음 피격 1회 무효","hit block starts on room entry ("+blockEffect.Describe(1)+")");
         Require(ItemProjectile.DefaultSprite!=null,"the projectile has a placeholder picture");
         Debug.Log("[Workshop items] PASS proc effects: hit block rule, item damage, projectile damage");
+        // 5f. 아이템 목록 묶음 1(26/12/09): 새 능력치 10종(비율 전용), 교대 가속 임시 공식, 소환수·교대·받는 피해 배율, 평타 흡혈, 받는 보호막, 바람 칼날
+        var bundleStats=new[]{StatType.SwapHaste,StatType.SwapDamage,StatType.MinionDamage,StatType.MinionBasicDamage,StatType.MinionDashDamage,
+            StatType.DamageTaken,StatType.BasicLifesteal,StatType.ShieldGain,StatType.BladeDamage,StatType.BladeRange};
+        Require(bundleStats.All(s=>ItemAuthoring.PercentOnlyStats.Contains(s) && ItemAuthoring.StatReason(s,false)!=null && ItemAuthoring.StatReason(s,true)==null && ItemAuthoring.TriggerStatReason(s,true)==null),
+            "the ten new stats are percent only and can be timed buffs");
+        string hasteText=new ItemStatEffect{statType=StatType.SwapHaste,value=.5f,isPercent=true}.Describe(2), takenText=new ItemStatEffect{statType=StatType.DamageTaken,value=-.1f,isPercent=true}.Describe(1);
+        Require(hasteText=="교대 가속 +100%" && takenText=="받는 피해 -10%","new stat texts ("+hasteText+" / "+takenText+")");
+        var hasteD=PlayerSkillController.SwapHasteMode.Diminishing; var hasteL=PlayerSkillController.SwapHasteMode.Linear; var hasteOff=PlayerSkillController.SwapHasteMode.Off;
+        float Swap(PlayerSkillController.SwapHasteMode mode,float up,float down)=>PlayerSkillController.SwapCooldownWith(15f,5f,mode,up,down);
+        Require(Same(Swap(hasteD,0f,0f),15f) && Same(Swap(hasteD,.5f,0f),10f) && Same(Swap(hasteD,1f,0f),7.5f) && Same(Swap(hasteD,.5f,.2f),12f) && Same(Swap(hasteD,3f,0f),5f),
+            "diminishing swap haste: 15 x (1 + down) / (1 + up), floor 5");
+        Require(Same(Swap(hasteL,.5f,0f),7.5f) && Same(Swap(hasteL,.5f,.2f),10.5f) && Same(Swap(hasteL,1f,0f),5f) && Same(Swap(hasteOff,2f,0f),15f),"linear and off swap haste");
+        var hasteSplit=new StatModifierRegistry(); object hasteUpSource=new object(), hasteDownSource=new object();
+        hasteSplit.AddPercent(hasteUpSource,StatType.SwapHaste,.5f); hasteSplit.AddPercent(hasteDownSource,StatType.SwapHaste,-.2f); hasteSplit.AddPercent(null,StatType.SwapHaste,.1f);
+        hasteSplit.PercentSplit(StatType.SwapHaste,out float hasteUp,out float hasteDown);
+        Require(Same(hasteUp,.6f) && Same(hasteDown,.2f),"swap haste reads raising and lowering sums apart ("+hasteUp+" / "+hasteDown+")");
+        int hasteKnob=Array.FindIndex(ProjectPlayerTuning.Knobs,n=>n.key=="swapHasteMode");
+        Require(hasteKnob>=0 && ProjectPlayerTuning.Knobs[hasteKnob].file=="summons.json" && ProjectPlayerTuning.Field(hasteKnob)!=null,"player rules have the swap haste mode choice");
+        var bundleHost=new GameObject("Bundle1 stat probe"); bundleHost.SetActive(false);
+        var bundleCasterHost=new GameObject("Bundle1 caster probe"); bundleCasterHost.SetActive(false);
+        try
+        {
+            var probe=bundleHost.AddComponent<CharacterStat>(); var probeCaster=bundleCasterHost.AddComponent<MinionSkillCaster>();
+            probe.Mods.AddPercent(null,StatType.MinionDamage,.1f); probe.Mods.AddPercent(null,StatType.MinionDashDamage,.2f); probe.Mods.AddPercent(null,StatType.SwapDamage,.5f);
+            probe.Mods.AddPercent(null,StatType.MinionBasicDamage,1f); probe.Mods.AddPercent(null,StatType.DamageTaken,-.25f); probe.Mods.AddPercent(null,StatType.BasicLifesteal,.03f);
+            probe.Mods.AddPercent(null,StatType.ShieldGain,.5f); probe.Mods.AddPercent(null,StatType.BladeDamage,.5f); probe.Mods.AddPercent(null,StatType.BladeRange,.2f);
+            float Outgoing(DamageCategory category,bool minion,bool entry)
+            {
+                var info=new DamageInfo(100f,DamageType.Physical,null,category:category);
+                if(minion) info.minionSource=probeCaster;
+                info.triggersReaction=entry;
+                ItemCombatStats.ApplyOutgoing(probe,ref info);
+                return info.amount;
+            }
+            float Incoming(DamageCategory category)
+            {
+                var info=new DamageInfo(100f,DamageType.Physical,null,category:category);
+                ItemCombatStats.ApplyIncoming(probe,ref info);
+                return info.amount;
+            }
+            Require(Same(Outgoing(DamageCategory.DashAttack,false,true),165f),"entry strike: minion +10% x swap +50%");
+            Require(Same(Outgoing(DamageCategory.DashAttack,true,false),132f) && Same(Outgoing(DamageCategory.BasicAttack,true,false),220f) && Same(Outgoing(DamageCategory.Skill,true,false),110f),
+                "minion dash x1.1 x1.2, minion basic x1.1 x2, minion skill x1.1 (swap damage only on the entry strike)");
+            Require(Same(Outgoing(DamageCategory.BasicAttack,false,false),100f) && Same(Outgoing(DamageCategory.Debuff,false,false),100f) && Same(Outgoing(DamageCategory.Item,false,false),100f),
+                "player hits, bursts and item damage get no minion or swap bonus");
+            Require(Same(Incoming(DamageCategory.EnemyMinion),75f) && Same(Incoming(DamageCategory.Trap),75f) && Same(Incoming(DamageCategory.EnemyDebuff),100f) && Same(Incoming(DamageCategory.Debuff),100f),
+                "damage taken -25% on direct hits, not on status ticks");
+            var playerBasic=new DamageInfo(10f,DamageType.Physical,bundleHost,category:DamageCategory.BasicAttack);
+            var minionBasic=playerBasic; minionBasic.minionSource=probeCaster;
+            Require(ItemCombatStats.IsPlayerBasicAttack(playerBasic,bundleHost) && !ItemCombatStats.IsPlayerBasicAttack(minionBasic,bundleHost) && Same(ItemCombatStats.LifestealOf(probe,50f),1.5f),
+                "lifesteal 3% of dealt damage, player basic attacks only");
+            var probeStatus=bundleHost.AddComponent<CharacterStatus>();
+            typeof(CharacterStatus).GetField("_stat",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(probeStatus,probe);
+            float enemyShield=probeStatus.ShieldGained(10f);
+            typeof(CharacterStat).GetField("_isPlayer",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(probe,true);
+            Require(Same(enemyShield,10f) && Same(probeStatus.ShieldGained(10f),15f),"shield gain +50% on the player only");
+            Require(Same(probe.BLADE_DAMAGE_MULT,1.5f) && Same(probe.BLADE_RANGE_MULT,1.2f) && !new ItemProjectileEffect().windBlade,"wind blade damage and range multipliers, off by default");
+        }
+        finally { Object.DestroyImmediate(bundleHost); Object.DestroyImmediate(bundleCasterHost); }
+        var windBladeItem=Item("1308baa42dae4221a7becb210bd50cc6");
+        Require(windBladeItem.effects.OfType<ItemProjectileEffect>().Count()==1 && windBladeItem.effects.OfType<ItemProjectileEffect>().All(e=>e.windBlade),"the Wind Blade item counts as a wind blade");
+        Debug.Log("[Workshop items] PASS bundle 1 stats: swap haste, minion and swap damage, damage taken, lifesteal, shield gain, wind blade");
+        // 5g. 아이템 목록 묶음 2~5(26/12/09): 조건·비례, 발동 조건·새 행동·다음 공격 강화, 성장 목표, 목숨·죽음 유예·대시 규칙·교대 충전·함께 못 갖는 묶음
+        Require(ItemStatGate.Met(ItemStatCondition.HealthBelow,.5f,.4f,false,false) && !ItemStatGate.Met(ItemStatCondition.HealthBelow,.5f,.6f,false,false) &&
+            ItemStatGate.Met(ItemStatCondition.HealthExactly,.5f,.504f,false,false) && !ItemStatGate.Met(ItemStatCondition.HealthExactly,.5f,.51f,false,false) &&
+            ItemStatGate.Met(ItemStatCondition.SwapCooldown,0f,1f,true,false) && ItemStatGate.Met(ItemStatCondition.InCombat,0f,1f,false,true),"stat conditions");
+        Require(Same(ItemStatGate.Factor(ItemStatScaling.BossKills,"0, 1, 2, 4",2),2f) && Same(ItemStatGate.Factor(ItemStatScaling.BossKills,"0, 1, 2, 4",9),4f) &&
+            Same(ItemStatGate.Factor(ItemStatScaling.BossKills,"",3),3f) && Same(ItemStatGate.Factor(ItemStatScaling.BossKills,"a",3),0f),"scaling factor and step table");
+        var lowHp=new ItemStatEffect{statType=StatType.Attack,value=.1f,isPercent=true,condition=ItemStatCondition.HealthBelow,threshold=.5f};
+        Require(lowHp.Describe(1)=="체력 50% 미만일 때 공격 +10%" && Same(ItemPouch.DynamicFactor(lowHp,2,.4f,false,false,_=>0),2f) && Same(ItemPouch.DynamicFactor(lowHp,2,.6f,false,false,_=>0),0f),"conditional stat");
+        Require(new ItemStatEffect{statType=StatType.Health,value=10f,condition=ItemStatCondition.HealthBelow}.IgnoredByGame,"health condition + max HP is ignored");
+        var allStats=new ItemAllStatsEffect{value=.05f,critChance=2f,critDamage=10f,condition=ItemStatCondition.InCombat};
+        Require(allStats.Describe(1)=="전투 중 모든 기본 능력치 +5%, 치명타 확률 +2%p, 치명타 피해 +10%p","all stats text ("+allStats.Describe(1)+")");
+        var evolvesFrom=new System.Collections.Generic.Dictionary<MainMinionDataSO,MainMinionDataSO>();
+        var registry=CurrentRegistryForCheck();
+        if(registry!=null)
+        {
+            ItemPouch.BuildEvolvesFrom(registry.minionDatas,evolvesFrom);
+            var hero=registry.minionDatas.OfType<MainMinionDataSO>().FirstOrDefault(m=>m.minionName=="용사");
+            var fighter=registry.minionDatas.OfType<MainMinionDataSO>().FirstOrDefault(m=>m.minionName=="전사");
+            Require(hero==null || ItemPouch.EvolutionStage(hero,evolvesFrom)==2,"hero is evolution stage 2");
+            Require(fighter==null || ItemPouch.EvolutionStage(fighter,evolvesFrom)==0,"fighter is evolution stage 0");
+        }
+        var gateClock=new ItemTriggerClock(); var gates=new ItemProcGates(gateClock); float roll=0f; gates.Roll=()=>roll;
+        var nthBlade=new ItemProjectileEffect{trigger=ItemBuffTrigger.BasicAttackHit,everyNth=10,nthPerCopy=1,windBlade=true};
+        int nthFired=0; for(int i=0;i<20;i++) if(gates.Pass(nthBlade,"n",1,true)) nthFired++;
+        Require(nthBlade.NthFor(5)==6 && nthFired==2 && nthBlade.ActionCount(5)==1,"N-th: 10 then 6 at 5 copies, action stays one copy");
+        var chanceBlade=new ItemProjectileEffect{trigger=ItemBuffTrigger.BasicAttackHit,chance=.15f,cooldown=.5f};
+        roll=.5f; bool missed=gates.Pass(chanceBlade,"c",1,true); roll=.1f; bool hitNow=gates.Pass(chanceBlade,"c",1,true), cooling=gates.Pass(chanceBlade,"c",1,true);
+        Require(!missed && hitNow && !cooling,"a failed chance keeps the cooldown free");
+        var streak=new ItemHealProcEffect{trigger=ItemBuffTrigger.Kill,streakCount=3,streakWindow=3f};
+        bool k1=gates.Pass(streak,"s",1,true); gateClock.Tick(1f); bool k2=gates.Pass(streak,"s",1,true); gateClock.Tick(2.5f); bool k3=gates.Pass(streak,"s",1,true); gateClock.Tick(.2f); bool k4=gates.Pass(streak,"s",1,true);
+        Require(!k1 && !k2 && !k3 && k4 && !gates.Pass(streak,"s",1,true),"streak: three within three seconds, then starts over");
+        var pickA=new ItemTriggerBuffEffect{trigger=ItemBuffTrigger.RoomEnter,choiceGroup=1,untilRoomExit=true}; var pickB=new ItemShieldProcEffect{trigger=ItemBuffTrigger.RoomEnter,choiceGroup=1};
+        var losers=new System.Collections.Generic.HashSet<ItemProcEffect>(); roll=.7f;
+        gates.Pick(ItemBuffTrigger.RoomEnter,new System.Collections.Generic.List<(ItemProcEffect,string)>{(pickA,"i"),(pickB,"i")},losers);
+        Require(losers.Count==1 && losers.Contains(pickA),"choice keeps one of the group");
+        Require(new ItemProjectileEffect{trigger=ItemBuffTrigger.BasicAttackHit,chance=.15f,cooldown=.5f}.Describe(1)=="기본 공격이 적중할 때 바라보는 방향으로 투사체 1발 (공격력 25%, 관통) (재사용 대기 0.5초, 15% 확률)","gate note text");
+        object empowerSource=new object(), swingA=new object(), swingB=new object();
+        ItemCombatStats.Arm(empowerSource,ItemEmpowerTarget.PlayerBasic,.4f,1,0f,0f);
+        Require(Same(ItemCombatStats.ConsumeEmpower(ItemEmpowerTarget.PlayerBasic,swingA,1f),.4f) && Same(ItemCombatStats.ConsumeEmpower(ItemEmpowerTarget.PlayerBasic,swingA,1f),.4f) &&
+            Same(ItemCombatStats.ConsumeEmpower(ItemEmpowerTarget.PlayerBasic,swingB,1f),0f),"empower: one swing is one use");
+        Require(new ItemSwapCooldownCutEffect().Describe(1)=="교대 일격으로 적을 처치할 때 남은 교대 대기 5% 감소" && new ItemDashGaugeEffect{trigger=ItemBuffTrigger.Kill,amount=.1f}.Describe(3)=="적을 처치할 때 대시 충전 게이지 30%","new action texts");
+        var goalHost=new GameObject("Bundle check goalPouch"); goalHost.SetActive(false);
+        var goalItem=ScriptableObject.CreateInstance<ItemSO>(); goalItem.name="Bundle check goal item"; goalItem.maxStack=1;
+        var catItem=ScriptableObject.CreateInstance<ItemSO>(); catItem.name="Bundle check cat"; catItem.exclusiveGroup="부활";
+        var endItem=ScriptableObject.CreateInstance<ItemSO>(); endItem.name="Bundle check end"; endItem.exclusiveGroup="부활";
+        var goalRegistry=ScriptableObject.CreateInstance<GrowthRegistrySO>();
+        var previousPouch=ItemPouch.Instance;
+        try
+        {
+            var goal=new ItemGrowthGoalEffect{goal=ItemGoalKind.DamageTaken,target=600f,id="g"};
+            var afterGoal=new ItemStatEffect{statType=StatType.Defense,value=2f,activation=ItemActivation.AfterGoal,id="d"};
+            goalItem.effects=new System.Collections.Generic.List<ItemEffect>{goal,afterGoal}; goalRegistry.items.Add(goalItem);
+            var goalPouch=goalHost.AddComponent<ItemPouch>();
+            Require(goalPouch.TryAdd(goalItem) && goalPouch.TryAdd(catItem) && !goalPouch.CanAdd(endItem),"items in the same exclusive group cannot be held together");
+            ItemPouch.Instance=goalPouch;
+            ItemGrowthGoalEffect.ProgressOf=e=>ItemPouch.Instance!=null ? ItemPouch.Instance.GoalProgress(e) : null;
+            typeof(ItemPouch).GetMethod("CollectGoals",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(goalPouch,null);
+            goalPouch.AddGoalProgress(ItemGoalKind.DamageTaken,240f); goalPouch.AddGoalProgress(ItemGoalKind.ShieldAbsorbed,500f);
+            Require(goal.Describe(1)=="피해를 600 받으면 효과가 켜짐 (240/600)" && !goalPouch.IsActive(goalItem,afterGoal),"goal progress and the effect waits");
+            var saved=new SaveData(); goalPouch.SaveToData(saved);
+            goalPouch.AddGoalProgress(ItemGoalKind.DamageTaken,999f);
+            Require(goalPouch.IsActive(goalItem,afterGoal) && goal.Describe(1).EndsWith("(달성)"),"reaching the goal turns the effect on");
+            goalPouch.LoadFromData(saved,goalRegistry);
+            Require(goal.Describe(1)=="피해를 600 받으면 효과가 켜짐 (240/600)","goal progress is saved");
+            goalPouch.LoadFromData(JsonUtility.FromJson<SaveData>("{\"pouchItemNames\":[\""+goalItem.name+"\"]}"),goalRegistry);
+            Require(goal.Describe(1)=="피해를 600 받으면 효과가 켜짐 (0/600)" && goalPouch.LivesLost==0,"an old save starts goals and lives at zero");
+        }
+        finally
+        {
+            // 시험 주머니가 Refresh 로 실제 플레이어에 붙었으면 떼고, 원래 주머니가 다시 건다.
+            var testPouch=goalHost.GetComponent<ItemPouch>();
+            if(testPouch!=null) typeof(ItemPouch).GetMethod("UnbindPlayer",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(testPouch,null);
+            ItemPouch.Instance=previousPouch; if(previousPouch!=null) previousPouch.Refresh();
+            ItemGrowthGoalEffect.ProgressOf=e=>ItemPouch.Instance!=null ? ItemPouch.Instance.GoalProgress(e) : null;
+            Object.DestroyImmediate(goalHost); Object.DestroyImmediate(goalItem); Object.DestroyImmediate(catItem); Object.DestroyImmediate(endItem); Object.DestroyImmediate(goalRegistry);
+        }
+        var livesHost=new GameObject("Bundle check lives"); livesHost.SetActive(false);
+        var livesPlayer=new GameObject("Bundle check player"); livesPlayer.SetActive(false);
+        try
+        {
+            const System.Reflection.BindingFlags Any=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            var livesPouch=livesHost.AddComponent<ItemPouch>();
+            var livesStat=livesPlayer.AddComponent<CharacterStat>(); var livesHealth=livesPlayer.AddComponent<CharacterHealth>();
+            var livesStatus=livesPlayer.GetComponent<CharacterStatus>() ?? livesPlayer.AddComponent<CharacterStatus>();
+            foreach(var f in typeof(CharacterHealth).GetFields(Any)){ if(f.FieldType==typeof(CharacterStat)) f.SetValue(livesHealth,livesStat); if(f.FieldType==typeof(CharacterStatus)) f.SetValue(livesHealth,livesStatus); }
+            typeof(CharacterStatus).GetField("_stat",Any).SetValue(livesStatus,livesStat);
+            typeof(CharacterStat).GetProperty("Health").SetValue(livesStat,livesHealth); typeof(CharacterStat).GetProperty("Status").SetValue(livesStat,livesStatus);
+            typeof(CharacterStat).GetField("baseMaxHP",Any).SetValue(livesStat,90f); typeof(CharacterStat).GetField("_isPlayer",Any).SetValue(livesStat,true);
+            typeof(CharacterHealth).GetField("curHP",Any).SetValue(livesHealth,50f);
+            livesStatus.SetShield(new object(),20f); livesHealth.SetHitBlocks(3);
+            typeof(ItemPouch).GetField("_boundStat",Any).SetValue(livesPouch,livesStat);
+            ((System.Collections.IList)typeof(ItemPouch).GetField("_lives",Any).GetValue(livesPouch)).Add((new ItemLivesEffect{lives=3,grace=0f},1));
+            typeof(ItemPouch).GetMethod("BindHealth",Any).Invoke(livesPouch,new object[]{livesHealth});
+            Require(Same(livesHealth.CurHP,90f) && Same(livesStatus.TotalShield,0f) && livesHealth.HitBlocks==1,"lives mode: full bar, no shield, one hit block");
+            livesHealth.SetHitBlocks(0);
+            livesHealth.TakeDamage(new DamageInfo(5f,DamageType.Poison,null,category:DamageCategory.EnemyDebuff));
+            Require(livesPouch.LivesLeft==3 && Same(livesHealth.CurHP,90f),"a small tick does nothing");
+            livesHealth.TakeDamage(new DamageInfo(1f,DamageType.Physical,null,category:DamageCategory.EnemyMinion));
+            Require(livesPouch.LivesLeft==2 && Same(livesHealth.CurHP,60f),"a hit costs one life and one bar segment");
+            livesHealth.TakeDamage(new DamageInfo(20f,DamageType.Poison,null,category:DamageCategory.EnemyDebuff));
+            Require(livesPouch.LivesLeft==1 && !livesHealth.IsDead,"a big tick costs a life");
+            typeof(ItemPouch).GetMethod("BindHealth",Any).Invoke(livesPouch,new object[]{null});
+            ((System.Collections.IList)typeof(ItemPouch).GetField("_lives",Any).GetValue(livesPouch)).Clear();
+            Require(!livesStatus.ShieldsBlocked && livesHealth.HitBlockCap==int.MaxValue,"leaving lives mode lifts the limits");
+            ((System.Collections.IList)typeof(ItemPouch).GetField("_reprieves",Any).GetValue(livesPouch)).Add((new ItemReprieveEffect(),1));
+            typeof(ItemPouch).GetMethod("BindHealth",Any).Invoke(livesPouch,new object[]{livesHealth});
+            typeof(CharacterHealth).GetField("curHP",Any).SetValue(livesHealth,10f);
+            livesHealth.TakeDamage(new DamageInfo(50f,DamageType.Fixed,null,category:DamageCategory.EnemyMinion));
+            var reprieveSource=typeof(ItemPouch).GetField("_reprieveSource",Any).GetValue(livesPouch);
+            Require(!livesHealth.IsDead && Same(livesHealth.CurHP,1f) && Same(livesStatus.ShieldOf(reprieveSource),100f) && livesPouch.ReprieveActive,"a lethal hit starts the reprieve");
+            livesHealth.TakeDamage(new DamageInfo(30f,DamageType.Fixed,null,category:DamageCategory.EnemyMinion));
+            Require(Same(livesStatus.ShieldOf(reprieveSource),70f) && Same(livesHealth.CurHP,1f),"reprieve livesHealth takes the hits");
+            typeof(ItemPouch).GetMethod("TickReprieve",Any).Invoke(livesPouch,null);
+            // 살아 있는 적이 없으면 4%로 살아나고, 있으면(이 장면에 적이 남아 있으면) 유예가 이어진다.
+            if(CharacterStatus.ActiveEnemies.Count==0) Require(!livesPouch.ReprieveActive && Same(livesHealth.CurHP,90f*.04f),"no enemies left: revive at 4% max HP ("+livesHealth.CurHP+")");
+            else Require(livesPouch.ReprieveActive && Same(livesHealth.CurHP,1f),"enemies left: the reprieve goes on");
+            typeof(ItemPouch).GetMethod("BindHealth",Any).Invoke(livesPouch,new object[]{null});
+        }
+        finally { Object.DestroyImmediate(livesHost); Object.DestroyImmediate(livesPlayer); ItemLivesEffect.RemainingLives=()=>ItemPouch.Instance!=null && ItemPouch.Instance.LivesMode ? ItemPouch.Instance.LivesLeft : (int?)null; }
+        var dashRule=new ItemDashRuleEffect{interval=.6f,intervalPerCopy=.1f};
+        Require(Same(dashRule.IntervalFor(1),.6f) && Same(dashRule.IntervalFor(4),.3f) && Same(dashRule.IntervalFor(9),.1f) && dashRule.Describe(1).EndsWith("대시 무적 없음"),"dash rule interval and no invulnerability");
+        var swapCharge=new ItemSwapChargeEffect{perSecond=.05f,max=1f};
+        Require(Same(swapCharge.Bonus(4f,1),.2f) && Same(swapCharge.Bonus(5f,4),1f) && Same(swapCharge.Bonus(30f,1),1f),"swap charge: 5% a second, four copies full in five seconds");
+        Debug.Log("[Workshop items] PASS bundles 2-5: conditions, scaling, gates, empower, goals, lives, reprieve, dash rule, swap charge, exclusive groups");
         // 5e. 계기 효과(26/12/06): 시간 규칙(재사용 대기·N초마다·막고 나서 다시 채움), 옛 효과를 옮긴 원본 두 개,
         //     카드의 [행동 ▼](새 원소는 id 그대로 종류만, 원본 원소는 삭제 표시 + 같은 자리 새 원소, 기본값은 옮기지 않음), 칸 아래 경고
         var clock=new ItemTriggerClock();
@@ -562,6 +753,11 @@ public static class WorkshopItemCheck
         .Where(b=>b.gameObject.activeInHierarchy && b.name.StartsWith("표/",StringComparison.Ordinal) && b.name.Count(c=>c=='/')==1)
         .OrderBy(b=>-((RectTransform)b.transform).anchoredPosition.y).ToArray();
 
+    private static GrowthRegistrySO CurrentRegistryForCheck()
+    {
+        var guid=AssetDatabase.FindAssets("t:GrowthRegistrySO").FirstOrDefault();
+        return guid!=null ? AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>(AssetDatabase.GUIDToAssetPath(guid)) : null;
+    }
     private static ItemSO Load(string name)
     {
         var item=AssetDatabase.LoadAssetAtPath<ItemSO>(Items+name+".asset");

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -17,7 +17,8 @@ public sealed class ItemProjectile : MonoBehaviour
     private GameObject shooter;
     private Vector2 direction, size;
     private float angle, speed, remaining, damage;
-    private bool pierce;
+    private bool pierce, windBlade;
+    private long actionId;   // 투사체 하나 = 동작 하나(다음 공격 강화가 1회로 센다)
     private readonly HashSet<CharacterHealth> struck = new HashSet<CharacterHealth>();
 
     /// <summary>그림 칸이 비었을 때 쓰는 임시 그림(베기 이펙트의 가는 줄).</summary>
@@ -34,7 +35,7 @@ public sealed class ItemProjectile : MonoBehaviour
         }
     }
 
-    public static ItemProjectile Launch(GameObject shooter, Vector2 origin, Vector2 direction, float damage, float speed, float range, bool pierce, Sprite sprite)
+    public static ItemProjectile Launch(GameObject shooter, Vector2 origin, Vector2 direction, float damage, float speed, float range, bool pierce, Sprite sprite, bool windBlade = false)
     {
         if (direction.sqrMagnitude < 1e-6f || speed <= 0f || range <= 0f) return null;
         direction.Normalize();
@@ -56,6 +57,8 @@ public sealed class ItemProjectile : MonoBehaviour
         projectile.remaining = range;
         projectile.damage = damage;
         projectile.pierce = pierce;
+        projectile.windBlade = windBlade;
+        projectile.actionId = DamageInfo.NewStatusAction();
         projectile.Sweep(.01f);   // 나오자마자 겹친 적
         return projectile;
     }
@@ -82,8 +85,10 @@ public sealed class ItemProjectile : MonoBehaviour
             var health = buffer[i].collider.GetComponentInParent<CharacterHealth>();
             if (health == null) health = buffer[i].collider.GetComponentInChildren<CharacterHealth>();
             if (health == null || health.IsDead || !struck.Add(health)) continue;
-            health.TakeDamage(new DamageInfo(damage, DamageType.Physical, shooter, category: DamageCategory.Item,
-                hitFrom: at - direction * 2f));
+            var info = new DamageInfo(damage, DamageType.Physical, shooter, category: DamageCategory.Item, hitFrom: at - direction * 2f);
+            info.windBlade = windBlade;
+            info.statusActionId = actionId;
+            health.TakeDamage(info);
             PolishFeedback.Play(FeedbackCue.PierceHit, buffer[i].point, direction);
             if (!pierce) { Destroy(gameObject); return false; }
         }

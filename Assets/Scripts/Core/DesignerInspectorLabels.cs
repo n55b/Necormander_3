@@ -299,12 +299,39 @@ ItemSO.shopDescription|상점 설명|상점 카드에만 보입니다. 비우면
 ItemSO.icon|아이콘|비우면 바닥 픽업의 기본 아이콘을 씁니다.
 ItemSO.tier|등급|가격과 색이 등급에서 정해집니다.
 ItemSO.maxStack|최대 보유|같은 아이템을 가질 수 있는 최대 개수입니다.|개
+ItemSO.exclusiveGroup|함께 못 갖는 묶음|이름이 같은 다른 아이템을 가지고 있으면 이 아이템을 얻을 수 없고 보상·상점에도 나오지 않습니다. 예: 목숨·죽음 유예 아이템에 같은 이름(부활)을 적습니다. 비우면 제한 없음.
+ItemLivesEffect.lives|목숨(1개당)|맞는 피해 1번을 목숨 1개로 막습니다. 개수만큼 합산합니다.|개
+ItemLivesEffect.tickThreshold|틱 기준 피해|상태이상 틱 한 번의 피해가 이 값 이상이면 목숨을 씁니다. 작으면 체력으로 받습니다.|
+ItemLivesEffect.grace|잃은 뒤 보호 시간|목숨을 잃은 뒤 이 시간 동안은 맞는 피해를 목숨 없이 막습니다.|초
+ItemReprieveEffect.duration|유예 시간|치명상을 입은 뒤 이 시간 안에 방을 클리어하면 살아납니다.|초
+ItemReprieveEffect.tempHealth|유예 체력|유예 동안 보호막으로 보이고 시간에 따라 고르게 닳습니다. 이보다 큰 피해를 받으면 죽습니다.|
+ItemReprieveEffect.reviveRatio|살아날 때 체력|최대 체력의 이 비율로 살아납니다.|%|100
+ItemDashRuleEffect.interval|대시 간격|충전 횟수 대신 마지막 대시에서 이 시간이 지나면 다시 대시합니다.|초
+ItemDashRuleEffect.intervalPerCopy|1개당 간격 감소|보유 개수가 1개 늘 때마다 간격을 이만큼 줄입니다.|초
+ItemDashRuleEffect.minInterval|최소 간격|간격이 이보다 짧아지지 않습니다(0.1초 밑으로는 못 내립니다).|초
+ItemDashRuleEffect.noInvulnerability|대시 무적 없음|켜면 대시하는 동안 무적이 걸리지 않습니다.
+ItemSwapChargeEffect.perSecond|1초당 피해(1개당)|교대가 준비된 뒤 기다린 1초마다 다음 진입 일격 피해가 이만큼 오릅니다. 개수만큼 합산합니다.|%|100
+ItemSwapChargeEffect.max|상한|피해 증가의 최대값입니다.|%|100
 ItemSO.availableAsReward|보상·상점 등장|켜면 방 보상에 나오고, 상점 진열 후보면 상점에도 나옵니다.
 ItemEffect.label|메모|게임에 보이지 않습니다. 자동 문구가 없는 효과에서만 표시 문구 대신 쓰입니다.
 ItemEffect.displayText|표시 문구|주머니에 보일 문구입니다. 비우면 자동 문구를 씁니다.
+ItemEffect.activation|켜지는 때|성장 목표 달성 후면 같은 아이템의 성장 목표를 채운 뒤에 켜집니다. 아이템에 성장 목표가 없으면 켜지지 않습니다.
+ItemGrowthGoalEffect.goal|목표|무엇을 채울지입니다. 받은 피해는 체력이 실제로 깎인 양(보호막이 막은 양 제외), 전투 중은 적이 남아 있는 동안, 1칸은 방 격자 한 칸(0.5유닛)입니다.
+ItemGrowthGoalEffect.target|목표량|채워야 하는 양입니다. 같은 아이템을 여러 개 가져도 목표와 진행도는 하나입니다.
 ItemStatEffect.statType|능력치|
 ItemStatEffect.value|수치|
 ItemStatEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
+ItemStatEffect.condition|조건|이 보정이 켜지는 때입니다. 체력 미만·이상·정확히는 아래 '체력 기준'과 비교하고, 교대 대기 중은 교대 재사용 대기가 도는 동안, 전투 중은 살아 있는 적이 남아 있는 동안입니다.
+ItemStatEffect.threshold|체력 기준|체력 조건이 비교하는 최대 체력 비율입니다. 정확히는 반올림한 %가 같을 때입니다.|%|100
+ItemStatEffect.scaling|비례|수치를 이것에 비례시킵니다. 진화 단계 합은 장착한 두 소환수의 진화 단계 합(진화 전 0), 보스 처치 수는 이번 판에 처치한 스테이지 보스 수, 잃은 목숨 수는 이번 판에 잃은 목숨 수입니다.
+ItemStatEffect.stepTable|단계별 배수|선택 칸입니다. 쉼표로 0부터의 배수를 적으면 수치 × 배수가 됩니다(예: 0, 1, 2, 4). 마지막 뒤로는 마지막 값을 씁니다. 비우면 수치 × 단위 수입니다.
+ItemAllStatsEffect.value|비율(1개당)|공격·최대 체력·방어력·이동 속도·공격 속도에 같은 비율을 더합니다. 개수만큼 합산합니다.|%|100
+ItemAllStatsEffect.critChance|치명타 확률(1개당)|치명타 확률을 고정치로 더합니다(게임이 고정치만 읽습니다). 0이면 없음.|%p
+ItemAllStatsEffect.critDamage|치명타 피해(1개당)|치명타 피해를 고정치로 더합니다. 0이면 없음.|%p
+ItemAllStatsEffect.condition|조건|이 보정이 켜지는 때입니다. 체력 미만·이상·정확히는 아래 '체력 기준'과 비교하고, 교대 대기 중은 교대 재사용 대기가 도는 동안, 전투 중은 살아 있는 적이 남아 있는 동안입니다. 체력 조건이면 최대 체력 몫은 빠집니다.
+ItemAllStatsEffect.threshold|체력 기준|체력 조건이 비교하는 최대 체력 비율입니다. 정확히는 반올림한 %가 같을 때입니다.|%|100
+ItemAllStatsEffect.scaling|비례|수치를 이것에 비례시킵니다. 진화 단계 합은 장착한 두 소환수의 진화 단계 합(진화 전 0), 보스 처치 수는 이번 판에 처치한 스테이지 보스 수, 잃은 목숨 수는 이번 판에 잃은 목숨 수입니다.
+ItemAllStatsEffect.stepTable|단계별 배수|선택 칸입니다. 쉼표로 0부터의 배수를 적으면 수치 × 배수가 됩니다(예: 0, 1, 2, 4). 마지막 뒤로는 마지막 값을 씁니다. 비우면 수치 × 단위 수입니다.
 ItemHealProcEffect.value|회복량(1개당)|계기마다 회복하는 양입니다. 개수만큼 합산합니다.
 ItemHealProcEffect.isPercent|최대 체력 비율|켜면 최대 체력의 비율로 회복합니다.
 ItemShieldProcEffect.amount|보호막(1개당)|계기마다 보호막을 이 양 × 개수로 다시 채웁니다. 남은 보호막에 더하지 않습니다.
@@ -315,6 +342,22 @@ ItemTriggerBuffEffect.statType|능력치|
 ItemTriggerBuffEffect.value|수치|1개당 보정치입니다. 개수만큼 합산하고, 음수면 감소합니다.
 ItemTriggerBuffEffect.isPercent|비율 보정|켜면 비율(합연산), 끄면 고정치입니다.
 ItemProcEffect.trigger|계기|이 일이 일어나면 행동합니다. 방 입장은 새 방에 들어갈 때 1번, 대시는 LShift 대시, 회피는 회피율로 공격이 빗나간 경우(대시 무적 아님), 기본 공격 적중은 평타가 적에게 맞은 경우입니다.
+ItemProcEffect.chance|발동 확률|계기가 일어났을 때 발동할 확률입니다. 100 = 늘 발동. 실패하면 재사용 대기를 쓰지 않습니다.|%|100
+ItemProcEffect.chancePerCopy|확률 개수 합산|켜면 확률이 보유 개수만큼 더해집니다(최대 100%).
+ItemProcEffect.everyNth|N번째마다|계기를 세어 N번째마다 발동합니다. 0·1이면 매번입니다.|번째
+ItemProcEffect.nthPerCopy|1개당 N 감소|보유 개수가 1개 늘 때마다 N을 이만큼 줄입니다.|
+ItemProcEffect.nthMin|N 최소|줄어도 N은 이 값 밑으로 내려가지 않습니다.|
+ItemProcEffect.streakCount|연속 횟수|연속 조건입니다. 정한 시간 안에 계기가 이 횟수만큼 일어나면 발동하고 기록을 비웁니다. 0·1이면 끕니다.|번
+ItemProcEffect.streakWindow|연속 시간|연속 조건의 시간입니다.|초
+ItemProcEffect.choiceGroup|택일 묶음|같은 아이템에서 번호가 같은 계기 효과는 계기마다 하나만 무작위로 발동합니다. 0이면 묶지 않습니다.
+ItemTriggerBuffEffect.untilRoomExit|그 방에 있는 동안|켜면 시간 대신 지금 방에 있는 동안 유지하고, 다른 방에 들어가면 끝납니다.
+ItemSwapCooldownCutEffect.mode|줄이는 방식|남은 대기 %는 남은 교대 대기의 비율, 초는 고정 초, 초기화는 대기를 바로 끝냅니다.
+ItemSwapCooldownCutEffect.amount|양(1개당)|남은 대기 %면 비율(5 = 5%), 초면 초입니다. 개수만큼 합산합니다.
+ItemDashGaugeEffect.amount|충전(1개당)|대시 충전 시간의 이 비율만큼 게이지를 채웁니다. 개수만큼 합산합니다.|%|100
+ItemEmpowerEffect.target|대상|강화할 공격입니다.
+ItemEmpowerEffect.damage|피해 증가(1개당)|강화된 공격의 피해 증가입니다. 개수만큼 합산합니다.|%|100
+ItemEmpowerEffect.charges|강화 횟수|강화되는 공격 횟수입니다. 다시 일어나면 이 횟수까지만 채웁니다.|회
+ItemEmpowerEffect.duration|유지 시간|강화가 남아 있는 시간입니다. 0이면 쓸 때까지입니다.|초
 ItemProcEffect.cooldown|재사용 대기|발동한 뒤 이 시간 동안은 계기가 다시 일어나도 무시합니다. 계기가 'N초마다'면 이 값이 간격입니다. 0이면 대기 없음. 게임 시간이라 일시정지 중엔 멈추고 방을 옮기는 중에도 흐릅니다.|초
 ItemHitBlockEffect.rechargeAfterBlock|다시 채우는 시간|막아서 횟수가 모자라면 이 시간이 지난 뒤 무효 횟수로 다시 채웁니다. 0이면 계기로만 채웁니다.|초
 ItemHitBlockEffect.charges|무효 횟수|계기마다 다음 피격을 이 횟수만큼 무효로 합니다. 쌓이지 않고 이 값으로 맞춰지며, 상태이상 피해(중독·출혈 틱 등)에는 쓰지 않습니다.|회
@@ -322,6 +365,7 @@ ItemProjectileEffect.attackRatio|피해(공격력 비율)|1개당 피해입니�
 ItemProjectileEffect.speed|속도|날아가는 속도입니다.|유닛/초
 ItemProjectileEffect.range|사거리|날아가는 거리입니다. 벽에 닿으면 먼저 멈춥니다.|유닛
 ItemProjectileEffect.pierce|관통|켜면 길 위의 적을 한 번씩 모두 맞히고, 끄면 첫 적에서 사라집니다.
+ItemProjectileEffect.windBlade|바람 칼날로 셈|켜면 능력치 '바람 칼날 피해'와 '바람 칼날 사거리'를 받습니다. 바람 칼날 가족 아이템의 투사체에 켭니다.
 ItemProjectileEffect.sprite|그림|날아가는 그림입니다. 오른쪽을 향한 그림을 넣으면 날아가는 방향으로 돌아갑니다. 비우면 임시 그림을 씁니다.
 MinionDataSO.minionName|이름|게임과 제작실에 보이는 이름입니다. 에셋 이름과 따로 바꿀 수 있습니다.
 EnemyMinionDataSO.maxHP|최대 체력||체력

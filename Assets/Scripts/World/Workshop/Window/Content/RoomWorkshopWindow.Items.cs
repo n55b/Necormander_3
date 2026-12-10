@@ -268,6 +268,8 @@ public sealed partial class RoomWorkshopWindow
         y=FieldRow(detail,y,d,"priceOverride",note:item.priceOverride>=0 ? null : "등급 가격 "+item.Price+" G");
         y=FieldRow(detail,y,d,"maxStack");
         y=FieldWarnings(detail,y,d,"maxStack");
+        y=FieldRow(detail,y,d,"exclusiveGroup");   // 함께 가질 수 없는 묶음(26/12/09)
+        y=FieldWarnings(detail,y,d,"exclusiveGroup");
         y=FieldRow(detail,y,d,"description",lines:3);
         y=FieldWarnings(detail,y,d,"description");
         y=FieldRow(detail,y,d,"shopDescription",lines:2);
@@ -356,6 +358,17 @@ public sealed partial class RoomWorkshopWindow
         {
             string leaf=f.path.Substring(prefix.Length+1);
             if(leaf is "label" or "displayText" || hide?.Invoke(leaf)==true) continue;
+            // 조건·비례(26/12/09): 체력 기준은 체력 조건일 때만, 단계별 배수는 비례가 있을 때만 보인다(조건·비례를 바꾸면 다시 그린다).
+            if(leaf=="threshold" && !(Enum.TryParse(V("condition"),out ItemStatCondition gateCondition) && ItemStatGate.IsHealthCondition(gateCondition))) continue;
+            if(leaf=="stepTable" && (!Enum.TryParse(V("scaling"),out ItemStatScaling gateScaling) || gateScaling==ItemStatScaling.None)) continue;
+            // 발동 조건(26/12/09): 딸린 칸은 앞 칸을 켰을 때만 보인다(확률 < 100% → 개수 합산, N > 1 → 감소·최소, 연속 횟수 > 1 → 시간).
+            static float Number(string s)=>float.TryParse(s,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var x) ? x : 0f;
+            if(leaf=="chancePerCopy" && Number(V("chance"))>=1f) continue;
+            if(leaf is "nthPerCopy" or "nthMin" && Number(V("everyNth"))<=1f) continue;
+            if(leaf=="streakWindow" && Number(V("streakCount"))<=1f) continue;
+            if(leaf=="duration" && effect is ItemTriggerBuffEffect && bool.TryParse(V("untilRoomExit"),out bool roomOnly) && roomOnly) continue;
+            if(leaf=="amount" && effect is ItemSwapCooldownCutEffect && V("mode")==nameof(ItemSwapCutMode.Reset)) continue;
+            if(leaf=="activation" && effect is ItemGrowthGoalEffect) continue;   // 목표 자신은 늘 켜져 있다
             Func<(float,string)> unit=null; Func<int,string> blocked=null;
             if(effect is ItemStatEffect && leaf=="value") unit=()=>Live() is ItemStatEffect s ? ItemAuthoring.StatUnit(s) : (1f,null);
             if(effect is ItemHealProcEffect && leaf=="value") unit=()=>On(V("isPercent")) ? (100f,"%") : (1f,null);
@@ -371,7 +384,7 @@ public sealed partial class RoomWorkshopWindow
                 var names=Enum.GetNames(typeof(StatType));
                 blocked=i=>ItemAuthoring.StatReason((StatType)Enum.Parse(typeof(StatType),names[i]),On(V("isPercent")));
             }
-            y=FieldRow(detail,y,d,f.path,label:Short(f.label),unitOf:unit,redraw:leaf is "statType" or "isPercent" or "trigger" or "cooldown" or "rechargeAfterBlock",disabledReason:blocked);
+            y=FieldRow(detail,y,d,f.path,label:Short(f.label),unitOf:unit,redraw:leaf is "statType" or "isPercent" or "trigger" or "cooldown" or "rechargeAfterBlock" or "condition" or "scaling" or "chance" or "everyNth" or "streakCount" or "untilRoomExit" or "mode",disabledReason:blocked);
             y=FieldWarnings(detail,y,d,f.path);
         }
         y=FieldRow(detail,y,d,prefix+"/label",label:"메모");
@@ -403,7 +416,8 @@ public sealed partial class RoomWorkshopWindow
     }
     // 계기 효과 카드의 '행동' 줄(26/12/06): 계기·재사용 대기·메모·표시 문구는 그대로 두고 행동(효과 종류)만 바꾼다.
     // 새로 고른 행동의 칸은 그 행동의 기본값으로 시작한다. 고를 수 있는 행동이 하나뿐이면(요리 보호막) 줄을 두지 않는다.
-    private static readonly string[] CarriedLeaves={"trigger","cooldown","label","displayText"};
+    // 발동 조건 칸(26/12/09)도 바탕(ItemProcEffect)에 있어 행동을 바꿔도 옮긴다.
+    private static readonly string[] CarriedLeaves={"trigger","cooldown","label","displayText","chance","chancePerCopy","everyNth","nthPerCopy","nthMin","streakCount","streakWindow","choiceGroup"};
     internal static (Type type,string name)[] ActionTypes(Func<Type,bool> allow)=>ItemAuthoring.EffectTypes
         .Where(t=>typeof(ItemProcEffect).IsAssignableFrom(t.type) && (allow==null || allow(t.type)))
         .Select(t=>(t.type,t.name.StartsWith("계기: ",StringComparison.Ordinal) ? t.name.Substring(4) : t.name)).ToArray();

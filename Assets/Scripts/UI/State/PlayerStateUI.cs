@@ -323,6 +323,8 @@ public class PlayerStateUI : MonoBehaviour
             _lastShownHP = shownHP; _lastShownMaxHP = maxHP; _lastShownShield = shownShield;
         }
 
+        RefreshLifeSegments();
+
         if (shieldSprite == null) return;
         // 보호막이 없으면 두 바의 폭이 같아져 가장자리가 1픽셀 삐져나올 수 있다. 아예 끈다.
         bool show = shield > 0.01f;
@@ -333,6 +335,56 @@ public class PlayerStateUI : MonoBehaviour
     }
 
     private float _lastDenom;
+
+    // ── 목숨 칸(아이템 목숨, 26/12/09) ─────────────────────────────────────
+    // 목숨 모드에서만 체력 바를 목숨 수만큼 칸으로 나눈다(구분선 = 목숨 수 - 1개). 체력은 주머니가 남은 목숨 비율로 맞추므로 바가 1칸씩 닳는다.
+    // 숫자는 '목숨 남은 / 전체'로 바꾼다. 목숨 효과가 없으면 구분선을 끄고 원래 숫자로 돌아간다.
+    private readonly List<Image> _lifeTicks = new List<Image>();
+    private int _lifeTotal = -1, _lifeLeft = -1;
+    private string _lifeText;
+    [SerializeField, Tooltip("목숨 칸 구분선 색(아이템 목숨을 가졌을 때만).")]
+    private Color lifeTickColor = new Color(0f, 0f, 0f, .85f);
+
+    private void RefreshLifeSegments()
+    {
+        var pouch = ItemPouch.Instance;
+        int total = pouch != null && pouch.LivesMode ? pouch.LivesTotal : 0;
+        int left = total > 0 ? pouch.LivesLeft : 0;
+        if (total != _lifeTotal)
+        {
+            _lifeTotal = total;
+            var track = hpSprite.rectTransform.parent as RectTransform;
+            if (track == null) track = hpSprite.rectTransform;
+            int need = Mathf.Max(0, total - 1);
+            while (_lifeTicks.Count < need)
+            {
+                var go = new GameObject("목숨 칸 " + (_lifeTicks.Count + 1), typeof(RectTransform), typeof(Image));
+                var image = go.GetComponent<Image>();
+                image.raycastTarget = false;
+                go.transform.SetParent(track, false);
+                _lifeTicks.Add(image);
+            }
+            for (int i = 0; i < _lifeTicks.Count; i++)
+            {
+                var tick = _lifeTicks[i];
+                bool on = i < need;
+                tick.gameObject.SetActive(on);
+                if (!on) continue;
+                var rect = tick.rectTransform;
+                float x = (i + 1) / (float)total;
+                rect.anchorMin = new Vector2(x, 0f); rect.anchorMax = new Vector2(x, 1f);
+                rect.pivot = new Vector2(.5f, .5f);
+                rect.anchoredPosition = Vector2.zero; rect.sizeDelta = new Vector2(1f, 0f);
+                tick.color = lifeTickColor;
+                rect.SetAsLastSibling();
+            }
+            _lifeLeft = -1;
+            if (total == 0) { _lastShownHP = -1; _lifeText = null; }   // 원래 숫자로 다시 쓰게 한다
+        }
+        if (total == 0 || hpText == null) return;
+        if (left != _lifeLeft || _lifeText == null) { _lifeLeft = left; _lifeText = $"목숨 {left} / {total}"; }
+        if (hpText.text != _lifeText) hpText.text = _lifeText;
+    }
     private UIBarMotion _hpMotion;
     private bool _hpMotionSearched;
     // 체력바(hpSprite)를 읽는 게이지 연출. 프리팹에서 같은 Image 를 가리키는 자식 하나다(없으면 null).

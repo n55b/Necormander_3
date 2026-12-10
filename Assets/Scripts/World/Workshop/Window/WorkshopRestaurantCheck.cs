@@ -50,7 +50,9 @@ public static class WorkshopRestaurantCheck
         yield return Select(Doc(grill)+"|");
         Require(window.CheckGroup==Doc(grill)+"|","the food row opens its document");
         var editable=ProjectParameters.EditablePaths(grill);
-        var missing=editable.Where(path=>TryNamed(path)==null).ToArray();
+        // 요리 버프는 아이템 전용 칸(조건·비례·발동 조건·켜지는 때, 26/12/09)을 숨긴다(RoomWorkshopWindow.FoodHiddenField).
+        string[] foodHidden={"condition","threshold","scaling","stepTable","activation","chance","chancePerCopy","everyNth","nthPerCopy","nthMin","streakCount","streakWindow","choiceGroup"};
+        var missing=editable.Where(path=>TryNamed(path)==null && !foodHidden.Contains(path.Substring(path.LastIndexOf('/')+1))).ToArray();
         Require(missing.Length==0,"the food detail draws every editable field; missing: "+string.Join(",",missing));
         Require(grill.buffEffects.All(e=>Card("효과/"+e.id)!=null),"one effect card per buff");
         capture?.Invoke("2");

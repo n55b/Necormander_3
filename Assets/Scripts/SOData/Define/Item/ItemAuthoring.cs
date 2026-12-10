@@ -28,14 +28,44 @@ public static class ItemAuthoring
     {
         switch (e)
         {
-            case ItemStatEffect s: yield return Math.Abs(s.DisplayAmount(1)); break;
+            case ItemStatEffect s:
+                if (!ItemStatGate.HasTable(s.scaling, s.stepTable)) yield return Math.Abs(s.DisplayAmount(1));
+                if (ItemStatGate.IsHealthCondition(s.condition)) yield return s.threshold * 100.0;
+                break;
+            case ItemAllStatsEffect all:
+                if (!ItemStatGate.HasTable(all.scaling, all.stepTable)) yield return Math.Abs(all.value * 100.0);
+                if (all.critChance != 0f) yield return Math.Abs(all.critChance);
+                if (all.critDamage != 0f) yield return Math.Abs(all.critDamage);
+                if (ItemStatGate.IsHealthCondition(all.condition)) yield return all.threshold * 100.0;
+                break;
             case ItemShieldProcEffect sh: yield return sh.amount; break;
             case ItemDashChargeEffect d: yield return d.copiesPerCharge; break;
             case ItemHealProcEffect h: yield return h.value * (h.isPercent ? 100.0 : 1.0); break;
             case ItemCritReactiveStackEffect cs: yield return cs.stacks; break;
             case ItemReactiveSpreadEffect sp: yield return sp.chance * 100.0; yield return sp.stacks; break;
             case ItemStatusContagionEffect c: yield return c.durationRatio * 100.0; yield return c.stacks; break;
+            case ItemSwapCooldownCutEffect cut: if (cut.mode != ItemSwapCutMode.Reset) yield return cut.mode == ItemSwapCutMode.RemainingPercent ? cut.amount * 100.0 : cut.amount; break;
+            case ItemDashGaugeEffect gauge: yield return gauge.amount * 100.0; break;
+            case ItemEmpowerEffect emp: yield return Math.Abs(emp.damage * 100.0); break;
+            case ItemGrowthGoalEffect goal: yield return goal.target; break;
+            case ItemLivesEffect lv: yield return lv.lives; break;
+            case ItemReprieveEffect rp: yield return rp.duration; yield return rp.tempHealth; yield return rp.reviveRatio * 100.0; break;
+            case ItemDashRuleEffect dr: yield return dr.interval; break;
+            case ItemSwapChargeEffect sc: yield return sc.perSecond * 100.0; break;
         }
+        // 발동 조건(26/12/09): 확률·N번째·연속 조건도 설명에 있어야 한다.
+        if (e is ItemProcEffect gate)
+        {
+            if (gate.chance < 1f) yield return gate.chance * 100.0;
+            if (gate.everyNth > 1) yield return gate.everyNth;
+            if (gate.UsesStreak) { yield return gate.streakCount; yield return gate.streakWindow; }
+        }
+    }
+
+    private static IEnumerable<(ItemStatScaling scaling, string table)> StatGates(ItemEffect e)
+    {
+        if (e is ItemStatEffect s) yield return (s.scaling, s.stepTable);
+        if (e is ItemAllStatsEffect a) yield return (a.scaling, a.stepTable);
     }
 
     // ItemStatEffect 의 보정 방식(비율/고정) 중 게임이 실제로 읽는 쪽. CharacterStat 게터를 옮긴 표이고, 게터와 맞는지는
@@ -46,7 +76,13 @@ public static class ItemAuthoring
         StatType.CritDamage, StatType.Evasion, StatType.Accuracy, StatType.SkillCooldownReduction,
         StatType.DashCooldownReduction, StatType.BasicAttackMultiplier, StatType.DashCharges,
     };
-    internal static readonly HashSet<StatType> PercentOnlyStats = new HashSet<StatType> { StatType.DashDistance, StatType.DashRechargeSpeed };
+    internal static readonly HashSet<StatType> PercentOnlyStats = new HashSet<StatType>
+    {
+        StatType.DashDistance, StatType.DashRechargeSpeed,
+        // 26/12/09 묶음 1
+        StatType.SwapHaste, StatType.SwapDamage, StatType.MinionDamage, StatType.MinionBasicDamage, StatType.MinionDashDamage,
+        StatType.DamageTaken, StatType.BasicLifesteal, StatType.ShieldGain, StatType.BladeDamage, StatType.BladeRange,
+    };
 
     // 게임이 읽지 않는 능력치·보정 방식 조합의 이유. 읽으면 null.
     public static string StatReason(StatType stat, bool percent)
@@ -68,8 +104,8 @@ public static class ItemAuthoring
     // 효과 추가 메뉴의 분류(26/12/06, 26/12/07 수정). 계기 효과는 행동마다 한 칸씩 나온다(행동은 카드에서도 바꿀 수 있다).
     // 상태이상 지속 시간 증가는 상시 효과지만 상태이상 효과끼리 모아 보이도록 '치명타·상태이상'에 둔다(26/12/07).
     // 값은 배포판에도 컴파일되는 ItemEffectInfoAttribute에 있다(효과 클래스의 [ItemEffectInfo]가 읽는다).
-    public const string GroupAlways = ItemEffectInfoAttribute.GroupAlways, GroupTrigger = ItemEffectInfoAttribute.GroupTrigger, GroupSpecial = ItemEffectInfoAttribute.GroupSpecial;
-    public static readonly string[] Groups = { GroupAlways, GroupTrigger, GroupSpecial };
+    public const string GroupAlways = ItemEffectInfoAttribute.GroupAlways, GroupTrigger = ItemEffectInfoAttribute.GroupTrigger, GroupSpecial = ItemEffectInfoAttribute.GroupSpecial, GroupUnique = ItemEffectInfoAttribute.GroupUnique;
+    public static readonly string[] Groups = { GroupAlways, GroupTrigger, GroupSpecial, GroupUnique };
     public static string EffectGroup(Type type)
     {
         if (typeof(ItemProcEffect).IsAssignableFrom(type)) return GroupTrigger;
@@ -133,11 +169,35 @@ public static class ItemAuthoring
             }
             if (e is ItemStatEffect s && StatReason(s.statType, s.isPercent) is string reason)
                 list.Add(new Warning(EffectPath(e) + "/isPercent", "보정 방식이 무시됨", reason));
+            if (e is ItemStatEffect gated && gated.IgnoredByGame)
+                list.Add(new Warning(EffectPath(e) + "/condition", "체력 조건 + 최대 체력", "체력 조건에는 최대 체력을 쓸 수 없습니다(최대 체력이 바뀌면 조건이 켜졌다 꺼졌다 합니다). 이 효과는 게임에서 무시됩니다."));
+            if (e is ItemAllStatsEffect allGated && ItemStatGate.IsHealthCondition(allGated.condition))
+                list.Add(new Warning(EffectPath(e) + "/condition", "최대 체력 몫 빠짐", "체력 조건이라 최대 체력 몫은 빠지고 나머지 능력치만 오릅니다."));
+            foreach (var (gateScaling, gateTable) in StatGates(e))
+                if (gateScaling != ItemStatScaling.None && ItemStatGate.ParseTable(gateTable) is float[] steps && steps.Length == 0)
+                    list.Add(new Warning(EffectPath(e) + "/stepTable", "단계별 배수를 읽을 수 없음", "단계별 배수는 쉼표로 나눈 숫자만 씁니다(예: 0, 1, 2, 4). 읽을 수 없어 배수가 늘 0입니다."));
+            if (e.activation == ItemActivation.AfterGoal && !(e is ItemGrowthGoalEffect) && !item.effects.Any(o => o is ItemGrowthGoalEffect))
+                list.Add(new Warning(EffectPath(e) + "/activation", "성장 목표 없음", "켜지는 때가 '성장 목표 달성 후'인데 이 아이템에 성장 목표가 없어 켜지지 않습니다."));
+            if (e is ItemGrowthGoalEffect && item.effects.Count(o => o is ItemGrowthGoalEffect) > 1)
+                list.Add(new Warning(EffectPath(e) + "/goal", "성장 목표 여러 개", "성장 목표는 아이템마다 첫 번째 하나만 씁니다."));
+            if (e is ItemGrowthGoalEffect && !item.effects.Any(o => o != null && o.activation == ItemActivation.AfterGoal && !(o is ItemGrowthGoalEffect)))
+                list.Add(new Warning(EffectPath(e) + "/goal", "달성 후 켜질 효과 없음", "켜지는 때가 '성장 목표 달성 후'인 효과가 없어, 목표를 채워도 아무 일도 없습니다."));
+            if ((e is ItemLivesEffect || e is ItemReprieveEffect) && string.IsNullOrWhiteSpace(item.exclusiveGroup))
+                list.Add(new Warning("exclusiveGroup", "함께 못 갖는 묶음 비어 있음", "목숨·죽음 유예 아이템은 서로 함께 가질 수 없게 '함께 못 갖는 묶음'에 같은 이름(예: 부활)을 적으세요."));
+            if (e is ItemProcEffect gated2 && gated2.chance <= 0f)
+                list.Add(new Warning(EffectPath(e) + "/chance", "발동 확률 0", "발동 확률이 0%라 발동하지 않습니다."));
+            if (e is ItemProcEffect streak && streak.UsesStreak && streak.streakWindow <= 0f)
+                list.Add(new Warning(EffectPath(e) + "/streakWindow", "연속 시간 0", "연속 조건의 시간이 0초라 발동하지 않습니다."));
+            if (e is ItemProcEffect chosen && chosen.choiceGroup > 0 && item.effects.Count(o => o is ItemProcEffect op && op.choiceGroup == chosen.choiceGroup && op.trigger == chosen.trigger) < 2)
+                list.Add(new Warning(EffectPath(e) + "/choiceGroup", "택일 묶음에 혼자", "같은 번호·같은 계기의 계기 효과가 이것 하나뿐이라 택일이 되지 않습니다(늘 발동)."));
+            if (e is ItemCompanionDashEffect cd && cd.trigger != ItemBuffTrigger.Dash)
+                list.Add(new Warning(EffectPath(e) + "/trigger", "함께 대시는 대시 계기", "소환수 함께 대시는 계기가 '대시'일 때만 동작합니다."));
             if (e is ItemProjectileEffect pe && pe.attackRatio <= 0f)
                 list.Add(new Warning(EffectPath(e) + "/attackRatio", "투사체 피해 0", "피해(공격력 비율)가 0이라 투사체가 맞아도 피해가 없습니다."));
             if (e is ItemProcEffect timed && timed.trigger == ItemBuffTrigger.Periodic && timed.cooldown <= 0f)
                 list.Add(new Warning(EffectPath(e) + "/cooldown", "N초마다 간격 0", "계기가 'N초마다'면 재사용 대기 칸이 간격입니다. 0초라 발동하지 않습니다."));
-            if (e is ItemHitBlockEffect hb && hb.trigger != ItemBuffTrigger.RoomEnter && hb.trigger != ItemBuffTrigger.Periodic && hb.cooldown <= 0f && hb.rechargeAfterBlock <= 0f)
+            if (e is ItemHitBlockEffect hb && hb.trigger != ItemBuffTrigger.RoomEnter && hb.trigger != ItemBuffTrigger.Periodic && hb.cooldown <= 0f && hb.rechargeAfterBlock <= 0f
+                && hb.everyNth <= 1 && hb.chance >= 1f && !hb.UsesStreak)   // N번째·확률·연속 조건이 있으면 자주 채워지지 않는다(26/12/09)
                 list.Add(new Warning(EffectPath(e) + "/trigger", "피격 무효 계기 확인", "피격 무효는 보통 '방 입장'에 씁니다. '" + ItemTriggerBuffEffect.TriggerText(hb.trigger) + "' 계기라면 그때마다 횟수가 다시 채워집니다. 의도한 것인지 확인하세요."));
             if (e is ItemTriggerBuffEffect tb)
             {
@@ -145,7 +205,7 @@ public static class ItemAuthoring
                     list.Add(new Warning(EffectPath(e) + "/statType", "능력치 버프로 쓰지 않는 능력치", blocked + " 이 효과는 게임에서 무시됩니다."));
                 else if (StatReason(tb.statType, tb.isPercent) is string tbReason)
                     list.Add(new Warning(EffectPath(e) + "/isPercent", "보정 방식이 무시됨", tbReason));
-                if (tb.duration <= 0f)
+                if (tb.duration <= 0f && !tb.untilRoomExit)
                     list.Add(new Warning(EffectPath(e) + "/duration", "지속 시간 0", "지속 시간이 0초라 버프가 켜지지 않습니다."));
             }
             if (!string.IsNullOrWhiteSpace(e.displayText))

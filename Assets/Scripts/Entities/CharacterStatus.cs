@@ -225,13 +225,32 @@ public class CharacterStatus : MonoBehaviour
         else { _activeSlows.Add(new SlowInstance { EffectId = id, Reduction = reduction, EndTime = Time.time + duration }); }
     }
 
-    public void AddShield(float amount, float duration) { _shieldInstances.Add(new ShieldInstance(amount, duration)); UpdateInstances(); }
+    public void AddShield(float amount, float duration) { _shieldInstances.Add(new ShieldInstance(ShieldGained(amount), duration)); UpdateInstances(); }
+
+    /// <summary>받는 보호막(아이템 능력치, 26/12/09): 플레이어가 받는 보호막에 배율을 곱한다. 다른 유닛은 그대로다.</summary>
+    public float ShieldGained(float amount) => ShieldsBlocked ? 0f : amount > 0f && _stat != null && _stat.IsPlayer ? amount * _stat.SHIELD_GAIN_MULT : amount;
+
+    /// <summary>켜면 보호막이 생기지 않는다(아이템 목숨, 26/12/09). 켤 때 ClearShields 로 남은 보호막도 걷는다. 받는 보호막 배율을 쓰지 않는 보호막(SetShield(…, false))은 그대로다.</summary>
+    public bool ShieldsBlocked { get; set; }
+    public void ClearShields() { _shieldInstances.Clear(); UpdateInstances(); }
 
     /// <summary>특정 출처의 보호막만 갱신한다. 방 이동으로 다른 스킬 보호막을 지우거나 중복 누적하지 않는다.</summary>
-    public void SetShield(object source, float amount)
+    public void SetShield(object source, float amount) => SetShield(source, amount, true);
+
+    /// <summary>그 출처의 남은 보호막. 없으면 0.</summary>
+    public float ShieldOf(object source)
+    {
+        float sum = 0f;
+        foreach (var shield in _shieldInstances) if (ReferenceEquals(shield.Source, source)) sum += Mathf.Max(0f, shield.RemainingAmount);
+        return sum;
+    }
+
+    /// <summary>applyGain 이 false 면 받는 보호막 배율을 먹이지 않는다(죽음 유예의 유예 체력처럼 보호막으로 보이기만 하는 값, 26/12/09).</summary>
+    public void SetShield(object source, float amount, bool applyGain)
     {
         if (source == null) return;
         _shieldInstances.RemoveAll(shield => ReferenceEquals(shield.Source, source));
+        if (applyGain) amount = ShieldGained(amount);
         if (amount > 0f) _shieldInstances.Add(new ShieldInstance(amount, float.PositiveInfinity) { Source = source });
         UpdateInstances();
     }

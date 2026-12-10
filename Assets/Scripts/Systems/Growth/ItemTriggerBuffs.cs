@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 /// <summary>
@@ -28,7 +28,7 @@ public sealed class ItemTriggerBuffs
     }
 
     private static bool Usable(ItemTriggerBuffEffect effect, int count)
-        => effect != null && count > 0 && effect.duration > 0f && !ItemTriggerBuffEffect.BlocksStat(effect.statType);
+        => effect != null && count > 0 && (effect.duration > 0f || effect.untilRoomExit) && !ItemTriggerBuffEffect.BlocksStat(effect.statType);
 
     /// <summary>계기 하나. owned = 주머니의 능력치 버프와 그 아이템의 보유 개수.</summary>
     public void Fire(ItemBuffTrigger trigger, IReadOnlyList<(ItemTriggerBuffEffect effect, int count)> owned, Action<Buff> apply)
@@ -39,7 +39,7 @@ public sealed class ItemTriggerBuffs
             var buff = Find(effect);
             if (buff == null) { buff = new Buff { effect = effect }; active.Add(buff); }
             buff.count = count;
-            buff.remaining = effect.duration;
+            buff.remaining = effect.untilRoomExit ? float.PositiveInfinity : effect.duration;   // 방 동안 버프는 EndRoomBuffs 가 끈다
             apply(buff);
         }
     }
@@ -68,6 +68,18 @@ public sealed class ItemTriggerBuffs
             if (count == buff.count) continue;
             buff.count = count;
             apply(buff);
+        }
+    }
+
+    /// <summary>다른 방에 들어갈 때. '그 방에 있는 동안' 버프(untilRoomExit)를 끈다(26/12/09).</summary>
+    public void EndRoomBuffs(Action<Buff> remove)
+    {
+        for (int i = active.Count - 1; i >= 0; i--)
+        {
+            var buff = active[i];
+            if (buff.effect == null || !buff.effect.untilRoomExit) continue;
+            active.RemoveAt(i);
+            remove(buff);
         }
     }
 
@@ -129,5 +141,80 @@ public sealed class ItemTriggerClock
     {
         foreach (var k in new List<string>(readyAt.Keys)) if (!keys.Contains(k)) readyAt.Remove(k);
         foreach (var k in new List<string>(refill.Keys)) if (!keys.Contains(k)) refill.Remove(k);
+    }
+}
+
+/// <summary>
+/// 계기 효과의 발동 조건(26/12/09 묶음 3). 장면 없이 돌아가서 자체 검사가 그대로 부른다. 키는 ItemTriggerClock 과 같다(아이템 인스턴스 + 효과 id).
+/// 순서: 택일(Pick) → 연속 조건 → N번째 → 재사용 대기 → 확률. 확률이 실패하면 재사용 대기를 쓰지 않는다.
+///   · 연속 조건: streakWindow 초 안에 계기가 streakCount 번 모이면 통과하고 기록을 비운다.
+///   · N번째: 계기를 세어 N 번째에 통과하고 0으로 돌린다. N = NthFor(보유 개수).
+///   · 세기는 재사용 대기·확률보다 앞이라, 다 모인 순간 대기 중이거나 확률이 실패하면 그 묶음은 넘어간다.
+/// </summary>
+public sealed class ItemProcGates
+{
+    private readonly ItemTriggerClock clock;
+    private readonly Dictionary<string, int> nth = new Dictionary<string, int>();
+    private readonly Dictionary<string, List<float>> streaks = new Dictionary<string, List<float>>();
+    private readonly Dictionary<string, List<ItemProcEffect>> groups = new Dictionary<string, List<ItemProcEffect>>();
+    /// <summary>0 이상 1 미만의 난수. 점검이 바꿔 끼운다.</summary>
+    public Func<float> Roll = () => UnityEngine.Random.value;
+
+    public ItemProcGates(ItemTriggerClock clock) { this.clock = clock; }
+
+    public int NthCount(string key) => nth.TryGetValue(key, out var c) ? c : 0;
+
+    /// <summary>발동 조건을 따진다. useCooldown 이 false 면(N초마다는 Due 가 이미 간격을 봤다) 재사용 대기를 보지 않는다.</summary>
+    public bool Pass(ItemProcEffect e, string key, int count, bool useCooldown)
+    {
+        if (e == null || count <= 0) return false;
+        if (e.UsesStreak)
+        {
+            if (!streaks.TryGetValue(key, out var times)) streaks[key] = times = new List<float>();
+            float now = clock.Now, window = Math.Max(0f, e.streakWindow);
+            times.RemoveAll(x => now - x > window);
+            times.Add(now);
+            if (times.Count < e.streakCount) return false;
+            times.Clear();
+        }
+        int n = e.NthFor(count);
+        if (n > 1)
+        {
+            nth.TryGetValue(key, out int c);
+            if (++c < n) { nth[key] = c; return false; }
+            nth[key] = 0;
+        }
+        if (useCooldown && !clock.Ready(key)) return false;
+        float chance = e.ChanceFor(count);
+        if (chance < 1f && Roll() >= chance) return false;
+        if (useCooldown) clock.TryUse(key, e.cooldown);
+        return true;
+    }
+
+    /// <summary>택일: 같은 아이템(itemKey)에서 묶음 번호가 같고 이 계기를 가진 효과 중 하나만 남긴다. 떨어진 효과를 losers 에 담는다.</summary>
+    public void Pick(ItemBuffTrigger trigger, IEnumerable<(ItemProcEffect effect, string itemKey)> candidates, HashSet<ItemProcEffect> losers)
+    {
+        losers.Clear();
+        foreach (var list in groups.Values) list.Clear();
+        foreach (var (effect, itemKey) in candidates)
+        {
+            if (effect == null || effect.choiceGroup <= 0 || effect.trigger != trigger) continue;
+            string k = itemKey + "#" + effect.choiceGroup;
+            if (!groups.TryGetValue(k, out var list)) groups[k] = list = new List<ItemProcEffect>();
+            list.Add(effect);
+        }
+        foreach (var list in groups.Values)
+        {
+            if (list.Count < 2) continue;
+            int win = Math.Min(list.Count - 1, (int)(Roll() * list.Count));
+            for (int i = 0; i < list.Count; i++) if (i != win) losers.Add(list[i]);
+        }
+    }
+
+    /// <summary>주머니가 바뀐 뒤. 빠진 효과의 기록은 지운다.</summary>
+    public void Retain(ICollection<string> keys)
+    {
+        foreach (var k in new List<string>(nth.Keys)) if (!keys.Contains(k)) nth.Remove(k);
+        foreach (var k in new List<string>(streaks.Keys)) if (!keys.Contains(k)) streaks.Remove(k);
     }
 }

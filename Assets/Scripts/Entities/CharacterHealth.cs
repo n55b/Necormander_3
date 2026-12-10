@@ -169,7 +169,12 @@ public class CharacterHealth : MonoBehaviour, IDamageable
     // 회피(MISS)·무적으로 끝난 접촉에는 쓰지 않고(그 전에 끝난다), 상태이상 피해(갈래 디버프: 중독·출혈 틱, 빙결 해제, 터짐, 비폭)에도 쓰지 않는다.
     private int hitBlocks;
     public int HitBlocks => hitBlocks;
-    public void SetHitBlocks(int count) => hitBlocks = Mathf.Max(0, count);
+    public void SetHitBlocks(int count) => hitBlocks = Mathf.Clamp(count, 0, HitBlockCap);
+    /// <summary>남아 있을 수 있는 피격 무효의 최대 횟수(26/12/09). 아이템 목숨 모드에서 1로 묶는다(ItemPouch). 바꾸면 남은 횟수도 그 안으로 자른다.</summary>
+    public int HitBlockCap { get => hitBlockCap; set { hitBlockCap = Mathf.Max(0, value); if (hitBlocks > hitBlockCap) hitBlocks = hitBlockCap; } }
+    private int hitBlockCap = int.MaxValue;
+    /// <summary>실제로 맞는 피해를 통째로 막을지 정한다(true = 막음). 아이템 목숨(ItemPouch)이 플레이어에 건다. 피격 무효 다음에 묻는다.</summary>
+    public Func<DamageInfo, bool> HitGuard;
     public static bool ConsumesHitBlock(DamageInfo info)
         => info.amount > 0f && info.category != DamageCategory.Debuff && info.category != DamageCategory.EnemyDebuff;
 
@@ -212,6 +217,15 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         {
             hitBlocks--;
             TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Shield, false); // 막음: 보호막 색·스타일의 0
+            return false;
+        }
+
+        // [아이템 목숨·죽음 유예 등, 26/12/09] 실제로 맞는 순간 피해를 통째로 막을지 묻는다. 막으면 피격 무효와 같다(맞지 않은 것).
+        if (HitGuard != null && info.amount > 0f && HitGuard(info))
+        {
+            // 상태이상 틱은 '막음' 글자를 띄우지 않는다(틱마다 뜨면 시끄럽다).
+            if (info.category != DamageCategory.Debuff && info.category != DamageCategory.EnemyDebuff)
+                TakeDamageEvent?.Invoke(0, info.type, DamagePopupKind.Shield, false);
             return false;
         }
 
@@ -263,12 +277,14 @@ public class CharacterHealth : MonoBehaviour, IDamageable
         // 예전엔 쉴드가 방어 전 원피해를 먹어서 DEF 가 쉴드를 전혀 지켜 주지 못했다.
         // Fixed(고정 피해)·상태이상 피해는 방어만 무시하고(IgnoresDefense) 쉴드는 그대로 막힌다.
         float finalDamage = DamageRules.ApplyDefense(incomingDamage, info, _stat != null ? _stat.DEF : 0f);
+        float dealtShield = 0f, hpBeforeHit = Mathf.Max(0f, curHP);   // 실제로 준 피해(OnDamageDealt, 26/12/09)
 
         // [쉴드] 적용. 팝업은 방어 뒤 실제 흡수량이다.
         if (_status != null && _status.TotalShield > 0)
         {
             float absorbed = _status.ConsumeShield(finalDamage);
             finalDamage -= absorbed;
+            dealtShield = absorbed;
             if (absorbed > 0) OnDamageTaken?.Invoke(0f);
             // 쉴드 데미지 별개로 표시
             TakeDamageEvent?.Invoke((int)absorbed, info.type, DamagePopupKind.Shield, false);
@@ -287,6 +303,8 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             }
             curHP -= finalDamage;
             OnDamageTaken?.Invoke(finalDamage);
+            DamageEventBus.TriggerDamageDealt(this, info, dealtShield + Mathf.Min(finalDamage, hpBeforeHit), dealtShield);
+            dealtShield = -1f;   // 이미 발행함
 
             // popupText 는 출처 이름(DPS 측정·로그)이라 팝업 종류를 바꾸지 않는다(X26-3).
             TakeDamageEvent?.Invoke((int)finalDamage, info.type, info.feedbackComboFinish ? DamagePopupKind.Combo : DamagePopupKind.Hit, isCritical);
@@ -310,6 +328,9 @@ public class CharacterHealth : MonoBehaviour, IDamageable
             else if (info.attacker != null && info.attacker.CompareTag("Player"))
                 Signal.Fire(ShakeSignal.적피격);
         }
+
+        // 체력은 그대로고 보호막만 깎인 타격도 준 피해다.
+        if (dealtShield > 0f) DamageEventBus.TriggerDamageDealt(this, info, dealtShield, dealtShield);
 
         // [상태이상 부여] 소환수 대쉬/피니셔/R 이 onHitStatus 를 DamageInfo.applyStatus 로 실어 보내면 여기서 건다.
         // ⚠ 반드시 위 데미지 반응(OnDirectDamageTaken) '뒤'다 — 앞에 두면 방금 건 빙결을 같은 타격이 곧바로

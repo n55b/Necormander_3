@@ -20,6 +20,10 @@ public static class DamageEventBus
     /// </summary>
     public static event Action<CharacterHealth, DamageInfo> OnDamageReceived;
 
+    /// <summary>방어·보호막을 지나 실제로 준 피해(26/12/09). 인자: 피해자, 공격 정보, 준 피해 = 보호막이 흡수한 양 + 깎인 체력(넘친 피해 제외),
+    /// 그중 보호막이 흡수한 양. 0 이하면 발행하지 않는다. 아이템 평타 흡혈(ItemCombatStats)과 성장 목표(ItemPouch)가 듣는다.</summary>
+    public static event Action<CharacterHealth, DamageInfo, float, float> OnDamageDealt;
+
     /// <summary>회피/무적을 통과한 양수 피해의 명중 결과. 대상별 1회이며 보호막 명중도 포함한다.
     /// 가드 소모량 미리 계산에서는 발행하지 않는다. 치명타를 다시 추첨하지 않고 실제 결과를 전달한다.</summary>
     public static event Action<CharacterHealth, CharacterStat, DamageInfo, bool> OnAttackHitResolved;
@@ -43,6 +47,11 @@ public static class DamageEventBus
     public static void TriggerDamageReceived(CharacterHealth target, DamageInfo info)
     {
         OnDamageReceived?.Invoke(target, info);
+    }
+
+    public static void TriggerDamageDealt(CharacterHealth target, DamageInfo info, float dealt, float shield)
+    {
+        if (dealt > 0f) OnDamageDealt?.Invoke(target, info, dealt, shield);
     }
 
     public static void TriggerAttackHitResolved(CharacterHealth target, CharacterStat attacker, DamageInfo info, bool critical)

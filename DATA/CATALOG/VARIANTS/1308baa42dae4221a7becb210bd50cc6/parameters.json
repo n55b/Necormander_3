@@ -3,5 +3,6 @@
   "shopDescription": "",
   "icon": "",
   "tier": "Tier3",
-  "maxStack": "3"
+  "maxStack": "3",
+  "effects/@42ccec44e015/windBlade": "True"
 }

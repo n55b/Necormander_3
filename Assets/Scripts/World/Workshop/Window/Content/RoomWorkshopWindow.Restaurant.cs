@@ -31,7 +31,9 @@ public sealed partial class RoomWorkshopWindow
     // 요리 버프로 고를 수 있는 효과 종류(RestaurantRun이 적용하는 것).
     // 보호막은 계기: 보호막(26/12/06, 옛 방 입장 시 보호막). 요리에서는 늘 방 입장 보호막이라 계기·재사용 대기 칸을 숨긴다.
     internal static bool FoodBuffType(Type t)=>t==typeof(ItemStatEffect) || t==typeof(ItemShieldProcEffect);
-    private static bool FoodHiddenField(string leaf)=>leaf is "trigger" or "cooldown";
+    // 요리 버프는 능력치를 늘 건다(RestaurantRun): 아이템 전용 조건·비례 칸(26/12/09)도 숨긴다.
+    private static bool FoodHiddenField(string leaf)=>leaf is "trigger" or "cooldown" or "condition" or "threshold" or "scaling" or "stepTable"
+        or "chance" or "chancePerCopy" or "everyNth" or "nthPerCopy" or "nthMin" or "streakCount" or "streakWindow" or "choiceGroup" or "activation";
     private static bool IsRestaurant(ProjectParameterBindings.Entry e)=>e.source is FoodSO or SpecialIngredientSO or MinionFoodPreferenceSO or RestaurantRulesSO or VillageKitchenSO;
     private static readonly Dictionary<Type,string> RestaurantTitles=new()
     {

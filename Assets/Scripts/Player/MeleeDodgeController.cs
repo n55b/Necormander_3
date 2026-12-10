@@ -65,9 +65,51 @@ public class MeleeDodgeController : MonoBehaviour
     public event System.Action OnDodgeStarted;
     private DashAfterimage _afterimage;
 
-    public int CurrentCharges => _currentCharges;
+    public int CurrentCharges => DashInterval.HasValue ? (Time.time >= _nextIntervalDash ? 1 : 0) : _currentCharges;
+    /// <summary>아이템 '대시 규칙 바꾸기'(26/12/09): 값이 있으면 충전 횟수 대신 이 간격(초)으로 대시한다. 주머니(ItemPouch)가 넣는다.</summary>
+    public float? DashInterval { get; set; }
+    /// <summary>아이템 '대시 규칙 바꾸기'(헤르메스의 전령): 켜면 대시 무적이 걸리지 않는다. 주머니(ItemPouch)가 넣는다.</summary>
+    public bool DashWithoutInvulnerability { get; set; }
+    private float _nextIntervalDash;
     // 검사가 대시를 연달아 낼 수 있게 충전만 가득 채운다. 회복 타이머는 건드리지 않는다.
     internal void RefillCharges() => _currentCharges = MaxCharges;
+
+    /// <summary>아이템 '계기: 대시 충전'(26/12/09). 충전 게이지를 fraction(0.1 = 충전 시간의 10%)만큼 채운다. 넘치면 다음 칸으로 넘어간다. 가득이면 아무 일도 없다.</summary>
+    public void AddRechargeProgress(float fraction)
+    {
+        SyncItemBonuses();
+        float rt = EffectiveRechargeTime;
+        if (fraction <= 0f || _currentCharges >= MaxCharges || rt <= 0f) return;
+        _rechargeTimer -= fraction * rt;
+        while (_rechargeTimer <= 0f && _currentCharges < MaxCharges)
+        {
+            _currentCharges++;
+            _rechargeTimer += rt;
+        }
+        if (_currentCharges >= MaxCharges) _rechargeTimer = 0f;
+    }
+
+    // 마지막 대시의 길(아이템 '소환수 함께 대시'가 같은 길로 다른 소환수의 대시 공격을 낸다).
+    private Vector2 _lastDashOrigin, _lastDashDir;
+    private float _lastDashDist;
+    private MainMinionDataSO _lastDashMinion;
+
+    /// <summary>아이템 '계기: 소환수 함께 대시'(26/12/09). 방금 대시에서 대시 공격을 내지 않은 다른 장착 소환수가 같은 길로 대시 공격을 한다.
+    /// 소환수가 둘이 아니면 false.</summary>
+    public bool CastCompanionDash()
+    {
+        var inv = InventoryManager.Instance;
+        if (inv == null || inv.EquippedSummonCount < InventoryManager.SLOT_COUNT || _lastDashDir.sqrMagnitude < 1e-6f) return false;
+        MainMinionDataSO companion = null;
+        for (int i = 0; i < InventoryManager.SLOT_COUNT && companion == null; i++)
+        {
+            var m = inv.GetSummonAt(i) as MainMinionDataSO;
+            if (m != null && m != _lastDashMinion) companion = m;
+        }
+        if (companion == null) return false;
+        CastPlayerDashAttack(companion, _lastDashOrigin, _lastDashDir, _lastDashDist);
+        return true;
+    }
 
     private void Awake()
     {
@@ -111,6 +153,13 @@ public class MeleeDodgeController : MonoBehaviour
     public bool TryDash(Vector2 moveInput, float currentFacingSign)
     {
         SyncItemBonuses();
+        if (DashInterval.HasValue)
+        {
+            if (_isDashing || Time.time < _nextIntervalDash) return false;
+            _nextIntervalDash = Time.time + Mathf.Max(0.1f, DashInterval.Value);
+            StartDash(moveInput, currentFacingSign);
+            return true;
+        }
         if (_isDashing || _currentCharges <= 0) return false;
 
         // 스택 차감 및 타이머 시작
@@ -182,9 +231,11 @@ public class MeleeDodgeController : MonoBehaviour
 
         // 대쉬 공격: 플레이어 대쉬 경로(실제 이동 거리 그대로)에 소환수의 대쉬 판정·연출을 깐다.
         // 기본은 필드에 현현한 소환수의 대쉬 공격이다. 거리 배율은 쓰지 않는다.
-        CastPlayerDashAttack(GetPlayerDashAttackMinion(), start, _dashDir, actualDist);
+        _lastDashMinion = GetPlayerDashAttackMinion();
+        _lastDashOrigin = start; _lastDashDir = _dashDir; _lastDashDist = actualDist;
+        CastPlayerDashAttack(_lastDashMinion, start, _dashDir, actualDist);
 
-        if (_player.Stat != null && _player.Stat.Health != null)
+        if (_player.Stat != null && _player.Stat.Health != null && !DashWithoutInvulnerability)
         {
             _player.Stat.Health.AddInvulnerable(this); // 대쉬 무적. 피격 깜빡임 무적과 따로 건다.
         }
@@ -445,6 +496,8 @@ public int   MaxCharges      => Mathf.Max(1, maxCharges + (_player != null && _p
     {
         get
         {
+            if (DashInterval.HasValue)
+                return 1f - Mathf.Clamp01((_nextIntervalDash - Time.time) / Mathf.Max(0.1f, DashInterval.Value));
             float rt = EffectiveRechargeTime;
             return (_currentCharges < MaxCharges && rt > 0f)
                 ? 1f - Mathf.Clamp01(_rechargeTimer / rt)

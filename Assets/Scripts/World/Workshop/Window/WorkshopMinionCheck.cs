@@ -65,7 +65,7 @@ public static class WorkshopMinionCheck
         Require(knobs.Select(n=>n.key).Distinct().Count()==knobs.Length,"knob keys are unique");
         Require(knobs.Take(5).Select(n=>n.title).SequenceEqual(OldTitles) && knobs.Take(5).Select(n=>n.file+"/"+n.key).SequenceEqual(OldKeys),
             "the first five rows keep the old files, keys and titles");
-        int[] counts={5,4,10,5};
+        int[] counts={5,4,11,5};   // 소환수 규칙 11: 26/12/09 '교대 가속 방식'(임시 공식) 추가
         for(int g=0;g<ProjectPlayerTuning.Groups.Length;g++)
         {
             string group=ProjectPlayerTuning.Groups[g];
@@ -78,6 +78,7 @@ public static class WorkshopMinionCheck
         Click("플레이어 묶음/소환수 규칙"); yield return Frames();
         Require(Value("스왑 때 대쉬 공격")=="켜짐" && Value("현현 효과 사용")=="켜짐","toggle rows show the prefab value");
         Require(Value("대쉬 공격을 내는 소환수")=="현현 소환수 ▼","the choice row is a picker on the prefab value ("+Value("대쉬 공격을 내는 소환수")+")");
+        Require(Value("교대 가속 방식")=="감쇠 ▼","the swap haste mode starts on 감쇠 ("+Value("교대 가속 방식")+")");
         capture?.Invoke("2");
         Debug.Log("[Workshop minions] PASS player screen entry, location, table fields and rows");
         // 3. 대쉬 속도 + 한 칸 → 민트·[원본] → 원본 → 다시 +, 소환수 규칙: 고르기(대기 소환수)·켜기(끔), 파생 줄은 대쉬 묶음 값

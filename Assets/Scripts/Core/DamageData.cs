@@ -98,6 +98,8 @@ public struct DamageInfo
     [System.NonSerialized] public bool triggersReaction;
     // 원래 치명타가 없는 피해(상태이상·터짐)도 치명타 판정을 한다. 아이템 '터짐 치명타 허용'(타오르는 심장)이 출혈 터짐에 켠다.
     [System.NonSerialized] public bool allowCrit;
+    // 아이템 투사체 중 '바람 칼날로 셈'을 켠 것(26/12/09). 다음 공격 강화(바람 칼날)가 이 표식으로 고른다.
+    [System.NonSerialized] public bool windBlade;
     // 넉백 방향. null 이면 CharacterHealth 가 공격자 → 대상 방사형으로 민다. 소환수 대쉬는 대쉬 방향을 싣는다(26/12 X16-2b —
     // 예전엔 히트박스 onHit 람다가 한 번 더 밀어 경직·공격 취소가 두 번 났다).
     [System.NonSerialized] public Vector2? knockbackDir;
@@ -154,6 +156,7 @@ public struct DamageInfo
         statusStacks = null;
         triggersReaction = false;
         allowCrit = false;
+        windBlade = false;
         knockbackDir = null;
         slowReduction = 0f;
         slowDuration = 0f;

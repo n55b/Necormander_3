@@ -35,6 +35,18 @@ public enum StatType
     [UnityEngine.InspectorName("대시 충전 속도")] DashRechargeSpeed = 24,        // Percent: 0.05 = 충전 속도 +5%
     [UnityEngine.InspectorName("대시 충전 횟수")] DashCharges = 25,              // Flat: 최대 충전 횟수
     [UnityEngine.InspectorName("치명타 초과분 변환")] CritOverflowConversion = 26,   // Flat > 0이면 100% 초과 확률을 10% 단위로 피해로 변환
+
+    // ── 26/12/09 아이템 목록 묶음 1. 모두 비율 전용(0.1 = +10%, ItemAuthoring.PercentOnlyStats)이고 CharacterStat 게터가 읽는다 ──
+    [UnityEngine.InspectorName("교대 가속")] SwapHaste = 27,              // + = 교대 대기 감소, - = 증가. 공식은 PlayerSkillController.SwapCooldownDuration
+    [UnityEngine.InspectorName("교대 피해")] SwapDamage = 28,             // 교대 진입 일격 피해(ItemCombatStats)
+    [UnityEngine.InspectorName("소환수 피해")] MinionDamage = 29,         // 소환수가 내는 모든 피해(평타·대시·스킬·진입 일격)
+    [UnityEngine.InspectorName("소환수 평타 피해")] MinionBasicDamage = 30,
+    [UnityEngine.InspectorName("소환수 대시 피해")] MinionDashDamage = 31,
+    [UnityEngine.InspectorName("받는 피해")] DamageTaken = 32,            // 플레이어가 적에게서 받는 피해. - 면 덜 받는다
+    [UnityEngine.InspectorName("평타 흡혈")] BasicLifesteal = 33,         // 플레이어 평타가 실제로 준 피해의 비율만큼 회복
+    [UnityEngine.InspectorName("받는 보호막")] ShieldGain = 34,           // 플레이어가 받는 모든 보호막(CharacterStatus)
+    [UnityEngine.InspectorName("바람 칼날 피해")] BladeDamage = 35,       // '바람 칼날로 셈'을 켠 투사체 효과만
+    [UnityEngine.InspectorName("바람 칼날 사거리")] BladeRange = 36,
 }
 
 /// <summary>
@@ -98,6 +110,18 @@ public class StatModifierRegistry
             table[type] = cur - value;
         }
         _bySource.Remove(source);
+    }
+
+    /// <summary>비율 보정을 올리는 쪽(양수 합)과 내리는 쪽(음수 합의 크기)으로 나눠 읽는다. 교대 가속 감쇠 공식처럼
+    /// 둘을 서로 상쇄하지 않고 따로 쓸 때 쓴다. source 없이 건 영구 보정은 목록에 없어 합계와의 차이로 부호대로 더한다.</summary>
+    public void PercentSplit(StatType type, out float up, out float down)
+    {
+        up = 0f; down = 0f;
+        foreach (var list in _bySource.Values)
+            foreach (var (t, v, p) in list)
+                if (p && t == type) { if (v > 0f) up += v; else down -= v; }
+        float rest = Percent(type) - (up - down);
+        if (rest > 0.00001f) up += rest; else if (rest < -0.00001f) down -= rest;
     }
 
     /// <summary>합산된 고정치. 없으면 0.</summary>
