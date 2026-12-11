@@ -9,6 +9,8 @@ public class SaveData
     public int saveVersion = CURRENT_VERSION;
 
     public int currentFloor;
+    // 그 층 지도의 배치 시드. 이어하기가 같은 지도를 다시 만든다. 0 = 없음(필드가 없던 세이브는 새 무작위 지도).
+    public int layoutSeed;
     public float playerHP;
     public int gold;
     public List<CoreSlotSaveData> slots = new List<CoreSlotSaveData>();

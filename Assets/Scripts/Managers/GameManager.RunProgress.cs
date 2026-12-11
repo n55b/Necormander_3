@@ -45,6 +45,9 @@ public partial class GameManager
         var data = new SaveData
         {
             currentFloor = floor,
+            // 같은 층 저장은 지금 지도를, 다음 층·던전 입장은 새 지도를 정해 둔다. 다음 씬은 이 값으로 만든다(SavedLayoutSeed).
+            layoutSeed = floor == currentFloor && mapGenerator != null && mapGenerator.LastLayoutSeed is int now && now != 0
+                ? now : Random.Range(1, int.MaxValue),
             playerHP = _runPlayerHealth != null ? _runPlayerHealth.CurHP : DefaultCheckpointHP
         };
 

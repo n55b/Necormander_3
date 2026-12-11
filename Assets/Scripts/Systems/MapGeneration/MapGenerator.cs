@@ -304,7 +304,7 @@ public partial class MapGenerator : MonoBehaviour
             Debug.LogError("[MapGenerator] MapGenerationData가 비어 있어 맵을 생성하지 않는다.");
             yield break;
         }
-        int seed = WorkshopTrial.Active ? WorkshopTrial.Seed : requestedSeed ?? generationData.FixedLayoutSeed ?? Random.Range(0, int.MaxValue);
+        int seed = WorkshopTrial.Active ? WorkshopTrial.Seed : requestedSeed ?? generationData.FixedLayoutSeed ?? GameManager.Instance?.SavedLayoutSeed ?? Random.Range(0, int.MaxValue);
         LastLayoutSeed = seed;
         var random = new System.Random(seed);
         PickFloorElite(random);
