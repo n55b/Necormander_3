@@ -204,7 +204,8 @@ public sealed class PixelText : MonoBehaviour
         return Sizes.Length - 1;
     }
 
-    private static TMP_FontAsset ChooseFace(int pixels, bool bold)
+    // 크기 → 글꼴 단계. 단계표 원본은 PixelFontAssetBuilder.Faces이고 PixelTypographyCheck가 둘이 맞는지 본다.
+    internal static TMP_FontAsset ChooseFace(int pixels, bool bold)
     {
         string face = pixels switch
         {

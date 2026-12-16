@@ -83,6 +83,9 @@ public class ItemSO : ScriptableObject
     [Tooltip("다른 시스템이 써서 없애는 소모품(식권). 능력치 효과·태그 집계에 들지 않는다.")]
     public bool consumable;
 
+    [Tooltip("함께 가질 수 없는 묶음 이름(26/12/09). 이름이 같은 다른 아이템을 가지고 있으면 이 아이템을 얻을 수 없고, 보상·상점에도 나오지 않는다. 비우면 제한 없음.")]
+    public string exclusiveGroup = "";
+
     [Header("효과")]
     [Tooltip("주머니에 들어 있는 동안 적용되는 효과들. 인스펙터에서 + 로 종류를 골라 추가한다.")]
     [SerializeReference] public List<ItemEffect> effects = new List<ItemEffect>();

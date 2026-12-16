@@ -383,6 +383,73 @@ public static class SaveCompatibilityCheck
         Debug.Log("[SaveCompatibilityCheck] Equipment lifecycle PASS");
     }
 
+    // 세이브 가장자리(2026-12-09 점검): ① 사망·클리어 뒤 체크포인트 삭제가 잠금으로 실패하면 게임 오버 창이 떠나기 전에 다시 지운다.
+    // ② 식당 런 상태의 못 찾은 요리·재료 키는 원문 그대로 되쓰고, 옛 이름(formerAssetNames)은 지금 요리로 찾는다.
+    // ③ 1번 칸 소환수를 못 찾아 활성 칸이 2번으로 옮겨져도 저장은 원래 활성 칸을 되쓴다.
+    public static void VerifyRunEdges()
+    {
+        RequireIsolatedProject();
+        Require(SaveSystem.DeleteSave(), "reset isolated files");
+        var host = new GameObject("SaveCompatibilityCheck edges");
+        var food = RestaurantData.Foods().FirstOrDefault(f => f.HasBuff);
+        var ingredient = RestaurantData.Ingredients().FirstOrDefault();
+        Require(food != null && ingredient != null, "the restaurant catalog has a buff food and an ingredient");
+        var formerFood = food.formerAssetNames;
+        var previousInventory = InventoryManager.Instance;
+        try
+        {
+            // ① 잠긴 체크포인트
+            Require(SaveSystem.Save(new SaveData { currentFloor = 2, playerHP = 10 }), "write a checkpoint");
+            var over = host.AddComponent<GameOverManager>();
+            var leave = typeof(GameOverManager).GetMethod("LeaveRun", BindingFlags.Instance | BindingFlags.NonPublic);
+            using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                Require(!(bool)leave.Invoke(over, null) && File.Exists(FilePath), "a locked checkpoint keeps the game over screen open");
+            Require((bool)leave.Invoke(over, null) && !SaveSystem.SaveExists(), "leaving after the lock clears deletes the checkpoint");
+
+            // ② 식당 키
+            food.formerAssetNames = new[] { "QA Old Food" };
+            var save = new SaveData { currentFloor = 3, playerHP = 10, restaurant = new RestaurantRunSaveData {
+                buffFood = "QA Old Food", floor = 3,
+                ingredientNames = { ingredient.name, "QA Missing Ingredient" }, ingredientCounts = { 2, 5 } } };
+            RestaurantRun.Initialize(save, 3);
+            Require(RestaurantRun.BuffFood == food, "a renamed buff food resolves by its former name");
+            var written = new SaveData();
+            RestaurantRun.SaveToData(written);
+            Require(written.restaurant.buffFood == food.name, "the buff food is rewritten under its current name");
+            int missing = written.restaurant.ingredientNames.IndexOf("QA Missing Ingredient"), found = written.restaurant.ingredientNames.IndexOf(ingredient.name);
+            Require(missing >= 0 && written.restaurant.ingredientCounts[missing] == 5 && found >= 0 && written.restaurant.ingredientCounts[found] == 2,
+                "an unknown ingredient key and its count survive the next checkpoint");
+            save.restaurant.buffFood = "QA Missing Food";
+            RestaurantRun.Initialize(save, 3);
+            written = new SaveData();
+            RestaurantRun.SaveToData(written);
+            Require(RestaurantRun.BuffFood == null && written.restaurant.buffFood == "QA Missing Food", "an unknown buff food key survives the next checkpoint");
+
+            // ③ 1번 칸을 못 찾은 활성 칸
+            var growth = AssetDatabase.LoadAssetAtPath<GrowthRegistrySO>("Assets/SOData/Registry/Growth Reward Registry.asset");
+            var fighter = AssetDatabase.LoadAssetAtPath<MainMinionDataSO>("Assets/SOData/Minion/Main/Fighter Minion.asset");
+            Require(growth != null && fighter != null, "growth registry and Fighter Minion");
+            var inventory = host.AddComponent<InventoryManager>();
+            inventory.Initialize(true);
+            inventory.LoadFromData(new SaveData { currentFloor = 2, playerHP = 10, activeSummonSlot = 0,
+                slots = { new CoreSlotSaveData { equippedMinionName = MissingMinion }, new CoreSlotSaveData { equippedMinionName = fighter.name } } }, growth);
+            Require(inventory.ActiveSummonSlot == 1, "the run plays with the summon that resolved");
+            written = new SaveData();
+            inventory.SaveToData(written);
+            Require(written.activeSummonSlot == 0 && written.slots[0].equippedMinionName == MissingMinion,
+                "the checkpoint keeps the original active slot while its summon is unresolved");
+        }
+        finally
+        {
+            food.formerAssetNames = formerFood;
+            RestaurantRun.Initialize(null, 0);
+            InventoryManager.Instance = previousInventory;
+            Object.DestroyImmediate(host);
+            SaveSystem.DeleteSave();
+        }
+        Debug.Log("[SaveCompatibilityCheck] Run edges PASS");
+    }
+
     public static void WriteAndReload()
     {
         RequireIsolatedProject();

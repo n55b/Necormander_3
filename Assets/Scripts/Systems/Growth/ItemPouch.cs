@@ -44,9 +44,42 @@ public class ItemPouch : MonoBehaviour
     private readonly Dictionary<ItemProcEffect, string> _keys = new Dictionary<ItemProcEffect, string>();
     private readonly List<(ItemTriggerBuffEffect effect, int count)> _readyBuffs = new List<(ItemTriggerBuffEffect effect, int count)>();
     internal ItemTriggerClock TriggerClock => _clock;   // 자체 검사·디버그용
+    // 발동 조건(확률·N번째·연속 조건·택일, 26/12/09). 시간은 위 시계를 같이 쓴다.
+    private ItemProcGates _gates;
+    internal ItemProcGates Gates => _gates ??= new ItemProcGates(_clock);
+    private readonly HashSet<ItemProcEffect> _choiceLosers = new HashSet<ItemProcEffect>();
+    private readonly List<(ItemProcEffect effect, string itemKey)> _choiceCandidates = new List<(ItemProcEffect effect, string itemKey)>();
     // 계기: 보호막의 출처(효과마다 하나). 효과가 빠지면 그 보호막을 걷는다.
     private readonly Dictionary<string, object> _shieldSources = new Dictionary<string, object>();
     internal ItemTriggerBuffs TriggerBuffs => _triggerBuffs;   // 자체 검사·디버그용
+    // 조건·비례 능력치(26/12/09 묶음 2): 조건(체력·교대 대기·전투)이나 비례(진화 단계·보스 처치·잃은 목숨)가 있는 능력치 효과.
+    // 상시 보정(this)과 출처를 나눠 매 프레임 배수를 다시 따지고, 바뀐 때만 걷고 다시 건다.
+    private readonly object _dynamicSource = new object();
+    private readonly List<(ItemEffect effect, int count)> _dynamicStats = new List<(ItemEffect effect, int count)>();
+    private readonly List<float> _dynamicFactors = new List<float>();
+    private readonly List<float> _dynamicScratch = new List<float>();
+    private PlayerSkillController _boundSkill;
+    /// <summary>이번 판에 잃은 목숨 수. 목숨 효과(묶음 5)가 채운다. 그 전에는 0.</summary>
+    public int LivesLost { get; internal set; }
+    // 성장 목표(26/12/09 묶음 4): 아이템마다 진행도 하나. 아이템을 모두 잃으면 지우고, 새 판(Initialize, 로드 아님)에서 비운다. 저장한다.
+    private readonly Dictionary<ItemSO, float> _goalProgress = new Dictionary<ItemSO, float>();
+    private readonly List<(ItemSO item, ItemGrowthGoalEffect goal)> _goals = new List<(ItemSO item, ItemGrowthGoalEffect goal)>();
+    private Vector2? _lastGoalPosition;
+    /// <summary>1칸 = 0.5유닛(방 격자 1칸, 0.5 배율).</summary>
+    internal const float GoalTileUnits = 0.5f;
+    // 특수 효과(26/12/09 묶음 5): 목숨·죽음 유예·대시 규칙·교대 충전. Refresh 가 모은다(켜진 효과만, 아이템마다 첫 사본에서 개수와 함께).
+    private readonly List<(ItemLivesEffect effect, int count)> _lives = new List<(ItemLivesEffect effect, int count)>();
+    private readonly List<(ItemReprieveEffect effect, int count)> _reprieves = new List<(ItemReprieveEffect effect, int count)>();
+    private readonly List<(ItemDashRuleEffect effect, int count)> _dashRules = new List<(ItemDashRuleEffect effect, int count)>();
+    private readonly List<(ItemSwapChargeEffect effect, int count)> _swapCharges = new List<(ItemSwapChargeEffect effect, int count)>();
+    private CharacterHealth _boundHealth;
+    private float _lifeGraceUntil = -1f;
+    private readonly object _reprieveSource = new object();
+    private bool _reprieveActive, _reprieveFailed;
+    private float _reprieveEnds, _reprieveDrain;
+    private RoomInstance _reprieveRoom;
+    private bool _reprieveUsedOutsideRoom;
+    private float? _swapReadySince;
 
     // 초기화 순서와 무관하게 UI가 Revision 변경 때만 목록을 다시 그린다.
 
@@ -69,7 +102,7 @@ public class ItemPouch : MonoBehaviour
                     Debug.LogWarning($"<color=orange>[ItemPouch]</color> 디버그 아이템 '{so.DisplayName}' — 최대 중첩에 도달했다.");
         }
 
-        if (!isLoadedGame) EnsureStartingItem(registry);
+        if (!isLoadedGame) { _goalProgress.Clear(); LivesLost = 0; EnsureStartingItem(registry); }
         Refresh();
     }
 
@@ -92,6 +125,9 @@ public class ItemPouch : MonoBehaviour
         DamageEventBus.OnAttackHitResolved += OnHitResolved;
         DamageEventBus.OnEntityDied += OnEnemyDied;
         PlayerSkillController.Swapped += OnSwapped;
+        DamageEventBus.OnDamageDealt += OnDealtForGoals;
+        ItemGrowthGoalEffect.ProgressOf = e => Instance != null ? Instance.GoalProgress(e) : null;
+        ItemLivesEffect.RemainingLives = () => Instance != null && Instance._lives.Count > 0 ? Instance.RemainingLives : (int?)null;
         Refresh();
     }
 
@@ -104,6 +140,7 @@ public class ItemPouch : MonoBehaviour
         DamageEventBus.OnAttackHitResolved -= OnHitResolved;
         DamageEventBus.OnEntityDied -= OnEnemyDied;
         PlayerSkillController.Swapped -= OnSwapped;
+        DamageEventBus.OnDamageDealt -= OnDealtForGoals;
         UnbindPlayer();
     }
 
@@ -113,6 +150,11 @@ public class ItemPouch : MonoBehaviour
     private void Update()
     {
         if (_boundStat != PlayerStat()) Refresh();
+        if (_dynamicStats.Count > 0 && _boundStat != null) RefreshDynamicStats(false, true);
+        TrackGoalMovement();
+        TickReprieve();
+        TrackSwapReady();
+        SyncLivesHealth();
         if (_triggerBuffs.Active.Count > 0) _triggerBuffs.Tick(Time.deltaTime, RemoveTriggerBuff);
         _clock.Tick(Time.deltaTime);   // 게임 시간: 일시정지(timeScale 0) 중 멈추고, 방 이동 중에도 흐른다
         if (HasTriggerEffects && _boundStat != null) TickTimed(Time.deltaTime);
@@ -121,14 +163,19 @@ public class ItemPouch : MonoBehaviour
     private void UnbindPlayer()
     {
         _triggerBuffs.Clear(RemoveTriggerBuff);   // _boundStat 을 비우기 전에 걷는다
+        if (_boundDodge != null) { _boundDodge.DashInterval = null; _boundDodge.DashWithoutInvulnerability = false; }
         BindDodge(null);
         if (_boundStat != null)
         {
             _boundStat.Mods.RemoveSource(this);
+            _boundStat.Mods.RemoveSource(_dynamicSource);
             _boundStat.Status?.SetShield(this, 0f);
             foreach (var source in _shieldSources.Values) _boundStat.Status?.SetShield(source, 0f);
         }
+        BindHealth(null);
         _shieldRoom = null;
+        _dynamicFactors.Clear();
+        _boundSkill = null;
         _boundStat = null;
     }
 
@@ -143,11 +190,13 @@ public class ItemPouch : MonoBehaviour
             if (so != null && so.effects != null && seen.Add(so))
                 foreach (var e in so.effects)
                 {
+                    if (!IsActive(so, e)) continue;   // 성장 목표를 아직 못 채운 효과(26/12/09)
                     if (e is ItemProcEffect any) _keys[any] = so.GetInstanceID() + "/" + any.id;
                     if (e is ItemTriggerBuffEffect buff) _ownedTriggerBuffs.Add((buff, CountOf(so)));
                     else if (e is ItemProcEffect proc) _ownedProcs.Add((proc, CountOf(so)));
                 }
         _clock.Retain(_keys.Values);
+        Gates.Retain(_keys.Values);
         foreach (var key in new List<string>(_shieldSources.Keys))
             if (!_keys.ContainsValue(key)) { _boundStat?.Status?.SetShield(_shieldSources[key], 0f); _shieldSources.Remove(key); }
     }
@@ -175,12 +224,13 @@ public class ItemPouch : MonoBehaviour
     {
         if (_boundStat == null) return;
         if (trigger == ItemBuffTrigger.Periodic) return;   // N초마다는 TickTimed 가 효과마다 따로 센다
+        PickChoices(trigger);
         if (_ownedTriggerBuffs.Count > 0)
         {
             // 재사용 대기 중인 버프는 빼고 넘긴다(계기가 맞는 것만 대기를 건다)
             _readyBuffs.Clear();
             foreach (var (buff, count) in _ownedTriggerBuffs)
-                if (buff != null && buff.trigger == trigger && count > 0 && _clock.TryUse(Key(buff), buff.cooldown)) _readyBuffs.Add((buff, count));
+                if (buff != null && buff.trigger == trigger && count > 0 && !_choiceLosers.Contains(buff) && Gates.Pass(buff, Key(buff), count, true)) _readyBuffs.Add((buff, buff.ActionCount(count)));
             if (_readyBuffs.Count > 0) _triggerBuffs.Fire(trigger, _readyBuffs, ApplyTriggerBuff);
         }
         if (_ownedProcs.Count > 0) RunProcs(trigger);
@@ -190,10 +240,10 @@ public class ItemPouch : MonoBehaviour
     private void TickTimed(float delta)
     {
         foreach (var (buff, count) in _ownedTriggerBuffs)
-            if (buff != null && buff.trigger == ItemBuffTrigger.Periodic && count > 0 && _clock.Due(Key(buff), buff.cooldown))
+            if (buff != null && buff.trigger == ItemBuffTrigger.Periodic && count > 0 && _clock.Due(Key(buff), buff.cooldown) && Gates.Pass(buff, Key(buff), count, false))
             {
                 _readyBuffs.Clear();
-                _readyBuffs.Add((buff, count));
+                _readyBuffs.Add((buff, buff.ActionCount(count)));
                 _triggerBuffs.Fire(ItemBuffTrigger.Periodic, _readyBuffs, ApplyTriggerBuff);
             }
         ItemProcContext? context = null;
@@ -204,9 +254,9 @@ public class ItemPouch : MonoBehaviour
             if (effect is ItemHitBlockEffect block && health != null &&
                 _clock.Refill(Key(block), block.rechargeAfterBlock, health.HitBlocks < block.charges, delta))
                 health.SetHitBlocks(Mathf.Max(health.HitBlocks, block.charges));
-            if (effect.trigger != ItemBuffTrigger.Periodic || !_clock.Due(Key(effect), effect.cooldown)) continue;
+            if (effect.trigger != ItemBuffTrigger.Periodic || !_clock.Due(Key(effect), effect.cooldown) || !Gates.Pass(effect, Key(effect), count, false)) continue;
             context ??= ProcContext(ItemBuffTrigger.Periodic);
-            try { effect.Execute(context.Value, count); }
+            try { effect.Execute(context.Value, effect.ActionCount(count)); }
             catch (System.Exception ex) { Debug.LogException(ex); }
         }
     }
@@ -217,12 +267,23 @@ public class ItemPouch : MonoBehaviour
         ItemProcContext? context = null;
         foreach (var (effect, count) in _ownedProcs)
         {
-            if (effect == null || effect.trigger != trigger || count <= 0 || !_clock.TryUse(Key(effect), effect.cooldown)) continue;
+            if (effect == null || effect.trigger != trigger || count <= 0 || _choiceLosers.Contains(effect) || !Gates.Pass(effect, Key(effect), count, true)) continue;
             context ??= ProcContext(trigger);
-            try { effect.Execute(context.Value, count); }
+            try { effect.Execute(context.Value, effect.ActionCount(count)); }
             catch (System.Exception ex) { Debug.LogException(ex); }
         }
     }
+
+    // 택일 묶음: 이번 계기에서 떨어진 효과를 _choiceLosers 에 담는다(능력치 버프와 다른 행동이 한 묶음일 수 있다).
+    private void PickChoices(ItemBuffTrigger trigger)
+    {
+        _choiceCandidates.Clear();
+        foreach (var (buff, _) in _ownedTriggerBuffs) if (buff != null && buff.choiceGroup > 0) _choiceCandidates.Add((buff, ItemKey(buff)));
+        foreach (var (proc, _) in _ownedProcs) if (proc != null && proc.choiceGroup > 0) _choiceCandidates.Add((proc, ItemKey(proc)));
+        if (_choiceCandidates.Count == 0) { _choiceLosers.Clear(); return; }
+        Gates.Pick(trigger, _choiceCandidates, _choiceLosers);
+    }
+    private string ItemKey(ItemProcEffect effect) { string key = Key(effect); int cut = key.IndexOf('/'); return cut > 0 ? key.Substring(0, cut) : key; }
 
     // 몸 가운데(대시 몸 콜라이더, 없으면 위치)와 방향(대시 계기면 대시 방향, 아니면 바라보는 방향 — x 스케일 -1 이 오른쪽).
     private ItemProcContext ProcContext(ItemBuffTrigger trigger)
@@ -255,7 +316,11 @@ public class ItemPouch : MonoBehaviour
         return status != null && CharacterStatus.ActiveEnemies.Contains(status);
     }
 
-    private void OnDash() => FireTriggerBuffs(ItemBuffTrigger.Dash);
+    private void OnDash()
+    {
+        if (InCombat) AddGoalProgress(ItemGoalKind.CombatDashes, 1f);
+        FireTriggerBuffs(ItemBuffTrigger.Dash);
+    }
     // 회피율로 빗나감(대시 무적으로 피한 것은 이 이벤트가 아니다)
     private void OnEvasion(CharacterHealth target, CharacterStat attacker) { if (IsPlayerHealth(target)) FireTriggerBuffs(ItemBuffTrigger.Evade); }
     // 실제 피해를 입은 뒤(회피·무적으로 끝난 접촉은 오지 않는다)
@@ -268,8 +333,18 @@ public class ItemPouch : MonoBehaviour
             FireTriggerBuffs(ItemBuffTrigger.BasicAttackHit);
         if (critical) FireTriggerBuffs(ItemBuffTrigger.Crit);
     }
-    private void OnEnemyDied(CharacterHealth dead, DamageInfo info) { if (HasTriggerEffects && IsEnemy(dead)) FireTriggerBuffs(ItemBuffTrigger.Kill); }
-    private void OnSwapped(PlayerSkillController controller) => FireTriggerBuffs(ItemBuffTrigger.Swap);
+    private void OnEnemyDied(CharacterHealth dead, DamageInfo info)
+    {
+        if (!HasTriggerEffects || !IsEnemy(dead)) return;
+        FireTriggerBuffs(ItemBuffTrigger.Kill);
+        if (info.triggersReaction) FireTriggerBuffs(ItemBuffTrigger.SwapStrikeKill);   // 교대 진입 일격의 막타(26/12/09)
+    }
+    private void OnSwapped(PlayerSkillController controller)
+    {
+        if (_swapCharges.Count > 0) ItemCombatStats.SetSwapCharge(_swapReadySince.HasValue ? SwapChargeBonus(Time.time - _swapReadySince.Value) : 0f);
+        _swapReadySince = null;
+        FireTriggerBuffs(ItemBuffTrigger.Swap);
+    }
 
     // ── 조회 ──────────────────────────────────────────────────────────
     /// <summary>저장 순서의 개별 사본. 빈 칸이면 null.</summary>
@@ -292,7 +367,17 @@ public class ItemPouch : MonoBehaviour
         return count;
     }
 
-    public bool CanAdd(ItemSO item) => item != null && CountOf(item) < item.MaxStack;
+    public bool CanAdd(ItemSO item) => item != null && CountOf(item) < item.MaxStack && ExclusiveBlocker(item) == null;
+
+    /// <summary>함께 가질 수 없는 아이템(26/12/09): 묶음 이름이 같은 다른 아이템을 가지고 있으면 그 아이템. 없으면 null.</summary>
+    public ItemSO ExclusiveBlocker(ItemSO item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.exclusiveGroup)) return null;
+        string group = item.exclusiveGroup.Trim();
+        foreach (var owned in _slots)
+            if (owned != null && owned != item && !string.IsNullOrWhiteSpace(owned.exclusiveGroup) && owned.exclusiveGroup.Trim() == group) return owned;
+        return null;
+    }
 
     /// <summary>주머니 칸마다(같은 아이템 여러 개면 여러 번) 효과 T 를 into 에 모은다. 개수 비례 효과가 Count 로 센다.</summary>
     public void CollectEffects<T>(List<T> into) where T : ItemEffect
@@ -301,7 +386,7 @@ public class ItemPouch : MonoBehaviour
         foreach (var so in _slots)
             if (so != null && so.effects != null)
                 foreach (var e in so.effects)
-                    if (e is T t) into.Add(t);
+                    if (e is T t && IsActive(so, e)) into.Add(t);
     }
 
     /// <summary>
@@ -314,7 +399,7 @@ public class ItemPouch : MonoBehaviour
         foreach (var so in _slots)
             if (so != null && so.effects != null)
                 foreach (var e in so.effects)
-                    if (e is ItemStatusDurationEffect d) sum += Mathf.Max(0f, d.bonus);
+                    if (e is ItemStatusDurationEffect d && IsActive(so, d)) sum += Mathf.Max(0f, d.bonus);
         return sum;
     }
 
@@ -404,6 +489,8 @@ public class ItemPouch : MonoBehaviour
         float maxBefore = stat.MAXHP;
 
         stat.Mods.RemoveSource(this); // 아이템 전체를 한 키로 걷어내고
+        _dynamicStats.Clear();
+        _lives.Clear(); _reprieves.Clear(); _dashRules.Clear(); _swapCharges.Clear();
         var counted = new HashSet<ItemSO>();
         for (int i = 0; i < slotCount; i++)
         {
@@ -412,19 +499,44 @@ public class ItemPouch : MonoBehaviour
             bool firstCopy = counted.Add(so);
             foreach (var e in so.effects)
             {
-                if (e is ItemStatEffect se) se.Apply(stat, this);
+                if (!IsActive(so, e)) continue;   // 성장 목표를 아직 못 채운 효과(26/12/09)
+                if (e is ItemStatEffect se)
+                {
+                    if (!se.IsDynamic) se.Apply(stat, this);
+                    else if (firstCopy) _dynamicStats.Add((se, CountOf(so)));
+                }
+                else if (e is ItemAllStatsEffect all)
+                {
+                    if (!all.IsDynamic) all.Apply(stat, this, 1f);
+                    else if (firstCopy) _dynamicStats.Add((all, CountOf(so)));
+                }
                 else if (firstCopy && e is ItemDashChargeEffect charge)
                     stat.Mods.AddFlat(this, StatType.DashCharges, CountOf(so) / Mathf.Max(1, charge.copiesPerCharge));
+                else if (firstCopy && e is ItemLivesEffect lives) _lives.Add((lives, CountOf(so)));
+                else if (firstCopy && e is ItemReprieveEffect reprieve) _reprieves.Add((reprieve, CountOf(so)));
+                else if (firstCopy && e is ItemDashRuleEffect rule) _dashRules.Add((rule, CountOf(so)));
+                else if (firstCopy && e is ItemSwapChargeEffect charge2) _swapCharges.Add((charge2, CountOf(so)));
                 else if (firstCopy && e is ItemCritOverflowEffect)
                     stat.Mods.AddFlat(this, StatType.CritOverflowConversion, 1f);
             }
         }
+
+        RefreshDynamicStats(true, false);   // 최대 체력 변화는 아래에서 상시 보정과 한 번에 옮긴다
+        CollectGoals();
 
         // 조건부 능력치: 가진 효과를 다시 세고, 빠진 것은 끄고 개수가 바뀐 것은 수치만 다시 건다. 대시는 플레이어 인스턴스 이벤트라 여기서 붙인다.
         CollectTriggerBuffs();
         _triggerBuffs.Retain(_ownedTriggerBuffs, ApplyTriggerBuff, RemoveTriggerBuff);
         BindDodge(GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null
             ? GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<MeleeDodgeController>() : null);
+        if (_boundDodge != null)
+        {
+            _boundDodge.DashInterval = DashIntervalOverride();
+            bool noInvuln = false;
+            foreach (var (rule, _) in _dashRules) noInvuln |= rule.noInvulnerability;
+            _boundDodge.DashWithoutInvulnerability = noInvuln;
+        }
+        BindHealth(stat.Health);
 
         // [최대 체력 변화를 현재 체력에 그대로 반영]
         // 최대치가 +10 되면 현재 체력도 +10, 빠지면 -10. '증감분'을 따라가므로 버렸다 집었다를
@@ -440,6 +552,340 @@ public class ItemPouch : MonoBehaviour
         // (체력 아이템을 빼는 것만으로 죽으면 안 된다.)
         float target = Mathf.Max(1f, stat.Health.CurHP + delta);
         stat.Health.SetHP(target); // SetHP 가 새 최대치로 clamp 하고 체력바까지 갱신한다
+    }
+
+    // ── 조건·비례 능력치(26/12/09 묶음 2) ──────────────────────────────
+    /// <summary>효과 하나의 배수: 조건을 못 채웠으면 0, 채웠으면 비례 배수 x 보유 개수. 체력 조건 + 최대 체력(능력치 보정)은 0.</summary>
+    internal static float DynamicFactor(ItemEffect effect, int count, float hpRatio, bool swapCooling, bool inCombat, System.Func<ItemStatScaling, int> units)
+    {
+        ItemStatCondition condition; float threshold; ItemStatScaling scaling; string table;
+        if (effect is ItemStatEffect s) { if (s.IgnoredByGame) return 0f; condition = s.condition; threshold = s.threshold; scaling = s.scaling; table = s.stepTable; }
+        else if (effect is ItemAllStatsEffect a) { condition = a.condition; threshold = a.threshold; scaling = a.scaling; table = a.stepTable; }
+        else return 0f;
+        if (count <= 0 || !ItemStatGate.Met(condition, threshold, hpRatio, swapCooling, inCombat)) return 0f;
+        return ItemStatGate.Factor(scaling, table, scaling == ItemStatScaling.None ? 0 : units(scaling)) * count;
+    }
+
+    /// <summary>비례 단위 수. 진화 단계 = 장착한 소환수 진화 단계의 합(진화 전 0), 보스 = 이번 판 보스 처치 수, 목숨 = 잃은 목숨 수.</summary>
+    internal int ScalingUnits(ItemStatScaling scaling)
+    {
+        switch (scaling)
+        {
+            case ItemStatScaling.EvolutionStages:
+                var inv = InventoryManager.Instance;
+                if (inv == null) return 0;
+                int sum = 0;
+                for (int i = 0; i < InventoryManager.SLOT_COUNT; i++) sum += EvolutionStage(inv.GetSummonAt(i) as MainMinionDataSO);
+                return sum;
+            case ItemStatScaling.BossKills: return RestaurantRun.BossesKilled;
+            case ItemStatScaling.LivesLost: return LivesLost;
+            default: return 0;
+        }
+    }
+
+    private static GrowthRegistrySO _stageRegistry;
+    private static readonly Dictionary<MainMinionDataSO, MainMinionDataSO> _evolvesFrom = new Dictionary<MainMinionDataSO, MainMinionDataSO>();
+    /// <summary>진화 단계: 진화 전 형태 0, 한 번 진화 1, 두 번 진화 2. 등록부의 진화 연결(evolutions)을 거꾸로 따라간다.</summary>
+    internal static int EvolutionStage(MainMinionDataSO minion)
+    {
+        if (minion == null) return 0;
+        var registry = CurrentRegistry();
+        if (registry != _stageRegistry)
+        {
+            _stageRegistry = registry;
+            _evolvesFrom.Clear();
+            if (registry != null) BuildEvolvesFrom(registry.minionDatas, _evolvesFrom);
+        }
+        return EvolutionStage(minion, _evolvesFrom);
+    }
+    internal static void BuildEvolvesFrom(IEnumerable<MinionDataSO> minions, Dictionary<MainMinionDataSO, MainMinionDataSO> into)
+    {
+        if (minions == null) return;
+        foreach (var m in minions)
+            if (m is MainMinionDataSO main && main.evolutions != null)
+                foreach (var next in main.evolutions)
+                    if (next != null && next != main && !into.ContainsKey(next)) into[next] = main;
+    }
+    internal static int EvolutionStage(MainMinionDataSO minion, Dictionary<MainMinionDataSO, MainMinionDataSO> evolvesFrom)
+    {
+        int stage = 0;
+        while (minion != null && stage < 8 && evolvesFrom.TryGetValue(minion, out var from)) { stage++; minion = from; }
+        return stage;
+    }
+
+    /// <summary>조건·비례 능력치의 배수를 다시 따져, 바뀌었으면(또는 force) 걷고 다시 건다. adjustHp 면 최대 체력 변화를 현재 체력에 옮긴다(Refresh 와 같은 규칙).</summary>
+    private void RefreshDynamicStats(bool force, bool adjustHp)
+    {
+        var stat = _boundStat;
+        if (stat == null) return;
+        if (_dynamicStats.Count == 0)
+        {
+            if (_dynamicFactors.Count > 0 || force) { stat.Mods.RemoveSource(_dynamicSource); _dynamicFactors.Clear(); }
+            return;
+        }
+        float max = stat.MAXHP;
+        float hpRatio = stat.Health != null && max > 0f ? stat.Health.CurHP / max : 1f;
+        if (_boundSkill == null && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
+            _boundSkill = GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerSkillController>();
+        bool swapCooling = _boundSkill != null && _boundSkill.SwapCooldownRemaining > 0f;
+        bool inCombat = CharacterStatus.ActiveEnemies.Count > 0;
+        _dynamicScratch.Clear();
+        foreach (var (effect, count) in _dynamicStats) _dynamicScratch.Add(DynamicFactor(effect, count, hpRatio, swapCooling, inCombat, ScalingUnits));
+        if (!force && _dynamicScratch.Count == _dynamicFactors.Count)
+        {
+            bool same = true;
+            for (int i = 0; i < _dynamicScratch.Count && same; i++) same = _dynamicScratch[i] == _dynamicFactors[i];
+            if (same) return;
+        }
+        _dynamicFactors.Clear(); _dynamicFactors.AddRange(_dynamicScratch);
+        float maxBefore = max;
+        stat.Mods.RemoveSource(_dynamicSource);
+        for (int i = 0; i < _dynamicStats.Count; i++)
+        {
+            float factor = _dynamicFactors[i];
+            if (factor == 0f) continue;
+            if (_dynamicStats[i].effect is ItemStatEffect s) s.Apply(stat, _dynamicSource, factor);
+            else if (_dynamicStats[i].effect is ItemAllStatsEffect a) a.Apply(stat, _dynamicSource, factor);
+        }
+        if (!adjustHp || stat.Health == null || stat.Health.CurHP <= 0f) return;
+        float delta = stat.MAXHP - maxBefore;
+        if (delta != 0f) stat.Health.SetHP(Mathf.Max(1f, stat.Health.CurHP + delta));
+    }
+
+    // ── 성장 목표(26/12/09 묶음 4) ─────────────────────────────────────
+    private static bool InCombat => CharacterStatus.ActiveEnemies.Count > 0;
+
+    /// <summary>효과가 지금 켜져 있는가. '성장 목표 달성 후'면 같은 아이템의 성장 목표를 채웠을 때만(목표가 없으면 켜지지 않는다).</summary>
+    internal bool IsActive(ItemSO item, ItemEffect effect)
+    {
+        if (effect == null || effect.activation != ItemActivation.AfterGoal || effect is ItemGrowthGoalEffect) return true;
+        return GoalReached(item);
+    }
+
+    internal bool GoalReached(ItemSO item)
+    {
+        var goal = GoalOf(item);
+        return goal != null && _goalProgress.TryGetValue(item, out var p) && p >= goal.target;
+    }
+
+    private static ItemGrowthGoalEffect GoalOf(ItemSO item)
+    {
+        if (item == null || item.effects == null) return null;
+        foreach (var e in item.effects) if (e is ItemGrowthGoalEffect g) return g;
+        return null;
+    }
+
+    /// <summary>이 성장 목표를 가진 아이템의 진행도. 주머니에 없으면 null.</summary>
+    internal float? GoalProgress(ItemGrowthGoalEffect goal)
+    {
+        foreach (var so in _slots)
+            if (so != null && so.effects != null && so.effects.Contains(goal))
+                return _goalProgress.TryGetValue(so, out var p) ? p : 0f;
+        return null;
+    }
+
+    private void CollectGoals()
+    {
+        _goals.Clear();
+        var seen = new HashSet<ItemSO>();
+        foreach (var so in _slots)
+            if (so != null && seen.Add(so) && GoalOf(so) is ItemGrowthGoalEffect g) _goals.Add((so, g));
+        foreach (var item in new List<ItemSO>(_goalProgress.Keys))
+            if (!seen.Contains(item)) _goalProgress.Remove(item);   // 아이템을 모두 잃으면 진행도도 사라진다
+    }
+
+    /// <summary>그 종류의 목표를 가진 아이템마다 진행도를 더한다. 처음 채운 순간 능력치·계기 효과를 다시 건다.</summary>
+    internal void AddGoalProgress(ItemGoalKind kind, float amount)
+    {
+        if (amount <= 0f || _goals.Count == 0) return;
+        bool reached = false;
+        foreach (var (item, goal) in _goals)
+        {
+            if (goal.goal != kind) continue;
+            _goalProgress.TryGetValue(item, out float before);
+            if (before >= goal.target) continue;
+            float after = Mathf.Min(goal.target, before + amount);
+            _goalProgress[item] = after;
+            if (after >= goal.target) reached = true;
+        }
+        if (!reached) return;
+        Revision++;
+        Refresh();
+    }
+
+    private void OnDealtForGoals(CharacterHealth target, DamageInfo info, float dealt, float shield)
+    {
+        if (_goals.Count == 0 || !IsPlayerHealth(target)) return;
+        AddGoalProgress(ItemGoalKind.ShieldAbsorbed, shield);
+        AddGoalProgress(ItemGoalKind.DamageTaken, dealt - shield);
+    }
+
+    // 전투 중 이동: 프레임마다 플레이어가 움직인 거리. 순간이동(한 프레임 2유닛 넘게)은 세지 않는다.
+    private void TrackGoalMovement()
+    {
+        bool wanted = false;
+        foreach (var (_, goal) in _goals) if (goal.goal == ItemGoalKind.CombatTiles) { wanted = true; break; }
+        var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        if (!wanted || player == null) { _lastGoalPosition = null; return; }
+        Vector2 now = player.transform.position;
+        if (_lastGoalPosition.HasValue && InCombat)
+        {
+            float moved = (now - _lastGoalPosition.Value).magnitude;
+            if (moved > 0f && moved <= 2f) AddGoalProgress(ItemGoalKind.CombatTiles, moved / GoalTileUnits);
+        }
+        _lastGoalPosition = now;
+    }
+
+    // ── 특수 효과(26/12/09 묶음 5) ─────────────────────────────────────
+    /// <summary>목숨 수(켜진 목숨 효과의 합)와 남은 목숨.</summary>
+    internal int TotalLives { get { int sum = 0; foreach (var (e, n) in _lives) sum += e.Total(n); return sum; } }
+    internal int RemainingLives => Mathf.Max(0, TotalLives - LivesLost);
+    /// <summary>목숨 모드(목숨 효과가 켜져 있음): 체력 대신 목숨으로 산다. 체력 바 칸 나누기(PlayerStateUI)가 읽는다.</summary>
+    public bool LivesMode => _lives.Count > 0;
+    public int LivesTotal => TotalLives;
+    public int LivesLeft => RemainingLives;
+
+    // 목숨 모드에서는 체력 = 최대 체력 x 남은 목숨 / 목숨 수로 맞춘다(체력 바가 1칸씩 닳고, 회복이 의미 없다). 목숨이 0이면 건드리지 않는다(다음 피격이 죽인다).
+    private void SyncLivesHealth()
+    {
+        if (!LivesMode || _boundHealth == null || _boundStat == null || _boundHealth.IsDead) return;
+        int total = TotalLives, left = RemainingLives;
+        if (total <= 0 || left <= 0) return;
+        float target = _boundStat.MAXHP * left / total;
+        if (Mathf.Abs(_boundHealth.CurHP - target) > 0.01f) _boundHealth.SetHP(target);
+    }
+
+    /// <summary>대시 규칙 바꾸기: 켜진 효과 중 가장 짧은 간격. 없으면 null.</summary>
+    private float? DashIntervalOverride()
+    {
+        float? best = null;
+        foreach (var (e, n) in _dashRules) { float v = e.IntervalFor(n); if (best == null || v < best) best = v; }
+        return best;
+    }
+
+    private void BindHealth(CharacterHealth health)
+    {
+        if (_boundHealth != health)
+        {
+            if (_boundHealth != null)
+            {
+                _boundHealth.OnBeforeDeath -= OnBeforePlayerDeath;
+                if (_boundHealth.HitGuard == (System.Func<DamageInfo, bool>)GuardHit) _boundHealth.HitGuard = null;
+                var oldStatus = _boundHealth.Stat != null ? _boundHealth.Stat.Status : null;
+                if (oldStatus != null) { oldStatus.SetShield(_reprieveSource, 0f, false); oldStatus.ShieldsBlocked = false; }
+                _boundHealth.HitBlockCap = int.MaxValue;
+            }
+            _boundHealth = health;
+            _reprieveActive = _reprieveFailed = false;
+            if (_boundHealth != null) _boundHealth.OnBeforeDeath += OnBeforePlayerDeath;
+        }
+        if (_boundHealth != null) _boundHealth.HitGuard = _lives.Count > 0 ? GuardHit : (System.Func<DamageInfo, bool>)null;
+        // 목숨 모드: 피격 무효는 1회까지만 남는다(12/09 결정 — 다시 채우는 규칙은 그대로, 쌓이지만 않는다).
+        if (_boundHealth != null) _boundHealth.HitBlockCap = LivesMode ? 1 : int.MaxValue;
+        // 목숨 모드: 보호막을 막고 남은 보호막도 걷는다. 끄면 다시 생길 수 있다.
+        var shieldStatus = _boundStat != null ? _boundStat.Status : null;
+        if (_boundHealth != null && shieldStatus != null && shieldStatus.ShieldsBlocked != LivesMode)   // 떼는 중(null)에는 다시 막지 않는다
+        {
+            shieldStatus.ShieldsBlocked = LivesMode;
+            if (LivesMode) shieldStatus.ClearShields();
+        }
+        SyncLivesHealth();
+    }
+
+    /// <summary>상태이상 틱(출혈·중독 등)인가. 목숨은 틱을 기준 이상일 때만 막는다.</summary>
+    internal static bool IsTick(DamageInfo info) => info.category == DamageCategory.Debuff || info.category == DamageCategory.EnemyDebuff;
+
+    /// <summary>목숨 판정(점검이 시간을 넣어 부른다). 막으면 true. 유예 중이면 목숨 없이 막고, 아니면 목숨 1개를 쓴다.</summary>
+    internal bool GuardHit(DamageInfo info) => GuardHit(info, Time.time);
+    internal bool GuardHit(DamageInfo info, float now)
+    {
+        if (_lives.Count == 0 || info.amount <= 0f || _reprieveActive) return false;
+        var rule = _lives[0].effect;
+        bool tick = IsTick(info);
+        float amount = info.category == DamageCategory.Debuff ? info.amount * info.debuffMultiplier : info.amount;
+        if (tick && amount < rule.tickThreshold) return true;           // 작은 틱은 피해 없이 넘어간다(울타리)
+        if (now < _lifeGraceUntil) return true;                          // 목숨을 잃은 직후: 목숨 없이 막는다
+        if (RemainingLives > 0)
+        {
+            LivesLost++;
+            _lifeGraceUntil = now + Mathf.Max(0f, rule.grace);
+            Revision++;
+            if (RemainingLives > 0) { SyncLivesHealth(); return true; }
+        }
+        // 마지막 목숨을 잃었다(또는 이미 없다): 체력으로 돌아가지 않고 이 피격으로 죽는다.
+        if (_boundHealth != null) _boundHealth.SetHP(0.01f);
+        return false;
+    }
+
+    // 죽음 유예: 치명상에 사망을 취소하고 유예를 시작한다. 유예 중이거나 실패했거나 이 방에서 이미 썼으면 죽게 둔다.
+    private bool OnBeforePlayerDeath(CharacterHealth health)
+    {
+        if (_reprieves.Count == 0 || _reprieveActive || _reprieveFailed || health != _boundHealth) return false;
+        if (_shieldRoom != null ? _reprieveRoom == _shieldRoom : _reprieveUsedOutsideRoom) return false;
+        var rule = _reprieves[0].effect;
+        _reprieveActive = true;
+        _reprieveRoom = _shieldRoom; _reprieveUsedOutsideRoom = _shieldRoom == null;
+        _reprieveEnds = Time.time + rule.duration;
+        _reprieveDrain = rule.tempHealth / Mathf.Max(0.1f, rule.duration);
+        health.SetHP(1f);
+        _boundStat?.Status?.SetShield(_reprieveSource, rule.tempHealth, false);
+        Revision++;
+        return true;
+    }
+
+    internal bool ReprieveActive => _reprieveActive;
+
+    private void TickReprieve()
+    {
+        if (_boundHealth == null) return;
+        if (_reprieveFailed)
+        {
+            // 실패: 죽을 때까지(무적 중이면 다음 프레임에 다시) 큰 고정 피해를 준다. 상태이상 갈래라 피격 무효·받는 피해 배율이 끼지 않는다.
+            if (_boundHealth.IsDead) { _reprieveFailed = false; return; }
+            _boundHealth.TakeDamage(new DamageInfo(1000000f, DamageType.Fixed, null, 1f, "", category: DamageCategory.EnemyDebuff));
+            return;
+        }
+        if (!_reprieveActive) return;
+        var status = _boundStat != null ? _boundStat.Status : null;
+        if (_boundHealth.IsDead) { _reprieveActive = false; status?.SetShield(_reprieveSource, 0f, false); return; }
+        if (CharacterStatus.ActiveEnemies.Count == 0)
+        {
+            // 방 클리어: 최대 체력의 비율로 살아난다
+            var rule = _reprieves.Count > 0 ? _reprieves[0].effect : null;
+            float ratio = rule != null ? rule.reviveRatio : 0.04f;
+            _reprieveActive = false;
+            status?.SetShield(_reprieveSource, 0f, false);
+            _boundHealth.SetHP(Mathf.Max(_boundHealth.CurHP, Mathf.Max(1f, _boundStat.MAXHP * ratio)));
+            Revision++;
+            return;
+        }
+        float left = status != null ? status.ShieldOf(_reprieveSource) - _reprieveDrain * Time.deltaTime : 0f;
+        if (Time.time >= _reprieveEnds || left <= 0f)
+        {
+            _reprieveActive = false; _reprieveFailed = true;
+            status?.SetShield(_reprieveSource, 0f, false);
+            return;
+        }
+        status?.SetShield(_reprieveSource, left, false);
+    }
+
+    // 교대 충전: 교대가 준비된 시각을 잰다. 대기가 돌고 있으면 지운다.
+    private void TrackSwapReady()
+    {
+        if (_swapCharges.Count == 0) { _swapReadySince = null; return; }
+        if (_boundSkill == null && GameManager.Instance != null && GameManager.Instance.PLAYERCONTROLLER != null)
+            _boundSkill = GameManager.Instance.PLAYERCONTROLLER.GetComponentInChildren<PlayerSkillController>();
+        if (_boundSkill == null) return;
+        if (_boundSkill.SwapCooldownRemaining > 0f) _swapReadySince = null;
+        else if (_swapReadySince == null) _swapReadySince = Time.time;
+    }
+
+    /// <summary>교대 충전 보너스: 준비된 뒤 기다린 시간으로 효과마다 계산해 합친다.</summary>
+    internal float SwapChargeBonus(float waited)
+    {
+        float sum = 0f;
+        foreach (var (e, n) in _swapCharges) sum += e.Bonus(waited, n);
+        return sum;
     }
 
     // ── 방 클리어·방 입장 ─────────────────────────────────────────────
@@ -460,6 +906,7 @@ public class ItemPouch : MonoBehaviour
         if (_boundStat != PlayerStat()) Refresh();
         if (_boundStat == null || _boundStat.Status == null) return;
         _shieldRoom = room;
+        _triggerBuffs.EndRoomBuffs(RemoveTriggerBuff);   // '그 방에 있는 동안' 버프는 새 방에서 끝난다(26/12/09)
         FireTriggerBuffs(ItemBuffTrigger.RoomEnter);   // 방마다 1번(위의 _shieldRoom 확인을 같이 쓴다)
     }
 
@@ -473,6 +920,12 @@ public class ItemPouch : MonoBehaviour
             data.pouchItemNames.Add(_slots[i] != null ? _slots[i].name : "");
         // 에셋이 돌아오면 끝에 붙은 채로 다시 해석된다(순서만 바뀐다).
         data.pouchItemNames.AddRange(_unresolved);
+        data.pouchLivesLost = LivesLost;
+        data.pouchGoalItems ??= new List<string>();
+        data.pouchGoalProgress ??= new List<float>();
+        data.pouchGoalItems.Clear(); data.pouchGoalProgress.Clear();
+        foreach (var pair in _goalProgress)
+            if (pair.Key != null && pair.Value > 0f) { data.pouchGoalItems.Add(pair.Key.name); data.pouchGoalProgress.Add(pair.Value); }
     }
 
     public void LoadFromData(SaveData data)
@@ -502,6 +955,16 @@ public class ItemPouch : MonoBehaviour
                 _slots.Add(item);
             }
         }
+
+        // 성장 목표 진행도(26/12/09). 옛 세이브는 목록이 비어 0부터 센다. 찾지 못한 아이템의 진행도는 버린다.
+        LivesLost = Mathf.Max(0, data.pouchLivesLost);
+        _goalProgress.Clear();
+        if (data.pouchGoalItems != null && data.pouchGoalProgress != null)
+            for (int i = 0; i < data.pouchGoalItems.Count && i < data.pouchGoalProgress.Count; i++)
+            {
+                var item = registry != null ? registry.ResolveSavedItem(data.pouchGoalItems[i]) : null;
+                if (item != null && _slots.Contains(item)) _goalProgress[item] = Mathf.Max(0f, data.pouchGoalProgress[i]);
+            }
 
         EnsureStartingItem(registry);
         Revision++;

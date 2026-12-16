@@ -13,6 +13,13 @@ public static class PixelFontAssetBuilder
 {
     private const string Sources = "Assets/TextMesh Pro/Fonts/";
     private const string Destination = "Assets/Resources/PixelFonts";
+    // 픽셀 글꼴 단계표 하나. 굽기 순서·제작실 카탈로그(WorkshopBuild.Bake)·검사(PixelTypographyCheck)가 이 표를 읽는다.
+    // 런타임 크기 → 글꼴 선택은 PixelText.ChooseFace이고, 검사가 두 쪽이 맞는지 본다.
+    internal static readonly (string face, string ttf, int px, int atlas)[] Faces =
+    {
+        ("Micro", "Galmuri7", 8, 512), ("Small", "Galmuri9", 10, 512), ("Emphasis", "Galmuri11-Bold", 12, 512),
+        ("Body", "Galmuri11", 12, 512), ("Large", "Galmuri14", 15, 1024)
+    };
     private static readonly string[] ContentRoots =
         { "Assets/Scenes", "Assets/Prefabs", "Assets/Resources", "Assets/SOData", "Assets/Settings/Localization", "Assets/Scripts", "DATA" };
     private static readonly HashSet<string> ContentExtensions = new() { ".cs", ".asset", ".prefab", ".unity" };
@@ -32,13 +39,10 @@ public static class PixelFontAssetBuilder
             AssetDatabase.CreateFolder("Assets/Resources", "PixelFonts");
 
         uint[] characters = CollectCharacters();
-        Bake("Galmuri7", "Micro", 8, characters, 512);
-        Bake("Galmuri9", "Small", 10, characters, 512);
-        var bold = Bake("Galmuri11-Bold", "Emphasis", 12, characters, 512);
-        var body = Bake("Galmuri11", "Body", 12, characters, 512);
-        Bake("Galmuri14", "Large", 15, characters, 1024);
+        var baked = Faces.ToDictionary(f => f.face, f => Bake(f.ttf, f.face, f.px, characters, f.atlas));
 
-        body.fontWeightTable[7] = new TMP_FontWeightPair { regularTypeface = bold };
+        var body = baked["Body"];
+        body.fontWeightTable[7] = new TMP_FontWeightPair { regularTypeface = baked["Emphasis"] };
         EditorUtility.SetDirty(body);
         AssetDatabase.SaveAssets();
         Debug.Log($"[PixelFontAssetBuilder] Five static bitmap faces baked from {characters.Length} used character candidates.");

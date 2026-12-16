@@ -207,17 +207,16 @@ public partial class MeleeCombatController
         if (TryAim(Vector2.zero, out var aimed, out _)) direction = aimed;
         CurrentAttackDir = direction;
 
-        Vector3 spawn = attackSpawnPoint != null ? attackSpawnPoint.position : transform.position;
-        var hitboxObject = Instantiate(telegraphPrefab, spawn, Quaternion.identity, transform);
-
-        _activeHitbox = hitboxObject.GetComponent<BaseHitBox>();
-        if (_activeHitbox == null)
+        var prefabBox = telegraphPrefab.GetComponent<BaseHitBox>();
+        if (prefabBox == null)
         {
             Debug.LogError("[MeleeCombat] telegraphPrefab에 BaseHitBox 스크립트가 없습니다!");
             return;
         }
+        // 풀에서 꺼낸다. 반납될 때 _activeHitbox를 비워야 IsAttacking이 풀린다(예전엔 Destroy가 null로 만들었다).
+        _activeHitbox = BaseHitBox.Spawn(prefabBox, transform, _onHitboxReleased ??= ClearReleasedHitbox);
 
-        var hitboxTransform = hitboxObject.transform;
+        var hitboxTransform = _activeHitbox.transform;
         hitboxTransform.localPosition = attackSpawnPoint != null ? attackSpawnPoint.localPosition : Vector3.zero;
         float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
         float localAngle = transform.localScale.x < 0f ? 180f - angle : angle;
@@ -242,6 +241,9 @@ public partial class MeleeCombatController
         AllyRangeDisplay.Unregister(_activeHitbox);
         AllyRangeDisplay.Show(_activeHitbox, !hideBasicAttackTelegraph);
     }
+
+    private System.Action<BaseHitBox> _onHitboxReleased;
+    private void ClearReleasedHitbox(BaseHitBox box) { if (_activeHitbox == box) _activeHitbox = null; }
 
     private void PlayAttackAnimation(int swingIndex)
     {
@@ -293,7 +295,7 @@ public partial class MeleeCombatController
         _ownsAnimationLock = false;
         if (_activeHitbox != null)
         {
-            Destroy(_activeHitbox.gameObject);
+            _activeHitbox.End();
             _activeHitbox = null;
         }
         _comboStep = 0;

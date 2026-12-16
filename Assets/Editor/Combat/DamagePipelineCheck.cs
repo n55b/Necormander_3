@@ -40,6 +40,8 @@ public static class DamagePipelineCheck
             while (slow.MoveNext()) yield return slow.Current;
             DeathSoundComesFromData();
             HitBoxActivateCuePlaysOnce();
+            var reuse = ReusedHitBoxHitsAgain(attacker);
+            while (reuse.MoveNext()) yield return reuse.Current;
         }
         finally { Object.Destroy(attacker); }
         Debug.Log($"{Tag}PASS: {passed} checks");
@@ -197,6 +199,14 @@ public static class DamagePipelineCheck
             var basic = new DamageInfo(1, DamageType.Physical, striker.transform.root.gameObject, category: DamageCategory.BasicAttack);
             Require(!health.TakeDamage(basic) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Miss,
                 $"회피한 평타는 false + Miss 팝업 ({string.Join(",", kinds)})");
+            health.Stat.Mods.RemoveSource(evade);
+            kinds.Clear();
+            // 아이템 피격 무효: 1회를 쓰고 false, 숫자 0 대신 Block('막음') 팝업(F1, 2026-12-09).
+            float hp = health.CurHP;
+            health.SetHitBlocks(1);
+            Require(!health.TakeDamage(new DamageInfo(5, DamageType.Physical, attacker)) && kinds.Count == 1 && kinds[0] == DamagePopupKind.Block
+                    && health.HitBlocks == 0 && Mathf.Approximately(health.CurHP, hp),
+                $"피격 무효는 false + Block 팝업, 1회 소모, 체력 그대로 ({string.Join(",", kinds)}, 남은 {health.HitBlocks}, 체력 {hp}->{health.CurHP})");
         }
         finally { health.TakeDamageEvent -= popup; Discard(health); Discard(striker); }
     }
@@ -483,6 +493,53 @@ public static class DamagePipelineCheck
             PolishFeedback.SoundPlayed -= count;
             Object.Destroy(cued.gameObject); Object.Destroy(plain.gameObject);
             Discard(caster); Object.Destroy(data); Object.Destroy(magician);
+        }
+    }
+
+    // ── U6: 풀에서 다시 꺼낸 히트박스는 이전 생에 때린 대상도 다시 때린다 ─────
+    // 플레이어 평타·적 기본 예고가 같은 상자를 돌려 쓴다. 반납 때 1회 타격 목록(_hitTargets)·대상 캐시를 비우지 않으면
+    // 같은 적을 두 번째 휘두르기부터 못 맞힌다. 실제 경로(OnTriggerStay2D)를 몰려고 물리 프레임을 돈다.
+    // 장면의 평타가 이미 반납한 상자를 먼저 꺼내지 않도록 이 프리팹의 풀을 잠시 비워 두고 끝에 되돌린다.
+
+    private static IEnumerator ReusedHitBoxHitsAgain(GameObject attacker)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<BaseHitBox>("Assets/Prefabs/Effect/Combat/Skills/TelegraphHitbox Prefab.prefab");
+        Require(prefab != null, "TelegraphHitbox Prefab 로드");
+        var health = Enemy("재사용 히트박스 대상", new Vector2(-800, 0), collider: true);
+        var rb = health.transform.root.gameObject.AddComponent<Rigidbody2D>();
+        rb.gravityScale = 0f;
+        rb.sleepMode = RigidbodySleepMode2D.NeverSleep; // 잠든 몸에는 트리거 머묾이 오지 않는다
+        var queue = SceneEffectPool<BaseHitBox>.For(prefab);
+        var parked = queue.ToArray();
+        queue.Clear();
+        BaseHitBox first = null;
+        int released = 0;
+        Action<BaseHitBox> onReleased = _ => released++;
+        try
+        {
+            for (int life = 0; life < 2; life++)
+            {
+                var box = BaseHitBox.Spawn(prefab, null, onReleased);
+                if (life == 0) first = box;
+                else Require(box == first, "반납된 히트박스를 풀에서 다시 꺼낸다");
+                box.transform.position = health.transform.root.position;
+                int calls = 0;
+                box.Init(new DamageInfo(1, DamageType.Physical, attacker), Layers.EnemyMask, .1f, 0f, isAlly: true, onHitEnemy: _ => calls++);
+                Physics2D.SyncTransforms();
+                for (float end = Time.realtimeSinceStartup + 1f; calls == 0 && Time.realtimeSinceStartup < end;) yield return null;
+                Require(calls == 1, life == 0 ? $"새 히트박스가 대상을 한 번 때린다 ({calls})"
+                    : $"다시 쓴 히트박스는 이전 생에 때린 대상을 다시 때린다 ({calls})");
+                for (float end = Time.realtimeSinceStartup + 1f; released == life && Time.realtimeSinceStartup < end;) yield return null;
+                Require(released == life + 1 && !box.gameObject.activeSelf && box.transform.parent == null,
+                    $"수명이 끝난 히트박스는 반납 알림 뒤 꺼져 풀로 돌아간다 (알림 {released})");
+            }
+        }
+        finally
+        {
+            if (first != null) Object.Destroy(first.gameObject);
+            Discard(health);
+            queue.Clear();
+            foreach (var item in parked) queue.Enqueue(item);
         }
     }
 

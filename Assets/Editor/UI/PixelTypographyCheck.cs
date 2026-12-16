@@ -22,10 +22,11 @@ public static class PixelTypographyCheck
         Require(!EditorApplication.isPlayingOrWillChangePlaymode, "Run in Edit Mode.");
         CheckInvariantNumbers();
         CheckInlineIconsAttachOrder();
-        foreach (var (name, pixels) in new[] { ("Micro", 8), ("Small", 10), ("Body", 12), ("Emphasis", 12), ("Large", 15) })
+        foreach (var (name, _, pixels, _) in PixelFontAssetBuilder.Faces)
         {
             var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>($"Assets/Resources/PixelFonts/{name}.asset");
             Require(font != null && font.faceInfo.pointSize == pixels && IsBitmap(font), $"native font {name} at {pixels}px");
+            Require(PixelText.ChooseFace(pixels, name == "Emphasis")?.name == "Pixel " + name, $"PixelText.ChooseFace({pixels}) picks {name}");
             Require(font.HasCharacters("English 한국어 체력 콘텐츠 수치 123 / +−%"), $"{name} bilingual sample");
             foreach (var texture in font.atlasTextures)
             {

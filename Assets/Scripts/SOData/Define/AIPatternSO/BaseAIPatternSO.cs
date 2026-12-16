@@ -141,8 +141,13 @@ public class BaseAIPatternSO : AIPatternSO
 
     private void ReadAttackClip(RuntimeAnimatorController controller)
     {
-        // Override mappings can be edited in place without replacing the controller.
+#if UNITY_EDITOR || LEVEL_WORKSHOP
+        // 에디터·제작판은 오버라이드 매핑을 제자리에서 고칠 수 있어 매번 다시 읽는다.
         if (controller == attackController && !(controller is AnimatorOverrideController)) return;
+#else
+        // 배포판은 매핑이 안 바뀌므로 같은 컨트롤러면 animationClips 배열 할당을 건너뛴다.
+        if (controller == attackController) return;
+#endif
         attackController = controller;
         attackLength = 1f;
         firstHitTime = null;

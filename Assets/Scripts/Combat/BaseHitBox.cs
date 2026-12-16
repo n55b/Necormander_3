@@ -53,6 +53,23 @@ public class BaseHitBox : MonoBehaviour
 
     private SpriteRenderer[] previewRenderers;
     private bool threatWindup;
+    // 팀 색을 입힐 스프라이트. 상자마다 한 번만 찾는다(ApplyTeamColor가 공격마다 불린다).
+    private SpriteRenderer[] _sprites;
+    private SpriteRenderer[] Sprites => _sprites ??= GetComponentsInChildren<SpriteRenderer>(true);
+
+    // ── 풀(U6): 플레이어 평타·적 기본 예고는 Spawn으로 SceneEffectPool에서 꺼내 다시 쓴다.
+    // 둘은 같은 프리팹(TelegraphHitbox Prefab)이라 한 상자가 아군·적을 오간다: 반납 때 프리팹의 색·알파·켜짐을 되돌린다.
+    // Instantiate로 직접 만든 상자(_source == null)는 예전처럼 Destroy한다.
+    private const int PoolCap = 32;
+    private BaseHitBox _source;
+    private bool _live;
+    private float _releaseAt = float.PositiveInfinity;
+    private Color[] _spriteColors;
+    private bool[] _spriteShown, _maskShown;
+    private SpriteMask[] _masks;
+    private bool _colliderOn;
+    /// <summary>반납 직전 한 번. 상자를 잡고 있던 쪽이 참조를 비운다(다음 주인에게 넘어가기 전에).</summary>
+    internal System.Action<BaseHitBox> Released;
 
     private void Awake()
     {
@@ -60,12 +77,7 @@ public class BaseHitBox : MonoBehaviour
 
         var shape = previewShape == PreviewShape.Ellipse ? PixelVectorShape.Kind.Ellipse : PixelVectorShape.Kind.Rectangle;
         int effectsLayer = WorldDepthOrder.GroundEffectsLayerId;
-        if (GetComponentInParent<SortingGroup>() != null)
-        {
-            if (!TryGetComponent<SortingGroup>(out var groundGroup)) groundGroup = gameObject.AddComponent<SortingGroup>();
-            groundGroup.sortAtRoot = true;
-            groundGroup.sortingLayerID = effectsLayer;
-        }
+        EscapeOwnerGroup();
         previewRenderers = GetComponentsInChildren<SpriteRenderer>(true);
         foreach (var renderer in previewRenderers)
         {
@@ -79,12 +91,15 @@ public class BaseHitBox : MonoBehaviour
         }
 
         foreach (var mask in GetComponentsInChildren<SpriteMask>(true)) mask.enabled = false;
-        // The execution lane used two extra world-width lines on top of the vector boundary.
-        if (TryGetComponent<AmbientOutlinePulse>(out var pulse) && pulse.CatalogCue == ExistingFeedbackCue.ExecutionLane)
-        {
-            pulse.enabled = false;
-            foreach (var line in GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-        }
+    }
+
+    // 공격자의 SortingGroup 안에 붙으면 바닥 예고 층으로 빠져나온다. 풀 상자는 다른 공격자 밑으로 옮길 때 다시 본다.
+    private void EscapeOwnerGroup()
+    {
+        if (previewShape == PreviewShape.Sprite || GetComponentInParent<SortingGroup>() == null) return;
+        if (!TryGetComponent<SortingGroup>(out var groundGroup)) groundGroup = gameObject.AddComponent<SortingGroup>();
+        groundGroup.sortAtRoot = true;
+        groundGroup.sortingLayerID = WorldDepthOrder.GroundEffectsLayerId;
     }
 
     [Header("타격 효과")]
@@ -158,6 +173,7 @@ public class BaseHitBox : MonoBehaviour
 
     // 1회 타격 시 중복 타격 방지
     private HashSet<IDamageable> _hitTargets = new HashSet<IDamageable>();
+    private readonly Dictionary<Collider2D, IDamageable> _targetCache = new Dictionary<Collider2D, IDamageable>();
     private System.Action<CharacterHealth> _onHitEnemy;
     /// <summary>
     /// 판정이 켜지는 순간 한 번 낼 연출 효과음(시전음). 상자를 만든 패턴이 Init 전에 넣는다(직렬화하지 않는다).
@@ -238,8 +254,90 @@ public class BaseHitBox : MonoBehaviour
         return true;
     }
 
+    internal static BaseHitBox Spawn(BaseHitBox prefab, Transform parent, System.Action<BaseHitBox> released)
+    {
+        var box = SceneEffectPool<BaseHitBox>.Take(prefab);
+        if (box == null)
+        {
+            box = Instantiate(prefab, parent);
+            box._source = prefab;
+            box.CaptureDefaults();
+        }
+        else
+        {
+            box.transform.SetParent(parent, false);
+            box.EscapeOwnerGroup();
+            box.gameObject.SetActive(true);
+        }
+        box._live = true;
+        box.Released = released;
+        return box;
+    }
+
+    /// <summary>수명 전에 치운다(공격 취소). 풀 상자는 반납, 그 밖은 Destroy.</summary>
+    internal void End()
+    {
+        if (_source == null) Destroy(gameObject);
+        else Release();
+    }
+
+    private void CaptureDefaults()
+    {
+        var sprites = Sprites;
+        _spriteColors = new Color[sprites.Length];
+        _spriteShown = new bool[sprites.Length];
+        for (int i = 0; i < sprites.Length; i++) { _spriteColors[i] = sprites[i].color; _spriteShown[i] = sprites[i].enabled; }
+        _masks = GetComponentsInChildren<SpriteMask>(true); // Awake가 끈 뒤의 상태다
+        _maskShown = new bool[_masks.Length];
+        for (int i = 0; i < _masks.Length; i++) _maskShown[i] = _masks[i].enabled;
+        _colliderOn = TryGetComponent(out Collider2D col) && col.enabled;
+    }
+
+    private void EndAfter(float seconds)
+    {
+        if (_source == null) Destroy(gameObject, seconds);
+        else _releaseAt = Mathf.Min(_releaseAt, Time.time + seconds); // Destroy 예약 두 개처럼 먼저 오는 쪽
+    }
+
+    private void Release(bool disabling = false)
+    {
+        if (!_live) return;
+        _live = false;
+        var released = Released;
+        Released = null;
+        released?.Invoke(this);
+        // 꺼지는 중(공격자와 함께 꺼짐·파괴)이면 SetParent·SetActive를 할 수 없다. 예전처럼 지운다.
+        if (disabling || !gameObject.activeInHierarchy) { Destroy(gameObject); return; }
+        StopAllCoroutines();
+        _isInitialized = false; _manualHitOnly = false; _elapsed = 0f; _releaseAt = float.PositiveInfinity;
+        _tickCount.Clear(); _hitTargets.Clear(); _targetCache.Clear();
+        _onHitEnemy = null; ActivateCue = null; graze.Cancel(); _damageInfo = default;
+        HitsPerContact = 1; ContactHitInterval = 0f; hitEffectAngle = 0f; triggerFeedbackFrame = -1;
+        duration = _source.duration; // Init이 overrideDuration으로 덮어쓴다
+        AllyRangeDisplay.Unregister(this);
+        var sprites = Sprites;
+        for (int i = 0; i < sprites.Length; i++)
+            if (sprites[i] != null) { sprites[i].color = _spriteColors[i]; sprites[i].enabled = _spriteShown[i]; }
+        for (int i = 0; i < _masks.Length; i++) if (_masks[i] != null) _masks[i].enabled = _maskShown[i];
+        if (TryGetComponent(out Collider2D col)) col.enabled = _colliderOn;
+        gameObject.SetActive(false);
+        transform.SetParent(null, false);
+        var queue = SceneEffectPool<BaseHitBox>.For(_source);
+        if (queue.Count < PoolCap) queue.Enqueue(this); else Destroy(gameObject);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetPool() => SceneEffectPool<BaseHitBox>.Reset();
+
+    private void OnDisable()
+    {
+        _targetCache.Clear();
+        if (_live) Release(disabling: true);
+    }
+
     public void Init(DamageInfo damageInfo, LayerMask targetLayer, float overrideDuration = -1f, float startDelay = 0f, bool isAlly = false, System.Action<CharacterHealth> onHitEnemy = null)
     {
+        _targetCache.Clear();
         _onHitEnemy = onHitEnemy;
         _damageInfo = damageInfo;
         _targetLayer = targetLayer;
@@ -279,7 +377,7 @@ public class BaseHitBox : MonoBehaviour
         if (destroyOnFinish && duration > 0)
         {
             // startDelay가 있으므로 파괴 시간도 늦춰야 함
-            Destroy(gameObject, duration + startDelay);
+            EndAfter(duration + startDelay);
         }
     }
 
@@ -307,7 +405,7 @@ public class BaseHitBox : MonoBehaviour
             fill    = isAlly ? new Color(0.2f, 0.6f, 1f, 0.35f) : new Color(1f, 0.2f, 0.2f, 0.35f);
         }
 
-        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true))
+        foreach (var sr in Sprites)
         {
             if (sr == null) continue;
             bool isFill = fillingTransform != null &&
@@ -383,7 +481,7 @@ public class BaseHitBox : MonoBehaviour
         // 애니메이션 타격 프레임에 강제 발동된 시점으로부터 duration만큼 유지 후 삭제
         if (destroyOnFinish && duration > 0)
         {
-            Destroy(gameObject, duration);
+            EndAfter(duration);
         }
     }
 
@@ -402,6 +500,7 @@ public class BaseHitBox : MonoBehaviour
 
     private void Update()
     {
+        if (Time.time >= _releaseAt) { Release(); return; }
         if (!_isInitialized) return;
 
         if (!_manualHitOnly) graze.Sample();
@@ -420,9 +519,14 @@ public class BaseHitBox : MonoBehaviour
         // 타겟 레이어 검사. 폭탄 항아리는 어느 편의 공격이든 맞는다. 대상 마스크 0은 시각 전용 예고라 항아리도 때리지 않는다.
         if (((1 << col.gameObject.layer) & _targetLayer) == 0 && (_targetLayer.value == 0 || !TrapBombBarrel.IsPot(col))) return;
 
-        var damageable = col.GetComponent<IDamageable>();
-        if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();
-        if (damageable == null) damageable = col.GetComponentInChildren<IDamageable>();
+        // 머무는 동안 매 프레임 오므로 충돌체 -> 대상을 상자 수명 동안 기억한다(X16-2e, Init·꺼짐에서 비움). 사망은 아래에서 매번 본다.
+        if (!_targetCache.TryGetValue(col, out var damageable))
+        {
+            damageable = col.GetComponent<IDamageable>();
+            if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();
+            if (damageable == null) damageable = col.GetComponentInChildren<IDamageable>();
+            _targetCache[col] = damageable;
+        }
 
         if (damageable != null && !damageable.IsDead)
         {

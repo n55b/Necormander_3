@@ -28,15 +28,19 @@ public partial class PlayerController
         _holdConsumed = false;
     }
 
+    // 매 프레임 탐색이라 결과 배열을 새로 받지 않고 이 목록을 다시 쓴다(X27A-1). 아래 루프는 물리 질의·상호작용 콜백을 부르지 않아
+    // 순회 중 같은 목록이 다시 채워질 일이 없다. 포커스 콜백은 루프가 끝난 뒤에 부른다.
+    private static readonly System.Collections.Generic.List<Collider2D> interactHits = new System.Collections.Generic.List<Collider2D>();
+
     private void CheckForInteractable()
     {
-        Collider2D[] colliders = Physics2D.OverlapCircleAll(transform.position, interactRange, interactableLayer);
+        Physics2D.OverlapCircle(transform.position, interactRange, SkillCombatUtil.QueryFilter(interactableLayer), interactHits);
 
         IInteractable nearest = null;
         Collider2D nearestCollider = null;
         float minDist = float.MaxValue;
 
-        foreach (var col in colliders)
+        foreach (var col in interactHits)
         {
             if (col.TryGetComponent<IInteractable>(out var interactable))
             {

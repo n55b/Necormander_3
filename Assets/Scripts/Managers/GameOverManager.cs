@@ -58,8 +58,20 @@ public class GameOverManager : Singleton<GameOverManager>
         GameManager.Instance?.ClearDamageScreenFeedback();
     }
 
+    // 사망·클리어 때 체크포인트 삭제가 실패했으면(백신·클라우드 동기화의 잠금) 떠나기 전에 다시 지운다.
+    // 남은 체크포인트는 마을(GameManager.Awake)과 이어하기가 끝난 런으로 다시 연다. 그래도 못 지우면 머물며 알린다.
+    private bool LeaveRun()
+    {
+        if (SaveSystem.DeleteSave()) return true;
+        var label = gameOverPanel != null ? gameOverPanel.transform.Find("Text (TMP)")?.GetComponent<TextMeshProUGUI>() : null;
+        const string Notice = "\n세이브를 지우지 못했습니다. 잠시 후 다시 누르세요";
+        if (label != null && !label.text.Contains(Notice)) label.text += Notice;
+        return false;
+    }
+
     public void RestartGame()
     {
+        if (!LeaveRun()) return;
         HitStopManager.SetPaused(false, HitStopManager.PauseOwner.GameOver); // 게임 시간 재개
         // 튜토리얼에서 죽었으면 튜토리얼을 다시 연다. 마을로 가면 남은 IsRunning 때문에 던전 입구가 0층 저장을 거부한다.
         UnityNote.SceneLoader.Load(TutorialFlow.IsRunning ? SceneManager.GetActiveScene().name : "VillageScene");
@@ -67,6 +79,7 @@ public class GameOverManager : Singleton<GameOverManager>
 
     public void GoToMainMenu()
     {
+        if (!LeaveRun()) return;
         HitStopManager.SetPaused(false, HitStopManager.PauseOwner.GameOver); // 게임 시간 재개
         UnityNote.SceneLoader.Load("StartScene");
     }

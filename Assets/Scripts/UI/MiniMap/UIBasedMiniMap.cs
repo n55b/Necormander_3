@@ -92,8 +92,33 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
     private Sprite _rewardIcon;
     private Sprite _stairIcon;
 
-    private List<GameObject> _spawnedFullRooms = new List<GameObject>();
-    private List<GameObject> _spawnedHudRooms = new List<GameObject>();
+    // 방 UI는 층마다 한 번 만들고(ClearMap이 지운다) 문 이동·전투 전환은 보이기·색·위치와 플레이어 마커 부모만 바꾼다(X27-U8).
+    private sealed class RoomUi
+    {
+        public RoomInstance room;
+        public RectTransform rt;
+        public Image img;
+        public Button btn;
+        public RoundedPlate plate;
+        public Image icon;
+        public TextMeshProUGUI bossText;
+        public readonly List<GameObject> terrain = new();
+        public Vector2 terrainSize = new(-1f, -1f);
+    }
+
+    private sealed class MapUi
+    {
+        public readonly List<RoomUi> rooms = new();
+        public readonly Dictionary<RoomInstance, RoomUi> byRoom = new();
+        public readonly List<(RoomUi a, RoomUi b, RectTransform rt)> lines = new();
+        public readonly HashSet<(int, int)> linked = new();
+        public readonly List<GameObject> shown = new(); // 이번 갱신에 보이는 방·복도(전체 지도 배경 맞춤)
+        public RectTransform player, radar;
+    }
+
+    private readonly MapUi _fullUi = new();
+    private readonly MapUi _hudUi = new();
+    private (bool battle, bool full, RoomInstance focus) _markerKey;
 
     private readonly Dictionary<int, MiniMapFloor> _roomFloorCache = new();
     private MapGenerator floorCacheOwner;
@@ -186,7 +211,6 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         RoomInstance currentRoom = MapGenerator.Instance.CurrentRoom;
         if (currentRoom == null) return;
 
-        _enemyMarkers.Clear();
         _playerMarkers.Clear();
         _roomRadarContainers.Clear();
 
@@ -198,19 +222,19 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
 
         _lastWasBattle = isBattle;
 
-        // 전체 지도는 열려 있을 때만 그린다. 닫힌 지도까지 문 이동·전투 전환마다 다시 만들 필요가 없고,
-        // 열 때는 MapUIManager.ToggleFullMap이 열자마자 RefreshMap을 부른다(X24-1). 닫혀 있으면 남은 버튼만 치운다.
+        // 전체 지도는 열려 있을 때만 그린다. 닫힌 지도까지 문 이동·전투 전환마다 다시 그릴 필요가 없고,
+        // 열 때는 MapUIManager.ToggleFullMap이 열자마자 RefreshMap을 부른다(X24-1). 닫혀 있으면 방 UI를 숨기기만 한다.
+        bool fullDrawn = false;
         if (fullMapContainer != null)
         {
-            ClearContainer(_spawnedFullRooms);
-            if (fullMapContainer.gameObject.activeInHierarchy && UIOpenMotion.IsShown(fullMapContainer.gameObject))
-                DrawRoomsOnContainer(fullMapContainer, _spawnedFullRooms, currentRoom, fullRoomSize, fullRoomSpacing, true, false);
+            fullDrawn = fullMapContainer.gameObject.activeInHierarchy && UIOpenMotion.IsShown(fullMapContainer.gameObject);
+            if (fullDrawn) DrawRoomsOnContainer(fullMapContainer, _fullUi, currentRoom, fullRoomSize, fullRoomSpacing, true, false);
+            else HideAll(_fullUi);
         }
 
         // HUD 미니맵 그리기 (전투 시 단일 방 포커싱 적용)
         if (hudMapContainer != null)
         {
-            ClearContainer(_spawnedHudRooms);
             // 전투 HUD는 현재 방 전체를 고정 프레임 안에 맞춘다.
             // 지형이 없는 폴백에도 마커 크기를 제한. 개요(비전투)는 기존 방 크기 비율.
             _hudMarkerPx = isBattle ? Mathf.Clamp(hudPixelsPerTile * hudMarkerTiles, 3f, 7f) : 0f;
@@ -221,8 +245,17 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
             var hudMaskLegacy = hudMapContainer.GetComponent<Mask>();
             if (hudMaskLegacy != null) hudMaskLegacy.enabled = true;
 
-            DrawRoomsOnContainer(hudMapContainer, _spawnedHudRooms, currentRoom, hudRoomSize,
-                isBattle ? 0f : hudRoomSpacing, false, isBattle);
+            // 전투에는 현재 방 하나만 보여 간격은 쓰이지 않는다. 복도 길이는 개요 간격으로 한 번 정한다.
+            DrawRoomsOnContainer(hudMapContainer, _hudUi, currentRoom, hudRoomSize, hudRoomSpacing, false, isBattle);
+        }
+
+        // 적 마커 크기가 바뀔 때(전투 전환·전체 지도 열고 닫기·전투 중 방 바뀜)만 다시 만든다.
+        // 문 이동은 레이더가 새 방으로 옮겨 가고 ScanRoomEnemies가 범위를 벗어난 적의 마커만 지운다.
+        var markerKey = (isBattle, fullDrawn, isBattle ? currentRoom : null);
+        if (!markerKey.Equals(_markerKey))
+        {
+            DestroyEnemyMarkers();
+            _markerKey = markerKey;
         }
 
         ScanRoomEnemies(currentRoom);
@@ -236,9 +269,10 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
 
     internal void ClearMap()
     {
-        ClearContainer(_spawnedFullRooms);
-        ClearContainer(_spawnedHudRooms);
-        _enemyMarkers.Clear();
+        ClearUi(_fullUi);
+        ClearUi(_hudUi);
+        DestroyEnemyMarkers();
+        _markerKey = default;
         _cachedEnemies.Clear();
         _radarHits.Clear();
         _playerMarkers.Clear();
@@ -248,269 +282,316 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         _lastWasBattle = false;
     }
 
-    private void ClearContainer(List<GameObject> spawnedList)
+    private static void ClearUi(MapUi ui)
     {
-        foreach (var ui in spawnedList)
-        {
-            if (ui == null) continue;
-            ui.SetActive(false);
-            Destroy(ui);
-        }
-        spawnedList.Clear();
+        foreach (var room in ui.rooms) Discard(room.rt);
+        foreach (var line in ui.lines) Discard(line.rt);
+        Discard(ui.player);
+        Discard(ui.radar);
+        ui.rooms.Clear();
+        ui.byRoom.Clear();
+        ui.lines.Clear();
+        ui.linked.Clear();
+        ui.shown.Clear();
+        ui.player = ui.radar = null;
     }
 
-    private void DrawRoomsOnContainer( 
-        RectTransform container, 
-        List<GameObject> spawnedList, 
-        RoomInstance currentRoom, 
-        float roomUiSize, 
-        float roomUiSpacing, 
+    private static void HideAll(MapUi ui)
+    {
+        foreach (var room in ui.rooms) SetShown(room.rt, false);
+        foreach (var line in ui.lines) SetShown(line.rt, false);
+    }
+
+    private void DestroyEnemyMarkers()
+    {
+        foreach (var markers in _enemyMarkers.Values)
+            foreach (var marker in markers) Discard(marker);
+        _enemyMarkers.Clear();
+    }
+
+    private static void Discard(Component part)
+    {
+        if (part == null) return;
+        part.gameObject.SetActive(false);
+        Destroy(part.gameObject);
+    }
+
+    private static void SetShown(Component part, bool shown)
+    {
+        if (part != null && part.gameObject.activeSelf != shown) part.gameObject.SetActive(shown);
+    }
+
+    private void DrawRoomsOnContainer(
+        RectTransform container,
+        MapUi ui,
+        RoomInstance currentRoom,
+        float roomUiSize,
+        float roomUiSpacing,
         bool isFullMap,
         bool focusOnlyCurrentRoom)
     {
-        // 캔버스에 그려진 방들의 UI 좌표를 누적 캐싱할 임시 딕셔너리
-        Dictionary<RoomInstance, Vector2> roomUiPositions = new Dictionary<RoomInstance, Vector2>();
+        var map = MapGenerator.Instance;
 
-        foreach (var room in MapGenerator.Instance.AllRooms)
+        // 방 UI와 복도는 층마다 한 번 만든다(ClearMap이 지운다). 이후에는 공개 규칙대로 켜고 끄며 색·위치만 바꾼다.
+        foreach (var room in map.AllRooms)
+            if (room != null && !ui.byRoom.ContainsKey(room)) CreateRoomUi(container, ui, room, roomUiSize, isFullMap);
+        foreach (var room in map.AllRooms)
         {
             if (room == null) continue;
+            foreach (var conn in map.GetConnectedRooms(room))
+            {
+                if (conn == null || !ui.byRoom.TryGetValue(conn, out var connUi)) continue;
+                // 양방향 중복 방지: 두 방의 인스턴스 ID를 작은 것부터 묶은 키(문자열을 만들지 않는다).
+                int a = room.GetInstanceID(), b = conn.GetInstanceID();
+                if (!ui.linked.Add((Mathf.Min(a, b), Mathf.Max(a, b)))) continue;
+                CreateLine(container, ui, ui.byRoom[room], connUi, roomUiSize, roomUiSpacing, isFullMap);
+            }
+        }
 
-            if (focusOnlyCurrentRoom && room != currentRoom) continue;
-
+        ui.shown.Clear();
+        RoomUi current = null;
+        foreach (var roomUi in ui.rooms)
+        {
+            var room = roomUi.room;
             // Spawn 타입이 여러 개여도 현재 방만 시작부터 보인다.
             // 실제 시작 방은 ForceEnter 전 첫 Refresh가 올 수 있어 currentRoom도 방문으로 취급한다.
-            bool isVisited = room.hasBeenVisited || room == currentRoom;
-            bool isRevealed = isVisited;
+            bool isVisited = room != null && (room.hasBeenVisited || room == currentRoom);
+            bool shown = room != null && (focusOnlyCurrentRoom ? room == currentRoom : isVisited || IsRevealedByNeighbor(room, currentRoom));
+            SetShown(roomUi.rt, shown);
+            if (!shown) continue;
+            ui.shown.Add(roomUi.rt.gameObject);
+            UpdateRoomUi(roomUi, currentRoom, isVisited, roomUiSize, roomUiSpacing, isFullMap, focusOnlyCurrentRoom);
+            if (room == currentRoom) current = roomUi;
+        }
 
-            if (!isRevealed)
+        // 복도는 양끝 방이 모두 보일 때만 켠다. 전투 HUD는 현재 방만 그린다.
+        foreach (var line in ui.lines)
+        {
+            bool shown = !focusOnlyCurrentRoom && line.a.rt.gameObject.activeSelf && line.b.rt.gameObject.activeSelf;
+            SetShown(line.rt, shown);
+            if (!shown) continue;
+            Vector2 posA = line.a.rt.anchoredPosition;
+            line.rt.anchoredPosition = posA + (line.b.rt.anchoredPosition - posA) * 0.5f; // 중간 좌표 안착
+            ui.shown.Add(line.rt.gameObject);
+        }
+
+        // 🌟 플레이어 머리 아이콘과 적군 레이더 컨테이너는 컨테이너마다 하나를 현재 방으로 옮긴다(방 자식의 맨 뒤 = 맨 위).
+        if (current != null)
+        {
+            if (ui.player == null) ui.player = CreatePlayerMarker();
+            ui.player.SetParent(current.rt, false);
+            ui.player.SetAsLastSibling();
+            // 전투 미니맵은 지도가 커져도 마커는 칸 수 기준 고정 크기. 개요는 기존대로 방 칸 비율.
+            float pSize = (focusOnlyCurrentRoom && _hudMarkerPx > 0f) ? _hudMarkerPx : roomUiSize * 0.35f;
+            ui.player.sizeDelta = new Vector2(pSize, pSize);
+            ui.player.anchoredPosition = Vector2.zero;
+            if (syncPlayerZRotation && GameManager.Instance?.PLAYERCONTROLLER != null)
+                ui.player.localRotation = Quaternion.Euler(0f, 0f, GameManager.Instance.PLAYERCONTROLLER.transform.eulerAngles.z);
+            _playerMarkers.Add(ui.player);
+
+            if (ui.radar == null)
             {
-                var connected = MapGenerator.Instance.GetConnectedRooms(room);
-                foreach (var conn in connected)
-                {
-                    if (conn != null && (conn.hasBeenVisited || conn == currentRoom))
-                    {
-                        isRevealed = true;
-                        break;
-                    }
-                }
+                ui.radar = (RectTransform)new GameObject("RadarContainer", typeof(RectTransform)).transform;
+                CenterOnParent(ui.radar);
             }
+            ui.radar.SetParent(current.rt, false);
+            ui.radar.SetAsLastSibling();
+            ui.radar.sizeDelta = current.rt.sizeDelta;
+            ui.radar.anchoredPosition = Vector2.zero;
+            _roomRadarContainers[isFullMap ? "full" : "hud"] = ui.radar;
+        }
+        SetShown(ui.player, current != null);
+        SetShown(ui.radar, current != null);
 
-            if (!isRevealed) continue;
+        if (isFullMap) FitBackground(container, fullMapBackground, ui.shown);
+        else if (hudMapBackground != null) hudMapBackground.SetAsFirstSibling();
+    }
 
-            // 방 UI 오브젝트 동적 생성
-            GameObject roomObj = new GameObject($"RoomUI_{room.name}", typeof(RectTransform), typeof(CanvasRenderer), typeof(VectorUiImage), typeof(Button));
-            roomObj.transform.SetParent(container, false);
-            spawnedList.Add(roomObj);
+    // 미방문 방은 방문한 방(또는 현재 방)과 문으로 이어져 있을 때 보인다.
+    private static bool IsRevealedByNeighbor(RoomInstance room, RoomInstance currentRoom)
+    {
+        foreach (var conn in MapGenerator.Instance.GetConnectedRooms(room))
+            if (conn != null && (conn.hasBeenVisited || conn == currentRoom)) return true;
+        return false;
+    }
 
-            RectTransform rt = roomObj.GetComponent<RectTransform>();
-            Vector2 drawSize = new Vector2(roomUiSize, roomUiSize);
+    // 방 아이콘은 RoomInstance.SyncMinimapIcon이 방 종류에 맞춰 켠 자식 하나(MinimapIcon)에서 온다(X24-2).
+    // 자식 이름을 다시 찾지 않으므로 방 안에 스폰된 적의 SpriteRenderer도 훑지 않는다.
+    private Sprite RoomIconSprite(RoomInstance room, out Color iconColor)
+    {
+        Sprite roomIconSprite = null;
+        iconColor = Color.white;
+        var roomIcon = room.MinimapIcon;
+        if (roomIcon != null && roomIcon.gameObject.activeSelf)
+        {
+            roomIconSprite = roomIcon.sprite;
+            iconColor = roomIcon.color;
+        }
+
+        // 일반 방은 미니맵 아이콘을 그리지 않는다(RoomInstance 도 일반 방 아이콘을 켜지 않는다).
+        // 여기서 비우면 아래 폴백도 Normal 케이스가 없어 그대로 null 로 남고, 아이콘 그리기 자체가 스킵된다.
+        if (room.roomType == RoomType.Normal) roomIconSprite = null;
+
+        if (roomIconSprite == null)
+        {
+            // 강화 상점도 기존 상점 아이콘을 그대로 쓴다.
+            if (room.roomType == RoomType.Shop || room.roomType == RoomType.EnhanceShop) roomIconSprite = _shopIcon;
+            else if (room.roomType == RoomType.Reward) roomIconSprite = _rewardIcon;
+            else if (room.roomType == RoomType.Spawn) roomIconSprite = _stairIcon;
+        }
+        return roomIconSprite;
+    }
+
+    private void CreateRoomUi(RectTransform container, MapUi ui, RoomInstance room, float roomUiSize, bool isFullMap)
+    {
+        GameObject roomObj = new GameObject($"RoomUI_{room.name}", typeof(RectTransform), typeof(CanvasRenderer), typeof(VectorUiImage), typeof(Button));
+        roomObj.SetActive(false);
+        roomObj.transform.SetParent(container, false);
+        var roomUi = new RoomUi
+        {
+            room = room,
+            rt = (RectTransform)roomObj.transform,
+            img = roomObj.GetComponent<Image>(),
+            btn = roomObj.GetComponent<Button>(),
+        };
+        CenterOnParent(roomUi.rt);
+        // HUD/미방문 방의 비활성 버튼 틴트가 방문 상태 색을 흐리지 않게 한다.
+        roomUi.btn.transition = Selectable.Transition.None;
+        if (isFullMap)
+        {
+            roomUi.plate = roomObj.AddComponent<RoundedPlate>();
+            // 미방문 방은 interactable이 꺼져 있어 눌리지 않는다.
+            roomUi.btn.onClick.AddListener(() => { TeleportToRoom(room); });
+        }
+        // 기호도 미리 만든다: 문 이동으로 처음 드러나는 방도 새 오브젝트 없이 켜기만 한다(보이기·색은 UpdateRoomUi).
+        Sprite iconSprite = RoomIconSprite(room, out Color iconColor);
+        if (iconSprite != null) roomUi.icon = AddMarkerImage(roomObj, iconSprite, roomUiSize * 0.6f, iconColor);
+        else if (room.roomType == RoomType.Boss) roomUi.bossText = AddBossMarker(roomObj, roomUiSize);
+        ui.rooms.Add(roomUi);
+        ui.byRoom[room] = roomUi;
+    }
+
+    // 서로 문(복도)으로 연결된 두 방 사이의 실선. 길이·각도는 격자 차이로 정해지므로 만들 때 한 번 잰다.
+    private void CreateLine(RectTransform container, MapUi ui, RoomUi a, RoomUi b, float roomUiSize, float roomUiSpacing, bool isFullMap)
+    {
+        Vector2 dir = new Vector2(b.room.gridPosition.x - a.room.gridPosition.x, b.room.gridPosition.y - a.room.gridPosition.y)
+            * (roomUiSize + roomUiSpacing);
+        // 방 정중앙을 침범하지 않도록, 양끝 방의 테두리(반지름 2개 합산 = roomUiSize) 크기만큼 선 길이를 축소
+        float length = dir.magnitude - roomUiSize;
+        if (length <= 0.1f) return; // 방들이 겹쳐 있거나 너무 붙어 있으면 그리지 않음
+
+        GameObject lineObj = new GameObject($"Line_{a.room.name}_{b.room.name}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        lineObj.SetActive(false);
+        lineObj.transform.SetParent(container, false);
+        lineObj.transform.SetAsFirstSibling(); // 선이 방 마커 뒤로 숨도록 최하단 정렬
+
+        RectTransform lineRt = (RectTransform)lineObj.transform;
+        lineRt.sizeDelta = new Vector2(length, 3.5f);
+        lineRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+
+        Image lineImg = lineObj.GetComponent<Image>();
+        lineImg.sprite = fallbackRoomSprite;
+        lineImg.color = isFullMap ? fullCorridorColor : new Color(1f, 1f, 1f, 0.7f); // HUD는 70% 투명도 흰색선
+        lineImg.raycastTarget = false;
+        ui.lines.Add((a, b, lineRt));
+    }
+
+    private RectTransform CreatePlayerMarker()
+    {
+        GameObject playerMarker = new GameObject("PlayerMarker", typeof(RectTransform), typeof(CanvasRenderer), typeof(VectorUiImage));
+        RectTransform pRt = (RectTransform)playerMarker.transform;
+        CenterOnParent(pRt);
+        Image pImg = playerMarker.GetComponent<Image>();
+        pImg.sprite = customPlayerIcon != null ? customPlayerIcon : _playerIcon;
+        pImg.color = Color.white;
+        return pRt;
+    }
+
+    private void UpdateRoomUi(RoomUi roomUi, RoomInstance currentRoom, bool isVisited, float roomUiSize, float roomUiSpacing,
+        bool isFullMap, bool focusOnlyCurrentRoom)
+    {
+        RoomInstance room = roomUi.room;
+        RectTransform rt = roomUi.rt;
+        Image img = roomUi.img;
+        bool isCurrent = room == currentRoom;
+
+        rt.sizeDelta = new Vector2(roomUiSize, roomUiSize);
+        Vector2 gridDiff = new Vector2(
+            room.gridPosition.x - currentRoom.gridPosition.x,
+            room.gridPosition.y - currentRoom.gridPosition.y
+        );
+        rt.anchoredPosition = gridDiff * (roomUiSize + roomUiSpacing);
+        img.sprite = fallbackRoomSprite;
+
+        // 🌟 1. 방 모양 지형 그리기 (전투 줌인 시 현재 방 내부에만 지형 투과)
+        bool focusRoom = focusOnlyCurrentRoom && isCurrent;
+        if (focusRoom)
+        {
+            img.color = new Color(0f, 0f, 0f, 0f); // 배경 사각형 투명화
+            roomUi.btn.interactable = true; // 새 버튼의 기본값(전투 HUD 방은 예전에도 건드리지 않았다)
+
+            // [액션 미니맵] 현재 방 바닥을 프레임 안쪽 크기에 맞춰 가운데 배치한다.
+            Vector2 drawSize = GetFocusRoomUiSize(room);
+            rt.anchoredPosition = Vector2.zero;
             rt.sizeDelta = drawSize;
-
-            Vector2 gridDiff = new Vector2(
-                room.gridPosition.x - currentRoom.gridPosition.x,
-                room.gridPosition.y - currentRoom.gridPosition.y
-            );
-            rt.anchoredPosition = gridDiff * (roomUiSize + roomUiSpacing);
-            
-            // 좌표 캐싱 등록
-            roomUiPositions[room] = rt.anchoredPosition;
-
-            Image img = roomObj.GetComponent<Image>();
-            img.sprite = fallbackRoomSprite;
-
-            Button btn = roomObj.GetComponent<Button>();
-            // HUD/미방문 방의 비활성 버튼 틴트가 방문 상태 색을 흐리지 않게 한다.
-            btn.transition = Selectable.Transition.None;
-
-            // 🌟 1. 방 모양 지형 그리기 (전투 줌인 시 현재 방 내부에만 지형 투과)
-            if (focusOnlyCurrentRoom && room == currentRoom)
+            // 지형은 방마다 처음 전투에 들어갈 때 한 번 그린다. 프레임 크기가 바뀌었을 때만 다시 그린다.
+            if (roomUi.terrainSize != drawSize)
             {
-                img.color = new Color(0f, 0f, 0f, 0f); // 배경 사각형 투명화
-
-                // [액션 미니맵] 현재 방 바닥을 프레임 안쪽 크기에 맞춰 가운데 배치한다.
-                drawSize = GetFocusRoomUiSize(room);
-                CenterOnParent(rt);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = drawSize;
-                DrawRoomTerrainShape(roomObj, room, drawSize);
+                foreach (var terrain in roomUi.terrain) Discard(terrain.transform);
+                roomUi.terrain.Clear();
+                int first = rt.childCount;
+                DrawRoomTerrainShape(rt.gameObject, room, drawSize);
+                for (int i = first; i < rt.childCount; i++) roomUi.terrain.Add(rt.GetChild(i).gameObject);
+                roomUi.terrainSize = drawSize;
             }
+        }
+        foreach (var terrain in roomUi.terrain) SetShown(terrain.transform, focusRoom);
 
-            // 방 아이콘은 RoomInstance.SyncMinimapIcon이 방 종류에 맞춰 켠 자식 하나(MinimapIcon)에서 온다(X24-2).
-            // 자식 이름을 다시 찾지 않으므로 방 안에 스폰된 적의 SpriteRenderer도 훑지 않는다.
-            Sprite roomIconSprite = null;
-            Color iconColor = Color.white;
-            var roomIcon = room.MinimapIcon;
-            if (roomIcon != null && roomIcon.gameObject.activeSelf)
-            {
-                roomIconSprite = roomIcon.sprite;
-                iconColor = roomIcon.color;
-            }
-
-            // 일반 방은 미니맵 아이콘을 그리지 않는다(RoomInstance 도 일반 방 아이콘을 켜지 않는다).
-            // 여기서 비우면 아래 폴백도 Normal 케이스가 없어 그대로 null 로 남고, 아이콘 그리기 자체가 스킵된다.
-            if (room.roomType == RoomType.Normal) roomIconSprite = null;
-
-            if (roomIconSprite == null)
-            {
-                // 강화 상점도 기존 상점 아이콘을 그대로 쓴다.
-                if (room.roomType == RoomType.Shop || room.roomType == RoomType.EnhanceShop) roomIconSprite = _shopIcon;
-                else if (room.roomType == RoomType.Reward) roomIconSprite = _rewardIcon;
-                else if (room.roomType == RoomType.Spawn) roomIconSprite = _stairIcon;
-            }
+        Sprite roomIconSprite = null;
+        Color iconColor = Color.white;
+        if (!focusOnlyCurrentRoom)
+        {
+            roomIconSprite = RoomIconSprite(room, out iconColor);
 
             // 🌟 2. 인스펙터 커스텀 방 스프라이트 교체 분기 (비워져 있으면 fallback 기본 틴팅 폴백 작동)
             Sprite customRoomSprite = GetCustomRoomSprite(room.roomType);
-
-            if (!focusOnlyCurrentRoom)
+            if (customRoomSprite != null)
             {
-                if (customRoomSprite != null)
-                {
-                    img.sprite = customRoomSprite;
-                }
-                img.color = room == currentRoom ? currentRoomColor
-                    : isVisited ? visitedRoomColor : unvisitedRoomColor;
+                img.sprite = customRoomSprite;
+            }
+            img.color = isCurrent ? currentRoomColor
+                : isVisited ? visitedRoomColor : unvisitedRoomColor;
 
-                if (isFullMap)
-                {
-                    img.sprite = null;
-                    img.color = room == currentRoom ? fullCurrentRoomFill
-                        : isVisited ? fullVisitedRoomFill : fullUnvisitedRoomFill;
-                    var plate = roomObj.AddComponent<RoundedPlate>();
-                    plate.rim = room == currentRoom ? fullCurrentRoomRim : fullOtherRoomRim;
-                }
-
-                // 기호 및 룸 아이콘 얹기
-                if (isVisited)
-                {
-                    if (roomIconSprite != null)
-                    {
-                        AddMarkerImage(roomObj, roomIconSprite, roomUiSize * 0.6f, iconColor);
-                    }
-                    else if (room.roomType == RoomType.Boss)
-                    {
-                        AddBossMarker(roomObj, roomUiSize);
-                    }
-
-                    if (isFullMap)
-                    {
-                        btn.interactable = true;
-                        btn.onClick.AddListener(() => { TeleportToRoom(room); });
-                    }
-                    else
-                    {
-                        btn.interactable = false;
-                    }
-                }
-                else
-                {
-                    btn.interactable = false;
-                    if (roomIconSprite != null)
-                    {
-                        AddMarkerImage(roomObj, roomIconSprite, roomUiSize * 0.6f, new Color(iconColor.r, iconColor.g, iconColor.b, 0.4f));
-                    }
-                    else if (room.roomType == RoomType.Boss)
-                    {
-                        AddBossMarker(roomObj, roomUiSize, 0.4f);
-                    }
-                }
+            if (isFullMap)
+            {
+                img.sprite = null;
+                img.color = isCurrent ? fullCurrentRoomFill
+                    : isVisited ? fullVisitedRoomFill : fullUnvisitedRoomFill;
+                roomUi.plate.rim = isCurrent ? fullCurrentRoomRim : fullOtherRoomRim;
+                img.SetVerticesDirty(); // 테두리는 메시 효과라 색이 같아도 다시 굽는다.
             }
 
-            // 🌟 3. 플레이어 캐릭터 머리 아이콘 연동
-            if (room == currentRoom)
-            {
-                GameObject playerMarker = new GameObject("PlayerMarker", typeof(RectTransform), typeof(CanvasRenderer), typeof(VectorUiImage));
-                playerMarker.transform.SetParent(roomObj.transform, false);
-                
-                RectTransform pRt = playerMarker.GetComponent<RectTransform>();
-                CenterOnParent(pRt);
-                // 전투 미니맵은 지도가 커져도 마커는 칸 수 기준 고정 크기. 개요는 기존대로 방 칸 비율.
-                float pSize = (focusOnlyCurrentRoom && _hudMarkerPx > 0f) ? _hudMarkerPx : roomUiSize * 0.35f;
-                pRt.sizeDelta = new Vector2(pSize, pSize);
-                pRt.anchoredPosition = Vector2.zero;
-
-                Image pImg = playerMarker.GetComponent<Image>();
-                pImg.sprite = customPlayerIcon != null ? customPlayerIcon : _playerIcon;
-                pImg.color = Color.white;
-
-                if (syncPlayerZRotation && GameManager.Instance?.PLAYERCONTROLLER != null)
-                {
-                    float angle = GameManager.Instance.PLAYERCONTROLLER.transform.eulerAngles.z;
-                    pRt.localRotation = Quaternion.Euler(0f, 0f, angle);
-                }
-
-                _playerMarkers.Add(pRt);
-            }
-
-            // 🌟 4. 적군 레이더 컨테이너 등록
-            if (room == currentRoom)
-            {
-                GameObject radarContainer = new GameObject("RadarContainer", typeof(RectTransform));
-                radarContainer.transform.SetParent(roomObj.transform, false);
-                RectTransform radarRt = radarContainer.GetComponent<RectTransform>();
-                CenterOnParent(radarRt);
-                radarRt.sizeDelta = drawSize;
-                radarRt.anchoredPosition = Vector2.zero;
-
-                string containerKey = isFullMap ? "full" : "hud";
-                _roomRadarContainers[containerKey] = radarContainer.transform;
-            }
+            // 미방문 방의 기호는 흐리게, 클릭 이동은 전체 지도의 방문한 방만.
+            roomUi.btn.interactable = isFullMap && isVisited;
         }
 
-        // 방들의 UI 캔버스 배치가 모두 마무리된 뒤, 서로 문(복도)으로 연결된 방 노드들 사이에 흰색 UI 실선(Line)들을 드로잉
-        var drawnLines = new HashSet<(int, int)>();
-        foreach (var room in MapGenerator.Instance.AllRooms)
+        // 기호 및 룸 아이콘: 만들 때 얹은 것을 켜고 끈다(아이콘이 나중에 생기면 그때 만든다)
+        bool showIcon = !focusOnlyCurrentRoom && roomIconSprite != null;
+        if (showIcon)
         {
-            if (room == null || !roomUiPositions.ContainsKey(room)) continue;
-
-            var connected = MapGenerator.Instance.GetConnectedRooms(room);
-            foreach (var conn in connected)
-            {
-                if (conn == null || !roomUiPositions.ContainsKey(conn)) continue;
-
-                // 양방향 중복 렌더링 방지: 두 방의 인스턴스 ID를 작은 것부터 묶은 키(문자열을 만들지 않는다).
-                int a = room.GetInstanceID(), b = conn.GetInstanceID();
-                if (!drawnLines.Add((Mathf.Min(a, b), Mathf.Max(a, b)))) continue;
-
-                // 두 방의 UI 중심 좌표
-                Vector2 posA = roomUiPositions[room];
-                Vector2 posB = roomUiPositions[conn];
-
-                // 복도 선 UI 오브젝트 생성 (부모 캔버스 하위에 배치)
-                GameObject lineObj = new GameObject($"Line_{room.name}_{conn.name}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-                lineObj.transform.SetParent(container, false);
-                lineObj.transform.SetAsFirstSibling(); // 선이 방 마커 뒤로 숨어 예쁘게 표현되도록 최하단 정렬
-                spawnedList.Add(lineObj);
-
-                RectTransform lineRt = lineObj.GetComponent<RectTransform>();
-                Vector2 dir = posB - posA;
-                
-                // 방 정중앙을 침범하지 않도록, 양끝 방의 테두리(반지름 2개 합산 = roomUiSize) 크기만큼 선 길이를 축소
-                float length = dir.magnitude - roomUiSize;
-                if (length <= 0.1f)
-                {
-                    // 예외적으로 방들이 겹쳐 있거나 너무 붙어 있는 경우 그리지 않음
-                    Destroy(lineObj);
-                    continue;
-                }
-
-                // 선 규격 설정 (양끝 수축된 길이 반영, 두께 3.5f의 깔끔하고 부드러운 흰색 라인)
-                lineRt.sizeDelta = new Vector2(length, 3.5f);
-                lineRt.anchoredPosition = posA + (dir * 0.5f); // 중간 좌표 안착
-                
-                // Z회전각 각도 환산
-                float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                lineRt.localRotation = Quaternion.Euler(0f, 0f, angle);
-
-                // 반투명 흰색 단색 이미지 처리
-                Image lineImg = lineObj.GetComponent<Image>();
-                lineImg.sprite = fallbackRoomSprite;
-                lineImg.color = isFullMap ? fullCorridorColor : new Color(1f, 1f, 1f, 0.7f); // HUD는 70% 투명도 흰색선
-                lineImg.raycastTarget = false;
-            }
+            if (roomUi.icon == null) roomUi.icon = AddMarkerImage(rt.gameObject, roomIconSprite, roomUiSize * 0.6f, iconColor);
+            roomUi.icon.sprite = roomIconSprite;
+            roomUi.icon.color = isVisited ? iconColor : new Color(iconColor.r, iconColor.g, iconColor.b, 0.4f);
         }
+        SetShown(roomUi.icon, showIcon);
 
-        if (isFullMap) FitBackground(container, fullMapBackground, spawnedList);
-        else if (hudMapBackground != null) hudMapBackground.SetAsFirstSibling();
+        bool showBoss = !focusOnlyCurrentRoom && roomIconSprite == null && room.roomType == RoomType.Boss;
+        if (showBoss)
+        {
+            if (roomUi.bossText == null) roomUi.bossText = AddBossMarker(rt.gameObject, roomUiSize);
+            roomUi.bossText.color = new Color(1f, 1f, 1f, isVisited ? 1f : 0.4f);
+        }
+        SetShown(roomUi.bossText, showBoss);
     }
 
     // 프리팹의 배경만 늘린다. 방 위치/배율은 그대로 두고 큰 방과 긴 지도도 덮는다.
@@ -620,7 +701,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
     }
 
-    private void AddMarkerImage(GameObject parent, Sprite sprite, float size, Color color)
+    private Image AddMarkerImage(GameObject parent, Sprite sprite, float size, Color color)
     {
         GameObject imgObj = new GameObject("MarkerImage", typeof(RectTransform), typeof(CanvasRenderer), typeof(VectorUiImage));
         imgObj.transform.SetParent(parent.transform, false);
@@ -633,9 +714,10 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         Image img = imgObj.GetComponent<Image>();
         img.sprite = sprite;
         img.color = color;
+        return img;
     }
 
-    private void AddBossMarker(GameObject parent, float roomUiSize, float opacity = 1f)
+    private TextMeshProUGUI AddBossMarker(GameObject parent, float roomUiSize, float opacity = 1f)
     {
         GameObject textObj = new GameObject("SymbolText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
         textObj.transform.SetParent(parent.transform, false);
@@ -651,6 +733,7 @@ public class UIBasedMiniMap : Singleton<UIBasedMiniMap>
         tmp.raycastTarget = false;
         tmp.alignment = TextAlignmentOptions.Center;
         tmp.color = new Color(1f, 1f, 1f, opacity);
+        return tmp;
     }
 
     private void ScanRoomEnemies(RoomInstance currentRoom)

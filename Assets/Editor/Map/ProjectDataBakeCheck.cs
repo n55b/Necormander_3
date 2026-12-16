@@ -857,6 +857,13 @@ public static class ProjectDataBakeCheck
             Require(ProjectContentVariants.PurgeBlocker(id, repo)?.Contains("삭제 표시만") == true, "committed new content is only marked removed");
             File.WriteAllText(Path.Combine(variant, "removed.json"), "{}\n");
             Require(ProjectContentVariants.PurgeBlocker(id, repo)?.Contains("삭제 표시만") == true, "new files beside committed ones do not unlock purge");
+            // (X27W-1) 멈춘 git은 시간 제한에서 끊기고 IOException이 된다(호출부가 막는 이유로 바꾼다). 0ms면 어떤 git도 제때 끝나지 않는다.
+            var clock = Stopwatch.StartNew();
+            string timeout = null;
+            try { ProjectGit.Run("status", repo, timeoutMs: 0); }
+            catch (IOException e) { timeout = e.Message; }
+            Require(timeout?.Contains("끝나지 않았") == true && clock.ElapsedMilliseconds < 2000,
+                "(X27W-1) a git run past its timeout is killed and throws (" + (timeout ?? "no exception") + ", " + clock.ElapsedMilliseconds + " ms)");
         }
         finally
         {

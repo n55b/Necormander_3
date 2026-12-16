@@ -4692,16 +4692,6 @@ MonoBehaviour:
     - {fileID: 2452935730814653697, guid: 2ea51a8264fa10f43a95f1c2ea44d4bf, type: 3}
     - {fileID: 1393243988171339621, guid: 45314cebce5d2234dbb2f68e75d9f1ae, type: 3}
     - {fileID: 3253181558815774216, guid: a8de260e52a823144b979e6c72557dc4, type: 3}
-  - id: efe68a029d5d
-    cue: 16
-    enabled: 1
-    title: "\uBCF4\uC2A4 \uC9D1\uD589 \uC608\uACE0\uC120 \uD14C\uB450\uB9AC"
-    description: "\uAE30\uC874 \uCC28\uC624\uB984 \uC608\uACE0\uC758 \uC2E4\uC81C
-      \uD3ED \uC548\uCABD\uC5D0 \uC120\uC744 \uCD94\uAC00. \uC6D0\uBCF8 \uD504\uB9AC\uD339\uC5D0\uC11C
-      \uC0C9\uACFC \uB9E5\uB3D9 \uC870\uC808. \uCCB4\uD06C \uD574\uC81C \uC2DC \uAE30\uBCF8
-      \uC608\uACE0\uB294 \uC720\uC9C0."
-    sources:
-    - {fileID: 96621752760724692, guid: 118aaca2f9dd7ae45bc4206feac1254d, type: 3}
   overlayPrefab: {fileID: 870907240442243352, guid: f91117987761b814bbc31cc784cb80f9, type: 3}
   chestOpenOffset: {x: 0, y: 0.55, z: 0}
   chestOpenAnimationTime: 0.3

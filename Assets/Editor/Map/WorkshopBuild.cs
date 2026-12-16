@@ -93,8 +93,7 @@ public static class WorkshopBuild
         library.generation=AssetDatabase.LoadAssetAtPath<MapGenerationDataSO>("Assets/SOData/Map/MapGenerationData.asset");
         library.playerPrefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player Melee.prefab");
         library.dialogueTable=AssetDatabase.LoadAssetAtPath<DialogueTableSO>("Assets/SOData/Dialogue/DialogueTable.asset");
-        library.editableFonts=new[] {("Small","Galmuri9"),("Body","Galmuri11"),("Micro","Galmuri7"),
-            ("Emphasis","Galmuri11-Bold"),("Large","Galmuri14")}.Select(pair=>new WorkshopCatalog.EditableFont {
+        library.editableFonts=PixelFontAssetBuilder.Faces.Select(f=>(f.face,f.ttf)).Select(pair=>new WorkshopCatalog.EditableFont {
                 bitmap=AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Resources/PixelFonts/"+pair.Item1+".asset"),
                 source=AssetDatabase.LoadAssetAtPath<Font>("Assets/TextMesh Pro/Fonts/"+pair.Item2+".ttf")
             }).ToArray();

@@ -193,6 +193,22 @@ public class CharacterStat : MonoBehaviour
     public float ApplyDashCooldown(float baseCooldown) => Mathf.Max(0f, baseCooldown * (1f - DASH_CDR))
         / Mathf.Max(0.01f, 1f + Mods.Percent(StatType.DashRechargeSpeed));
 
+    // ── 26/12/09 아이템 능력치(묶음 1). 모두 비율 전용(ItemAuthoring.PercentOnlyStats)이고, 배율은 0 밑으로 내려가지 않는다 ──
+    /// <summary>교대 가속 중 올리는 쪽 합(양수)과 내리는 쪽 합의 크기. PlayerSkillController.SwapCooldownDuration 의 공식이 쓴다.</summary>
+    public float SWAP_HASTE_UP { get { Mods.PercentSplit(StatType.SwapHaste, out float up, out _); return up; } }
+    public float SWAP_HASTE_DOWN { get { Mods.PercentSplit(StatType.SwapHaste, out _, out float down); return down; } }
+    public float SWAP_DAMAGE_MULT => PercentMult(StatType.SwapDamage);
+    public float MINION_DAMAGE_MULT => PercentMult(StatType.MinionDamage);
+    public float MINION_BASIC_DAMAGE_MULT => PercentMult(StatType.MinionBasicDamage);
+    public float MINION_DASH_DAMAGE_MULT => PercentMult(StatType.MinionDashDamage);
+    public float DAMAGE_TAKEN_MULT => PercentMult(StatType.DamageTaken);
+    /// <summary>평타 흡혈 비율(0.03 = 준 피해의 3%).</summary>
+    public float BASIC_LIFESTEAL => Mathf.Max(0f, Mods.Percent(StatType.BasicLifesteal));
+    public float SHIELD_GAIN_MULT => PercentMult(StatType.ShieldGain);
+    public float BLADE_DAMAGE_MULT => PercentMult(StatType.BladeDamage);
+    public float BLADE_RANGE_MULT => PercentMult(StatType.BladeRange);
+    private float PercentMult(StatType type) => Mathf.Max(0f, 1f + Mods.Percent(type));
+
     // ── 기타 ──────────────────────────────────────────────────────────
 
     public float BaseMaxHP => baseMaxHP;

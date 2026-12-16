@@ -19,6 +19,11 @@ public class SaveData
     // The pouch restores owned copies in order. Earlier v2 files can include empty strings and a slot count.
     public int pouchSlotCount;
     public List<string> pouchItemNames = new List<string>();
+    // [아이템 성장 목표] 아이템(세이브 이름)마다 진행도. 두 목록은 같은 순서다. 필드가 없던 세이브는 빈 목록으로 읽혀 0부터 센다(26/12/09).
+    public List<string> pouchGoalItems = new List<string>();
+    public List<float> pouchGoalProgress = new List<float>();
+    // [아이템 목숨] 이번 판에 잃은 목숨 수(26/12/09). 필드가 없던 세이브는 0.
+    public int pouchLivesLost;
 
     // [증강] 증강 방 보상으로 누적된 최대 체력. 페널티는 방 하나짜리라 저장할 게 없다.
     public float augmentMaxHpBonus;

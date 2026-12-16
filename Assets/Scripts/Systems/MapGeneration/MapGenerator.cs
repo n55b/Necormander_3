@@ -5,9 +5,9 @@ using UnityEngine.AI;
 using NavMeshPlus.Components;
 using UnityEngine.Tilemaps;
 
-public class MapGenerator : MonoBehaviour
+public partial class MapGenerator : MonoBehaviour
 {
-    public static MapGenerator Instance;
+    public static MapGenerator Instance { get; internal set; }
 
     // 맵 생성 완료 여부 플래그
     public bool IsMapGenerationCompleted { get; private set; } = false;
@@ -41,7 +41,7 @@ public class MapGenerator : MonoBehaviour
             ? new GenerationTiming(label, summary) : null;
     }
 
-    private sealed class GenerationTiming : System.IDisposable
+    internal sealed class GenerationTiming : System.IDisposable
     {
         private static int nextId;
         private readonly string label;
@@ -76,217 +76,17 @@ public class MapGenerator : MonoBehaviour
         }
     }
 
-#if UNITY_EDITOR
-    [UnityEditor.MenuItem("Tools/Map/Verify Generation Timing")]
-    private static void VerifyGenerationTiming()
-    {
-        var messages = new List<string>();
-        void Capture(string message, string stack, LogType type)
-        {
-            if (message.Contains("TimingSelfCheck")) messages.Add(message);
-        }
-
-        Application.logMessageReceived += Capture;
-        try
-        {
-            try
-            {
-                using (new GenerationTiming("TimingSelfCheck"))
-                    throw new System.InvalidOperationException("TimingSelfCheck");
-            }
-            catch (System.InvalidOperationException ex) when (ex.Message == "TimingSelfCheck") { }
-
-            if (messages.Count != 2 || !messages[0].Contains(" | BEGIN |") ||
-                !messages[1].Contains(" | END ms=") || !messages[1].Contains("frames=0"))
-                throw new System.InvalidOperationException("Map timing BEGIN/END pairing failed.");
-
-            messages.Clear();
-            using (new GenerationTiming("TimingSelfCheck summary", summary: true)) { }
-            if (messages.Count != 1 || !messages[0].StartsWith("[Map] ") || messages[0].Contains("BEGIN"))
-                throw new System.InvalidOperationException("Map summary must emit exactly one line per stage.");
-        }
-        finally { Application.logMessageReceived -= Capture; }
-        Debug.Log("[MapCheck] PASS: 단계 요약 1줄, 상세 측정 BEGIN/END 짝 및 예외 정리 검증.");
-    }
-
-    [UnityEditor.MenuItem("Tools/Map/Inspect Empty Navigation Sources")]
-    private static void InspectEmptyNavigationSources()
-    {
-        if (!Application.isPlaying || Instance == null || !Instance.IsMapGenerationCompleted)
-        {
-            Debug.LogWarning("[MapCheck] 맵 생성이 끝난 플레이 모드에서 실행하세요.");
-            return;
-        }
-        var surface = Object.FindFirstObjectByType<NavMeshSurface>();
-        if (surface == null) return;
-        // 패키지의 PhysicsColliders 수집 조건 그대로 검사한다. 생성/충돌 설정은 변경하지 않는다.
-        foreach (var modifier in Object.FindObjectsByType<NavMeshModifier>(FindObjectsSortMode.None))
-        {
-            if (modifier.ignoreFromBuild || !modifier.AffectsAgentType(surface.agentTypeID) ||
-                ((1 << modifier.gameObject.layer) & surface.layerMask.value) == 0) continue;
-            var collider = modifier.GetComponent<Collider2D>();
-            if (collider == null) continue;
-            if (collider.compositeOperation != Collider2D.CompositeOperation.None)
-                collider = collider.GetComponent<CompositeCollider2D>();
-            if (collider == null) continue;
-            Mesh mesh = collider.CreateMesh(false, false);
-            if (mesh != null) { Object.DestroyImmediate(mesh); continue; }
-            string path = collider.name;
-            for (var parent = collider.transform.parent; parent != null; parent = parent.parent)
-                path = parent.name + "/" + path;
-            var tiles = collider.GetComponent<Tilemap>();
-            Debug.Log($"[MapCheck] mesh 없음: {path}; collider={collider.GetType().Name}, shapes={collider.shapeCount}, tileKinds={(tiles != null ? tiles.GetUsedTilesCount() : -1)}", collider);
-        }
-        var nav = NavMesh.CalculateTriangulation();
-        Debug.Log($"[MapCheck] 생성 완료={Instance.IsMapGenerationCompleted}, NavMesh 정점={nav.vertices.Length}, 삼각형={nav.indices.Length / 3}");
-    }
-#endif
-
-
     [Header("통합 타일맵 연결")]
     [SerializeField] private Tilemap globalGroundTilemap;
     [SerializeField] private Tilemap globalWallTilemap;
     [SerializeField] private Tilemap globalShadowTilemap;
     [SerializeField] private Tilemap globalUnsteppableTilemap;
-    public TileBase GroundTileAt(Vector3 position) => globalGroundTilemap != null
-        ? globalGroundTilemap.GetTile(globalGroundTilemap.WorldToCell(position)) : null;
-    public Color FootstepColor(Vector3 position)
-    {
-        var settings=PolishFeedback.Catalog;
-        if (settings==null) return Color.white;
-        if (TryGetNearbyWater(position,out _)) return settings.waterColor;
-        var tile=globalGroundTilemap!=null?globalGroundTilemap.GetTile(globalGroundTilemap.WorldToCell(position)):null;
-        string name=tile!=null?tile.name.ToLowerInvariant():"";
-        return name.Contains("stone")||name.Contains("rock")||name.Contains("brick")?settings.stoneColor:settings.dirtColor;
-    }
-
-    public bool TryGetNearbyWater(Vector3 position, out Vector3 water)
-    {
-        water=position;
-        if(globalUnsteppableTilemap==null) return false;
-        var cell=globalUnsteppableTilemap.WorldToCell(position);
-        for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++)
-        {
-            var c=cell+new Vector3Int(x,y,0);
-            if(!globalUnsteppableTilemap.HasTile(c)) continue;
-            var p=globalUnsteppableTilemap.GetCellCenterWorld(c);
-            if(globalGroundTilemap!=null&&globalGroundTilemap.HasTile(globalGroundTilemap.WorldToCell(p))) continue;
-            if(globalWallTilemap!=null&&globalWallTilemap.HasTile(globalWallTilemap.WorldToCell(p))) continue;
-            water=p; return true;
-        }
-        return false;
-    }
 
     // 이 타일맵에는 더 이상 그리지 않는다(미니맵은 UIBasedMiniMap). RoomInstance.SnapToGrid가 셀 격자로만 쓴다.
     [Header("미니맵 설정")]
     [SerializeField] private Tilemap globalMiniMapTilemap;
 
     public Tilemap GlobalMiniMapTilemap => globalMiniMapTilemap;
-
-    /// <summary>
-    /// 캐릭터가 착지할 수 있는 바닥인가. Ground가 있으면 그 아래 Unsteppable(물)은 허용하지만,
-    /// Ground가 없거나 Wall이 겹친 자리는 허용하지 않는다.
-    /// </summary>
-    public bool TryGetGroundLandingPoint(Vector2 worldPos, float radius, out Vector2 landingPoint)
-    {
-        landingPoint = worldPos;
-        return HasGroundSupport(worldPos, Vector2.one * (Mathf.Max(0f, radius) * 2f));
-    }
-
-    /// <summary>발 충돌체 전체(모서리 포함)가 Ground 위인지 검사한다. 물 위 Ground는 허용한다.</summary>
-    public bool HasGroundSupport(Vector2 center, Vector2 size)
-    {
-        if (HasWallInBounds(center, size)) return false;
-        if (globalGroundTilemap == null) return true;
-        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * SkillCombatUtil.ContactTolerance);
-        var min = globalGroundTilemap.WorldToCell(center - half);
-        var max = globalGroundTilemap.WorldToCell(center + half);
-        for (int x = min.x; x <= max.x; x++)
-            for (int y = min.y; y <= max.y; y++)
-                if (!globalGroundTilemap.HasTile(new Vector3Int(x, y, min.z))) return false;
-        return true;
-    }
-
-    public bool HasWallInBounds(Vector2 center, Vector2 size)
-    {
-        if (globalWallTilemap == null) return false;
-        // 벽에 기대 선 몸이 물리 접촉 허용치만큼 파고든 것은 벽 칸 안으로 보지 않는다(벽 두께 0.5에 비해 무시할 만큼 작다).
-        Vector2 half = Vector2.Max(Vector2.zero, size * .5f - Vector2.one * SkillCombatUtil.ContactTolerance);
-        var min = globalWallTilemap.WorldToCell(center - half);
-        var max = globalWallTilemap.WorldToCell(center + half);
-        for (int x = min.x; x <= max.x; x++)
-            for (int y = min.y; y <= max.y; y++)
-                if (IsWallIn(new Vector3Int(x, y, min.z), center - half, center + half)) return true;
-        return false;
-    }
-
-    private static readonly Collider2D[] wallProbe = new Collider2D[16];
-    private Collider2D wallShape; // SetupFinalColliders가 만든 벽 합성 충돌체
-
-    /// <summary>
-    /// 벽 칸 cell이 월드 사각형 [min, max]를 막는가. 벽 충돌체는 타일 그림을 따라 만들어져 절벽 밑단처럼 칸 일부만 덮을 수 있고,
-    /// 걷는 몸은 그 빈 부분에 들어선다. 그 자리를 벽 안으로 보면 대시가 모든 방향으로 막힌다. 그래서 칸에 벽 충돌체가 있으면 실제로 덮은
-    /// 곳만 벽으로 보고, 벽 충돌체가 전혀 없는 칸(합치기 전이거나 그림이 비어 있는 칸)은 칸 전체를 벽으로 본다. 소품 충돌체는 세지 않는다.
-    /// </summary>
-    private bool IsWallIn(Vector3Int cell, Vector2 min, Vector2 max)
-    {
-        if (!globalWallTilemap.HasTile(cell)) return false;
-        Vector2 a = globalWallTilemap.CellToWorld(cell), b = globalWallTilemap.CellToWorld(cell + new Vector3Int(1, 1, 0));
-        Vector2 cellMin = Vector2.Min(a, b), cellMax = Vector2.Max(a, b);
-        if (!SolidWallIn(cellMin + Vector2.one * .01f, cellMax - Vector2.one * .01f)) return true;
-        Vector2 from = Vector2.Max(min, cellMin) - Vector2.one * .0005f, to = Vector2.Min(max, cellMax) + Vector2.one * .0005f;
-        return from.x < to.x && from.y < to.y && SolidWallIn(from, to);
-    }
-
-    private bool SolidWallIn(Vector2 min, Vector2 max)
-    {
-        if (wallShape == null) return false;
-        var filter = new ContactFilter2D { useTriggers = false };
-        filter.SetLayerMask(Layers.WallMask);
-        int count = Physics2D.OverlapArea(min, max, filter, wallProbe);
-        for (int i = 0; i < count; i++)
-            if (wallProbe[i] == wallShape) return true;
-        return false;
-    }
-
-    /// <summary>진행선 중간에 Ground로 덮이지 않은 Unsteppable 타일이 있는지 확인한다.</summary>
-    public bool HasUnsteppableBetween(Vector2 from, Vector2 dir, float distance)
-    {
-        if (globalUnsteppableTilemap == null || dir == Vector2.zero || distance <= 0f) return false;
-
-        dir.Normalize();
-        const float Step = 0.1f;
-        int steps = Mathf.CeilToInt(distance / Step);
-        for (int i = 1; i <= steps; i++)
-        {
-            Vector2 point = from + dir * Mathf.Min(i * Step, distance);
-            bool unsteppable = globalUnsteppableTilemap.HasTile(globalUnsteppableTilemap.WorldToCell(point));
-            bool ground = globalGroundTilemap != null &&
-                          globalGroundTilemap.HasTile(globalGroundTilemap.WorldToCell(point));
-            if (unsteppable && !ground)
-                return true;
-        }
-        return false;
-    }
-
-    /// <summary>진행선에서 처음 만나는 Wall 타일 직전까지의 이동 가능 거리.</summary>
-    public float GetDistanceBeforeWall(Vector2 from, Vector2 dir, float distance, float clearance = 0f)
-    {
-        if (globalWallTilemap == null || dir == Vector2.zero || distance <= 0f) return distance;
-
-        dir.Normalize();
-        const float Step = 0.1f;
-        int steps = Mathf.CeilToInt(distance / Step);
-        for (int i = 1; i <= steps; i++)
-        {
-            float d = Mathf.Min(i * Step, distance);
-            Vector2 point = from + dir * d;
-            if (!IsWallIn(globalWallTilemap.WorldToCell(point), point, point)) continue;
-
-            return Mathf.Max(0f, d - Step - Mathf.Max(0f, clearance));
-        }
-        return distance;
-    }
 
     public List<RoomInstance> AllRooms => _allRooms;
     private RoomInstance _currentRoom;
@@ -298,6 +98,28 @@ public class MapGenerator : MonoBehaviour
         _currentRoom = room;
         AmbientBirdFlock.Visit(room, LastLayoutSeed);
         UpdateTileAnimationScope(room);
+        UpdateSurfaceScope(room);
+    }
+
+    // 기준 방 경계에서 표면 상자까지의 거리가 그 방 표면의 visibleDistance 안인 방만 FeedbackSurface를 켠다.
+    // 더 먼 표면은 플레이어가 기준 방 어디에 있어도 Update가 거리 검사에서 바로 돌아간다. 기준 방이 없으면 모두 켠다.
+    private void UpdateSurfaceScope(RoomInstance room)
+    {
+        if (!IsMapGenerationCompleted) return;
+        Bounds at = room != null ? room.WorldBounds : default;
+        foreach (var r in _allRooms)
+        {
+            if (r == null) continue;
+            bool active = room == null || r == room;
+            if (!active)
+            {
+                Bounds surfaces = r.SurfaceBounds;
+                float dx = Mathf.Max(0f, Mathf.Max(at.min.x - surfaces.max.x, surfaces.min.x - at.max.x));
+                float dy = Mathf.Max(0f, Mathf.Max(at.min.y - surfaces.max.y, surfaces.min.y - at.max.y));
+                active = dx * dx + dy * dy <= r.SurfaceReach * r.SurfaceReach;
+            }
+            r.SetSurfacesActive(active);
+        }
     }
 
     /// <summary>이 월드 좌표가 들어 있는 방. 현재 방을 먼저 보고(bounds 검사를 거쳐 믿는다), 아니면 생성된 방을 차례로 본다. 없으면 null.</summary>
@@ -1179,6 +1001,7 @@ public class MapGenerator : MonoBehaviour
                 _isGenerating = false;
                 IsMapGenerationCompleted = true;
                 UpdateTileAnimationScope(_currentRoom);
+                UpdateSurfaceScope(_currentRoom);
 
                 // [이동] 디버그 로그는 맵 생성이 '완전히' 끝난 뒤 맨 마지막에 기록한다.
                 // (기존엔 문 설치 직후에 호출했는데, 혹시 로깅이 예외를 던지면 타일 리프레시/콜라이더/네브메시/적 스폰이

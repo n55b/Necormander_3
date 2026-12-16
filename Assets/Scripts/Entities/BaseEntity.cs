@@ -421,6 +421,9 @@ public abstract class BaseEntity : MonoBehaviour
     protected BaseHitBox _activeHitbox;
     public BaseHitBox ActiveHitbox => _activeHitbox;
 
+    private System.Action<BaseHitBox> _onHitboxReleased;
+    private void ClearReleasedHitbox(BaseHitBox box) { if (_activeHitbox == box) _activeHitbox = null; }
+
     public virtual void StartTelegraph(Transform target, float windupTime = 0.5f)
     {
         if (target == null) return;
@@ -430,11 +433,12 @@ public abstract class BaseEntity : MonoBehaviour
         {
             Vector3 dir = (target.position - transform.position).normalized;
             // 몬스터가 공격 시전 중 이동할 때 판정 범위가 따라오도록 시전자(BaseEntity)의 하위 자식으로 붙임
-            GameObject go = Instantiate(telegraphPrefab, transform.position, Quaternion.identity, transform);
-            
-            _activeHitbox = go.GetComponent<BaseHitBox>();
+            // 풀에서 꺼낸다(U6). 반납될 때 아직 잡고 있으면 비운다: 다음 주인의 상자를 ExecuteAttack·CancelAttack이 건드리지 않게.
+            var prefabBox = telegraphPrefab.GetComponent<BaseHitBox>();
+            _activeHitbox = prefabBox != null ? BaseHitBox.Spawn(prefabBox, transform, _onHitboxReleased ??= ClearReleasedHitbox) : null;
             if (_activeHitbox != null)
             {
+                var go = _activeHitbox.gameObject;
                 go.transform.localPosition = Vector3.zero; // 시전자 부모 좌표 중심으로 밀착 정렬
 
                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
@@ -511,7 +515,7 @@ public abstract class BaseEntity : MonoBehaviour
 
         if (_activeHitbox != null)
         {
-            Destroy(_activeHitbox.gameObject);
+            _activeHitbox.End();
             _activeHitbox = null;
         }
 

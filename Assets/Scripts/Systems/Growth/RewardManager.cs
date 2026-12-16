@@ -50,9 +50,9 @@ public class RewardManager : MonoBehaviour
             int goldAmount = NormalClearGold;
             // 증강 방 골드 보상이면 텍스트 없이 더하고, ActiveAugment 가 기본 + 추가를 합친 금액을 한 번만 띄운다.
             if (type == RoomType.Augment && augment != null && augment.kind == AugmentRewardKind.Gold)
-                GameManager.Instance.inventoryManager.AddGold(goldAmount);
+                InventoryManager.Instance.AddGold(goldAmount);
             else
-                GameManager.Instance.inventoryManager.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
+                InventoryManager.Instance.GainGold(goldAmount); // 획득 텍스트(+NG)를 플레이어 앞에 띄운다
             Debug.Log($"<color=yellow>[Reward]</color> {type} Room Cleared! {goldAmount} Gold obtained (기본 보상).");
 
             // 야전식당 식권: 일반·증강 방 클리어 때 낮은 확률로 함께 떨어진다(식당 규칙 ticketRewardChance).
@@ -133,7 +133,7 @@ public class RewardManager : MonoBehaviour
             return;
         }
 
-        var inven = GameManager.Instance.inventoryManager;
+        var inven = InventoryManager.Instance;
 
         switch (candidate.category)
         {

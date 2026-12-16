@@ -77,11 +77,11 @@ public class FloatingTextSpawner : MonoBehaviour
     {
         if (FloatingTextManager.Instance != null && !FloatingTextManager.Instance.ShowDamageNumbers) return; // 데미지 텍스트 켜기/끄기 스위치
 
-        string text = kind == DamagePopupKind.Miss ? "MISS" : damage.ToString();
+        string text = kind switch { DamagePopupKind.Miss => "MISS", DamagePopupKind.Block => "막음", _ => damage.ToString() };
         Color color = colorConfig != null ? colorConfig.GetDamageColor(dmgType) : Color.white;
 
         // 보호막·회피는 속성 색 대신 자기 색이다.
-        if (kind == DamagePopupKind.Shield) color = colorConfig != null ? colorConfig.shieldColor : Color.grey;
+        if (kind == DamagePopupKind.Shield || kind == DamagePopupKind.Block) color = colorConfig != null ? colorConfig.shieldColor : Color.grey;
         else if (kind == DamagePopupKind.Miss) color = colorConfig != null ? colorConfig.missColor : Color.gray;
 
         var manager = FloatingTextManager.Instance;
@@ -90,7 +90,7 @@ public class FloatingTextSpawner : MonoBehaviour
         string style = kind switch
         {
             DamagePopupKind.Miss => "Miss",
-            DamagePopupKind.Shield => "Shield",
+            DamagePopupKind.Shield or DamagePopupKind.Block => "Shield",
             _ when subscribedHealth != null && subscribedHealth.CurHP <= 0 && damage > 0 => "Finisher",
             _ when isCritical => "Critical",
             DamagePopupKind.Combo => "Combo",

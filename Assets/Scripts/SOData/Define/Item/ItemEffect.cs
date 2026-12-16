@@ -13,8 +13,15 @@ public sealed class ItemEffectInfoAttribute : System.Attribute
     /// <summary>효과 추가 메뉴의 분류(26/12/06). 비우면 계기 효과(ItemProcEffect)는 '계기 효과', 나머지는 '치명타·상태이상'. ItemAuthoring.EffectGroup.</summary>
     public string Group { get; set; } = "";
     // ItemAuthoring은 제작판·에디터 전용이라 배포판이 컴파일하는 속성 인자에 쓸 분류 이름은 여기 둔다.
-    public const string GroupAlways = "상시", GroupTrigger = "계기 효과", GroupSpecial = "치명타·상태이상";
+    public const string GroupAlways = "상시", GroupTrigger = "계기 효과", GroupSpecial = "치명타·상태이상", GroupUnique = "특수";   // 특수: 26/12/09 묶음 5
     public ItemEffectInfoAttribute(string name, string help = "") { Name = name; Help = help; }
+}
+
+/// <summary>효과가 켜지는 때(26/12/09 묶음 4).</summary>
+public enum ItemActivation
+{
+    [InspectorName("항상")] Always = 0,
+    [InspectorName("성장 목표 달성 후")] AfterGoal = 1,
 }
 
 /// <summary>
@@ -49,10 +56,15 @@ public abstract class ItemEffect
              "효과 종류별 추가 치환어는 제작실 효과 카드의 치환어 칩에 표시된다.")]
     [TextArea(1, 3)] public string displayText;
 
+    [Tooltip("켜지는 때(26/12/09). '성장 목표 달성 후'면 같은 아이템의 성장 목표를 채운 뒤에 켜진다(ItemPouch).")]
+    public ItemActivation activation = ItemActivation.Always;
+
     /// <summary>보유 개수(count)를 반영한 표시 문구. 표시 문구가 비어 있으면 자동 문구.</summary>
     public string Describe(int count)
     {
+        if (this is ItemProcEffect gate) count = gate.ActionCount(count);   // 개수를 확률·N에 쓰는 계기 효과는 행동 수치가 1개분(26/12/09)
         string auto = AutoText(count);
+        if (activation == ItemActivation.AfterGoal && !string.IsNullOrEmpty(auto)) auto = "목표 달성 후 " + auto;
         if (string.IsNullOrWhiteSpace(displayText)) return auto;
 
         var tokens = new Dictionary<string, string>
@@ -108,6 +120,106 @@ public class ItemCritOverflowEffect : ItemEffect
     protected override string AutoText(int count) => "초과 치명타 확률 10%마다 치명타 피해 +10%";
 }
 
+/// <summary>능력치 효과가 켜지는 조건(26/12/09 아이템 목록 묶음 2). 항상이 아니면 주머니(ItemPouch)가 매 프레임 확인해 켜고 끈다.</summary>
+public enum ItemStatCondition
+{
+    [InspectorName("항상")] Always = 0,
+    [InspectorName("체력 미만")] HealthBelow = 1,          // 현재 체력 / 최대 체력 < 기준
+    [InspectorName("체력 이상")] HealthAtLeast = 2,        // >= 기준
+    [InspectorName("체력 정확히")] HealthExactly = 3,      // 반올림한 % 가 기준과 같음
+    [InspectorName("교대 대기 중")] SwapCooldown = 4,      // 교대 재사용 대기가 돌고 있음
+    [InspectorName("전투 중")] InCombat = 5,               // 살아 있는 적이 남아 있음
+}
+
+/// <summary>능력치 효과의 수치를 비례시킬 대상(26/12/09 묶음 2). 없음이 아니면 수치 x 단위 수(또는 단계별 배수)다.</summary>
+public enum ItemStatScaling
+{
+    [InspectorName("없음")] None = 0,
+    [InspectorName("진화 단계 합")] EvolutionStages = 1,   // 장착한 두 소환수의 진화 단계 합(진화 전 = 0)
+    [InspectorName("보스 처치 수")] BossKills = 2,          // 이번 판에 처치한 스테이지 보스 수(RestaurantRun.BossesKilled)
+    [InspectorName("잃은 목숨 수")] LivesLost = 3,          // 이번 판에 잃은 목숨 수(목숨 효과, 묶음 5)
+}
+
+/// <summary>조건·비례 규칙(26/12/09 묶음 2). 능력치 보정과 모든 기본 능력치가 같이 쓴다. 판정은 값만 받는 순수 함수라 점검이 직접 부른다.</summary>
+public static class ItemStatGate
+{
+    public static bool IsDynamic(ItemStatCondition condition, ItemStatScaling scaling)
+        => condition != ItemStatCondition.Always || scaling != ItemStatScaling.None;
+    public static bool IsHealthCondition(ItemStatCondition condition)
+        => condition == ItemStatCondition.HealthBelow || condition == ItemStatCondition.HealthAtLeast || condition == ItemStatCondition.HealthExactly;
+
+    /// <summary>조건을 채웠는가. hpRatio = 현재 체력 / 최대 체력.</summary>
+    public static bool Met(ItemStatCondition condition, float threshold, float hpRatio, bool swapCooling, bool inCombat) => condition switch
+    {
+        ItemStatCondition.HealthBelow => hpRatio < threshold,
+        ItemStatCondition.HealthAtLeast => hpRatio >= threshold,
+        ItemStatCondition.HealthExactly => Mathf.RoundToInt(hpRatio * 100f) == Mathf.RoundToInt(threshold * 100f),
+        ItemStatCondition.SwapCooldown => swapCooling,
+        ItemStatCondition.InCombat => inCombat,
+        _ => true,
+    };
+
+    private static readonly Dictionary<string, float[]> tables = new Dictionary<string, float[]>();
+    /// <summary>단계별 배수 칸을 읽는다(쉼표로 나눈 수, 0단계부터). 비었으면 null, 읽을 수 없는 칸이 있으면 빈 배열.</summary>
+    public static float[] ParseTable(string table)
+    {
+        if (string.IsNullOrWhiteSpace(table)) return null;
+        if (tables.TryGetValue(table, out var cached)) return cached;
+        var parts = table.Split(',');
+        var values = new float[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            if (!float.TryParse(parts[i].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out values[i])) { values = new float[0]; break; }
+        if (tables.Count > 256) tables.Clear();
+        tables[table] = values;
+        return values;
+    }
+
+    /// <summary>비례 배수: 없음 = 1, 표가 있으면 표[단위 수](넘으면 마지막 값), 표가 비었으면 단위 수, 읽을 수 없는 표면 0.</summary>
+    public static float Factor(ItemStatScaling scaling, string table, int units)
+    {
+        if (scaling == ItemStatScaling.None) return 1f;
+        units = Mathf.Max(0, units);
+        var steps = ParseTable(table);
+        if (steps != null) return steps.Length > 0 ? steps[Mathf.Min(units, steps.Length - 1)] : 0f;   // 읽을 수 없는 표는 0(제작실 경고)
+        return units;
+    }
+    public static bool HasTable(ItemStatScaling scaling, string table)
+    {
+        var steps = scaling != ItemStatScaling.None ? ParseTable(table) : null;
+        return steps != null && steps.Length > 0;
+    }
+
+    public static string ConditionText(ItemStatCondition condition, float threshold)
+    {
+        string pct = (threshold * 100f).ToString("0.##");
+        return condition switch
+        {
+            ItemStatCondition.HealthBelow => $"체력 {pct}% 미만일 때 ",
+            ItemStatCondition.HealthAtLeast => $"체력 {pct}% 이상일 때 ",
+            ItemStatCondition.HealthExactly => $"체력이 정확히 {pct}%일 때 ",
+            ItemStatCondition.SwapCooldown => "교대 대기 중 ",
+            ItemStatCondition.InCombat => "전투 중 ",
+            _ => "",
+        };
+    }
+    public static string ScalingText(ItemStatScaling scaling, bool table) => scaling switch
+    {
+        ItemStatScaling.EvolutionStages => table ? "진화 단계에 따라 " : "진화 단계당 ",
+        ItemStatScaling.BossKills => table ? "처치한 보스 수에 따라 " : "처치한 보스 1명당 ",
+        ItemStatScaling.LivesLost => table ? "잃은 목숨 수에 따라 " : "잃은 목숨 1개당 ",
+        _ => "",
+    };
+    /// <summary>표가 있을 때 단계별 수치 문구("+0/5/10/20"). amount(배수) = 그 단계의 표시 수치.</summary>
+    public static string TableText(string table, System.Func<float, float> amount)
+    {
+        var steps = ParseTable(table);
+        var parts = new List<string>();
+        foreach (var s in steps) parts.Add(amount(s).ToString("0.##"));
+        string joined = string.Join("/", parts);
+        return steps.Length > 0 && amount(steps[0]) >= 0f ? "+" + joined : joined;
+    }
+}
+
 /// <summary>
 /// 주머니에 들어 있는 동안 플레이어 스탯을 보정한다.
 /// 실제 적용/회수는 ItemPouch 가 자기 자신을 source 키로 써서 통째로 다시 계산한다.
@@ -124,11 +236,28 @@ public class ItemStatEffect : ItemEffect
     [Tooltip("true=비율(합연산), false=고정치.")]
     public bool isPercent = false;
 
-    public void Apply(CharacterStat stat, object source)
+    [Tooltip("켜지는 조건(26/12/09). 항상이면 예전처럼 늘 켜져 있다. 체력 조건에는 최대 체력을 쓰지 않는다(켜고 꺼지며 출렁인다).")]
+    public ItemStatCondition condition = ItemStatCondition.Always;
+    [Tooltip("체력 조건의 기준(최대 체력 비율). 0.5 = 50%.")]
+    [Range(0f, 1f)] public float threshold = 0.5f;
+    [Tooltip("수치를 비례시킬 대상(26/12/09). 없음이면 수치 그대로, 아니면 수치 x 단위 수.")]
+    public ItemStatScaling scaling = ItemStatScaling.None;
+    [Tooltip("단계별 배수(선택). 쉼표로 0부터의 배수를 적는다. 예: 0, 1, 2, 4 → 수치 x 배수. 마지막 뒤로는 마지막 값. 비우면 수치 x 단위 수.")]
+    public string stepTable = "";
+
+    /// <summary>조건이나 비례가 있어 주머니가 매 프레임 다시 따지는 효과인가.</summary>
+    public bool IsDynamic => ItemStatGate.IsDynamic(condition, scaling);
+    /// <summary>체력 조건 + 최대 체력: 켜고 꺼지며 출렁이므로 게임이 무시한다(제작실 경고).</summary>
+    public bool IgnoredByGame => statType == StatType.Health && ItemStatGate.IsHealthCondition(condition);
+
+    public void Apply(CharacterStat stat, object source) => Apply(stat, source, 1f);
+
+    /// <summary>factor = 조건·비례·개수를 곱한 배수.</summary>
+    public void Apply(CharacterStat stat, object source, float factor)
     {
-        if (stat == null) return;
-        if (isPercent) stat.Mods.AddPercent(source, statType, value);
-        else           stat.Mods.AddFlat(source, statType, value);
+        if (stat == null || factor == 0f) return;
+        if (isPercent) stat.Mods.AddPercent(source, statType, value * factor);
+        else           stat.Mods.AddFlat(source, statType, value * factor);
     }
 
     /// <summary>표시용 능력치 이름. 표에 없는 능력치는 StatType 의 한글 [InspectorName] 을 쓴다
@@ -185,8 +314,12 @@ public class ItemStatEffect : ItemEffect
 
     protected override string AutoText(int count)
     {
+        bool table = ItemStatGate.HasTable(scaling, stepTable);
+        string head = ItemStatGate.ConditionText(condition, threshold) + ItemStatGate.ScalingText(scaling, table);
+        string sign = ShowsPercentSign ? "%" : "";
+        if (table) return $"{head}{StatTitle} {ItemStatGate.TableText(stepTable, m => DisplayAmount(count) * m)}{sign}";
         float amount = DisplayAmount(count);
-        return $"{StatTitle} {amount:+0.##;-0.##;0}{(ShowsPercentSign ? "%" : "")}";
+        return $"{head}{StatTitle} {amount:+0.##;-0.##;0}{sign}";
     }
 
     protected override void FillTokens(int count, Dictionary<string, string> tokens)
@@ -197,6 +330,72 @@ public class ItemStatEffect : ItemEffect
     }
 
     public override string TokenHelp => "{값} 개수 반영 수치 · {1개값} 1개당 수치 · {능력치} 능력치 이름 · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 모든 기본 능력치(26/12/09 묶음 2). 공격·최대 체력·방어력·이동 속도·공격 속도를 같은 비율로 올리고,
+/// 치명타 확률·치명타 피해는 고정치(%p)로 따로 준다(치명타는 게임이 고정치만 읽는다 — 12/09 A안).
+/// 조건·비례는 능력치 보정과 같다. 체력 조건이면 최대 체력 몫만 빠진다(켜고 꺼지며 출렁이지 않게).
+/// </summary>
+[ItemEffectInfo("모든 기본 능력치", "공격·최대 체력·방어력·이동 속도·공격 속도를 같은 비율로 올리고, 치명타 확률·피해는 %p로 따로 올린다. 조건과 비례를 쓸 수 있고 보유 개수만큼 합산된다.", Group = ItemEffectInfoAttribute.GroupAlways)]
+[System.Serializable]
+public class ItemAllStatsEffect : ItemEffect
+{
+    /// <summary>비율로 함께 오르는 능력치.</summary>
+    public static readonly StatType[] PercentStats = { StatType.Attack, StatType.Health, StatType.Defense, StatType.MoveSpeed, StatType.AttackSpeed };
+
+    [Tooltip("공격·최대 체력·방어력·이동 속도·공격 속도 비율(1개당). 0.05 = +5%.")]
+    public float value = 0.05f;
+    [Tooltip("치명타 확률 고정치(1개당, %p). 2 = +2%p.")]
+    public float critChance = 0f;
+    [Tooltip("치명타 피해 고정치(1개당, %p). 10 = +10%p.")]
+    public float critDamage = 0f;
+    [Tooltip("켜지는 조건. 체력 조건이면 최대 체력 몫은 빠진다.")]
+    public ItemStatCondition condition = ItemStatCondition.Always;
+    [Tooltip("체력 조건의 기준(최대 체력 비율). 0.5 = 50%.")]
+    [Range(0f, 1f)] public float threshold = 0.5f;
+    [Tooltip("수치를 비례시킬 대상. 없음이면 수치 그대로.")]
+    public ItemStatScaling scaling = ItemStatScaling.None;
+    [Tooltip("단계별 배수(선택). 쉼표로 0부터의 배수. 예: 0, 1, 2, 4.")]
+    public string stepTable = "";
+
+    public bool IsDynamic => ItemStatGate.IsDynamic(condition, scaling);
+
+    /// <summary>factor = 조건·비례·개수를 곱한 배수. 체력 조건이면 최대 체력 몫을 뺀다.</summary>
+    public void Apply(CharacterStat stat, object source, float factor)
+    {
+        if (stat == null || factor == 0f) return;
+        bool skipHealth = ItemStatGate.IsHealthCondition(condition);
+        foreach (var type in PercentStats)
+            if (!(skipHealth && type == StatType.Health)) stat.Mods.AddPercent(source, type, value * factor);
+        stat.Mods.AddFlat(source, StatType.CritChance, critChance * factor);
+        stat.Mods.AddFlat(source, StatType.CritDamage, critDamage * factor);
+    }
+
+    private string Body(float m)
+    {
+        string text = $"모든 기본 능력치 {value * 100f * m:+0.##;-0.##;0}%";
+        if (critChance != 0f) text += $", 치명타 확률 {critChance * m:+0.##;-0.##;0}%p";
+        if (critDamage != 0f) text += $", 치명타 피해 {critDamage * m:+0.##;-0.##;0}%p";
+        return text;
+    }
+
+    protected override string AutoText(int count)
+    {
+        bool table = ItemStatGate.HasTable(scaling, stepTable);
+        string head = ItemStatGate.ConditionText(condition, threshold) + ItemStatGate.ScalingText(scaling, table);
+        if (table) return $"{head}모든 기본 능력치 {ItemStatGate.TableText(stepTable, m => value * 100f * count * m)}%";
+        return head + Body(count);
+    }
+
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        tokens["값"] = Num(value * 100f * count);
+        tokens["1개값"] = Num(value * 100f);
+        tokens["치명확률"] = Num(critChance * count);
+        tokens["치명피해"] = Num(critDamage * count);
+    }
+    public override string TokenHelp => "{값} 개수 반영 비율(%) · {1개값} 1개당 비율(%) · {치명확률} 치명타 확률(%p) · {치명피해} 치명타 피해(%p) · " + base.TokenHelp;
 }
 
 /// <summary>
@@ -304,6 +503,7 @@ public enum ItemBuffTrigger
     [UnityEngine.InspectorName("방 입장")] RoomEnter = 7,             // 새 방에 들어감(RoomInstance.OnPlayerEnteredRoom, 방마다 1번)
     [UnityEngine.InspectorName("N초마다")] Periodic = 8,              // 재사용 대기 칸이 간격(게임 시간, 일시정지 중 멈춤). 26/12/06
     [UnityEngine.InspectorName("방 클리어")] RoomClear = 9,           // 방을 클리어함(RoomInstance.OnAnyRoomCleared). 26/12/06
+    [UnityEngine.InspectorName("교대 일격으로 처치")] SwapStrikeKill = 10, // 교대 진입 일격이 적을 처치함(DamageInfo.triggersReaction). 26/12/09
 }
 
 /// <summary>
@@ -318,6 +518,8 @@ public class ItemTriggerBuffEffect : ItemProcEffect
     // 계기(trigger)는 바탕(ItemProcEffect)에 있다. DATA 경로는 그대로 effects/@<id>/trigger 다.
     [Tooltip("버프 유지 시간(초). 개수가 늘어도 그대로다. 버프 중 다시 일어나면 이 시간으로 새로 잡는다.")]
     [Min(0f)] public float duration = 3f;
+    [Tooltip("켜면 시간 대신 '그 방에 있는 동안' 유지한다. 다른 방에 들어가면 끝난다(26/12/09).")]
+    public bool untilRoomExit = false;
     public StatType statType = StatType.MoveSpeed;
     [Tooltip("보정치(1개당). isPercent 면 0.1 = +10%, 아니면 고정치. 음수면 감소. 보유 개수만큼 합산한다.")]
     public float value = 0.1f;
@@ -335,7 +537,7 @@ public class ItemTriggerBuffEffect : ItemProcEffect
         ItemBuffTrigger.Dash => "대시", ItemBuffTrigger.Evade => "회피", ItemBuffTrigger.Hurt => "피격",
         ItemBuffTrigger.BasicAttackHit => "기본 공격 적중", ItemBuffTrigger.Kill => "적 처치",
         ItemBuffTrigger.Swap => "교대", ItemBuffTrigger.Crit => "치명타", ItemBuffTrigger.RoomEnter => "방 입장",
-        ItemBuffTrigger.Periodic => "일정 시간", ItemBuffTrigger.RoomClear => "방 클리어", _ => t.ToString()
+        ItemBuffTrigger.Periodic => "일정 시간", ItemBuffTrigger.RoomClear => "방 클리어", ItemBuffTrigger.SwapStrikeKill => "교대 일격 처치", _ => t.ToString()
     };
 
     /// <summary>개수가 반영된 저장 단위 보정치.</summary>
@@ -353,7 +555,7 @@ public class ItemTriggerBuffEffect : ItemProcEffect
     }
 
     protected override string AutoText(int count)
-        => $"{(trigger == ItemBuffTrigger.Periodic ? WhenText : TriggerText(trigger) + " 후")} {Num(duration)}초 동안 {ItemStatEffect.StatTitleFor(statType)} {DisplayAmount(count):+0.##;-0.##;0}{(ShowsPercentSign ? "%" : "")}{CooldownNote}";
+        => $"{(trigger == ItemBuffTrigger.Periodic ? WhenText : TriggerText(trigger) + " 후")} {(untilRoomExit ? "이 방에 있는 동안" : Num(duration) + "초 동안")} {ItemStatEffect.StatTitleFor(statType)} {DisplayAmount(count):+0.##;-0.##;0}{(ShowsPercentSign ? "%" : "")}{CooldownNote}";
 
     // 버프는 시간이 있어 ItemPouch 가 ItemTriggerBuffs 규칙으로 켜고 끈다(계기 → Fire). 바로 끝나는 행동이 아니라 여기서는 하지 않는다.
     public override void Execute(in ItemProcContext context, int count) { }
@@ -395,10 +597,52 @@ public abstract class ItemProcEffect : ItemEffect
     [Tooltip("발동한 뒤 이 시간(초) 동안은 계기가 다시 일어나도 무시한다. 계기가 'N초마다'면 이 값이 간격이다. 0 = 대기 없음.")]
     [Min(0f)] public float cooldown = 0f;
 
+    // ── 발동 조건(26/12/09 묶음 3). 순서: 택일 → 연속 조건·N번째 → 재사용 대기 → 확률. 확률이 실패하면 재사용 대기를 쓰지 않는다(ItemPouch).
+    [Tooltip("발동 확률(0~1). 1 = 늘 발동. 실패하면 재사용 대기를 쓰지 않는다.")]
+    [Range(0f, 1f)] public float chance = 1f;
+    [Tooltip("켜면 확률이 보유 개수만큼 합산된다(최대 100%).")]
+    public bool chancePerCopy = false;
+    [Tooltip("N번째 계기마다 발동한다. 0·1 = 매번.")]
+    [Min(0)] public int everyNth = 0;
+    [Tooltip("보유 개수가 1개 늘 때마다 N을 이만큼 줄인다.")]
+    [Min(0)] public int nthPerCopy = 0;
+    [Tooltip("줄어도 N은 이 값 밑으로 내려가지 않는다.")]
+    [Min(1)] public int nthMin = 1;
+    [Tooltip("연속 조건: 정한 시간 안에 계기가 이 횟수만큼 일어나면 발동하고 기록을 비운다. 0·1 = 끔.")]
+    [Min(0)] public int streakCount = 0;
+    [Tooltip("연속 조건의 시간(초).")]
+    [Min(0f)] public float streakWindow = 3f;
+    [Tooltip("택일 묶음 번호. 같은 아이템에서 번호가 같은 계기 효과는 계기마다 하나만 무작위로 발동한다. 0 = 묶지 않음.")]
+    [Min(0)] public int choiceGroup = 0;
+
+    /// <summary>보유 개수에 따른 N(1 = 매번).</summary>
+    public int NthFor(int count) => everyNth <= 1 ? 1 : Mathf.Max(Mathf.Max(1, nthMin), everyNth - nthPerCopy * Mathf.Max(0, count - 1));
+    /// <summary>보유 개수에 따른 발동 확률.</summary>
+    public float ChanceFor(int count) => Mathf.Clamp01(chancePerCopy ? chance * Mathf.Max(0, count) : chance);
+    public bool UsesStreak => streakCount > 1;
+    /// <summary>행동 수치에 쓸 개수. '확률 개수 합산'을 켜거나 '1개당 N 감소'가 있으면 개수는 확률·N에만 쓰고 행동 수치는 1개분이다
+    /// (헤르메스의 도움: 5개 = 확률 20%, 충전 1칸 / 5번째 조각: 5개 = 6번째마다, 칼날 피해 1개분). 26/12/09</summary>
+    public int ActionCount(int count) => (chancePerCopy || nthPerCopy > 0) && count > 0 ? 1 : count;
+
+    /// <summary>자동 문구 끝 괄호에 붙는 재사용 대기·발동 조건 안내. 하나의 괄호로 묶는다.</summary>
+    public string GateNote
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (trigger != ItemBuffTrigger.Periodic && cooldown > 0f) parts.Add($"재사용 대기 {Num(cooldown)}초");
+            if (UsesStreak) parts.Add($"{Num(streakWindow)}초 안에 {streakCount}번");
+            if (everyNth > 1) parts.Add(nthPerCopy > 0 ? $"{everyNth}번째마다, 1개당 {nthPerCopy}씩 줄어 최소 {Mathf.Max(1, nthMin)}" : $"{everyNth}번째마다");
+            if (chance < 1f) parts.Add((chancePerCopy ? "1개당 " : "") + $"{Num(chance * 100f)}% 확률");
+            if (choiceGroup > 0) parts.Add($"택일 {choiceGroup}");
+            return parts.Count == 0 ? "" : " (" + string.Join(", ", parts) + ")";
+        }
+    }
+
     /// <summary>문장 앞머리. 'N초마다'는 간격을 넣어 "45초마다".</summary>
     public string WhenText => trigger == ItemBuffTrigger.Periodic ? $"{Num(cooldown)}초마다" : When(trigger);
     /// <summary>자동 문구 끝에 붙는 재사용 대기 안내('N초마다'는 간격이라 붙이지 않는다).</summary>
-    protected string CooldownNote => trigger != ItemBuffTrigger.Periodic && cooldown > 0f ? $" (재사용 대기 {Num(cooldown)}초)" : "";
+    protected string CooldownNote => GateNote;
 
     /// <summary>계기가 일어났을 때 ItemPouch 가 부른다. count = 이 아이템 보유 개수.</summary>
     public abstract void Execute(in ItemProcContext context, int count);
@@ -410,6 +654,7 @@ public abstract class ItemProcEffect : ItemEffect
         ItemBuffTrigger.BasicAttackHit => "기본 공격이 적중할 때", ItemBuffTrigger.Kill => "적을 처치할 때",
         ItemBuffTrigger.Swap => "교대할 때", ItemBuffTrigger.Crit => "치명타가 날 때", ItemBuffTrigger.RoomEnter => "방에 들어갈 때",
         ItemBuffTrigger.Periodic => "일정 시간마다", ItemBuffTrigger.RoomClear => "방을 클리어할 때",
+        ItemBuffTrigger.SwapStrikeKill => "교대 일격으로 적을 처치할 때",
         _ => t.ToString()
     };
 
@@ -472,6 +717,8 @@ public class ItemProjectileEffect : ItemProcEffect
     [Min(0.1f)] public float range = 7f;
     [Tooltip("켜면 길 위의 적을 한 번씩 모두 맞히고, 끄면 첫 적에서 사라진다.")]
     public bool pierce = true;
+    [Tooltip("켜면 아이템 능력치 '바람 칼날 피해'·'바람 칼날 사거리'를 받는다(26/12/09). 바람 칼날 가족 아이템의 투사체에 켠다.")]
+    public bool windBlade = false;
     [Tooltip("날아가는 그림. 오른쪽을 향한 그림을 넣으면 날아가는 방향으로 돌아간다. 비우면 임시 그림.")]
     public Sprite sprite;
 
@@ -481,7 +728,9 @@ public class ItemProjectileEffect : ItemProcEffect
     public override void Execute(in ItemProcContext context, int count)
     {
         if (context.player == null) return;
-        ItemProjectile.Launch(context.player.gameObject, context.origin, context.direction, Damage(context.player.ATK, count), speed, range, pierce, sprite);
+        float damage = Damage(context.player.ATK, count), reach = range;
+        if (windBlade) { damage *= context.player.BLADE_DAMAGE_MULT; reach *= context.player.BLADE_RANGE_MULT; }
+        ItemProjectile.Launch(context.player.gameObject, context.origin, context.direction, damage, speed, Mathf.Max(0.1f, reach), pierce, sprite, windBlade);
     }
 
     private string Way => trigger == ItemBuffTrigger.Dash ? "진행 방향" : "바라보는 방향";
@@ -569,4 +818,285 @@ public class ItemHealProcEffect : ItemProcEffect
         tokens["1개값"] = Num(DisplayAmount(1));
     }
     public override string TokenHelp => "{값} 개수 반영 회복량 · {1개값} 1개당 회복량 · " + base.TokenHelp;
+}
+
+// ── 계기 효과: 새 행동(26/12/09 묶음 3) ──────────────────────────────────────────────────
+/// <summary>교대 대기 줄이기 방식.</summary>
+public enum ItemSwapCutMode
+{
+    [InspectorName("남은 대기 %")] RemainingPercent = 0,
+    [InspectorName("초")] Seconds = 1,
+    [InspectorName("초기화")] Reset = 2,
+}
+
+/// <summary>계기: 교대 대기 줄이기. 남은 교대 재사용 대기를 % 또는 초만큼 줄이거나 바로 끝낸다. 수치는 보유 개수만큼 합산.</summary>
+[ItemEffectInfo("계기: 교대 대기 줄이기", "계기가 일어나면 남은 교대 재사용 대기를 줄인다. 남은 대기의 %, 초, 또는 초기화. 수치는 보유 개수만큼 합산된다.")]
+[System.Serializable]
+public class ItemSwapCooldownCutEffect : ItemProcEffect
+{
+    public ItemSwapCutMode mode = ItemSwapCutMode.RemainingPercent;
+    [Tooltip("1개당 줄이는 양. 남은 대기 %면 0.05 = 5%, 초면 초. 초기화면 쓰지 않는다.")]
+    [Min(0f)] public float amount = 0.05f;
+
+    public ItemSwapCooldownCutEffect() { trigger = ItemBuffTrigger.SwapStrikeKill; }
+
+    public float Amount(int count) => Mathf.Max(0f, amount) * Mathf.Max(0, count);
+    public override void Execute(in ItemProcContext context, int count)
+    {
+        var pc = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        var skill = pc != null ? pc.GetComponentInChildren<PlayerSkillController>() : null;
+        if (skill != null) skill.CutSwapCooldown(mode, Amount(count));
+    }
+    private string What(int count) => mode switch
+    {
+        ItemSwapCutMode.Seconds => $"교대 대기 {Num(Amount(count))}초 감소",
+        ItemSwapCutMode.Reset => "교대 대기 초기화",
+        _ => $"남은 교대 대기 {Num(Amount(count) * 100f)}% 감소",
+    };
+    protected override string AutoText(int count) => $"{WhenText} {What(count)}{CooldownNote}";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        base.FillTokens(count, tokens);
+        tokens["값"] = Num(mode == ItemSwapCutMode.RemainingPercent ? Amount(count) * 100f : Amount(count));
+        tokens["1개값"] = Num(mode == ItemSwapCutMode.RemainingPercent ? amount * 100f : amount);
+    }
+    public override string TokenHelp => "{값} 개수 반영 양 · {1개값} 1개당 양 · " + base.TokenHelp;
+}
+
+/// <summary>계기: 대시 충전. 다음 대시 충전 게이지를 채운다(0.1 = 10%). 넘치면 다음 칸으로 넘어간다. 보유 개수만큼 합산.</summary>
+[ItemEffectInfo("계기: 대시 충전", "계기가 일어나면 대시 충전 게이지를 채운다(10% = 충전 시간의 10%). 넘친 만큼은 다음 충전으로 넘어간다. 보유 개수만큼 합산된다.")]
+[System.Serializable]
+public class ItemDashGaugeEffect : ItemProcEffect
+{
+    [Tooltip("1개당 채우는 비율. 0.1 = 충전 시간의 10%.")]
+    [Min(0f)] public float amount = 0.1f;
+
+    public ItemDashGaugeEffect() { trigger = ItemBuffTrigger.BasicAttackHit; }
+
+    public float Amount(int count) => Mathf.Max(0f, amount) * Mathf.Max(0, count);
+    public override void Execute(in ItemProcContext context, int count)
+    {
+        var pc = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        var dodge = pc != null ? pc.GetComponentInChildren<MeleeDodgeController>() : null;
+        if (dodge != null) dodge.AddRechargeProgress(Amount(count));
+    }
+    protected override string AutoText(int count) => $"{WhenText} 대시 충전 게이지 {Num(Amount(count) * 100f)}%{CooldownNote}";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        base.FillTokens(count, tokens);
+        tokens["값"] = Num(Amount(count) * 100f);
+        tokens["1개값"] = Num(amount * 100f);
+    }
+    public override string TokenHelp => "{값} 개수 반영 비율(%) · {1개값} 1개당 비율(%) · " + base.TokenHelp;
+}
+
+/// <summary>계기: 소환수 함께 대시. 플레이어가 대시하면 대시 공격을 내지 않은 다른 소환수도 같은 길로 대시 공격을 한다. 계기는 '대시'에 쓴다.</summary>
+[ItemEffectInfo("계기: 소환수 함께 대시", "대시할 때 대시 공격을 내지 않은 다른 소환수도 같은 길로 대시 공격을 한다. 계기는 '대시'에만 쓴다. 소환수가 둘일 때만 동작한다.")]
+[System.Serializable]
+public class ItemCompanionDashEffect : ItemProcEffect
+{
+    public ItemCompanionDashEffect() { trigger = ItemBuffTrigger.Dash; }
+    public override void Execute(in ItemProcContext context, int count)
+    {
+        if (trigger != ItemBuffTrigger.Dash) return;
+        var pc = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
+        var dodge = pc != null ? pc.GetComponentInChildren<MeleeDodgeController>() : null;
+        if (dodge != null) dodge.CastCompanionDash();
+    }
+    protected override string AutoText(int count) => $"{WhenText} 다른 소환수도 함께 대시 공격{CooldownNote}";
+}
+
+/// <summary>다음 공격 강화의 대상.</summary>
+public enum ItemEmpowerTarget
+{
+    [InspectorName("평타")] PlayerBasic = 0,
+    [InspectorName("교대 일격")] SwapStrike = 1,
+    [InspectorName("바람 칼날")] WindBlade = 2,
+    [InspectorName("소환수 평타")] MinionBasic = 3,
+}
+
+/// <summary>
+/// 계기: 다음 공격 강화(26/12/09). 계기가 일어나면 정한 공격의 다음 n회 피해를 올린다(ItemCombatStats.Empower).
+///   · 한 번의 공격이 여러 적을 맞히면 그 공격 전체가 강화된다(1회로 센다).
+///   · 장전 중 다시 일어나면 횟수를 최대 횟수까지만 채운다(더 쌓지 않는다). 피해 %는 보유 개수만큼 합산.
+///   · 유지 시간이 지나면 남은 횟수가 사라진다. 0초 = 쓸 때까지.
+/// </summary>
+[ItemEffectInfo("계기: 다음 공격 강화", "계기가 일어나면 정한 공격(평타·교대 일격·바람 칼날·소환수 평타)의 다음 n회 피해를 올린다. 한 번의 공격이 여러 적을 맞히면 전체가 강화된다. 다시 일어나면 최대 횟수까지만 채운다.")]
+[System.Serializable]
+public class ItemEmpowerEffect : ItemProcEffect
+{
+    public ItemEmpowerTarget target = ItemEmpowerTarget.PlayerBasic;
+    [Tooltip("1개당 피해 증가. 0.4 = +40%. 보유 개수만큼 합산.")]
+    public float damage = 0.4f;
+    [Tooltip("강화되는 공격 횟수. 다시 일어나면 이 횟수까지 채운다.")]
+    [Min(1)] public int charges = 1;
+    [Tooltip("강화가 남아 있는 시간(초). 0 = 쓸 때까지.")]
+    [Min(0f)] public float duration = 0f;
+
+    public float Bonus(int count) => damage * Mathf.Max(0, count);
+    public static string TargetText(ItemEmpowerTarget t) => t switch
+    {
+        ItemEmpowerTarget.SwapStrike => "교대 일격", ItemEmpowerTarget.WindBlade => "바람 칼날", ItemEmpowerTarget.MinionBasic => "소환수 평타", _ => "평타",
+    };
+    public override void Execute(in ItemProcContext context, int count)
+        => ItemCombatStats.Arm(context.SourceFor(this), target, Bonus(count), charges, duration);
+    protected override string AutoText(int count)
+        => $"{WhenText} 다음 {TargetText(target)}{(charges > 1 ? " " + charges + "회" : "")} 피해 {Bonus(count) * 100f:+0.##;-0.##;0}%" +
+           (duration > 0f ? $" ({Num(duration)}초 안)" : "") + CooldownNote;
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        base.FillTokens(count, tokens);
+        tokens["값"] = Num(Bonus(count) * 100f);
+        tokens["1개값"] = Num(damage * 100f);
+        tokens["횟수"] = charges.ToString();
+    }
+    public override string TokenHelp => "{값} 개수 반영 피해(%) · {1개값} 1개당 피해(%) · {횟수} 강화 횟수 · " + base.TokenHelp;
+}
+
+// ── 성장 목표(26/12/09 묶음 4) ──────────────────────────────────────────────────
+/// <summary>성장 목표의 종류. 저장값을 지키려고 새 종류는 뒤에 추가한다.</summary>
+public enum ItemGoalKind
+{
+    [InspectorName("받은 피해")] DamageTaken = 0,          // 플레이어 체력이 실제로 깎인 양(보호막이 막은 양 제외, 상태이상 틱 포함)
+    [InspectorName("보호막으로 막은 피해")] ShieldAbsorbed = 1,
+    [InspectorName("전투 중 이동 칸")] CombatTiles = 2,      // 적이 남아 있는 동안 움직인 거리(1칸 = 0.5유닛, 대시 포함)
+    [InspectorName("전투 중 대시 횟수")] CombatDashes = 3,
+}
+
+/// <summary>
+/// 성장 목표. 아이템을 얻은 뒤부터 목표를 세고, 채우면 같은 아이템에서 켜지는 때가 '성장 목표 달성 후'인 효과가 켜진다.
+/// 진행도는 주머니(ItemPouch)가 아이템마다 하나 세고 저장한다. 판이 끝나면(새 판) 처음부터. 아이템을 모두 잃으면 진행도도 사라진다.
+/// 같은 아이템을 여러 개 가져도 진행도와 목표는 하나다.
+/// </summary>
+[ItemEffectInfo("성장 목표", "아이템을 얻은 뒤 목표(받은 피해·보호막으로 막은 피해·전투 중 이동 칸·전투 중 대시 횟수)를 채우면, 같은 아이템에서 켜지는 때가 '성장 목표 달성 후'인 효과가 켜진다. 진행도는 주머니에 보이고 저장되며, 새 판에서는 처음부터 센다.", Group = ItemEffectInfoAttribute.GroupAlways)]
+[System.Serializable]
+public class ItemGrowthGoalEffect : ItemEffect
+{
+    public ItemGoalKind goal = ItemGoalKind.DamageTaken;
+    [Tooltip("채워야 하는 양(피해·칸·횟수).")]
+    [Min(1f)] public float target = 600f;
+
+    /// <summary>주머니가 채운다: 이 효과를 가진 아이템의 진행도. 가지고 있지 않으면 null.</summary>
+    public static System.Func<ItemGrowthGoalEffect, float?> ProgressOf;
+
+    public string GoalText => goal switch
+    {
+        ItemGoalKind.ShieldAbsorbed => $"보호막으로 피해를 {Num(target)} 막으면",
+        ItemGoalKind.CombatTiles => $"전투 중 {Num(target)}칸을 이동하면",
+        ItemGoalKind.CombatDashes => $"전투 중 {Num(target)}번 대시하면",
+        _ => $"피해를 {Num(target)} 받으면",
+    };
+
+    protected override string AutoText(int count)
+    {
+        float? progress = ProgressOf?.Invoke(this);
+        string state = progress == null ? "" : progress.Value >= target ? " (달성)" : $" ({Mathf.FloorToInt(progress.Value)}/{Num(target)})";
+        return $"{GoalText} 효과가 켜짐{state}";
+    }
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        float? progress = ProgressOf?.Invoke(this);
+        tokens["목표"] = Num(target);
+        tokens["진행"] = progress == null ? "0" : Mathf.FloorToInt(Mathf.Min(progress.Value, target)).ToString();
+    }
+    public override string TokenHelp => "{목표} 목표량 · {진행} 지금까지 채운 양 · " + base.TokenHelp;
+}
+
+// ── 특수 효과(26/12/09 묶음 5). 실행은 ItemPouch(목숨·죽음 유예·교대 충전 측정)와 MeleeDodgeController(대시 간격)가 한다. ──
+/// <summary>
+/// 목숨(고양이 목숨, 12/09 수정). 얻는 순간부터 체력 대신 목숨으로 산다: 맞는 피해 1번 = 목숨 1개(피해·경직·넉백·상태이상 모두 막는다), 다 잃으면 죽는다.
+/// 체력으로 돌아가지 않고, 보호막은 생기지도 막지도 않는다(CharacterStatus.ShieldsBlocked). 피격 무효는 1회까지만 남는다(CharacterHealth.HitBlockCap). 체력 바는 목숨 수만큼 칸으로 나뉘어 1칸씩 닳는다(PlayerStateUI).
+/// 상태이상 틱(출혈·중독 등)은 한 번에 기준(15) 이상일 때만 목숨을 쓰고, 그보다 작으면 피해 없이 넘어간다(울타리 — 3중첩 이상의 상태이상).
+/// 목숨을 잃은 뒤 잠깐(보호 시간)은 맞는 피해를 목숨 없이 막는다(여러 적에게 한꺼번에 맞아 목숨이 다 나가지 않게). 목숨 수 = 1개당 x 보유 개수, 잃은 목숨은 판 내내 남는다.
+/// </summary>
+[ItemEffectInfo("목숨", "얻는 순간부터 체력 대신 목숨으로 산다. 맞는 피해 1번마다 목숨 1개를 잃고 다 잃으면 죽는다. 보호막은 쓸 수 없고, 상태이상 틱은 한 번에 기준 이상일 때만 목숨을 잃는다. 체력 바가 목숨 수만큼 칸으로 나뉜다.", Group = ItemEffectInfoAttribute.GroupUnique)]
+[System.Serializable]
+public class ItemLivesEffect : ItemEffect
+{
+    [Tooltip("1개당 목숨 수.")]
+    [Min(1)] public int lives = 9;
+    [Tooltip("상태이상 틱 한 번의 피해가 이 값 이상이면 목숨을 잃는다. 작으면 피해 없이 넘어간다.")]
+    [Min(0f)] public float tickThreshold = 15f;
+    [Tooltip("목숨을 잃은 뒤 이 시간(초) 동안은 맞는 피해를 목숨 없이 막는다.")]
+    [Min(0f)] public float grace = 0.5f;
+
+    /// <summary>주머니가 채운다: 남은 목숨(가지고 있지 않으면 null).</summary>
+    public static System.Func<int?> RemainingLives;
+    public int Total(int count) => Mathf.Max(0, lives) * Mathf.Max(0, count);
+    protected override string AutoText(int count)
+    {
+        int? left = RemainingLives?.Invoke();
+        return $"체력 대신 목숨 {Total(count)}개로 산다: 피격 1번마다 목숨 1개, 다 잃으면 죽음 (보호막 없음, 피격 무효는 1회까지, 상태이상 틱은 {Num(tickThreshold)} 이상만)" + (left == null ? "" : $" · 남은 목숨 {left}");
+    }
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        tokens["값"] = Total(count).ToString();
+        tokens["남은"] = (RemainingLives?.Invoke() ?? Total(count)).ToString();
+        tokens["기준"] = Num(tickThreshold);
+    }
+    public override string TokenHelp => "{값} 목숨 수 · {남은} 남은 목숨 · {기준} 틱 기준 피해 · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 죽음 유예(인과의 끝, 26/12/09 — 롤 레나타 W 참고). 치명상을 입으면 죽지 않고 정한 시간 동안 유예 상태가 된다:
+/// 체력 1, 유예 체력(보호막으로 보인다)이 서서히 닳고 피해도 먼저 받는다. 유예 중 방을 클리어하면(살아 있는 적이 없으면) 최대 체력의 일정 비율로 살아난다.
+/// 시간이 다 되거나 유예 체력보다 큰 피해를 받으면 죽는다. 방마다 1번.
+/// </summary>
+[ItemEffectInfo("죽음 유예", "치명상을 입으면 정한 시간 동안 죽음을 유예하고 서서히 닳는 유예 체력을 받는다. 그동안 방을 클리어하면 최대 체력의 일정 비율로 살아나고, 못 하면 죽는다. 방마다 1번.", Group = ItemEffectInfoAttribute.GroupUnique)]
+[System.Serializable]
+public class ItemReprieveEffect : ItemEffect
+{
+    [Tooltip("유예 시간(초).")]
+    [Min(0.1f)] public float duration = 4f;
+    [Tooltip("유예 체력. 시간 동안 고르게 닳아 0이 된다.")]
+    [Min(1f)] public float tempHealth = 100f;
+    [Tooltip("살아날 때 체력(최대 체력 비율). 0.04 = 4%.")]
+    [Range(0f, 1f)] public float reviveRatio = 0.04f;
+    protected override string AutoText(int count)
+        => $"치명상을 입으면 {Num(duration)}초 동안 죽음 유예(유예 체력 {Num(tempHealth)}, 서서히 닳음). 그동안 방을 클리어하면 최대 체력 {Num(reviveRatio * 100f)}%로 살아남 (방마다 1번)";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens)
+    {
+        tokens["시간"] = Num(duration); tokens["유예"] = Num(tempHealth); tokens["부활"] = Num(reviveRatio * 100f);
+    }
+    public override string TokenHelp => "{시간} 유예 시간(초) · {유예} 유예 체력 · {부활} 살아날 때 체력(%) · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 대시 규칙 바꾸기(헤르메스의 전령, 26/12/09). 가지고 있는 동안 대시 충전 횟수를 쓰지 않고, 마지막 대시에서 정한 간격이 지나면 언제든 대시한다.
+/// 간격 = 기본 간격 - 1개당 감소 x (개수 - 1), 최소 간격(0.1초) 밑으로는 내려가지 않는다. 여러 아이템에 있으면 가장 짧은 간격.
+/// </summary>
+[ItemEffectInfo("대시 규칙 바꾸기", "가지고 있는 동안 대시 충전 횟수 대신 간격으로 대시한다(최소 0.1초). 대시 무적을 끌 수 있다.", Group = ItemEffectInfoAttribute.GroupUnique)]
+[System.Serializable]
+public class ItemDashRuleEffect : ItemEffect
+{
+    [Tooltip("대시 사이 간격(초).")]
+    [Min(0.1f)] public float interval = 0.6f;
+    [Tooltip("보유 개수가 1개 늘 때마다 간격을 이만큼 줄인다.")]
+    [Min(0f)] public float intervalPerCopy = 0f;
+    [Tooltip("간격의 최소값(초). 0.1보다 짧아지지 않는다.")]
+    [Min(0.1f)] public float minInterval = 0.1f;
+    [Tooltip("켜면 대시 무적이 걸리지 않는다(헤르메스의 전령: 횟수 제한이 없는 대신 무적이 없다).")]
+    public bool noInvulnerability = true;
+    public float IntervalFor(int count) => Mathf.Max(Mathf.Max(0.1f, minInterval), interval - intervalPerCopy * Mathf.Max(0, count - 1));
+    protected override string AutoText(int count) => $"대시 충전 대신 {Num(IntervalFor(count))}초마다 대시 가능" + (noInvulnerability ? ", 대시 무적 없음" : "");
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) { tokens["값"] = Num(IntervalFor(count)); }
+    public override string TokenHelp => "{값} 개수 반영 간격(초) · " + base.TokenHelp;
+}
+
+/// <summary>
+/// 교대 충전(26/12/09). 교대가 준비된 뒤 교대하지 않고 기다린 시간만큼 다음 교대 진입 일격의 피해가 오른다(1초마다 %, 상한). 교대하면 다시 0부터.
+/// </summary>
+[ItemEffectInfo("교대 충전", "교대가 준비된 뒤 기다린 시간만큼 다음 교대 진입 일격의 피해가 오른다(1초마다, 상한 있음). 1초당 피해는 보유 개수만큼 합산된다.", Group = ItemEffectInfoAttribute.GroupUnique)]
+[System.Serializable]
+public class ItemSwapChargeEffect : ItemEffect
+{
+    [Tooltip("기다린 1초마다 진입 일격 피해 증가(1개당). 0.05 = +5%.")]
+    [Min(0f)] public float perSecond = 0.05f;
+    [Tooltip("피해 증가의 상한. 1 = +100%.")]
+    [Min(0f)] public float max = 1f;
+    public float Bonus(float waited, int count) => Mathf.Min(Mathf.Max(0f, max), Mathf.Max(0f, perSecond) * Mathf.Max(0, count) * Mathf.Max(0f, waited));
+    protected override string AutoText(int count)
+        => $"교대가 준비된 뒤 기다린 1초마다 다음 진입 일격 피해 +{Num(perSecond * count * 100f)}% (최대 +{Num(max * 100f)}%)";
+    protected override void FillTokens(int count, Dictionary<string, string> tokens) { tokens["값"] = Num(perSecond * count * 100f); tokens["최대"] = Num(max * 100f); }
+    public override string TokenHelp => "{값} 1초당 피해(%) · {최대} 상한(%) · " + base.TokenHelp;
 }

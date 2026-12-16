@@ -240,6 +240,7 @@ public static class EliteTelegraphCleanupCheck
                 "a ranged enemy that just fired retreats instead of finishing its chase path (destination " + archerAgent.destination + ")");
 
             VerifyAttackSound(origin + Vector3.down * 2f, spawned);
+            VerifyRangedLane(origin + new Vector3(-4.5f, -4.5f, 0f)); // 합성 NavMesh(±5) 구석: 레인(→ +2)에 다른 검사 물체가 없다
             VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
             VerifyEliteChaseThrottle(origin, spawned);
             VerifyChargeEnds(origin);
@@ -588,6 +589,55 @@ public static class EliteTelegraphCleanupCheck
             SoundClipGroup.Played -= played;
             PolishFeedback.SoundPlayed -= cue;
             if (manager != null) manager.globalSfxVolume = volume;
+        }
+    }
+
+    /// <summary>
+    /// X27A-4: 원거리 적의 발사 예고 레인. 윈드업 동안 매 프레임 쏘는 레이가 결과 배열을 새로 받지 않고(호출당 GC 할당 0),
+    /// 가장 가까운 벽에서 끊긴다. 다시 쓰는 List 결과는 거리순을 약속하지 않으므로 벽 두 개로 최소 거리를 확인한다.
+    /// </summary>
+    private static void VerifyRangedLane(Vector3 origin)
+    {
+        // 벽이 뒤 검사(도약·돌진)의 캐스트에 끼지 않도록 이 검사의 물체는 여기서 바로 지운다.
+        var spawned = new List<Object>();
+        try
+        {
+            var brain = ScriptableObject.CreateInstance<RangedAIPatternSO>();
+            spawned.Add(brain);
+            SetField(brain, "launchOffset", 0f); // 발사점 = 몸 위치라 레인 길이를 벽까지의 거리로 바로 읽는다
+            var archer = SpawnEnemy("Ranged lane test", origin, brain, spawned);
+            var target = new GameObject("Ranged lane target");
+            spawned.Add(target);
+            target.transform.position = origin + Vector3.right * 6f;
+            archer.Target = target.transform;
+            foreach (float x in new[] { 4f, 2f }) // 먼 벽을 먼저 만든다: 결과 순서가 생성 순서를 따라도 첫 결과가 가장 가깝지 않다
+            {
+                var wall = new GameObject("Ranged lane wall " + x) { layer = Layers.Wall };
+                spawned.Add(wall);
+                wall.transform.position = origin + Vector3.right * x;
+                wall.AddComponent<BoxCollider2D>().size = new Vector2(.5f, 4f);
+            }
+            Physics2D.SyncTransforms();
+            var update = (Action<BaseEntity>)Delegate.CreateDelegate(typeof(Action<BaseEntity>), brain,
+                typeof(RangedAIPatternSO).GetMethod("OnWindupUpdate", Private));
+            Action windup = () => update(archer);
+            windup(); // 첫 호출이 레인 그림을 만들고 결과 목록 용량을 잡는다
+            var lane = (GameObject)typeof(RangedAIPatternSO).GetField("_shotTelegraph", Private).GetValue(brain);
+            if (lane != null) spawned.Add(lane);
+            // 소환 뒤 에이전트가 NavMesh 위로 몸을 옮길 수 있어 기대 길이는 실제 발사점에서 가까운 벽 앞면(origin.x + 1.75)까지 잰다.
+            Vector2 from = archer.transform.position, aim = ((Vector2)target.transform.position - from).normalized;
+            float expected = (origin.x + 1.75f - from.x) / aim.x;
+            Check(lane != null && Mathf.Abs(lane.transform.localScale.x - expected) < .02f,
+                "the ranged shot lane stops at the nearest wall (length " + (lane != null ? lane.transform.localScale.x : -1f) + ", expected " + expected + ")");
+            if (!PlaytestRegressionCheck.GcAllocsAvailable("RangedOnWindupUpdate")) return;
+            int allocs = PlaytestRegressionCheck.GcAllocs(windup);
+            Debug.Log($"[Performance] gc-alloc RangedOnWindupUpdate={allocs}");
+            Check(allocs == 0, $"a ranged windup frame allocates no GC memory ({allocs})");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
         }
     }
 

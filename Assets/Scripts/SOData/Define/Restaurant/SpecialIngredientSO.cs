@@ -7,6 +7,14 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "NewIngredient", menuName = "Necromancer/식당/특산 재료")]
 public sealed class SpecialIngredientSO : ScriptableObject
 {
+    [Header("세이브 호환")]
+    [Tooltip("세이브·식당 메타 저장은 에셋 이름으로 찾는다. 이름을 바꾸면 옛 이름이 여기 남는다(SaveKeyRenameRecorder, DATA 굽기의 content_<id>).")]
+    [WorkshopReadOnly] public string[] formerAssetNames = new string[0];
+
+    /// <summary>현재 에셋 이름이거나 예전 에셋 이름 중 하나인가.</summary>
+    public bool MatchesSaveKey(string key)
+        => !string.IsNullOrEmpty(key) && (name == key || (formerAssetNames != null && System.Array.IndexOf(formerAssetNames, key) >= 0));
+
     [Header("기본")]
     public string ingredientName;
     [TextArea(1, 3)] public string description;

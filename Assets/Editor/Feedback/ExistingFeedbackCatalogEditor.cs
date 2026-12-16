@@ -137,8 +137,7 @@ public sealed class ExistingFeedbackCatalogEditor
             case ExistingFeedbackCue.CameraShake: return obj is SkillSO;
             case ExistingFeedbackCue.HitStop: return obj is HitStopManager || obj is SkillSO;
             case ExistingFeedbackCue.DoorOutline:
-            case ExistingFeedbackCue.FloorPortal:
-            case ExistingFeedbackCue.ExecutionLane: return obj is AmbientOutlinePulse pulse && pulse.CatalogCue == cue;
+            case ExistingFeedbackCue.FloorPortal: return obj is AmbientOutlinePulse pulse && pulse.CatalogCue == cue;
             case ExistingFeedbackCue.TreeMotion: return obj is TreeCanopyWind;
             default: return false;
         }

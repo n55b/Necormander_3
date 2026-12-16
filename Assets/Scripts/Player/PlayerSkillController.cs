@@ -17,6 +17,17 @@ public class PlayerSkillController : MonoBehaviour
     public float SwapAttackRange => swapAttackRange;
     [SerializeField, Min(0f), Tooltip("스왑 재사용 대기의 하한(초). 어떤 효과로도 이보다 짧아지지 않는다(26/12/04 회의: 5초).")]
     private float swapCooldownMin = 5f;
+    [SerializeField, Tooltip("아이템 능력치 '교대 가속'을 교대 대기에 적용하는 방식(26/12/09 임시 공식, 제작실 > 플레이어 > 소환수 규칙).\n" +
+             "감쇠: 대기 x (1 + 늘리는 합) / (1 + 줄이는 합). 단순 합: 대기 x (1 - 합). 끄기: 교대 가속을 무시한다. 셋 다 하한을 지킨다.")]
+    private SwapHasteMode swapHasteMode = SwapHasteMode.Diminishing;
+
+    /// <summary>교대 가속 적용 방식(26/12/09 임시). 다른 팀원이 검증하기 전의 공식이라 바꾸거나 뺄 수 있게 한 곳(SwapCooldownWith)에만 둔다.</summary>
+    public enum SwapHasteMode
+    {
+        [InspectorName("감쇠")] Diminishing = 0,
+        [InspectorName("단순 합")] Linear = 1,
+        [InspectorName("끄기")] Off = 2,
+    }
     [SerializeField, Min(0f), Tooltip("스왑 때 들어오는 소환수의 진입 일격이 나가기까지의 지연(초). 나가는 소환수의 대쉬 공격(마지막 장전)이 먼저 맞도록 둔다.\n" +
              "실제 지연은 이 값과 (연계 이동 시간 + 0.05초) 중 큰 쪽이다: 들어오는 소환수가 자리에 도착하기 전에는 치지 않는다.")]
     private float entryStrikeDelay = 0.25f;
@@ -126,8 +137,44 @@ public class PlayerSkillController : MonoBehaviour
         }
     }
 
-    /// <summary>실제 스왑 재사용 대기 = 기본값(swapCooldown, 쿨 감소 효과가 생기면 여기서 줄인다)을 하한(swapCooldownMin)으로 막은 값.</summary>
-    public float SwapCooldownDuration => Mathf.Max(swapCooldownMin, swapCooldown);
+    /// <summary>실제 스왑 재사용 대기 = 기본값(swapCooldown)에 아이템 '교대 가속'을 방식(swapHasteMode)대로 먹이고 하한(swapCooldownMin)으로 막은 값.
+    /// 교대할 때 한 번 읽어 다음 교대 시각을 정한다(대기 중에 교대 가속이 바뀌어도 이번 대기는 그대로다).</summary>
+    public float SwapCooldownDuration
+    {
+        get
+        {
+            var stat = Player != null ? Player.Stat : null;
+            return SwapCooldownWith(swapCooldown, swapCooldownMin, swapHasteMode, stat != null ? stat.SWAP_HASTE_UP : 0f, stat != null ? stat.SWAP_HASTE_DOWN : 0f);
+        }
+    }
+    public SwapHasteMode HasteMode => swapHasteMode;
+
+    /// <summary>아이템 '계기: 교대 대기 줄이기'(26/12/09). 남은 대기를 % 또는 초만큼 줄이거나 바로 끝낸다. 대기가 없으면 아무 일도 없다.</summary>
+    public void CutSwapCooldown(ItemSwapCutMode mode, float amount)
+    {
+        float remaining = SwapCooldownRemaining;
+        if (remaining <= 0f) return;
+        float left = mode switch
+        {
+            ItemSwapCutMode.Seconds => remaining - Mathf.Max(0f, amount),
+            ItemSwapCutMode.Reset => 0f,
+            _ => remaining * (1f - Mathf.Clamp01(amount)),
+        };
+        _swapReadyTime = Time.time + Mathf.Max(0f, left);
+    }
+
+    /// <summary>교대 가속 공식(26/12/09 임시). up = 줄이는 쪽 합(+0.5 = 50%), down = 늘리는 쪽 합의 크기. 결과는 하한 floor 밑으로 내려가지 않는다.</summary>
+    public static float SwapCooldownWith(float baseCooldown, float floor, SwapHasteMode mode, float up, float down)
+    {
+        up = Mathf.Max(0f, up); down = Mathf.Max(0f, down);
+        float value = mode switch
+        {
+            SwapHasteMode.Linear => baseCooldown * (1f - (up - down)),
+            SwapHasteMode.Off => baseCooldown,
+            _ => baseCooldown * (1f + down) / (1f + up),
+        };
+        return Mathf.Max(floor, value);
+    }
     public float SwapCooldownFloor => swapCooldownMin;
     public float SwapCooldownRemaining => Mathf.Max(0f, _swapReadyTime - Time.time);
     public SummonFieldAgent GetFieldAgent(int slot) => IsValidSlot(slot) ? _fieldAgents[slot] : null;

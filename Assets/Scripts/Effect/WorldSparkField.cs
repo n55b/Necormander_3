@@ -49,6 +49,8 @@ public sealed class WorldSparkField : MonoBehaviour
     private uint sequence;
     private float ambientAt;
     private uint ambientSeed = 907u;
+    private UnityEngine.SceneManagement.Scene ambientScene;
+    private bool ambientOutdoor;
     private static int AirShape(Kind kind) => kind switch
     {
         Kind.Pollen => 1, Kind.Leaf => 2, Kind.Dust => 3, Kind.Ember => 4, _ => 0
@@ -270,7 +272,10 @@ public sealed class WorldSparkField : MonoBehaviour
             var floor = WorldAtmosphere.Current?.Floor;
             if (floor != null && floor.IsOpen(point))
             {
-                bool outdoor = camera.gameObject.scene.name == "VillageScene";
+                // scene.name은 호출마다 문자열을 할당하므로 카메라의 씬이 바뀔 때만 읽는다.
+                var scene = camera.gameObject.scene;
+                if (scene != ambientScene) { ambientScene = scene; ambientOutdoor = scene.name == "VillageScene"; }
+                bool outdoor = ambientOutdoor;
                 Kind kind = outdoor ? ((ambientSeed & 3) == 0 ? Kind.Leaf : Kind.Pollen) : Kind.Dust;
                 float wind = Mathf.Sin(Time.time * .48f + point.y * .28f);
                 var heading = outdoor ? new Vector2(.85f + wind * .28f, kind == Kind.Leaf ? -.45f : .55f) : new Vector2(1f, .12f * wind);

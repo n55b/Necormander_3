@@ -42,17 +42,19 @@ public static class RestaurantData
         if (rules == null || rules.ingredients == null) yield break;
         foreach (var i in rules.ingredients) if (i != null) yield return i;
     }
-    /// <summary>세이브·메타 저장의 키(에셋 이름)로 요리를 찾는다. 없으면 null(지운 요리는 조용히 건너뛴다).</summary>
+    /// <summary>세이브·메타 저장의 키(에셋 이름, 다음은 formerAssetNames)로 요리를 찾는다. 없으면 null.</summary>
     public static FoodSO FindFood(string key)
     {
         if (string.IsNullOrEmpty(key)) return null;
         foreach (var f in Foods()) if (f.name == key) return f;
+        foreach (var f in Foods()) if (f.MatchesSaveKey(key)) return f;   // 이름을 바꾼 요리의 옛 키
         return null;
     }
     public static SpecialIngredientSO FindIngredient(string key)
     {
         if (string.IsNullOrEmpty(key)) return null;
         foreach (var i in Ingredients()) if (i.name == key) return i;
+        foreach (var i in Ingredients()) if (i.MatchesSaveKey(key)) return i;
         return null;
     }
     /// <summary>층 번호의 스테이지(1부터). 3층 = 1스테이지.</summary>

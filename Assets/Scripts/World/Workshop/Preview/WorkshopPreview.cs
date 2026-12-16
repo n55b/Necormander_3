@@ -16,6 +16,9 @@ internal sealed partial class WorkshopPreview : System.IDisposable
     private readonly Transform art;
     private readonly Dictionary<string,Transform> pieces = new();
     private readonly Dictionary<string, SpriteRenderer[]> artwork = new();
+    // 이 그림을 만든 문서와 원본 프리팹 배치물 키. SyncPieces가 같은 문서의 배치물 변경만 다시 만들지 않고 맞춘다.
+    private readonly WorkshopRoom built;
+    private readonly HashSet<string> original;
     private readonly Dictionary<Vector2Int,Transform> doors = new();
     private readonly Sprite marker;
     private Transform brush, startMarker;
@@ -51,6 +54,7 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         marker = Sprite.Create(Texture2D.whiteTexture,new Rect(0,0,Texture2D.whiteTexture.width,Texture2D.whiteTexture.height),
             Vector2.one*.5f,Texture2D.whiteTexture.width);
         art = Copy(source.room.transform,stage.transform,source.room.transform,true);
+        built = doc; original = new HashSet<string>(pieces.Keys);
         for (int i=0; i<maps.Length; i++) maps[i]=WorkshopCatalog.Map(art,i);
         WorkshopGeometry.ApplyTiles(doc,art,library);
         foreach (var anchor in source.room.GetComponentsInChildren<RoomAnchor>())
@@ -94,6 +98,47 @@ internal sealed partial class WorkshopPreview : System.IDisposable
         Overview();
         // An empty room has nothing to centre on yet; the fitted view shows its exits instead.
         if (maps.Any(map => map != null && map.GetUsedTilesCount() > 0)) Home();
+    }
+
+    // 배치물만 바뀐 같은 문서(놓기·붙여넣기·지우기)를 처음부터 다시 만들지 않고 생성자와 같은 상태로 맞춘다(2만 칸 방에서 재생성은 수백 ms):
+    // 새로 놓은 것은 더하고(AddPiece), 지운 새 배치물은 없애고, 모든 배치물의 위치와 켜짐을 문서대로 둔다.
+    // 다른 문서(실행 취소·복원은 문서를 바꾼다)거나 카탈로그에 없는 배치물이 있으면 아무것도 바꾸지 않고 false(처음부터 다시 만든다).
+    internal bool SyncPieces(WorkshopRoom doc, WorkshopCatalog library)
+    {
+        if (disposed || doc != built) return false;
+        var wanted = new HashSet<string>();
+        foreach (var item in doc.pieces)
+        {
+            if (!string.IsNullOrEmpty(item.source) || item.removed) continue;
+            if (!pieces.ContainsKey(item.id) && library.FindPiece(item.catalog) == null) return false;
+            wanted.Add(item.id);
+        }
+        foreach (var key in pieces.Keys.Where(k => !original.Contains(k) && !wanted.Contains(k)).ToArray())
+        {
+            var node = pieces[key];
+            pieces.Remove(key); artwork.Remove(key);
+            if (node != null) { node.gameObject.SetActive(false); Object.Destroy(node.gameObject); }
+        }
+        foreach (var item in doc.pieces)
+        {
+            if (wanted.Contains(item.id) && !pieces.ContainsKey(item.id)) AddPiece(item.id, library.FindPiece(item.catalog), item.local);
+            if (pieces.TryGetValue(item.id, out var obj)) { obj.position = World(item.local); obj.gameObject.SetActive(!item.removed); }
+        }
+        return true;
+    }
+
+    // 새로 만든 그림이 가질 전체 보기 배율을 지금 내용으로 다시 잰다(SyncPieces 뒤). 생성자는 안내 사각형·시작점 표시 전에 재고,
+    // 타일이 있으면 Home이 줌을 바꿔 OpenMap의 ResizeFrame이 다시 재지 않으므로 기본 크기(Width×Height)로 잰 값이 남는다. 가운데·줌은 그대로다.
+    internal void RefitOverview()
+    {
+        var guide = Guide; bool start = startMarker != null && startMarker.gameObject.activeSelf;
+        Guide = null; if (start) startMarker.gameObject.SetActive(false);
+        int w = viewWidth, h = viewHeight;
+        if (maps.Any(map => map != null && map.GetUsedTilesCount() > 0)) { viewWidth = Width; viewHeight = Height; }
+        overviewDensity = Mathf.Min(nativeDensity * Steps[^1], FitDensity(ContentBounds()));
+        viewWidth = w; viewHeight = h;
+        Guide = guide; if (start) startMarker.gameObject.SetActive(true);
+        if (Zoom == 0) SetView();
     }
 
     private Transform Copy(Transform src, Transform parent, Transform root, bool first)

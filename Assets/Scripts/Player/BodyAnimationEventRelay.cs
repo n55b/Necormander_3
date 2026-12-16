@@ -17,8 +17,6 @@ public class BodyAnimationEventRelay : MonoBehaviour
     [SerializeField] private GameObject walkSmogEffectPrefab;
     [SerializeField] private Transform footEffectPoint;
 
-    public GameObject WalkEffectPrefab => walkSmogEffectPrefab;
-
     private void Awake()
     {
         _controller = GetComponentInParent<PlayerController>();
@@ -27,6 +25,14 @@ public class BodyAnimationEventRelay : MonoBehaviour
         {
             Debug.LogWarning($"[BodyAnimationEventRelay] {gameObject.name}: 부모에서 PlayerController를 찾지 못했습니다.");
         }
+    }
+
+    // 첫 발걸음 때 생성 비용이 몰리지 않게 로딩 중 걷기 연기를 풀에 채운다.
+    private void Start()
+    {
+        var catalog = PolishFeedback.Catalog;
+        if (catalog != null && catalog.enabled && PolishFeedback.ExistingEnabled(ExistingFeedbackCue.WalkSmoke))
+            AutoDestroyEffect.Prewarm(walkSmogEffectPrefab, catalog.prewarmMovementCount);
     }
 
     /// <summary>
@@ -66,9 +72,7 @@ public class BodyAnimationEventRelay : MonoBehaviour
         }
         if (walkSmogEffectPrefab == null || !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.WalkSmoke)) return;
 
-        var data = GameManager.Instance != null ? GameManager.Instance.dataManager : null;
-        GameObject fx = data != null ? data.TakePreparedObject(walkSmogEffectPrefab, spawnPos) : null;
-        if (fx == null) fx = Instantiate(walkSmogEffectPrefab, spawnPos, Quaternion.identity);
+        var fx = AutoDestroyEffect.Spawn(walkSmogEffectPrefab, spawnPos);
 
         // 플레이어 루트(Player Melee)의 localScale.x 부호가 곧 '현재 바라보는 방향'입니다.
         // (PlayerController.Update()에서 이동 방향에 따라 뒤집어서 유지하는 값)

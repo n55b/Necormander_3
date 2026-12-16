@@ -66,7 +66,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 3f8a2d61c94b70b4a9e5271d6c83bf40, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -89,9 +89,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   root: {fileID: 0}
-  fillImage: {fileID: 0}
-  gauge: {fileID: 0}
-  fallbackSpriteResourcePath: Sprites/UI/Generated/UI_HpbarWhite
+  fillImage: {fileID: 2674561482488306629}
+  gauge: {fileID: 6910457095140841471}
 --- !u!1001 &3259333560549598808
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -28,6 +29,9 @@ public class RangedAIPatternSO : BaseAIPatternSO
 
     // 엔티티별 클론(BaseEntity._runtimeBrain)이라 인스턴스 상태를 둬도 안전하다.
     private GameObject _shotTelegraph;
+    // 윈드업 동안 매 프레임 레인을 쏘므로 결과 배열을 새로 받지 않고 모든 원거리 적이 이 목록을 다시 쓴다(X27A-4).
+    // 순회는 레이어·항아리 사전만 읽어 그 사이 다른 적의 OnWindupUpdate가 끼어들 수 없다(메인 스레드 한 호출 안).
+    private static readonly List<RaycastHit2D> laneHits = new List<RaycastHit2D>();
     private float _windupDuration;
     private float _windupStartTime;
 
@@ -62,12 +66,13 @@ protected override void OnWindupUpdate(BaseEntity entity)
 
             // 플레이어는 투사체를 막지 않으므로 레인도 플레이어에서 끊지 않는다.
             // 투사체는 Layers.WallMask 나 아직 맞지 않은 폭탄 항아리에 닿으면 소멸하므로(Projectile.OnTriggerEnter2D) 거기까지만 그린다.
+            // List 결과의 정렬에 기대지 않고 막는 충돌체 중 가장 가까운 거리를 쓴다(옛 RaycastAll은 거리순이라 첫 막힘 = 최소 거리).
             float laneLength = projectileSpeed * lifeTime;
-            foreach (var laneBlock in Physics2D.RaycastAll(spawnPos, _aimDir, laneLength, Layers.WallMask | Layers.ObjectMask))
+            Physics2D.Raycast(spawnPos, _aimDir, SkillCombatUtil.QueryFilter(Layers.WallMask | Layers.ObjectMask), laneHits, laneLength);
+            foreach (var laneBlock in laneHits)
             {
                 if (laneBlock.collider.gameObject.layer != Layers.Wall && !TrapBombBarrel.IsLivePot(laneBlock.collider)) continue;
-                laneLength = laneBlock.distance;
-                break;
+                laneLength = Mathf.Min(laneLength, laneBlock.distance);
             }
 
             float progress = _windupDuration > 0f

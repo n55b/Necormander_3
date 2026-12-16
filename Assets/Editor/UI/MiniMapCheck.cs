@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using UnityEditor;
 using UnityEngine;
@@ -209,6 +210,28 @@ public static class MiniMapCheck
             Check(room.MinimapIcon == null && !icon.gameObject.activeSelf, "일반 방은 아이콘 없음");
         }
         finally { UnityEngine.Object.DestroyImmediate(room.gameObject); }
+    }
+
+    // X27-U8: 방 UI는 층마다 한 번 만들고 문 이동은 켜고 끄기·색·위치만 바꾼다. 두 지도 컨테이너 아래 오브젝트(꺼진 것 포함)를 모은다.
+    // 적 마커는 방 배치가 아니라 범위 안 적 수를 따르므로 뺀다.
+    internal static HashSet<GameObject> MapObjects(UIBasedMiniMap minimap)
+    {
+        var settings = new SerializedObject(minimap);
+        var objects = new HashSet<GameObject>();
+        foreach (string field in new[] { "hudMapContainer", "fullMapContainer" })
+            if (settings.FindProperty(field).objectReferenceValue is RectTransform container)
+                foreach (var child in container.GetComponentsInChildren<Transform>(true))
+                    if (child != container && child.name != "EnemyMarker") objects.Add(child.gameObject);
+        return objects;
+    }
+
+    // 문 이동 직후 minimap을 주면 새로 생긴 것과 지워진 것을, Destroy가 끝난 몇 프레임 뒤 null을 주면 지워진 것만 센다. 둘 다 0이어야 한다.
+    internal static void RequireNoChurn(HashSet<GameObject> before, UIBasedMiniMap minimap, string what)
+    {
+        int created = minimap != null ? MapObjects(minimap).Count(obj => !before.Contains(obj)) : 0;
+        int destroyed = before.Count(obj => obj == null);
+        Check(created == 0 && destroyed == 0, $"{what}: 미니맵 오브젝트 생성 {created}개·제거 {destroyed}개(0이어야 한다)");
+        Debug.Log($"[MiniMapCheck] {what}: 미니맵 오브젝트 {before.Count}개 재사용, 생성 0·제거 0");
     }
 
     private static void Check(bool condition, string message)
