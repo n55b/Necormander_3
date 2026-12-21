@@ -10,7 +10,7 @@ using UnityEngine.UI;
 public class DPSMeter : MonoBehaviour
 {
     [Header("UI 설정")]
-    [Tooltip("플레이어 스탯과 DPS 미터를 함께 표시합니다. F5: 함께 토글 / F4: DPS 기록만 초기화")]
+    [Tooltip("DPS 미터를 표시합니다. F5: 창 토글 / Ctrl+F5: 플레이어 스탯 창 토글 / F4: DPS 기록만 초기화")]
     [SerializeField] private bool _showUI = false;
 
     // 릴리스 빌드(Development Build 체크 해제)에서는 아래 코드 전체가 컴파일되지 않는다.
@@ -25,6 +25,10 @@ public class DPSMeter : MonoBehaviour
     private GameObject _debugCanvas;
     private TMP_Text _damageLabel;
     private TMP_Text _statsLabel;
+    private GameObject _statsPanel;
+    private GameObject _damagePanel;
+    private bool _showStats;
+    private float _resetNoticeUntil;
     private string _statsText = "플레이어를 기다리는 중...";
     private float _nextStatsRefresh;
     private static readonly StatusType[] StatusTypes = (StatusType[])System.Enum.GetValues(typeof(StatusType));
@@ -48,7 +52,13 @@ public class DPSMeter : MonoBehaviour
         var keyboard = Keyboard.current;
         if (keyboard != null && keyboard.f5Key.wasPressedThisFrame)
         {
-            _showUI = !_showUI;
+            // Ctrl+F5는 스탯 창만 켜고 끈다. 닫혀 있으면 DPS 창과 함께 연다.
+            if (keyboard.ctrlKey.isPressed)
+            {
+                _showStats = !_showUI || !_showStats;
+                _showUI = true;
+            }
+            else _showUI = !_showUI;
             _nextStatsRefresh = 0f;
         }
         if (keyboard != null && keyboard.f4Key.wasPressedThisFrame)
@@ -61,6 +71,8 @@ public class DPSMeter : MonoBehaviour
             if (_showUI && _debugCanvas == null) CreateOverlay();
             if (_debugCanvas != null && _debugCanvas.activeSelf != _showUI)
                 _debugCanvas.SetActive(_showUI);
+            if (_statsPanel != null && _statsPanel.activeSelf != _showStats)
+                _statsPanel.SetActive(_showStats);
         }
 
         // 닫혀 있을 때는 스탯 조회/문자열 생성을 하지 않는다. 시간 정지 중에도 갱신한다.
@@ -69,8 +81,20 @@ public class DPSMeter : MonoBehaviour
             _statsText = BuildStatsText(GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null);
             _nextStatsRefresh = Time.unscaledTime + 0.1f;
             if (_statsLabel != null) _statsLabel.text = _statsText;
-            if (_damageLabel != null) _damageLabel.text = BuildDamageText();
+            if (_damageLabel != null)
+            {
+                _damageLabel.text = BuildDamageText().TrimEnd();
+                FitDamagePanel();
+            }
         }
+    }
+
+    // DPS 창은 내용만큼만 차지한다. 최대 높이를 넘는 글은 휠로 본다.
+    private void FitDamagePanel()
+    {
+        var bounds = (RectTransform)_damagePanel.transform;
+        float height = Mathf.Clamp(Mathf.Ceil(_damageLabel.preferredHeight) + 26f, 64f, 170f);
+        if (!Mathf.Approximately(bounds.sizeDelta.y, height)) bounds.sizeDelta = new Vector2(bounds.sizeDelta.x, height);
     }
 
     private void HandleDamage(CharacterHealth target, DamageInfo info)
@@ -127,31 +151,41 @@ public class DPSMeter : MonoBehaviour
         _damageBySkill.Clear();
         _isRecording = false;
         _startTime = Time.time;
+        _resetNoticeUntil = Time.unscaledTime + 1.5f;
+        _nextStatsRefresh = 0f;
     }
 
     private void CreateOverlay()
     {
         _debugCanvas = new GameObject("DPS and Player Stats", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
         _debugCanvas.transform.SetParent(transform, false);
+        _debugCanvas.layer = LayerMask.NameToLayer("UI");
         var canvas = _debugCanvas.GetComponent<Canvas>();
+        // 코드로 만든 Canvas의 기본값은 WorldSpace다. 지정하지 않으면 창이 맵 위에 100x100 유닛 판으로 놓인다.
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.planeDistance = .5f;
         canvas.sortingLayerName = "UI";
         canvas.sortingOrder = 30000;
         _debugCanvas.AddComponent<CanvasCameraBinder>();
 
-        var damage = CreateColumn("Damage", 0f, "<color=#DBBD9E>DPS Meter</color>   F5 / F4");
-        _damageLabel = damage;
-        _statsLabel = CreateColumn("Stats", .5f, "<color=#B1DFCE>플레이어 스탯</color>   F5");
+        // 640x360 기준. 위쪽 보스 체력바·미니맵과 아래쪽 HUD를 피해 좌우 가장자리에 둔다.
+        _damageLabel = CreatePanel("Damage", false, 80f, new Vector2(154f, 64f), "<color=#DBBD9E>DPS</color>  F4 초기화 / F5 닫기", out _damagePanel, 10);
+        PixelText.Configure(_damageLabel, 10);
+        // 스탯은 전투 화면을 덜 가리게 미니맵 아래 좁은 한 단으로 두고, 넘치는 글은 휠로 본다.
+        _statsLabel = CreatePanel("Stats", true, 80f, new Vector2(170f, 232f), "<color=#B1DFCE>플레이어 스탯</color>  휠 스크롤", out _statsPanel);
+        PixelText.Configure(_statsLabel, 10);
+        _statsPanel.SetActive(_showStats);
     }
 
-    private TMP_Text CreateColumn(string title, float leftAnchor, string heading)
+    private TMP_Text CreatePanel(string title, bool right, float top, Vector2 size, string heading, out GameObject panel, int headingSize = 12)
     {
-        var panel = new GameObject(title, typeof(RectTransform), typeof(ScrollRect));
+        panel = new GameObject(title, typeof(RectTransform), typeof(ScrollRect));
+        panel.layer = _debugCanvas.layer;
         var bounds = (RectTransform)panel.transform;
         bounds.SetParent(_debugCanvas.transform, false);
-        bounds.anchorMin = new Vector2(leftAnchor, 0f);
-        bounds.anchorMax = new Vector2(leftAnchor + .5f, 1f);
-        bounds.offsetMin = new Vector2(8f, 12f);
-        bounds.offsetMax = new Vector2(-8f, -28f);
+        bounds.anchorMin = bounds.anchorMax = bounds.pivot = new Vector2(right ? 1f : 0f, 1f);
+        bounds.anchoredPosition = new Vector2(right ? -8f : 8f, -top);
+        bounds.sizeDelta = size;
         UIChrome.Panel(bounds);
 
         var header = CreateLabel("Heading", bounds);
@@ -160,15 +194,19 @@ public class DPSMeter : MonoBehaviour
         header.rectTransform.offsetMin = new Vector2(8f, -20f);
         header.rectTransform.offsetMax = new Vector2(-8f, -5f);
         header.text = heading;
+        PixelText.Configure(header, headingSize);
 
         var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
+        viewport.gameObject.layer = panel.layer;
         viewport.SetParent(bounds, false);
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
-        viewport.offsetMin = new Vector2(8f, 6f);
-        viewport.offsetMax = new Vector2(-8f, -23f);
+        // 글자 왼쪽 획이 마스크에 1px 잘리지 않게 마스크를 2px 넓히고, 글은 그만큼 안쪽에 둔다(제목과 같은 줄).
+        viewport.offsetMin = new Vector2(6f, 6f);
+        viewport.offsetMax = new Vector2(-6f, headingSize < 12 ? -18f : -23f);
 
         var label = CreateLabel("Content", viewport);
+        label.margin = new Vector4(2f, 0f, 2f, 0f);
         var content = label.rectTransform;
         content.anchorMin = new Vector2(0f, 1f);
         content.anchorMax = Vector2.one;
@@ -191,6 +229,7 @@ public class DPSMeter : MonoBehaviour
     {
         var label = new GameObject(objectName, typeof(RectTransform), typeof(TextMeshProUGUI))
             .GetComponent<TextMeshProUGUI>();
+        label.gameObject.layer = parent.gameObject.layer;
         label.transform.SetParent(parent, false);
         PixelText.Configure(label, 12);
         label.raycastTarget = false;
@@ -202,18 +241,20 @@ public class DPSMeter : MonoBehaviour
         float duration = _isRecording ? Time.time - _startTime : 0f;
         float dps = duration > 0f ? _totalDamage / duration : 0f;
         var text = new StringBuilder(640);
+        if (Time.unscaledTime < _resetNoticeUntil) text.AppendLine("<color=#7CFF9B>기록을 초기화했습니다</color>");
         text.AppendLine($"Total Damage: {_totalDamage:F1}");
         text.AppendLine($"Duration: {duration:F1}s");
-        text.AppendLine($"<b>Total DPS: <color=cyan>{dps:F1}</color></b>");
-        text.AppendLine("\n<b><color=orange>[Damage by Source]</color></b>");
+        text.AppendLine($"<b>Total DPS: <color=#00FFFF>{dps:F1}</color></b>");
+        text.AppendLine("<b><color=orange>[Damage by Source]</color></b>");
         foreach (var source in _damageBySource)
         {
+            string sourceName = source.Key.Replace("(Clone)", "").Replace("MinionCaster_", ""); // 좁은 창에 맞게 내부 이름만 뺀다
             float percentage = _totalDamage > 0f ? source.Value / _totalDamage * 100f : 0f;
-            text.AppendLine($"- <b>{source.Key}</b>: {source.Value:F1} ({percentage:F1}%)");
+            text.AppendLine($"- <b>{sourceName}</b>: {source.Value:F0} ({percentage:F0}%)");
             foreach (var skill in _damageBySkill[source.Key])
             {
                 float skillPercentage = source.Value > 0f ? skill.Value / source.Value * 100f : 0f;
-                text.AppendLine($"    <color=#cccccc>{skill.Key}</color>: {skill.Value:F1} ({skillPercentage:F1}%)");
+                text.AppendLine($"  <color=#cccccc>{skill.Key}</color>: {skill.Value:F0} ({skillPercentage:F0}%)");
             }
         }
         return text.ToString();
