@@ -15,14 +15,14 @@ MonoBehaviour:
   titleSprite: {fileID: -446136086728315839, guid: 37112de69027c244f9cee4dc00a50850, type: 3}
   imageBrightness: 1
   imageTint: {r: 1, g: 1, b: 1, a: 1}
-  backgroundColor: {r: 0, g: 0, b: 0, a: 1}
   outsideBrightness: 0.35
   outsideFade: 0.5
   outsideFadeCurve: 1.5
-  orbCenter: {x: 0.76, y: 0.5}
-  orbRadius: 0.61
+  backgroundColor: {r: 0, g: 0, b: 0, a: 1}
+  orbCenter: {x: 0.78541666, y: 0.48703703}
+  orbRadius: 0.6851852
   lookRadius: 0.6
-  orbMove: 0.03
+  orbMove: 0
   imagePan: 0.005
   smoothTime: 0.35
   idleBob: 0.08

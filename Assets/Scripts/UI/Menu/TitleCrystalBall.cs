@@ -183,8 +183,10 @@ public class TitleCrystalBall : MonoBehaviour, IMaterialModifier
 
         // 각 층이 시선에 따라 서로 다른 거리만큼 움직인다.
         Vector2 restPx = new Vector2(s.orbCenter.x * art.x, s.orbCenter.y * art.y);
-        Vector2 orbPx = restPx + _look * (s.orbMove * h);
         Vector2 pan = _look * (s.imagePan * h);
+        // 그림(Title_Image)에 구슬 가장자리의 검은 원이 그려져 있으므로, 구슬 테두리는 그림과 함께 움직여야 어긋나지 않는다.
+        // 셰이더는 P + pan 을 샘플링하므로 그림은 화면에서 -pan 만큼 움직인다. orbMove 는 그 위에 더하는 추가 이동량이다.
+        Vector2 orbPx = restPx - pan + _look * (s.orbMove * h);
         float orbR = s.orbRadius * h;
 
         _mat.SetVector(OrbId, new Vector4(orbPx.x, orbPx.y, orbR, 0));

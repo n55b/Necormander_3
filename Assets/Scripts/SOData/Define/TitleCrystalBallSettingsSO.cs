@@ -55,7 +55,7 @@ public class TitleCrystalBallSettingsSO : ScriptableObject
     [Header("둘러보기 (마우스 따라 움직임)")]
     [KoLabel("반응 거리", 0.05f, 2f), Tooltip("마우스가 구슬 중심에서 이만큼 떨어지면 최대로 둘러본다. 작을수록 예민, 더 멀어져도 더 움직이지 않음")]
     public float lookRadius = 0.6f;
-    [KoLabel("구슬 이동량", 0f, 0.3f), Tooltip("구슬 테두리 자체가 움직이는 최대 거리")]
+    [KoLabel("구슬 이동량", 0f, 0.3f), Tooltip("구슬 테두리가 그림보다 더 움직이는 거리. 그림에 구슬 가장자리가 그려져 있으면 0 (테두리는 그림 이동을 항상 따라간다)")]
     public float orbMove = 0.03f;
     [KoLabel("그림 이동량", 0f, 0.3f), Tooltip("구슬 안 그림이 움직이는 최대 거리. 마우스 쪽 풍경이 더 드러난다")]
     public float imagePan = 0.06f;
