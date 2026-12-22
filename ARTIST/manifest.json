@@ -517,8 +517,8 @@
       "frames": 27,
       "ppu": 32.0,
       "sprite": true,
-      "sourceSha256": "432802fe0afa979e6852133a58e81bfea5850ff60d8375af663f96b79c3d7842",
-      "assetSha256": "432802fe0afa979e6852133a58e81bfea5850ff60d8375af663f96b79c3d7842"
+      "sourceSha256": "a3847c035b8be9cadcc7d67c2349c0434fb9fe2ee7363934b6d8b46b66a71570",
+      "assetSha256": "a3847c035b8be9cadcc7d67c2349c0434fb9fe2ee7363934b6d8b46b66a71570"
     },
     {
       "source": "SUMMON/MeleeMinion_Knight.aseprite",
@@ -526,11 +526,11 @@
       "kind": "native",
       "width": 256,
       "height": 256,
-      "frames": 30,
+      "frames": 37,
       "ppu": 32.0,
       "sprite": true,
-      "sourceSha256": "f9ee1f55d65ce6a62731c775d1147966467285dcc79978a1633632ba653872e6",
-      "assetSha256": "f9ee1f55d65ce6a62731c775d1147966467285dcc79978a1633632ba653872e6"
+      "sourceSha256": "0bbcb0e794cbd8e7c566e4ae691112d835babb093de98c7963a8d7ba9aea8f75",
+      "assetSha256": "0bbcb0e794cbd8e7c566e4ae691112d835babb093de98c7963a8d7ba9aea8f75"
     },
     {
       "source": "SUMMON/MeleeMinion_Knight_2.aseprite",
