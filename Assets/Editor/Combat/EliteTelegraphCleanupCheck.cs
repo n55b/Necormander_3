@@ -55,7 +55,7 @@ public static class EliteTelegraphCleanupCheck
         try
         {
             // 실제 도약 코루틴을 시작한 뒤 사망 처리와 같은 CancelAttack 경로로 중단한다.
-            var routine = (IEnumerator)Call(brain, "MiniChargeStabRoutine", entity, Vector2.right, 3f, 60f);
+            var routine = (IEnumerator)Call(brain, "MiniChargeStabRoutine", entity, Vector2.right, 3f, 60f, brain.miniChargeDistance);
             var coroutine = entity.StartCoroutine(routine);
             typeof(EliteChargerAIPatternSO).GetField("_basicAttackCoroutine", Private).SetValue(brain, coroutine);
             var landing = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
@@ -69,20 +69,14 @@ public static class EliteTelegraphCleanupCheck
             entity.CancelAttack();
             Check(unrelated.activeSelf, "repeated cancellation is safe");
 
-            foreach (string pattern in new[] { "Pattern3_GroundSlam", "RunShockwaveRing" })
-            {
-                var attack = pattern == "Pattern3_GroundSlam"
-                    ? (IEnumerator)Call(brain, pattern, entity)
-                    : (IEnumerator)Call(brain, pattern, entity, Vector2.zero, 10f);
-                var handle = entity.StartCoroutine(attack);
-                typeof(EliteChargerAIPatternSO).GetField("_specialPatternCoroutine", Private).SetValue(brain, handle);
-                var markers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
-                    .Where(r => r.name.StartsWith("Elite_Telegraph_") && r.gameObject != unrelated)
-                    .Select(r => r.gameObject).ToArray();
-                Check(markers.Length == 1, pattern + " creates a marker");
-                entity.CancelAttack();
-                Check(markers.All(o => o == null || !o.activeSelf), pattern + " stops and removes its marker");
-            }
+            var donut = entity.StartCoroutine((IEnumerator)Call(brain, "Pattern3_DonutBlast", entity));
+            typeof(EliteChargerAIPatternSO).GetField("_specialPatternCoroutine", Private).SetValue(brain, donut);
+            var markers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Where(r => r.name.StartsWith("Elite_Telegraph_") && r.gameObject != unrelated)
+                .Select(r => r.gameObject).ToArray();
+            Check(markers.Length == 2, "donut blast shows the first zone and its fill");
+            entity.CancelAttack();
+            Check(markers.All(o => o == null || !o.activeSelf), "a cancelled donut blast removes its markers");
 
             foreach (string shape in new[] { "CreateFallbackCircle", "CreateFallbackRect", "CreateFallbackRing" })
             {
@@ -142,6 +136,7 @@ public static class EliteTelegraphCleanupCheck
             brainField.SetValue(entity, brain);
             brain.Init(entity);
             brain.showPatternLabel = false;
+            brain.pillarPrefab = null; // 개전 연출(기둥 세우기)을 건너뛰고 첫 판단부터 본다
             brain.specialPatternInterval = 60f;
             entity.Target = target.transform;
             target.transform.position = Vector3.right * (stats.ATKRANGE + 1f);
@@ -244,7 +239,8 @@ public static class EliteTelegraphCleanupCheck
             VerifyMiniCharge(origin + new Vector3(-3f, -3f, 0f), spawned);
             VerifyEliteChaseThrottle(origin, spawned);
             VerifyChargeEnds(origin);
-            VerifyShockwaveDashDodge(origin);
+            VerifyDonutDamage(origin);
+            VerifyFury(origin);
 
             // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
             SetField(archer.Stats.Health, "isDead", true);
@@ -293,7 +289,7 @@ public static class EliteTelegraphCleanupCheck
 
         // 체공 중 피격: 꺼 둔 에이전트를 취소 경로가 켠다.
         elite.IsAttacking = true;
-        var flight = elite.StartCoroutine((IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 60f));
+        var flight = elite.StartCoroutine((IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 60f, brain.miniChargeDistance));
         SetField(brain, "_basicAttackCoroutine", flight);
         Check(!agent.enabled, "the elite leap turns its agent off during the flight");
         elite.CancelAttack();
@@ -305,7 +301,7 @@ public static class EliteTelegraphCleanupCheck
         Check(land.x + brain.miniChargeCheckRadius <= wallBox.bounds.min.x + .01f && land.x > start.x,
             $"the leap lands short of the wall (landing {land.x - start.x:0.00} from start, wall face {wallBox.bounds.min.x - start.x:0.00})");
 
-        var leap = (IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 0f);
+        var leap = (IEnumerator)Call(brain, "MiniChargeStabRoutine", elite, Vector2.right, 3f, 0f, brain.miniChargeDistance);
         for (int i = 0; i < 16 && leap.MoveNext(); i++) { } // WaitForSeconds 는 수동 진행에서 건너뛴다
         Check(Vector2.Distance(elite.transform.position, land) < .05f, "the elite lands on the telegraphed point");
         Check(agent.enabled && agent.isOnNavMesh && !agent.hasPath, "a finished leap restores a stopped agent with no stale path");
@@ -328,17 +324,17 @@ public static class EliteTelegraphCleanupCheck
         var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
         spawned.Add(brain);
         var elite = SpawnEnemy("Elite chase throttle test", origin + new Vector3(3f, -1f, 0f), brain, spawned);
-        brain.Init(elite); // 추격 버스트 시각을 앞으로 잡는다(0 이면 첫 추격에서 버스트 코루틴이 돈다)
+        brain.Init(elite);
         var target = new GameObject("Elite chase target");
         spawned.Add(target);
         target.transform.position = origin + new Vector3(-3f, -1f, 0f);
         elite.Target = target.transform;
         var destination = typeof(BaseAIPatternSO).GetField("_chaseDestination", Private);
         Vector3 first = target.transform.position;
-        Call(brain, "Chase", elite, Time.time);
+        Call(brain, "Chase", elite);
         Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f, "elite chase requests a path to its target");
         target.transform.position += Vector3.up * 2f;
-        Call(brain, "Chase", elite, Time.time);
+        Call(brain, "Chase", elite);
         Check(((Vector3)destination.GetValue(brain) - first).sqrMagnitude < .0001f,
             "elite chase re-paths at most once per refresh interval");
     }
@@ -371,8 +367,7 @@ public static class EliteTelegraphCleanupCheck
                 {
                     var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
                     local.Add(brain);
-                    brain.chargeWindup = 0f;
-                    brain.normalChargeMaxDuration = 200f * dt; // 시간 초과가 막힘보다 한참 뒤라 끝난 이유가 갈린다
+                    brain.normalChargeMinDistance = brain.normalChargeMaxDistance = 1000f; // 시간 초과가 막힘보다 한참 뒤라 끝난 이유가 갈린다
                     SetField(brain, "wallChargeMaxDuration", 200f * dt);
                     Vector3 start = origin + new Vector3(3f, 3f, 0f);
                     var elite = SpawnEnemy("Elite charge " + label, start, brain, local);
@@ -401,7 +396,7 @@ public static class EliteTelegraphCleanupCheck
                     Physics2D.SyncTransforms();
 
                     var routine = strong
-                        ? (IEnumerator)Call(brain, "Pattern1_AimedCharge", elite)
+                        ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true)
                         : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, dir, 0f);
                     var frames = new Stack<IEnumerator>();
                     frames.Push(routine);
@@ -466,54 +461,127 @@ public static class EliteTelegraphCleanupCheck
     }
 
     /// <summary>
-    /// 사용자 결정(2026-12-07): 엘리트 바닥 충격파는 대시로 피한다. 고리가 지나가는 순간 대시 무적(Player_Dash + AddInvulnerable)이면
-    /// 그 파동에서는 피해가 0이고, 대시가 끝난 뒤 아직 밴드 안이어도 다시 맞지 않는다(ExpandingRing 이 onHit 전에 대상을 판정셋에 넣는다).
-    /// 대시하지 않은 플레이어는 정확히 한 번 맞는다. 링 마스크를 opponentLayer(대시 제외)로 바꾸면 첫 경우가 대시 뒤에 맞아 실패한다.
+    /// 해태의 분노: 돌진이 벽에 박힐 때마다 쌓이고 두 번째에 기절 없이 발동한다. 광폭화 연속 돌진은 벽에 박히면 기절 없이 이어진다.
+    /// 하늘에 있는 동안은 무적·충돌 없음이고, 중간에 끊겨도 모두 돌아온다.
     /// </summary>
-    private static void VerifyShockwaveDashDodge(Vector3 origin)
+    private static void VerifyFury(Vector3 origin)
     {
-        float dt = Time.deltaTime;
-        if (dt <= 0f)
+        var spawned = new List<Object>();
+        try
         {
-            Debug.Log("[EliteTelegraphCleanupCheck] NOTE: time is paused, shockwave dash check skipped");
-            return;
+            var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+            spawned.Add(brain);
+            Vector3 start = origin + new Vector3(3f, 3f, 0f);
+            var elite = SpawnEnemy("Fury elite", start, brain, spawned);
+            var body = elite.gameObject.AddComponent<CircleCollider2D>();
+            body.radius = .5f;
+            typeof(BaseEntity).GetField("_sr", Private).SetValue(elite, elite.gameObject.AddComponent<SpriteRenderer>());
+            var aim = new GameObject("Fury aim");
+            spawned.Add(aim);
+            aim.transform.position = start + Vector3.left * 4f;
+            elite.Target = aim.transform;
+            var wall = new GameObject("Fury wall") { layer = Layers.Wall };
+            spawned.Add(wall);
+            wall.transform.position = start + Vector3.left * .7f;
+            wall.AddComponent<BoxCollider2D>().size = new Vector2(.2f, 3f);
+
+            bool Charge(bool last)
+            {
+                elite.transform.position = start;
+                elite.Stats.Status.RemoveStatus(StatusType.Stun);
+                Physics2D.SyncTransforms();
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, last));
+                for (int i = 0; i < 30 && Step(frames); i++) { }
+                return elite.Stats.Status.HasStatus(StatusType.Stun);
+            }
+            object Field(string name) => typeof(EliteChargerAIPatternSO).GetField(name, Private).GetValue(brain);
+
+            // 벽이 바로 앞이라 거의 못 달린 돌진은 세지 않는다. 기절과 연속 돌진은 그대로다.
+            Check(Charge(true) && !(bool)Field("_furyNow") && (int)Field("_furyCount") == 0, "a charge blocked on the spot stuns but does not feed the fury");
+            Check(!Charge(false) && (bool)Field("_chargeAgain") && (int)Field("_furyCount") == 0, "an enraged charge blocked on the spot chains without feeding the fury");
+
+            // 벽까지 3.9(몸 앞면 기준)를 달린 돌진은 센다. 물리가 돌지 않으니 검사가 몸을 옮긴다.
+            wall.transform.position = start + Vector3.left * 4.5f;
+            elite.transform.position = start;
+            elite.Stats.Status.RemoveStatus(StatusType.Stun);
+            Physics2D.SyncTransforms();
+            var run = new Stack<IEnumerator>();
+            run.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, true));
+            for (int i = 0; i < 60 && Step(run); i++)
+            {
+                elite.transform.position += Vector3.left * .5f;
+                Physics2D.SyncTransforms();
+            }
+            Check((int)Field("_furyCount") == 1 && (float)Field("_chargeRun") >= brain.furyMinRun, $"a charge that ran {Field("_chargeRun")} into a wall feeds the fury");
+            SetField(brain, "_furyCount", 0);
+
+            // 벽에 붙어 있으면 돌진 전에 물러난다. 뒤에도 벽이 있으면 그 앞에서 멈춘다.
+            Vector3 corner = origin + new Vector3(-3f, 3f, 0f);
+            aim.transform.position = corner + Vector3.left * 4f;
+            wall.transform.position = corner + Vector3.left * .7f;
+            float BackOff()
+            {
+                elite.transform.position = corner;
+                Physics2D.SyncTransforms();
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "BackOffFromWall", elite));
+                for (int i = 0; i < 5000 && Step(frames); i++) { }
+                return elite.transform.position.x - corner.x;
+            }
+            float moved = BackOff();
+            Check(Mathf.Abs(moved - (brain.chargeRunway - .1f)) < .3f, $"an elite against a wall backs off to make room for its charge (moved {moved:0.00})");
+            Check(elite.GetComponent<NavMeshAgent>().enabled, "backing off restores the agent");
+            var back = new GameObject("Fury back wall") { layer = Layers.Wall };
+            spawned.Add(back);
+            back.transform.position = corner + Vector3.right * 2.6f;
+            back.AddComponent<BoxCollider2D>().size = new Vector2(.2f, 20f);
+            moved = BackOff();
+            Check(moved > .5f && moved <= 2.01f, $"backing off stops before the wall behind (moved {moved:0.00})");
+            Object.DestroyImmediate(back);
+            aim.transform.position = start + Vector3.left * 4f;
+            wall.transform.position = start + Vector3.left * .7f;
+            brain.furyMinRun = 0f; // 아래는 몇 번 박히면 발동하는지만 본다
+
+            Check(Charge(true) && !(bool)Field("_furyNow") && (int)Field("_furyCount") == 1, "the first wall hit stuns and counts once");
+            Check(!Charge(true) && (bool)Field("_furyNow") && (int)Field("_furyCount") == 0, "the second wall hit starts the fury without a stun and clears the count");
+            Check(!Charge(false) && (bool)Field("_chargeAgain"), "an enraged charge that hits a wall chains into the next one without a stun");
+
+            elite.IsAttacking = true;
+            var fury = elite.StartCoroutine((IEnumerator)Call(brain, "FuryRoutine", elite));
+            SetField(brain, "_specialPatternCoroutine", fury);
+            Check(elite.Stats.Health.Invincible && !body.enabled, "the fury leap is invulnerable and has no collision");
+            elite.CancelAttack();
+            Check(!elite.Stats.Health.Invincible && body.enabled, "a cancelled fury restores damage and collision");
         }
-        // 걸음 k 의 고리 반경 = MaxRadius·k/Steps(걸음마다 0.5). 두께 0.9라 거리 5의 플레이어는 k = 9·10·11(4.5·5.0·5.5)에 밴드 안이다.
-        const int Steps = 20, FirstInBand = 9;
-        const float MaxRadius = 10f, Distance = 5f, Thickness = .9f;
-        foreach (bool dashing in new[] { true, false })
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>도넛 폭발은 그 칸을 딛은 플레이어만 한 번 때린다. 방금 터진 안쪽 칸·바깥 칸과 대시 중인 플레이어는 맞지 않는다.</summary>
+    private static void VerifyDonutDamage(Vector3 origin)
+    {
+        foreach (var (distance, dashing, expected) in new[] { (4.5f, false, 1), (1.5f, false, 0), (7.5f, false, 0), (4.5f, true, 0) })
         {
             var spawned = new List<Object>();
             try
             {
                 var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
                 spawned.Add(brain);
-                brain.slamWaveExpandTime = Steps * dt;
-                brain.slamRingThickness = Thickness;
                 Vector3 center = origin + new Vector3(-4f, 1f, 0f);
-                var elite = SpawnEnemy("Shockwave caster", center, brain, spawned);
-                var player = SpawnEnemy("Shockwave player", center + Vector3.right * Distance, null, spawned);
+                var elite = SpawnEnemy("Donut caster", center, brain, spawned);
+                elite.opponentLayer = 1 << Layers.Player;
+                var player = SpawnEnemy("Donut player", center + Vector3.right * distance, null, spawned);
                 player.gameObject.AddComponent<CircleCollider2D>().radius = .3f;
-                var health = player.Stats.Health;
-                int hits = 0, bandAfterDash = 0;
-                health.OnIncomingDamage += _ => hits++; // BossCombat 관문(대시·무적)을 지나 TakeDamage 에 닿은 횟수
-                var dash = new object();
-                var frames = new Stack<IEnumerator>();
-                frames.Push((IEnumerator)Call(brain, "RunShockwaveRing", elite, (Vector2)center, MaxRadius));
-                for (int k = 1; k <= Steps + 2; k++)
-                {
-                    // 처음 밴드에 드는 걸음에만 대시 중이고, 다음 걸음부터는 대시가 끝난 채 밴드 안에 남는다.
-                    bool inDash = dashing && k == FirstInBand;
-                    player.gameObject.layer = inDash ? Layers.PlayerDash : Layers.Player;
-                    if (inDash) health.AddInvulnerable(dash);
-                    else health.RemoveInvulnerable(dash);
-                    if (k > FirstInBand && Mathf.Abs(MaxRadius * k / Steps - Distance) <= Thickness) bandAfterDash++;
-                    if (!Step(frames)) break;
-                }
-                Check(bandAfterDash >= 2, "the player stays inside the band after the dash step");
-                Check(hits == (dashing ? 0 : 1), dashing
-                    ? $"a player dash-invulnerable when the shockwave band passes takes no damage from that wave, even after the dash ends inside the band (hits {hits})"
-                    : $"a player who is not dashing is hit exactly once by a shockwave (hits {hits})");
+                player.gameObject.layer = dashing ? Layers.PlayerDash : Layers.Player;
+                Physics2D.SyncTransforms();
+                int hits = 0;
+                player.Stats.Health.OnIncomingDamage += _ => hits++;
+                Call(brain, "DealDonutDamage", elite, (Vector2)center, 3f, 6f);
+                Check(hits == expected, $"donut zone 3-6 hits a player at {distance} (dashing {dashing}) {expected} time(s), got {hits}");
             }
             finally
             {

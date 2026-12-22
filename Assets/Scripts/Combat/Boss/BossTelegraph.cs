@@ -5,6 +5,12 @@ public static class BossTelegraph
 {
     private const string FillName = "Boss_Telegraph_Rect_Fill";
 
+    // 바닥 위험 표시는 모두 같은 색이다: 분홍 테두리 + 빨강 채움(Resources/HitBoxColorConfig 의 적 색). 패턴은 투명도만 고른다.
+    // 파훼 종류는 바닥이 아니라 적의 몸 색으로 알린다.
+    public static Color DangerOutline(float alpha) => WithAlpha(BaseHitBox.EnemyOutlineColor, alpha);
+    public static Color DangerFill(float alpha) => WithAlpha(BaseHitBox.EnemyFillColor, alpha);
+    private static Color WithAlpha(Color color, float alpha) { color.a = alpha; return color; }
+
     public static GameObject SpawnCircle(Vector2 position, float diameter, Color color, int sortingOrder = 8,
         string name = "Boss_Telegraph_Circle")
     {

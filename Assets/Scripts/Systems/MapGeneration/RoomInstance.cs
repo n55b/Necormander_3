@@ -387,15 +387,18 @@ public class RoomInstance : MonoBehaviour
         Debug.Log($"<color=yellow>[Room]</color> Player reached center, combat sequence triggered: {gameObject.name}");
     }
 
+    private const float DoorAppearInterval = .1f;
+
     public void SetDoorsOpen(bool open)
     {
         // 1. 방을 가로막는 문 오브젝트 비활성화 (기존 방식 유지)
+        int reopened = 0;
         foreach (var door in doorObjects)
         {
             if (door != null)
             {
                 if(open)
-                    door.OpenDoor();
+                    door.OpenDoor(DoorAppearInterval * reopened++); // 비석이 하나씩 차례로 솟는다
                 else
                     door.CloseDoor();
             }

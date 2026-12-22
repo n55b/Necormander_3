@@ -260,12 +260,18 @@ public class PlayerSkillController : MonoBehaviour
     /// <summary>Space 교대가 일어났다(장비 '교대 템포' 등이 듣는다).</summary>
     public static event System.Action<PlayerSkillController> Swapped;
 
+    /// <summary>우클릭 소환수 스킬을 눌러 시전이 시작됐다(스왑으로 나가는 스킬은 아니다). 적 패턴의 미니언 스킬 파훼가 듣는다.</summary>
+    public static event System.Action<PlayerSkillController> SkillCast;
+
+    /// <summary>교대를 누른 뒤 진입 일격이 나가기까지의 시간(초).</summary>
+    public float EntryStrikeWait => Mathf.Max(entryStrikeDelay, linkMoveDuration + 0.05f);
+
     private System.Collections.IEnumerator EntryStrikeAfterDelay(MeleeDodgeController dodge, MainMinionDataSO data, CharacterStatus target)
     {
         Vector2 fallback = target.transform.position;
         // 들어오는 소환수가 연계 이동(linkMoveDuration)으로 자리에 도착한 뒤에 친다. 지연을 0 으로 내려도 도착 전 같은 프레임에 나가지 않는다.
         // ponytail: 시간 하한으로 순서를 맞춘다. 대쉬 없는 소환수의 스킬 대체처럼 늦게 맞는 경로까지 맞추려면 도착 이벤트로 바꾼다.
-        yield return new WaitForSeconds(Mathf.Max(entryStrikeDelay, linkMoveDuration + 0.05f));
+        yield return new WaitForSeconds(EntryStrikeWait);
         // 그 사이 대상이 죽거나 사라졌으면 처음 고른 자리를 친다.
         Vector2 at = target != null && target.isActiveAndEnabled ? (Vector2)target.transform.position : fallback;
         if (dodge != null) dodge.CastSummonEntryStrike(data, at);
@@ -437,6 +443,7 @@ public class PlayerSkillController : MonoBehaviour
             _summonCooldownDuration[slot] = minionCd;
         }
         CancelForMinionSkill(slot);
+        if (!fromSwap) SkillCast?.Invoke(this);
 
         RunSummonLink(slot, () =>
         {

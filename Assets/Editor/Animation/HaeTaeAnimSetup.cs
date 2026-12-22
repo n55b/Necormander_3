@@ -6,7 +6,7 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 해태(Enemy_10_HaeTae, 차저 엘리트)의 애니메이터를 구성하는 에디터 도구입니다.
+/// 해태(Enemy_10_HaeTae, 프리팹 이름은 Charger Elite)의 애니메이터를 구성하는 에디터 도구입니다.
 ///
 /// [왜 전용 컨트롤러인가]
 /// 일반 몬스터는 공용 CharacterBase_Animator.controller + .overrideController 방식인데,
@@ -207,7 +207,7 @@ public static class HaeTaeAnimSetup
         var existing = new Dictionary<string, AnimatorState>();
         foreach (var s in sm.states) existing[s.state.name] = s.state;
         foreach (var s in new List<ChildAnimatorState>(sm.states))
-            if (s.state.name != "Die" && !System.Array.Exists(StateMap, pair => pair.state == s.state.name)) sm.RemoveState(s.state);
+            if (s.state.name != "Die" && s.state.name != "Back_Kick" && !System.Array.Exists(StateMap, pair => pair.state == s.state.name)) sm.RemoveState(s.state);
 
         // 처음 만드는 스테이트만 기본값을 준다.
         AnimatorState GetOrAdd(string stateKey, ref int nextRow)
@@ -372,11 +372,12 @@ public static class HaeTaeAnimSetup
             // 루프 클립은 넘기지 않으므로(늘려도 정지 화면 / 루프는 무의미) 여기서도 그대로 표시한다.
             var pairs = new (string label, string state, float windup, bool speedMatched)[]
             {
-                ("① 미니 돌진 찍기", so.animState_Stab,        so.stabWindup,          true),
-                ("② 돌진 예비",      so.animState_ChargeReady, so.normalChargeWindup,  false),
-                ("② 돌진 질주",      so.animState_Charge,      0f,                     false),
+                ("① 찍기", so.animState_Stab,        so.stabWindup,          true),
+                ("② 박치기 예비",      so.animState_ChargeReady, so.normalChargeWindup,  false),
+                ("② 박치기",      so.animState_Charge,      0f,                     false),
                 ("③ 휩쓸기",         so.animState_Sweep,       so.sweepWindup,         true),
-                ("패턴3 충격파",     so.animState_Slam,        so.slamPreCastDelay,    true),
+                ("바닥 내려찍기",     so.animState_Slam,        so.poundWindup,         true),
+                ("도넛 폭발",         so.animState_Slam,        so.donutWindup,         true),
             };
             sb.AppendLine($"    matchAnimSpeedToWindup = {so.matchAnimSpeedToWindup}");
             sb.AppendLine($"    patternLabelOffset = {so.patternLabelOffset} (기획자 값, 검사 안 함)");
@@ -406,37 +407,6 @@ public static class HaeTaeAnimSetup
                                   (clip.isLooping ? "(루프 — 길이 무관)" : "(홀드 — 마지막 프레임 유지)"));
                 }
             }
-        }
-
-        // --- 패턴3 타임라인: 파동 횟수와 내려찍기 모션 횟수가 같은지 ---
-        foreach (var guid in AssetDatabase.FindAssets("t:EliteChargerAIPatternSO"))
-        {
-            var so = AssetDatabase.LoadAssetAtPath<EliteChargerAIPatternSO>(AssetDatabase.GUIDToAssetPath(guid));
-            if (so == null || !states.TryGetValue(so.animState_Slam ?? "", out var slamState)) continue;
-            var slam = slamState.motion as AnimationClip;
-            if (slam == null) continue;
-
-            sb.AppendLine();
-            sb.AppendLine("  --- 패턴3 바닥 충격파 타임라인 ---");
-            float t = 0f;
-            int slams = 0;
-            sb.AppendLine($"    t={t,5:0.00}s  내려찍기 #{++slams} 재생 시작 " +
-                          $"(클립 {slam.length:0.###}s, 타격 {SpeedAnchor(slam):0.###}s -> {so.slamPreCastDelay:0.##}s, speed {SpeedAnchor(slam) / so.slamPreCastDelay:0.###})");
-            t += so.slamPreCastDelay;
-            for (int w = 0; w < so.slamWaveCount; w++)
-            {
-                sb.AppendLine($"    t={t,5:0.00}s  파동 #{w + 1} 발사 (확산 {so.slamWaveExpandTime:0.##}s)");
-                t += so.slamWaveExpandTime;
-                if (w < so.slamWaveCount - 1)
-                {
-                    sb.AppendLine($"    t={t,5:0.00}s  내려찍기 #{++slams} 재생 시작 " +
-                                  $"(클립 {slam.length:0.###}s, 타격 {SpeedAnchor(slam):0.###}s -> {so.slamWaveInterval:0.##}s, speed {SpeedAnchor(slam) / so.slamWaveInterval:0.###})");
-                    t += so.slamWaveInterval;
-                }
-            }
-            sb.AppendLine($"    t={t,5:0.00}s  종료");
-            Check(slams == so.slamWaveCount,
-                  $"내려찍기 모션 횟수({slams}) == 파동 횟수({so.slamWaveCount})");
         }
 
         sb.AppendLine();

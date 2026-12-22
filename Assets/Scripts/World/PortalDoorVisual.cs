@@ -25,6 +25,19 @@ public sealed class PortalDoorVisual : MonoBehaviour
     [Tooltip("이전 그림이 새 그림 위에서 사라지는 시간(초). 0이면 즉시 전환한다.")]
     [SerializeField, Min(0f)] private float fadeDuration = .22f;
 
+    [Header("전투 중 숨김")]
+    [InspectorName("사라지는 시간")]
+    [Tooltip("전투가 시작될 때 살짝 부풀었다가 쪼그라들며 사라지는 시간(초). 0이면 즉시 사라진다.")]
+    [SerializeField, Min(0f)] private float vanishDuration = .2f;
+    [InspectorName("나타나는 시간")]
+    [Tooltip("방을 클리어하면 바닥에서 솟아 통 튀며 제 크기로 돌아오는 시간(초). 0이면 즉시 나타난다.")]
+    [SerializeField, Min(0f)] private float appearDuration = .32f;
+
+    private enum Presence { Shown, Vanishing, Hidden, Waiting, Appearing }
+    private Presence _presence = Presence.Shown;
+    private float _presenceTime, _appearDelay;
+    private System.Action _onAppear;
+
     private bool _open = true;
     private bool _needsRefresh;
     private bool _transitioning;
@@ -36,17 +49,124 @@ public sealed class PortalDoorVisual : MonoBehaviour
     private static readonly int SpriteUVRectId = Shader.PropertyToID("_SpriteUVRect");
 
     private void OnEnable() { _transitioning = false; if (transitionOverlay != null) transitionOverlay.enabled = false; Refresh(); }
-    private void OnDisable() { _transitioning = false; if (transitionOverlay != null) transitionOverlay.enabled = false; }
+    private void OnDisable()
+    {
+        _transitioning = false;
+        if (transitionOverlay != null) transitionOverlay.enabled = false;
+        // 연출 도중 꺼지면 끝난 모습으로 둔다. 다시 켜졌을 때 반쯤 커진 비석이 남지 않는다.
+        if (_presence == Presence.Vanishing) Hide();
+        else if (_presence == Presence.Waiting || _presence == Presence.Appearing) FinishAppear();
+    }
     private void OnValidate() => _needsRefresh = true;
 
     /// <summary>보이는 비석 그림의 상단 가운데(월드). 상호작용 F 아이콘을 비석 위에 올릴 때 쓴다.</summary>
     public bool TryGetPillarTop(out Vector3 worldPoint)
     {
         worldPoint = default;
-        if (firstPillar == null || !firstPillar.enabled || firstPillar.sprite == null) return false;
+        if (firstPillar == null || !firstPillar.enabled || !firstPillar.gameObject.activeInHierarchy || firstPillar.sprite == null) return false;
         Bounds bounds = firstPillar.bounds;
         worldPoint = new Vector3(bounds.center.x, bounds.max.y, firstPillar.transform.position.z);
         return true;
+    }
+
+    /// <summary>전투 시작: 비석이 살짝 부풀었다가 쪼그라들며 사라진다. 그림자와 테두리 빛도 함께 사라진다.</summary>
+    public void Vanish()
+    {
+        if (firstPillar == null || _presence == Presence.Vanishing || _presence == Presence.Hidden) return;
+        _onAppear = null;
+        if (edgePulse != null) edgePulse.SetOpen(false);
+        if (_presence == Presence.Waiting || !isActiveAndEnabled || vanishDuration <= 0f) { Hide(); return; }
+        _presence = Presence.Vanishing;
+        _presenceTime = 0f;
+        EmitSparks(WorldSparkField.Kind.Arrival, PillarCenter, 6);
+    }
+
+    /// <summary>클리어: delay 초 뒤 비석이 바닥에서 솟아 통 튀며 나타나고 빛이 켜진다. onAppear 는 솟기 시작하는 순간 한 번 불린다.</summary>
+    public void Appear(float delay, System.Action onAppear = null)
+    {
+        SetOpen(true);
+        if (firstPillar == null) { onAppear?.Invoke(); return; }
+        Hide();
+        if (edgePulse != null) edgePulse.SetOpen(false); // 다 솟은 뒤에 켠다
+        _onAppear = onAppear;
+        _appearDelay = Mathf.Max(0f, delay);
+        _presenceTime = 0f;
+        _presence = Presence.Waiting;
+        if (!isActiveAndEnabled) FinishAppear();
+    }
+
+    private void Hide()
+    {
+        _presence = Presence.Hidden;
+        _transitioning = false;
+        if (transitionOverlay != null) transitionOverlay.enabled = false;
+        if (firstPillar != null) firstPillar.gameObject.SetActive(false); // 그림자(YSortableObject)도 함께 내린다
+    }
+
+    private void FinishAppear()
+    {
+        var started = _onAppear;
+        _onAppear = null;
+        _presence = Presence.Shown;
+        if (firstPillar != null) firstPillar.gameObject.SetActive(true);
+        Refresh();
+        if (edgePulse != null) edgePulse.SetOpen(_open);
+        started?.Invoke();
+    }
+
+    private Vector2 PillarCenter => firstPillar != null && firstPillar.sprite != null ? (Vector2)firstPillar.bounds.center : (Vector2)transform.position;
+
+    private static void EmitSparks(WorldSparkField.Kind kind, Vector2 point, int count)
+    {
+        if (Application.isPlaying) WorldSparkField.Emit(kind, point, Vector2.up, count);
+    }
+
+    private void AdvancePresence()
+    {
+        if (_presence == Presence.Shown || _presence == Presence.Hidden || firstPillar == null) return;
+        _presenceTime += Time.deltaTime;
+        if (_presence == Presence.Waiting)
+        {
+            if (_presenceTime < _appearDelay) return;
+            var started = _onAppear;
+            _onAppear = null;
+            _presence = Presence.Appearing;
+            _presenceTime = 0f;
+            firstPillar.gameObject.SetActive(true);
+            Refresh();
+            EmitSparks(WorldSparkField.Kind.Dust, PillarCenter + Vector2.down * firstPillar.bounds.extents.y, 6);
+            EmitSparks(WorldSparkField.Kind.Arrival, PillarCenter, 8);
+            ScalePillar(0f, 0f);
+            started?.Invoke();
+            return;
+        }
+        if (_presence == Presence.Vanishing)
+        {
+            float t = _presenceTime / Mathf.Max(.001f, vanishDuration);
+            if (t >= 1f) { Refresh(); Hide(); return; }
+            // 맵 에디터의 '뿅'과 같은 움직임: 앞 30%에 118%까지 부풀고 나머지에 0으로 줄어든다.
+            float late = Mathf.Clamp01((t - .3f) / .7f);
+            float size = t < .3f ? 1f + .18f * (t / .3f) : 1.18f * (1f - late);
+            ScalePillar(size * (1f + .1f * late), size * (1f - .1f * late));
+            return;
+        }
+        float p = _presenceTime / Mathf.Max(.001f, appearDuration);
+        if (p >= 1f) { FinishAppear(); return; }
+        // 앞 절반에 118%까지 솟고, 나머지에 위로 길쭉했다가 제 크기로 돌아온다(맵 에디터의 '통 튀기').
+        float rise = p < .5f ? 1.18f * (1f - (1f - p * 2f) * (1f - p * 2f)) : Mathf.Lerp(1.18f, 1f, Mathf.SmoothStep(0f, 1f, p * 2f - 1f));
+        float hop = Mathf.Sin(Mathf.PI * p);
+        ScalePillar(rise * (1f - .08f * hop), rise * (1f + .2f * hop));
+    }
+
+    // 비석 밑변을 바닥에 붙인 채 크기만 바꾼다. 테두리 그림은 비석의 자식이라 함께 커지고 작아진다.
+    private void ScalePillar(float x, float y)
+    {
+        Refresh();
+        var sprite = firstPillar.sprite;
+        if (sprite == null) return;
+        float foot = sprite.pivot.y / Mathf.Max(1f, sprite.pixelsPerUnit) * Mathf.Abs(firstPillar.transform.lossyScale.y);
+        firstPillar.transform.position += Vector3.up * (foot * (y - 1f));
+        firstPillar.transform.localScale = new Vector3(pillarScale * x, pillarScale * y, pillarScale);
     }
 
     public void SetOpen(bool open)
@@ -133,6 +253,7 @@ public sealed class PortalDoorVisual : MonoBehaviour
     private void Update()
     {
         if (_needsRefresh) { _needsRefresh = false; Refresh(); }
+        AdvancePresence();
         if (!_transitioning || transitionOverlay == null) return;
         _fadeElapsed += Time.deltaTime;
         float progress = Mathf.Clamp01(_fadeElapsed / Mathf.Max(.001f, _fadeTime));

@@ -41,6 +41,9 @@ public class BossActionScheduler
         return next;
     }
 
+    /// <summary>순번 밖에서 쓴 기본 공격을 알려 준다. 바로 다음 NextBasic 이 같은 공격을 고르지 않게 한다.</summary>
+    public void NoteBasic(int index) => _lastBasic = index;
+
     /// <summary>무반복 풀에서 다음 특수 패턴 인덱스. 풀이 비면 전 종류로 리필.</summary>
     public int NextSpecial()
     {

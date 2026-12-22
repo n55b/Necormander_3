@@ -45,22 +45,37 @@ public class DoorUpController : MonoBehaviour
         }
     }
     
-    public void OpenDoor()
+    private bool _closed;
+
+    /// <param name="delay">비석이 다시 솟기까지 기다리는 시간(초). 문이 여러 개인 방에서 하나씩 나타나게 한다.</param>
+    public void OpenDoor(float delay = 0f)
     {
-        if(closeDoor.activeSelf && PolishFeedback.Player!=null && (PolishFeedback.Player.transform.position-transform.position).sqrMagnitude<225f)
-            PolishFeedback.Play(FeedbackCue.DoorOpen,transform.position,Vector2.up);
+        bool reopened = _closed;
+        _closed = false;
         closeDoor.SetActive(false);
         openDoor.SetActive(true);
         PublishBarrier(false);
         KeepChildrenUpright();
-        if (portalVisual != null) portalVisual.SetOpen(true);
+        if (portalVisual == null) { if (reopened) PlayOpenFeedback(); }
+        else if (reopened) portalVisual.Appear(delay, PlayOpenFeedback);
+        else portalVisual.SetOpen(true);
     }
 
     public void CloseDoor()
     {
-        closeDoor.SetActive(true);
+        _closed = true;
         openDoor.SetActive(false);
-        PublishBarrier(true);
-        if (portalVisual != null) portalVisual.SetOpen(false);
+        // 비석 문은 전투 동안 비석도 장벽도 두지 않는다. 폭 4짜리 장벽이 넓은 바닥 한가운데 서서 옆·뒤 틈에 플레이어가 끼었다.
+        // 방을 가두는 것은 방의 울타리·지형이고, 방 이동은 DoorController 의 트리거가 꺼져서 막힌다.
+        bool blocked = portalVisual == null;
+        closeDoor.SetActive(blocked);
+        PublishBarrier(blocked);
+        if (portalVisual != null) portalVisual.Vanish();
+    }
+
+    private void PlayOpenFeedback()
+    {
+        if (PolishFeedback.Player != null && (PolishFeedback.Player.transform.position - transform.position).sqrMagnitude < 225f)
+            PolishFeedback.Play(FeedbackCue.DoorOpen, transform.position, Vector2.up);
     }
 }
