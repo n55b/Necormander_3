@@ -148,8 +148,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   pivotOverride: {fileID: 0}
-  occludesPlayer: 1
+  localAnchorOffset: {x: 0, y: 0}
+  tiePriority: 0
   sortingGroup: {fileID: 0}
+  occludesPlayer: 1
+  shadowContact: {fileID: 0}
+  flatShadowBase: 0
 --- !u!60 &5191027137923701701
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -187,9 +191,9 @@ PolygonCollider2D:
   m_Offset: {x: 0, y: 0}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.6145834, y: 0.12244898}
-    oldSize: {x: 6, y: 4.59375}
-    newSize: {x: 5, y: 3.625}
+    pivot: {x: 0.4477612, y: 0.12244898}
+    oldSize: {x: 4.1875, y: 4.59375}
+    newSize: {x: 4.1875, y: 4.59375}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
@@ -310,3 +314,4 @@ MonoBehaviour:
   sortingGroup: {fileID: 0}
   occludesPlayer: 1
   shadowContact: {fileID: 0}
+  flatShadowBase: 0

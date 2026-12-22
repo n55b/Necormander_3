@@ -74,7 +74,14 @@ public class PopupSystem : MonoBehaviour
         float x = col.center.x;
         float y = col.max.y + offset;
 
-        if (TryGetWorldUIBounds(target.transform, out Bounds ui))
+        // 대상이 아이콘 자리를 직접 알려주면(예: 콜라이더보다 그림이 훨씬 큰 비석) 그 지점 바로 위에 놓는다.
+        if (target.TryGetComponent<IInteractionIconAnchor>(out var anchor) && anchor.TryGetInteractionIconBase(out Vector3 iconBase))
+        {
+            float pivotToBottom = -_interactionIcon.sprite.bounds.min.y * _interactionIcon.transform.lossyScale.y;
+            x = iconBase.x;
+            y = iconBase.y + uiIconGap + pivotToBottom;
+        }
+        else if (TryGetWorldUIBounds(target.transform, out Bounds ui))
         {
             // 아이콘 피벗이 중앙이 아니어도 아이콘의 '아래 끝'이 툴팁 위에 오도록 맞춘다.
             float pivotToBottom = -_interactionIcon.sprite.bounds.min.y * _interactionIcon.transform.lossyScale.y;

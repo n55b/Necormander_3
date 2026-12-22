@@ -147,8 +147,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   pivotOverride: {fileID: 0}
-  occludesPlayer: 1
+  localAnchorOffset: {x: 0, y: 0}
+  tiePriority: 0
   sortingGroup: {fileID: 0}
+  occludesPlayer: 1
+  shadowContact: {fileID: 0}
+  flatShadowBase: 0
 --- !u!60 &2297834971337583109
 PolygonCollider2D:
   m_ObjectHideFlags: 0

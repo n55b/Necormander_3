@@ -39,6 +39,16 @@ public sealed class PortalDoorVisual : MonoBehaviour
     private void OnDisable() { _transitioning = false; if (transitionOverlay != null) transitionOverlay.enabled = false; }
     private void OnValidate() => _needsRefresh = true;
 
+    /// <summary>보이는 비석 그림의 상단 가운데(월드). 상호작용 F 아이콘을 비석 위에 올릴 때 쓴다.</summary>
+    public bool TryGetPillarTop(out Vector3 worldPoint)
+    {
+        worldPoint = default;
+        if (firstPillar == null || !firstPillar.enabled || firstPillar.sprite == null) return false;
+        Bounds bounds = firstPillar.bounds;
+        worldPoint = new Vector3(bounds.center.x, bounds.max.y, firstPillar.transform.position.z);
+        return true;
+    }
+
     public void SetOpen(bool open)
     {
         bool changed = _open != open;

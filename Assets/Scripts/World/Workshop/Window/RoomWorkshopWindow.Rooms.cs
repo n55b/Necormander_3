@@ -335,6 +335,7 @@ public sealed partial class RoomWorkshopWindow
             bool exists = System.IO.File.Exists(target);
             bool overwrite = target == source && IsSavedPrefab;
             if (problem == null && !WorkshopPrefabs.EventFits(template, saveTag)) problem = "이 방의 이벤트와 맞지 않는 태그입니다.";
+            if (problem == null && WorkshopPrefabs.MissingShopKeeper(template, Doc, saveTag)) problem = WorkshopPrefabs.ShopKeeperProblem;
             state.text = problem ?? (overwrite ? "기존 프리팹을 덮어씁니다." : exists ? "같은 이름의 방이 이미 있습니다. 다른 이름을 쓰세요." : "새 프리팹으로 저장합니다.");
             state.color = problem != null || exists && !overwrite ? WorkshopUI.Error : WorkshopUI.Mint;
             if (confirm != null)
