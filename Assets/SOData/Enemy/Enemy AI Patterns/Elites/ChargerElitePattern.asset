@@ -120,6 +120,7 @@ MonoBehaviour:
   chargeRunway: 4
   chargeBackoffMax: 4
   chargeBackoffTime: 0.3
+  wallHitReach: 3
   swapParryStunDuration: 3
   pillarStunDuration: 2
   wallChargeStunDuration: 1

@@ -213,6 +213,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     public float chargeBackoffMax = 4f;
     [Min(0.05f), Tooltip("뒤로 물러나는 시간(초). 그다음에 조준을 시작하므로 전조 시간은 줄지 않는다")]
     public float chargeBackoffTime = 0.3f;
+    [Min(0f), Tooltip("돌진·박치기가 벽에 박는 순간, 바닥이 끝나는 곳까지 앞으로 더 닿는 최대 거리(월드 단위). 몸이 위쪽 벽에 먼저 걸려 벽에 붙은 플레이어 앞에서 멈출 때를 위한 값이다. 비스듬히 박을수록 멀리 멈추므로 넉넉해야 한다. 바닥 경고도 같이 늘어난다. 기둥에 막혔을 때는 쓰지 않는다")]
+    public float wallHitReach = 3f;
 
     // 위험할수록 보상이 크다: 돌진 정면에서 스왑 > 기둥으로 유인 > 그냥 피하기.
     [Min(0f), Tooltip("청록 섬광 때 스왑으로 끊었을 때의 기절 시간(초). 스왑 공격이 닿는 거리(플레이어의 스왑 공격 탐지 범위) 안에서만 인정한다.")]
@@ -415,6 +417,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     {
         EndAirborne();
         CloseParryWindow();
+        EndHitWatch();
         ClearPatternObjects(); // 엔티티 사망/씬 언로드로 브레인 클론이 파괴될 때
     }
 
@@ -422,6 +425,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     {
         base.Init(entity);
         CloseParryWindow();
+        EndHitWatch();
         ClearPatternObjects();
         _isBusy = false;
         _swingBlocked = false;
@@ -721,12 +725,12 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         if (leapDistance > 0f) _scheduler.NoteBasic(Stab);
         else attack = _scheduler.NextBasic();
 
-        float healthBefore = PlayerHealth();
+        BeginHitWatch(entity, PlayerHealth());
         yield return BasicSwing(entity, attack, leapDistance);
 
         // 판정은 공격이 끝난 뒤 한두 프레임 늦게 날 수 있다. 틈을 두고 맞았는지와 플레이어 위치를 함께 본다.
         yield return new WaitForSeconds(comboLinkDelay);
-        bool hitPlayer = PlayerHealth() < healthBefore - 0.01f;
+        bool hitPlayer = EndHitWatch();
         int next = PickFollowUp(entity, attack, leapDistance > 0f, hitPlayer);
         // 이을 공격이 없으면 쉰다. 쉬는 동안 돌아보지 않으므로, 때리러 등 뒤로 들어온 플레이어를 찬다.
         // 방금 맞은 플레이어에게는 빠져나갈 시간을 조금 준다.
@@ -751,10 +755,55 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         _basicAttackCoroutine = null;
     }
 
-    private static float PlayerHealth()
+    private static CharacterHealth PlayerHealth()
     {
         var player = GameManager.Instance != null ? GameManager.Instance.PLAYERCONTROLLER : null;
-        return player != null && player.Stat != null && player.Stat.Health != null ? player.Stat.Health.CurHP : 0f;
+        return player != null && player.Stat != null ? player.Stat.Health : null;
+    }
+
+    // 기본 공격이 플레이어에게 닿았는지 본다. 체력을 비교하면 보호막·피격 무효로 막은 것은 빗나감이 되고,
+    // 피했어도 독이나 다른 적에게 깎이면 맞은 것이 된다. 그래서 해태가 준 피해가 도착했는지를 직접 듣는다.
+    private CharacterHealth _watched;
+    private GameObject _watchedAttacker;
+    private bool _touched, _touchedBefore, _lastHitMine;
+
+    private void BeginHitWatch(BaseEntity entity, CharacterHealth player)
+    {
+        EndHitWatch();
+        if (player == null) return;
+        _watched = player;
+        _watchedAttacker = entity.gameObject;
+        player.OnIncomingDamage += OnWatchedHit;
+        player.TakeDamageEvent += OnWatchedResult;
+    }
+
+    /// <returns>지켜보는 동안 해태의 공격이 플레이어에게 닿았는가. 막은 것도 닿은 것이고, 회피(MISS)와 무적은 아니다.</returns>
+    private bool EndHitWatch()
+    {
+        if (!ReferenceEquals(_watched, null))
+        {
+            _watched.OnIncomingDamage -= OnWatchedHit;
+            _watched.TakeDamageEvent -= OnWatchedResult;
+        }
+        bool touched = _touched;
+        _watched = null;
+        _watchedAttacker = null;
+        _touched = _touchedBefore = _lastHitMine = false;
+        return touched;
+    }
+
+    // 회피 판정보다 먼저 불린다. 회피였으면 바로 뒤의 OnWatchedResult 가 되돌린다.
+    private void OnWatchedHit(DamageInfo info)
+    {
+        _lastHitMine = info.attacker != null && info.attacker == _watchedAttacker && info.amount > 0f && !_watched.Invincible;
+        if (!_lastHitMine) return;
+        _touchedBefore = _touched;
+        _touched = true;
+    }
+
+    private void OnWatchedResult(int amount, DamageType type, DamagePopupKind kind, bool critical)
+    {
+        if (_lastHitMine && kind == DamagePopupKind.Miss) _touched = _touchedBefore;
     }
 
     /// <summary>
@@ -1173,7 +1222,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             // (아래 돌진 루프와 동일한 마스크·반지름이라 예고와 실제 정지 지점이 일치)
             float ncLength = travel + normalChargeHitRadius;
             if (TryGetChargeObstacle(body, dir, ncLength, Layers.WallObjectMask, out var ncBlock))
-                ncLength = ncBlock.distance;
+                ncLength = ChargeLaneEnd(entity, dir, ncBlock, normalChargeHitRadius, travel);
 
             UpdateChargeTelegraph(_chargeTelegraph, entity.transform.position, dir, ncLength, normalChargeHitRadius * 2f, windup > 0f ? wt / windup : 1f, windup);
 
@@ -1245,6 +1294,59 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     private bool _chargeHitPillar; // 마지막 돌진이 기둥을 부수고 멈췄는가
     private float _chargeRun;      // 마지막 돌진이 막히기까지 달린 거리(반동 전)
 
+    private void ChargeInto(BaseEntity entity, Collider2D player, Vector2 dir, ChargeSpec spec, float pushback)
+    {
+        BossCombat.TryDamage(player, new DamageInfo(entity.Stats.ATK * spec.DamageMultiplier, DamageType.Physical, entity.gameObject, bypassGuard: true));
+        _chargeEnd = ChargeEnd.Player;
+        if (pushback > 0f) entity.transform.position = (Vector2)entity.transform.position - dir * pushback;
+    }
+
+    // 해태의 몸 충돌체는 발보다 위에 있어(중심 1, 반지름 1) 위쪽 벽에 발보다 2 먼저 걸린다. 그래서 바닥 경고 위에 서 있어도
+    // 안 맞는 자리가 생긴다: 벽에 박아 플레이어 앞에서 멈추거나(Pinned), 벽을 따라 미끄러져 옆으로 지나친다(Grazed).
+    private static bool IsTouchingWall(Collider2D body)
+        => body != null && Physics2D.OverlapCircle(body.bounds.center, body.bounds.extents.x + 0.2f, Layers.WallMask) != null;
+
+    /// <summary>벽을 따라 미끄러지느라 원래 길에서 벗어난 돌진이, 그 길 위에 서 있는 플레이어 옆을 지나는가.</summary>
+    private bool TryGetGrazedPlayer(BaseEntity entity, Vector2 start, Vector2 dir, float radius, out Collider2D player)
+    {
+        player = null;
+        if (wallHitReach <= 0f) return false;
+        Vector2 at = entity.transform.position, moved = at - start;
+        if (Mathf.Abs(moved.x * dir.y - moved.y * dir.x) < 0.15f) return false; // 길을 그대로 달리는 중이면 평소 판정이 맡는다
+        var near = Physics2D.OverlapCircle(at, radius + 1f, Layers.PlayerMask);
+        if (near == null) return false;
+        Vector2 spot = near.bounds.center, offset = spot - start;
+        if (Vector2.Dot(offset, dir) < 0f || Mathf.Abs(offset.x * dir.y - offset.y * dir.x) > radius) return false; // 빨간 길 밖
+        if (Physics2D.Linecast(at, spot, Layers.WallObjectMask).collider != null) return false;
+        player = near;
+        return true;
+    }
+
+    /// <summary>벽에 박은 순간 돌진하던 길 바로 앞, 벽과의 사이에 서 있는 플레이어. 대시 중이면 피한 것이라 찾지 않는다.</summary>
+    private bool TryGetPinnedPlayer(BaseEntity entity, Vector2 dir, float radius, out Collider2D player)
+    {
+        player = null;
+        if (wallHitReach <= 0f) return false;
+        Vector2 from = entity.transform.position;
+        var hit = Physics2D.CircleCast(from, radius, dir, wallHitReach, Layers.PlayerMask);
+        if (hit.collider == null) return false;
+        if (Physics2D.Linecast(from, hit.collider.bounds.center, Layers.WallObjectMask).collider != null) return false; // 벽이나 기둥 너머
+        player = hit.collider;
+        return true;
+    }
+
+    /// <summary>
+    /// 막히는 돌진의 바닥 경고 길이. 보통은 멈추는 곳까지, 벽이면 거기서 더 닿는 만큼(TryGetPinnedPlayer) 늘리되 바닥이 끝나는 곳을 넘지 않는다.
+    /// travel 은 달리는 거리다. 벽에 닿기 전에 멈추는 박치기는 판정 반경까지만 그린다.
+    /// </summary>
+    private float ChargeLaneEnd(BaseEntity entity, Vector2 dir, RaycastHit2D block, float radius, float travel)
+    {
+        if (wallHitReach <= 0f || block.collider.gameObject.layer != Layers.Wall) return block.distance;
+        float end = block.distance <= travel ? block.distance + radius + wallHitReach : travel + radius;
+        var edge = Physics2D.Raycast(entity.transform.position, dir, end, Layers.WallObjectMask);
+        return Mathf.Max(block.distance, edge.collider != null ? edge.distance : end);
+    }
+
     /// <summary>
     /// 두 엘리트 돌진이 함께 쓰는 질주 루프: 에이전트 끄기·잔상·개시 신호 → 매 프레임 (사망·경계·정지 감지·벽(항아리 + 벽 신호)·플레이어)
     /// → 정지와 에이전트 복구. 끝난 이유는 _chargeEnd 에 남는다. 사망하면 에이전트를 되살리지 않고 곧바로 끝낸다(사망 처리가 맡는다).
@@ -1308,6 +1410,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             if (stall.IsStalled(entity.transform.position, chargeSpeed, Time.deltaTime))
             {
                 _chargeEnd = ChargeEnd.Stall;
+                // 구석에서는 벽 두 면에 끼어 벽 판정 없이 멈추기도 한다. 벽에 박은 것과 똑같이 본다.
+                if (IsTouchingWall(body) && TryGetPinnedPlayer(entity, dir, spec.HitRadius, out var cornered)) ChargeInto(entity, cornered, dir, spec, spec.WallPushback);
                 break;
             }
 
@@ -1319,6 +1423,13 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
             if (hitCheck.WallBlocksFirst || outOfBounds)
             {
+                // 몸이 벽에 먼저 걸려 벽에 붙은 플레이어 앞에서 멈췄다. 바로 앞에 있으면 맞은 것이다(가만히 서서 피하는 자리가 없게).
+                if (hitCheck.WallBlocksFirst && hitCheck.Obstacle.gameObject.layer == Layers.Wall && TryGetPinnedPlayer(entity, dir, spec.HitRadius, out var pinned))
+                {
+                    PolishFeedback.Play(FeedbackCue.ChargeWall, entity.transform.position, -dir);
+                    ChargeInto(entity, pinned, dir, spec, spec.WallPushback);
+                    break;
+                }
                 // 판정이 앞을 미리 보고 멈추므로 벽까지 남은 틈도 달린 거리로 친다(프레임이 낮아도 같은 값).
                 if (hitCheck.WallBlocksFirst && TryGetChargeObstacle(body, dir, checkDist, wallMask, out var gap)) _chargeRun += gap.distance;
                 // 장애물이 폭탄 항아리면 터뜨린다(Object 레이어라 벽처럼 막는다).
@@ -1335,9 +1446,12 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             // 대쉬(Player_Dash) 중인 플레이어는 관통(phase-through): 정지·반동·기절·피해 없이 돌진 지속.
             if (hitCheck.PlayerHittable)
             {
-                BossCombat.TryDamage(hitCheck.PlayerHit.collider, new DamageInfo(entity.Stats.ATK * spec.DamageMultiplier, DamageType.Physical, entity.gameObject, bypassGuard: true));
-                _chargeEnd = ChargeEnd.Player;
-                if (spec.PlayerPushback > 0f) entity.transform.position = (Vector2)entity.transform.position - dir * spec.PlayerPushback;
+                ChargeInto(entity, hitCheck.PlayerHit.collider, dir, spec, spec.PlayerPushback);
+                break;
+            }
+            if (TryGetGrazedPlayer(entity, runStart, dir, spec.HitRadius, out var grazed))
+            {
+                ChargeInto(entity, grazed, dir, spec, spec.PlayerPushback);
                 break;
             }
 
@@ -1671,7 +1785,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             }
 
             if (TryGetChargeObstacle(body, chargeDir, length, Layers.WallObjectMask, out var laneBlock))
-                length = laneBlock.distance;
+                length = ChargeLaneEnd(entity, chargeDir, laneBlock, chargeHitRadius, length);
 
             if (_chargeTelegraph == null)
             {
@@ -1821,6 +1935,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         base.OnAttackCancelled(entity);
         EndAirborne();
         CloseParryWindow();
+        EndHitWatch();
         if (entity != null && entity.Animator != null) entity.Animator.speed = 1f; // 파훼 대기 중 멈춘 배속이 남지 않게
         CounterFlash.Stop(entity);
         BossAttackIndicator.Stop(entity); // 코루틴이 끊기면 Stop 줄까지 못 가서 게이지가 반쯤 찬 채로 얼어붙는다.

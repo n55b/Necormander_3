@@ -241,6 +241,9 @@ public static class EliteTelegraphCleanupCheck
             VerifyChargeEnds(origin);
             VerifyDonutDamage(origin);
             VerifyFury(origin);
+            VerifyWallPin(origin);
+            VerifyWallGraze(origin);
+            VerifyHitWatch(origin);
 
             // 사망: 브레인은 멈추고, 취소 경로도 시체의 에이전트를 켜지 않는다.
             SetField(archer.Stats.Health, "isDead", true);
@@ -553,6 +556,150 @@ public static class EliteTelegraphCleanupCheck
             Check(elite.Stats.Health.Invincible && !body.enabled, "the fury leap is invulnerable and has no collision");
             elite.CancelAttack();
             Check(!elite.Stats.Health.Invincible && body.enabled, "a cancelled fury restores damage and collision");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    private enum PinCase { Pinned, PinnedAtAnAngle, Dashing, Aside, BehindPot }
+
+    /// <summary>
+    /// 몸 충돌체가 발보다 위에 있어 위쪽 벽에 먼저 걸린다(프리팹과 같은 중심 1, 반지름 1). 벽에 붙은 플레이어도 맞아야 하고,
+    /// 대시 중이거나 옆으로 비켜섰거나 앞이 벽이 아니라 사물이면 그대로 맞지 않는다. 강한 돌진과 박치기 둘 다.
+    /// </summary>
+    private static void VerifyWallPin(Vector3 origin)
+    {
+        foreach (bool strong in new[] { true, false })
+            foreach (PinCase pin in Enum.GetValues(typeof(PinCase)))
+            {
+                string label = (strong ? "aimed charge" : "headbutt") + " / " + pin;
+                var spawned = new List<Object>();
+                try
+                {
+                    var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                    spawned.Add(brain);
+                    brain.furyMinRun = 0f;
+                    Vector3 start = origin + new Vector3(-3f, 0f, 0f);
+                    var elite = SpawnEnemy("Pin elite " + label, start, brain, spawned);
+                    var body = elite.gameObject.AddComponent<CircleCollider2D>();
+                    body.radius = 1f;
+                    body.offset = Vector2.up;
+                    var wall = new GameObject("Pin wall") { layer = pin == PinCase.BehindPot ? Layers.ObjectLayer : Layers.Wall };
+                    spawned.Add(wall);
+                    wall.transform.position = start + Vector3.up * 2.6f; // 벽 앞면 2.1, 몸 윗면 2
+                    wall.AddComponent<BoxCollider2D>().size = new Vector2(12f, 1f);
+                    var player = SpawnEnemy("Pin player " + label, start + new Vector3(pin == PinCase.Aside ? 2.6f : pin == PinCase.PinnedAtAnAngle ? 2.6f : 0f, 1.9f, 0f), null, spawned);
+                    player.gameObject.layer = pin == PinCase.Dashing ? Layers.PlayerDash : Layers.Player;
+                    var feet = player.gameObject.AddComponent<BoxCollider2D>();
+                    feet.size = new Vector2(1f, .2f);
+                    feet.offset = new Vector2(0f, .1f);
+                    int hits = 0;
+                    player.Stats.Health.OnIncomingDamage += _ => hits++;
+                    var aim = new GameObject("Pin aim");
+                    spawned.Add(aim);
+                    Vector3 toward = pin == PinCase.PinnedAtAnAngle ? new Vector3(2.6f, 1.9f, 0f) : Vector3.up * 4f; // 비스듬히(약 36도)
+                    aim.transform.position = start + toward;
+                    elite.Target = aim.transform;
+                    Physics2D.SyncTransforms();
+
+                    var frames = new Stack<IEnumerator>();
+                    frames.Push(strong ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true)
+                        : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, (Vector2)toward.normalized, 0f));
+                    for (int i = 0; i < 30 && Step(frames); i++) { }
+                    bool expected = pin == PinCase.Pinned || pin == PinCase.PinnedAtAnAngle;
+                    Check(hits == (expected ? 1 : 0), $"{label} hits the player {hits} time(s)");
+                    if (!strong) continue;
+                    int fury = (int)typeof(EliteChargerAIPatternSO).GetField("_furyCount", Private).GetValue(brain);
+                    Check(elite.Stats.Status.HasStatus(StatusType.Stun) == !expected && fury == (expected ? 0 : 1),
+                        $"{label} {(expected ? "neither stuns nor feeds the fury" : "still stuns and feeds the fury")}");
+                }
+                finally
+                {
+                    foreach (var obj in spawned)
+                        if (obj != null) Object.DestroyImmediate(obj);
+                }
+            }
+    }
+
+    /// <summary>벽을 따라 미끄러지는 돌진: 원래 길 위의 플레이어만 맞는다. 길을 벗어나지 않았거나, 플레이어가 길 밖이면 아니다.</summary>
+    private static void VerifyWallGraze(Vector3 origin)
+    {
+        var spawned = new List<Object>();
+        try
+        {
+            var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+            spawned.Add(brain);
+            var elite = SpawnEnemy("Graze elite", origin, brain, spawned);
+            var player = SpawnEnemy("Graze player", origin, null, spawned);
+            player.gameObject.layer = Layers.Player;
+            player.gameObject.AddComponent<BoxCollider2D>().size = new Vector2(1f, .2f);
+            Vector2 start = origin, dir = new Vector2(4f, 1.9f).normalized;
+            bool Grazed(Vector2 eliteAt, Vector2 playerAt, int layer)
+            {
+                elite.transform.position = start + eliteAt;
+                player.transform.position = start + playerAt;
+                player.gameObject.layer = layer;
+                Physics2D.SyncTransforms();
+                return (bool)Call(brain, "TryGetGrazedPlayer", elite, start, dir, 1.5f, null);
+            }
+            Check(Grazed(new Vector2(3.8f, 0f), new Vector2(4f, 1.9f), Layers.Player), "a charge sliding along a wall hits the player standing in its lane");
+            Check(!Grazed(new Vector2(3.8f, 0f), new Vector2(4f, 1.9f), Layers.PlayerDash), "a dashing player is not grazed");
+            Check(!Grazed(new Vector2(3.8f, 0f), new Vector2(3.8f, -1f), Layers.Player), "a player outside the lane is not grazed");
+            Check(!Grazed(dir * 2f, dir * 2f + new Vector2(-1f, 1.9f), Layers.Player), "a charge that keeps to its lane uses only its normal reach");
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>기본 공격이 닿았는지: 막은 것도 닿은 것이다. 독이나 다른 적의 피해, 회피, 무적은 닿은 것이 아니다.</summary>
+    private static void VerifyHitWatch(Vector3 origin)
+    {
+        var spawned = new List<Object>();
+        try
+        {
+            var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+            spawned.Add(brain);
+            var elite = SpawnEnemy("Watch elite", origin, brain, spawned);
+            var other = SpawnEnemy("Watch other", origin + Vector3.right, null, spawned);
+            var player = SpawnEnemy("Watch player", origin + Vector3.up, null, spawned);
+            var health = player.Stats.Health;
+            var mine = new DamageInfo(.01f, DamageType.Physical, elite.gameObject);
+
+            bool Touched(Action hit)
+            {
+                Call(brain, "BeginHitWatch", elite, health);
+                hit();
+                return (bool)Call(brain, "EndHitWatch");
+            }
+            Check(Touched(() => health.TakeDamage(mine)), "a plain hit counts as touched");
+            player.Stats.Status.SetShield(brain, 50f);
+            float before = health.CurHP;
+            Check(Touched(() => health.TakeDamage(mine)) && health.CurHP == before, "a hit absorbed by a shield counts as touched");
+            player.Stats.Status.SetShield(brain, 0f);
+            health.SetHitBlocks(1);
+            Check(Touched(() => health.TakeDamage(mine)), "a hit cancelled by a hit block counts as touched");
+            health.HitGuard = _ => true;
+            Check(Touched(() => health.TakeDamage(mine)), "a hit taken by item lives counts as touched");
+            health.HitGuard = null;
+            Check(!Touched(() => { health.TakeDamage(new DamageInfo(.01f, DamageType.Physical, other.gameObject)); health.TakeDamage(new DamageInfo(.01f, DamageType.Fixed, null)); }),
+                "damage from another enemy or without an attacker is not the elite's hit");
+            SetField(player.Stats, "baseEvasion", 1f);
+            Check(!Touched(() => health.TakeDamage(new DamageInfo(.01f, DamageType.Physical, elite.gameObject) { category = DamageCategory.BasicAttack })), "an evaded hit is not touched");
+            SetField(player.Stats, "baseEvasion", 0f);
+            var guard = new object();
+            health.AddInvulnerable(guard);
+            Check(!Touched(() => health.TakeDamage(mine)), "a hit during invulnerability is not touched");
+            health.RemoveInvulnerable(guard);
+            Call(brain, "BeginHitWatch", elite, health);
+            elite.CancelAttack();
+            health.TakeDamage(mine);
+            Check(!(bool)Call(brain, "EndHitWatch"), "a cancelled attack stops watching the player");
         }
         finally
         {
