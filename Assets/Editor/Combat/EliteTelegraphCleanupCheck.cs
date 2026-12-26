@@ -243,6 +243,8 @@ public static class EliteTelegraphCleanupCheck
             VerifyDonutDamage(origin);
             VerifyFury(origin);
             VerifyFuryCamera(origin);
+            VerifyEnragedCharge(origin);
+            VerifyDonutParry(origin);
             VerifyWallPin(origin);
             VerifyWallGraze(origin);
             VerifyHitWatch(origin);
@@ -650,6 +652,79 @@ public static class EliteTelegraphCleanupCheck
         }
     }
 
+    /// <summary>
+    /// 광폭화 연속 돌진: 스왑으로 끊을 수 있는 것은 한 번뿐이고 순서는 확률로 정한다. 붉은 돌진은 스왑해도 끊기지 않고,
+    /// 어느 쪽이든 벽에 박히면 분노가 쌓여 두 번이면 바로 발동한다.
+    /// </summary>
+    private static void VerifyEnragedCharge(Vector3 origin)
+    {
+        foreach (bool redFirst in new[] { true, false })
+        foreach (bool swap in new[] { false, true })
+        {
+            var spawned = new List<Object>();
+            try
+            {
+                string label = (redFirst ? "red-first" : "cyan-first") + (swap ? " with a swap: " : ": ");
+                var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                spawned.Add(brain);
+                brain.enragedRedFirstChance = redFirst ? 1f : 0f;
+                brain.chargeWindup = brain.enragedChargeWindup = .0001f;
+                brain.chargeRunway = 0f;
+                brain.furyMinRun = 0f;
+                SetField(brain, "_enraged", true);
+                Vector3 start = origin + new Vector3(3f, 3f, 0f);
+                var elite = SpawnEnemy("Enraged elite", start, brain, spawned);
+                elite.gameObject.AddComponent<CircleCollider2D>().radius = .5f;
+                typeof(BaseEntity).GetField("_sr", Private).SetValue(elite, elite.gameObject.AddComponent<SpriteRenderer>());
+                var aim = new GameObject("Enraged aim");
+                spawned.Add(aim);
+                aim.transform.position = start + Vector3.left * 4f;
+                elite.Target = aim.transform;
+                var wall = new GameObject("Enraged wall") { layer = Layers.Wall };
+                spawned.Add(wall);
+                wall.transform.position = start + Vector3.left * .7f;
+                wall.AddComponent<BoxCollider2D>().size = new Vector2(.2f, 3f);
+                var playerObject = new GameObject("Enraged player"); // 깨어나지 않게 끈 채로 붙인다. 이벤트를 부를 때만 쓴다
+                spawned.Add(playerObject);
+                playerObject.SetActive(false);
+                playerObject.transform.position = start;
+                var player = playerObject.AddComponent<PlayerSkillController>();
+                void Swap() => ((Action<PlayerSkillController>)typeof(PlayerSkillController)
+                    .GetField("Swapped", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null))?.Invoke(player);
+                object Field(string name) => typeof(EliteChargerAIPatternSO).GetField(name, Private).GetValue(brain);
+                var parry = (ParryWindow)Field("_parry");
+
+                Physics2D.SyncTransforms();
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "Pattern1_JudgementCharge", elite));
+                Step(frames);
+                Check(parry.IsOpen == !redFirst, label + "the first charge " + (redFirst ? "cannot" : "can") + " be broken by a swap");
+                if (swap) Swap();
+                if (swap && !redFirst)
+                {
+                    Check(parry.Pressed, label + "the swap is accepted");
+                    typeof(ParryWindow).GetProperty("Landed").SetValue(parry, true);
+                    for (int i = 0; i < 30 && Step(frames); i++) { }
+                    Check(elite.Stats.Status.HasStatus(StatusType.Stun) && (int)Field("_furyCount") == 0 && !parry.IsOpen,
+                        label + "it stuns, cancels the second charge and feeds no fury");
+                    continue;
+                }
+                Check(!parry.Pressed, label + "the first charge goes on");
+                for (int i = 0; i < 60 && (int)Field("_furyCount") == 0 && Step(frames); i++) { }
+                Check((int)Field("_furyCount") == 1 && !elite.Stats.Status.HasStatus(StatusType.Stun), label + "the first wall hit feeds the fury and chains");
+                Check(parry.IsOpen == redFirst, label + "the second charge " + (redFirst ? "can" : "cannot") + " be broken by a swap");
+                for (int i = 0; i < 60 && !elite.Stats.Health.Invincible && Step(frames); i++) { }
+                Check(elite.Stats.Health.Invincible && (int)Field("_furyCount") == 0, label + "the second wall hit starts the fury");
+                elite.CancelAttack();
+            }
+            finally
+            {
+                foreach (var obj in spawned)
+                    if (obj != null) Object.DestroyImmediate(obj);
+            }
+        }
+    }
+
     private enum PinCase { Pinned, PinnedAtAnAngle, Dashing, Aside, BehindPot }
 
     /// <summary>
@@ -791,6 +866,45 @@ public static class EliteTelegraphCleanupCheck
         {
             foreach (var obj in spawned)
                 if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>도넛 파훼: 주황 섬광 때 6칸 안에서 스킬을 누르기만 하면 바로 기절하고 남은 폭발이 취소된다. 스킬이 맞았는지는 보지 않는다.</summary>
+    private static void VerifyDonutParry(Vector3 origin)
+    {
+        foreach (var (distance, flashed, expected) in new[] { (3.5f, true, true), (5.9f, true, true), (6.5f, true, false), (3.5f, false, false) })
+        {
+            var spawned = new List<Object>();
+            try
+            {
+                var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+                spawned.Add(brain);
+                brain.donutWindup = flashed ? .5f : 5f; // 섬광은 0.75초 전에 뜬다: 짧으면 첫 프레임에, 길면 아직 안 뜬다
+                Vector3 center = origin + new Vector3(-4f, 1f, 0f);
+                var elite = SpawnEnemy("Donut parry elite", center, brain, spawned);
+                typeof(BaseEntity).GetField("_sr", Private).SetValue(elite, elite.gameObject.AddComponent<SpriteRenderer>());
+                var playerObject = new GameObject("Donut parry player");
+                spawned.Add(playerObject);
+                playerObject.SetActive(false);
+                playerObject.transform.position = center + Vector3.right * distance;
+                var player = playerObject.AddComponent<PlayerSkillController>();
+
+                var frames = new Stack<IEnumerator>();
+                frames.Push((IEnumerator)Call(brain, "Pattern3_DonutBlast", elite));
+                Step(frames);
+                ((Action<PlayerSkillController>)typeof(PlayerSkillController)
+                    .GetField("SkillCast", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null))?.Invoke(player);
+                bool running = Step(frames);
+                bool stunned = elite.Stats.Status.HasStatus(StatusType.Stun);
+                Check(stunned == expected && running != expected,
+                    $"a skill pressed at {distance} (flash {flashed}) {(expected ? "breaks the donut at once" : "does not break the donut")}");
+                elite.CancelAttack();
+            }
+            finally
+            {
+                foreach (var obj in spawned)
+                    if (obj != null) Object.DestroyImmediate(obj);
+            }
         }
     }
 
