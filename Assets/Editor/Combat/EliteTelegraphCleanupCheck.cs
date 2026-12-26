@@ -349,10 +349,10 @@ public static class EliteTelegraphCleanupCheck
     private enum ChargeLane { Wall, Player, DashingPlayer, Empty }
 
     /// <summary>
-    /// T19: 돌진이 끝나는 모습의 특성 기록. 엘리트 ②일반 돌진·패턴 1 강한 돌진을 벽 앞·플레이어 앞·대시 중인 플레이어·빈 길에서,
+    /// T19: 돌진이 끝나는 모습의 특성 기록. 해태의 박치기와 심판의 돌진을 벽 앞·플레이어 앞·대시 중인 플레이어·빈 길에서,
     /// 일반 차저를 빈 길에서 프레임 진행 없이 민다. 물리가 돌지 않으니 처음 MoveSteps 걸음은 검사가 몸을 손으로 옮기고 그 뒤엔 세워 둔다
-    /// (빈 길 = 막힘, 정지 감지가 끝낸다). 두 엘리트 돌진의 반동은 다르다(일반 0, 강한 0.15). 공유 돌진 루프로 옮긴 뒤에도 끝 모습이
-    /// 0.05 안에서 같아야 한다. 강한 돌진은 플레이어를 맞힐 때만 기절이 없다(빗나감 = 회피 보상).
+    /// (빈 길 = 막힘, 정지 감지가 끝낸다). 두 돌진의 반동은 다르다(박치기 0, 심판 0.15). 끝 모습이
+    /// 0.05 안에서 같아야 한다. 심판의 돌진은 플레이어를 맞힐 때만 기절이 없다(빗나감 = 회피 보상).
     /// </summary>
     private static void VerifyChargeEnds(Vector3 origin)
     {
@@ -383,7 +383,7 @@ public static class EliteTelegraphCleanupCheck
                     var aim = new GameObject("Elite charge aim");
                     local.Add(aim);
                     aim.transform.position = start + (Vector3)dir * 4f;
-                    elite.Target = aim.transform; // 강한 돌진은 조준 방향(GetAimDir)으로 나간다
+                    elite.Target = aim.transform; // 심판의 돌진은 조준 방향(GetAimDir)으로 나간다
 
                     int damage = 0;
                     if (lane == ChargeLane.Wall)
@@ -729,7 +729,7 @@ public static class EliteTelegraphCleanupCheck
 
     /// <summary>
     /// 몸 충돌체가 발보다 위에 있어 위쪽 벽에 먼저 걸린다(프리팹과 같은 중심 1, 반지름 1). 벽에 붙은 플레이어도 맞아야 하고,
-    /// 대시 중이거나 옆으로 비켜섰거나 앞이 벽이 아니라 사물이면 그대로 맞지 않는다. 강한 돌진과 박치기 둘 다.
+    /// 대시 중이거나 옆으로 비켜섰거나 앞이 벽이 아니라 사물이면 그대로 맞지 않는다. 심판의 돌진과 박치기 둘 다.
     /// </summary>
     private static void VerifyWallPin(Vector3 origin)
     {

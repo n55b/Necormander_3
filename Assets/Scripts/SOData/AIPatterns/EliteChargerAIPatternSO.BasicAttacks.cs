@@ -8,9 +8,9 @@ using UnityEngine.AI;
 public partial class EliteChargerAIPatternSO
 {
     // ==============================================================
-    // 기본 공격 3종
+    // 기본 공격 4종과 연속기
     // ==============================================================
-    // 기본/특수 선택 로직은 BossActionScheduler(_scheduler)로 이관됨 (기존 PickBasicAttack/DrawFromSpecialPool 대체)
+    // ①②③의 순서는 BossActionScheduler 가 고른다(바로 앞 공격은 다시 고르지 않는다). ④ 뒷발차기는 앞 공격에 이어서만 나온다.
 
     private const int Stab = 0, Headbutt = 1, Sweep = 2, BackKick = 3; // 뒷발차기는 순번 밖
 
@@ -151,8 +151,7 @@ public partial class EliteChargerAIPatternSO
         entity.HasFiredHitEvent = false;
         entity.HasFiredAttackEndEvent = false;
 
-        // 예전엔 여기서 곧바로 Play("Attack") 을 불렀다. 이제 공격마다 전용 모션이 있으므로
-        // '어떤 공격인지 정해진 뒤'에 재생해야 한다 — 그래서 스테이트 재생을 아래 분기로 내렸다.
+        // 공격마다 모션이 달라 애니메이션은 아래 분기에서 재생한다.
         float windup = atkIndex == 0 ? stabWindup : atkIndex == 1 ? normalChargeWindup : atkIndex == 2 ? sweepWindup : backKickWindup;
         float radius = atkIndex == 0 ? stabRadius : atkIndex == 1 ? normalChargeHitRadius : sweepRadius;
         string labelText = atkIndex == 0 ? label_Stab : atkIndex == 1 ? label_NormalCharge : atkIndex == 2 ? label_Sweep : label_BackKick;
@@ -162,21 +161,21 @@ public partial class EliteChargerAIPatternSO
         Vector2 dir = atkIndex == BackKick ? BackDir(entity) : GetAimDir(entity);
         float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
-        // 기본 공격은 분기가 갈려도 전부 windup 끝에 판정이 난다(찍기=착지, 돌진=개시, 휩쓸기=히트박스 delay).
+        // 기본 공격은 분기가 갈려도 전부 windup 끝에 판정이 난다(찍기=착지, 박치기=출발, 휩쓸기·뒷발차기=타격).
         // 그래서 분기 앞에서 한 번만 켜면 된다.
         BossAttackIndicator.Begin(entity, windup, dir);
 
         if (atkIndex == 0)
         {
-            // ① 약한 돌진 (v1.2): 제자리 판정 대신 실제로 짧은 거리를 전진하며 찍습니다.
-            // 도약(웅크림) → 착지 찍기가 windup 안에 다 들어가도록 클립을 windup 길이에 맞춰 늘립니다.
+            // ① 찍기: 바로 뛰어올라 앞으로 날아가 착지하며 찍는다. windup 이 통째로 체공 시간이다.
+            // 찍는 프레임이 착지 순간에 오도록 재생 속도를 맞춘다.
             PlayState(entity, animState_Stab, windup, matchAnimSpeedToWindup);
             yield return MiniChargeStabRoutine(entity, dir, radius, windup, leapDistance > 0f ? leapDistance : miniChargeDistance);
         }
         else if (atkIndex == 1)
         {
-            // ② 일반 돌진: 일반 차저의 직선형 고속 돌진. 데미지가 낮고, 벽/플레이어에 닿거나
-            // 정한 거리(normalChargeMinDistance~MaxDistance)를 다 가면 멈춥니다.
+            // ② 박치기: 웅크렸다가 정면으로 짧게 들이받는다. 벽·기둥·플레이어에 닿거나
+            // 정한 거리(normalChargeMinDistance~MaxDistance)를 다 가면 멈춘다.
             yield return NormalChargeRoutine(entity, dir, windup);
         }
         else if (atkIndex == 3)
@@ -186,7 +185,7 @@ public partial class EliteChargerAIPatternSO
         }
         else
         {
-            // ③ 휩쓸기: 보스 자신을 중심으로 원형 범위
+            // ③ 휩쓸기: 해태를 중심으로 한 원형 범위
             PlayState(entity, animState_Sweep, windup, matchAnimSpeedToWindup);
 
             Vector2 spawnPos = entity.transform.position;
@@ -220,24 +219,14 @@ public partial class EliteChargerAIPatternSO
         BossAttackIndicator.Stop(entity);
         entity.HasFiredHitEvent = true;
 
-        // [수정 26/08/01] 연출 정리를 후딜레이 '앞'으로 옮겼다.
-        // 예전엔 후딜레이(1초)가 끝난 뒤에야 애니메이션과 패턴 라벨을 껐다. 그래서 돌진이 벽이나
-        // 플레이어에 막혀 일찍 끝나면, 실제로는 멈춰 있는데도 그 1초 동안 공격 애니메이션이 계속
-        // 재생되고 머리 위 라벨도 "돌진"인 채로 남아서 "벽에 머리 박고도 계속 밀고 나간다"로 보였다.
-        // 특수 패턴(RunSpecialPattern)은 후딜레이가 없어 곧바로 정리되니 멀쩡해 보였던 것뿐이다.
-        // 후딜레이 자체는 '연속 즉시 시전 방지'용이므로 IsAttacking 만 붙잡고 있으면 된다.
+        // 연출은 쉬는 시간(BasicAttackRoutine) 앞에서 정리한다. 뒤로 미루면 박치기가 벽에 막혀 일찍 끝났을 때
+        // 멈춰 있는데도 달리는 그림과 이름표가 남아 계속 밀고 나가는 것처럼 보인다.
         if (entity.Animator != null) entity.Animator.speed = 1f;
         entity.ResetAnimationState();
 
-        // ResetAnimationState 는 _lastState 만 비운다 — 실제 Play 는 UpdateAnimation 이 하는데
-        // 그건 IsAttacking 동안 early-return 이고, 애초에 CanExecuteAI 가 막아서 호출조차 안 된다.
-        // 즉 아래 후딜레이(1초) 내내 마지막 공격 클립이 그대로 남는다. 돌진 클립(Dash_Attack)은 '루프'라
-        // 그동안 멈춰 선 채로 제자리 질주하는 그림이 된다. 그래서 여기서 직접 Idle 로 되돌린다.
-        //
-        // 단, 루프 클립일 때만 그렇게 한다. 배속 기준이 타격 프레임으로 바뀌면서 단발
-        // 클립은 판정 순간에 아직 뒷부분(마무리 동작)이 남아 있는데, 여기서 Idle 을 강제하면 때린
-        // 즉시 자세가 툭 끊긴다. 그냥 두면 후딜레이 동안 마무리가 재생되고, 후딜레이가 끝나면
-        // UpdateAnimation 이 (ResetAnimationState 덕에) 알아서 Idle/Follow 로 되돌린다.
+        // ResetAnimationState 는 '다음에 새로 재생하라'는 표시만 남긴다. 실제 재생은 쉬는 시간이 끝나야 하므로
+        // 그동안 마지막 클립이 남는다. 달리는 클립(Dash_Attack)은 루프라 제자리에서 계속 달리는 그림이 되니 Idle 로 바꾼다.
+        // 한 번만 재생되는 클립은 그대로 둔다. 쉬는 동안 마무리 동작이 나오는데, 여기서 끊으면 때리자마자 자세가 툭 바뀐다.
         if (entity.Animator != null && entity.Animator.GetCurrentAnimatorStateInfo(0).loop)
             PlayState(entity, "Idle");
 
@@ -287,21 +276,17 @@ public partial class EliteChargerAIPatternSO
     }
 
     // ==============================================================
-    // ① 도약 찍기 (v2.0)
-    // "제자리에서 웅크렸다가 짧게 돌진" 에서 "즉시 도약해서 오래 떠 있다가 착지" 로 바꿨다.
-    // 예비동작 시간(stabWindup)이 통째로 체공 시간이 되고, 회피 정보는 착지 지점에 그리는 원이 준다.
+    // ① 찍기
+    // 예비동작 시간(stabWindup)이 통째로 체공 시간이고, 어디로 피할지는 착지 지점에 그리는 원이 알려 준다.
     // ==============================================================
     /// <summary>
-    /// 즉시 도약해서 <paramref name="airTime"/> 동안 날아간 뒤 착지하며 찍는다.
+    /// 즉시 도약해서 <paramref name="airTime"/> 동안 날아간 뒤 착지하며 찍는다. 먼 거리 도약(distance 가 큰 경우)도 여기서 한다.
+    /// 날아가는 길에 기둥이 있으면 기둥을 부수고 튕겨 나오며 찍기가 취소된다.
     ///
     /// 착지 예고는 두 겹이다 — <b>테두리 링</b>이 '어디에 (얼마만큼)', 그 안에서 <b>차오르는 원</b>이
     /// '언제' 를 알려준다. 둘 다 실제 히트박스와 <b>같은 스케일 값</b>을 쓴다(둘 다 지름 기준 유닛 스프라이트라,
     /// 히트박스 프리팹을 바꿔도 예고와 판정이 같이 움직인다).
-    ///
-    /// 몸이 쪼그라드는 연출(옛 ScaleCoroutine)은 뺐다. 해태 아트의 Jump_Attack 클립에 도약 웅크림이
-    /// 이미 들어 있어 이중으로 적용됐고, 루트 스케일을 만지는 방식이라 콜라이더·그림자·HP바·인디케이터까지
-    /// 같이 줄었다. 게다가 추적되지 않는 entity.StartCoroutine 이라 공격 취소·패턴 정리가 끊지 못해
-    /// 쪼그라든 채로 남는 경로가 있었다.
+    /// 웅크리는 몸짓은 Jump_Attack 클립에 들어 있다. 루트 스케일을 바꾸면 콜라이더·그림자·HP바까지 같이 변하니 건드리지 않는다.
     /// </summary>
     private IEnumerator MiniChargeStabRoutine(BaseEntity entity, Vector2 dir, float radius, float airTime, float distance)
     {
@@ -313,7 +298,7 @@ public partial class EliteChargerAIPatternSO
         bool bumped = false;
 
         // 체공 중엔 Transform 이 몸을 옮긴다. 에이전트를 켜 둔 채 옮기면 착지 뒤 에이전트가 옛 자리 기준으로 몸을 되돌린다.
-        // ②일반 돌진과 같은 규칙: 끄고 날아간 뒤 착지점에서 되살린다. 중간에 끊기면 BaseEntity.CancelAttack 이 켠다.
+        // ②박치기와 같은 규칙: 끄고 날아간 뒤 착지점에서 되살린다. 중간에 끊기면 BaseEntity.CancelAttack 이 켠다.
         var agent = entity.GetComponent<NavMeshAgent>();
         bool wasAgentEnabled = agent != null && agent.enabled;
         if (wasAgentEnabled)
@@ -377,8 +362,7 @@ public partial class EliteChargerAIPatternSO
         }
         RestoreAgentAfterDash(entity, agent, wasAgentEnabled);
 
-        // 착지 타격은 예고한 그 자리 그대로다. 예전엔 진행 방향으로 0.6 밀어서 스폰했는데,
-        // 그러면 "착지 지점에 원을 그린다" 는 약속이 깨진다.
+        // 착지 타격은 예고 원을 그린 바로 그 자리에 낸다.
         float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
         GameObject hitboxObj = stabHitboxPrefab != null
@@ -470,13 +454,12 @@ public partial class EliteChargerAIPatternSO
     }
 
     /// <summary>
-    /// ② 일반 돌진 (v1.35 신규): 일반 차저가 가진 직선형 고속 돌진입니다. 미니 돌진 찍기보다
-    /// 빠르고 멀리 가지만, 패턴 1의 강한 돌진보다는 약하고 데미지도 낮습니다. 벽·장애물에 막히면
-    /// 그 자리에서 멈춥니다.
+    /// ② 박치기: 웅크려 조준한 뒤 플레이어를 조금 지나치는 거리만큼 짧게 들이받는다. 심판의 돌진과 같은 달리기(RunCharge)를 쓰지만
+    /// 느리고 짧고 덜 아프며, 막혀도 기절하지 않는다. 벽에는 그대로 멈추고, 기둥에는 부수고 조금 튕겨 나온다.
     /// </summary>
     private IEnumerator NormalChargeRoutine(BaseEntity entity, Vector2 dir, float windup)
     {
-        // 다른 기본 공격들과 통일된 예비동작: 짧은 직선 전조를 표시합니다.
+        // 예비동작 동안 나갈 길을 바닥에 표시한다.
         ClearChargeTelegraph(); // 이전 시도가 남긴 게 있으면 먼저 정리
         _chargeTelegraph = CreateFallbackRect(BossTelegraph.DangerOutline(0.2f));
 
@@ -484,8 +467,6 @@ public partial class EliteChargerAIPatternSO
         // (예비동작 정보는 바닥 전조 게이지와 방향 인디케이터가 준다).
         PlayState(entity, animState_ChargeReady);
 
-        // 웅크렸다 튀어나가는 스케일 연출(ScaleCoroutine)은 제거했다. 해태 아트에 예비동작이
-        // 들어오면서 이중 적용이 됐고, 루트 스케일을 만지는 방식이라 콜라이더·그림자·HP바까지 같이 줄었다.
         // 판정은 몸 앞 반경까지 닿으므로 예고도 그만큼 길게 그린다.
         float travel = HeadbuttDistance(entity);
 
@@ -510,9 +491,8 @@ public partial class EliteChargerAIPatternSO
             }
             else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
             BossAttackIndicator.Aim(entity, dir);
-            dirIndicator?.SetAimOverride(dir); // 충전 중 실시간 재조준을 인디케이터에도 반영 (돌진 개시 후 자동 만료 → 이동 방향 복귀)
-            // 레인은 플레이어를 통과시키되, 벽/장애물에 막히는 지점까지만 그린다.
-            // (아래 돌진 루프와 동일한 마스크·반지름이라 예고와 실제 정지 지점이 일치)
+            dirIndicator?.SetAimOverride(dir); // 조준하는 동안 방향 표시도 함께 돌린다(달리기 시작하면 저절로 이동 방향으로 돌아간다)
+            // 경고는 플레이어를 지나 그리되 벽·장애물에 막히는 곳에서 끊는다. 벽이면 실제로 더 닿는 만큼(ChargeLaneEnd) 늘린다.
             float ncLength = travel + normalChargeHitRadius;
             if (TryGetChargeObstacle(body, dir, ncLength, Layers.WallObjectMask, out var ncBlock))
                 ncLength = ChargeLaneEnd(entity, dir, ncBlock, normalChargeHitRadius, travel);
@@ -522,8 +502,7 @@ public partial class EliteChargerAIPatternSO
             yield return null;
         }
         ClearChargeTelegraph();
-        // 보스 규칙: 게이지는 판정(=돌진 개시) 직후에 끈다. 예전엔 돌진이 끝난 뒤 BasicAttackRoutine 에서야
-        // 꺼져서 달리는 내내 가득 찬 게이지가 머리 위에 남아 있었다. (Stop 은 중복 호출해도 안전)
+        // 머리 위 게이지는 달리기 시작할 때 끈다. 안 그러면 달리는 내내 가득 찬 채로 남는다(Stop 은 여러 번 불러도 된다).
         BossAttackIndicator.Stop(entity);
 
         // [사망 체크] 조준 중 사망 시 질주 진입 차단
@@ -534,7 +513,7 @@ public partial class EliteChargerAIPatternSO
 
         // 방 경계 안전장치 (벽 충돌 감지를 놓치고 통과해버리는 경우 대비)
         RoomMetrics room = GetRoomMetrics(entity);
-        // 벽에 닿으면 그냥 멈춘다(반동 0). 패턴 1과 달리 기절은 없다(기본 공격이라 리스크가 없어야 함).
+        // 벽에 닿으면 그 자리에서 멈춘다(반동 0). 심판의 돌진과 달리 기절도 분노도 없다.
         yield return RunCharge(entity, dir, new ChargeSpec
         {
             SpeedMultiplier = normalChargeSpeedMultiplier,

@@ -65,7 +65,7 @@ public partial class EliteChargerAIPatternSO
         foreach (int slot in slots) WorldSparkField.Emit(WorldSparkField.Kind.Dust, PillarSpot(entity, slot), Vector2.up, 3);
     }
 
-    /// <summary>고른 자리에 기둥을 세운다. 그 자리에 있던 플레이어는 밀려나고, harmful 이면 플레이어와 해태가 10을 받는다.</summary>
+    /// <summary>고른 자리에 기둥을 세운다. 그 자리에 있던 플레이어는 밀려나고, harmful 이면 그 자리에 있던 플레이어와 해태가 pillarRiseDamage 를 받는다.</summary>
     /// <returns>플레이어가 기둥 자리에 있었는가(내려찍기 피해 대신 기둥 피해만 받는다).</returns>
     private bool RaisePillars(BaseEntity entity, List<int> slots, bool harmful)
     {

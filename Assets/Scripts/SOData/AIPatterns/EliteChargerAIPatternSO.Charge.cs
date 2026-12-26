@@ -7,8 +7,8 @@ using UnityEngine.AI;
 // 인스펙터 값과 상태는 EliteChargerAIPatternSO.cs 에 모여 있다.
 public partial class EliteChargerAIPatternSO
 {
-    // --- 패턴 1: 심판의 돌진 (조준 → 강한 돌진. 스왑으로 끊거나 빗나가면 해태가 기절) ---
-    // 광폭화하면 이어서 한 번 더 달린다. 이어지는 것은 빗나갔을 때뿐이다: 파훼·기둥 충돌은 잘 대응한 보상, 명중은 연달아 맞지 않게.
+    // --- 패턴 1: 심판의 돌진 (조준 → 돌진. 스왑으로 끊거나, 기둥·벽에 박게 하면 해태가 기절) ---
+    // 분노가 다 차면 기절 대신 바로 분노로 이어진다. 광폭화하면 이어서 한 번 더 달린다. 이어지는 것은 빗나갔을 때뿐이다: 파훼·기둥 충돌은 잘 대응한 보상, 명중은 연달아 맞지 않게.
     // 연속 돌진에서 스왑으로 끊을 수 있는 것은 한 번뿐이다: 붉은색으로 시작하면 마지막, 청록으로 시작하면 처음.
     // 분노는 섬광 색과 상관없이 벽에 박힐 때마다 쌓인다. 붉은 돌진은 기둥으로 막아야 한다.
     private IEnumerator Pattern1_JudgementCharge(BaseEntity entity)
@@ -82,8 +82,7 @@ public partial class EliteChargerAIPatternSO
         _furyNow = false;
         ShowLabel(label_Pattern1Windup);
 
-        // 3초 조준 내내 웅크린 포즈로 홀드한다. 1프레임이라 정지 화면이지만,
-        // 방향 인디케이터 + 바닥 전조 게이지가 "언제/어디로"를 알려주므로 정보는 충분하다.
+        // 조준 내내 웅크린 1프레임 자세로 멈춰 있는다. 언제·어디로 달릴지는 바닥 경고와 방향 표시가 알려 준다.
         PlayState(entity, animState_ChargeReady);
 
         RoomMetrics room = GetRoomMetrics(entity);
@@ -124,9 +123,8 @@ public partial class EliteChargerAIPatternSO
             }
             else if (!aimLocked) { aimLocked = true; PlayAimLock(entity); }
 
-            // 레인은 플레이어에서 끊지 않고 통과시킨다. 어디까지 위험한지 다 보여야
-            // 어느 쪽으로 피할지 판단이 된다. 대신 돌진 루프와 동일한 마스크·반지름으로
-            // CircleCast 해서 실제로 막히는 지점까지만 그린다.
+            // 바닥 경고는 플레이어를 지나 끝까지 그린다. 어디까지 위험한지 다 보여야 어느 쪽으로 피할지 정할 수 있다.
+            // 벽·기둥에 막히는 곳은 돌진과 똑같이 몸 충돌체로 재고, 벽이면 실제로 더 닿는 만큼(ChargeLaneEnd) 늘린다.
             float length = chargeTelegraphLength;
             if (room.found)
             {
@@ -142,10 +140,10 @@ public partial class EliteChargerAIPatternSO
                 _chargeTelegraph = CreateFallbackRect(BossTelegraph.DangerOutline(0.2f));
             }
             UpdateChargeTelegraph(_chargeTelegraph, entity.transform.position, chargeDir, length, chargeHitRadius * 2f, scaledChargeWindup > 0f ? t / scaledChargeWindup : 1f, scaledChargeWindup);
-            dirIndicator?.SetAimOverride(chargeDir); // 충전 중 실시간 재조준을 인디케이터에도 반영 (돌진 개시 후 자동 만료 → 이동 방향 복귀)
-            BossAttackIndicator.Aim(entity, chargeDir); // 예고 게이지도 같이 돌려준다 — 안 그러면 3초 내내 처음 방향만 가리킨다.
+            dirIndicator?.SetAimOverride(chargeDir); // 조준하는 동안 방향 표시도 함께 돌린다(달리기 시작하면 저절로 이동 방향으로 돌아간다)
+            BossAttackIndicator.Aim(entity, chargeDir); // 머리 위 게이지도 같이 돌린다. 안 그러면 처음 방향만 가리킨다.
 
-            // 대응 신호: 돌진 직전 뿔이 번쩍인다. 청록이면 스왑으로 끊을 수 있고, 빨강이면 피해야 한다.
+            // 대응 신호: 돌진 직전 뿔이 번쩍인다. 청록이면 스왑으로 끊을 수 있고, 빨강이면 피하거나 기둥으로 막아야 한다.
             // 남은 시간을 그대로 넘겨 고리가 가운데에 닿는 순간과 돌진 개시가 같다.
             if (!counterFlashed && scaledChargeWindup - t <= counterWindow)
             {
@@ -162,7 +160,7 @@ public partial class EliteChargerAIPatternSO
         BossAttackIndicator.Stop(entity);
         ClearChargeTelegraph();
 
-        // [사망 체크] 조준 중 사망 시 강한 돌진 진입 차단
+        // 조준하다 죽었으면 달리지 않는다.
         if (entity == null || (entity.Stats != null && entity.Stats.Health != null && entity.Stats.Health.IsDead))
         {
             yield break;
@@ -176,9 +174,8 @@ public partial class EliteChargerAIPatternSO
 
         ShowLabel(label_Pattern1);
 
-        // 강한 돌진. 이 패턴엔 '사거리'가 따로 없다. 방이 벽으로 둘러싸여 있으니 플레이어를 못 맞히면 결국 벽에 박는다.
-        // MaxDuration 은 그게 어떤 이유로든(벽 콜라이더 누락 등) 안 일어났을 때 무한 돌진을 막는 안전장치일 뿐.
-        // 방 경계는 조준 시작 때 잡은 room 이다 — 벽 콜라이더가 없거나 누락돼도 방 범위 안에서 멈춘다.
+        // 사거리는 따로 없다. 방이 벽으로 둘러싸여 있어 플레이어를 못 맞히면 결국 벽이나 기둥에 박는다.
+        // MaxDuration 과 방 경계(room)는 벽 충돌체가 빠진 곳에서 끝없이 달리지 않게 하는 안전장치다.
         yield return RunCharge(entity, chargeDir, new ChargeSpec
         {
             SpeedMultiplier = chargeSpeedMultiplier,
@@ -201,8 +198,8 @@ public partial class EliteChargerAIPatternSO
         _parry.Close();
         CounterFlash.Stop(entity);
 
-        // [v1.5] 회피 성공 = 플레이어를 못 맞힌 것. 벽·경계에 박았든, 정지 감지로 끝났든, 안전장치 시간이 다 됐든
-        // 빗나갔으면 무조건 기절을 준다. 방 구조나 방향 운 때문에 회피 보상을 못 받는 일이 없어야 한다.
+        // 회피 성공 = 플레이어를 못 맞힌 것. 벽·경계에 박았든, 정지 감지로 끝났든, 안전장치 시간이 다 됐든 똑같이 기절한다.
+        // 방 구조나 방향 운 때문에 회피 보상을 못 받는 일이 없게 한다. 분노가 다 찼거나 돌진이 남았을 때만 기절 없이 이어진다.
         if (_chargeEnd != ChargeEnd.Player && entity.Stats != null && entity.Stats.Status != null)
         {
             // 기둥이 아닌 것에 박혔다. 다 쌓이면 기절도 남은 돌진도 없이 바로 분노한다. 제자리에서 막힌 돌진은 세지 않는다.
@@ -226,14 +223,13 @@ public partial class EliteChargerAIPatternSO
             // 기둥에 막히면 부딪힌 반대쪽으로 크게 튕겨 나간 뒤 기절한다.
             if (_chargeHitPillar) yield return BumpOffPillar(entity, -chargeDir, pillarChargeRecoil, pillarChargeShake, 0.12f, 0.7f);
             if (entity.Stats.IsDead) yield break;
-            // 고정 스턴이어야 한다. 일반 ApplyStatus 로 걸면 자기 슈퍼아머(999999)가 씹어버려서
-            // 회피 보상이 아예 발생하지 않는다 — 이 패턴의 존재 이유가 사라진다.
+            // 고정 기절이어야 한다. 일반 ApplyStatus 로 걸면 해태의 슈퍼아머가 막아 기절하지 않는다.
             entity.Stats.Status.ApplyFixedStun(_chargeHitPillar ? pillarStunDuration : wallChargeStunDuration);
         }
     }
 
     /// <summary>
-    /// 돌진 경로를 나타내는 빨간 직사각형 전조를 생성/갱신합니다. (보스 위치 기준 전방으로 length만큼)
+    /// 돌진할 길을 나타내는 빨간 직사각형 경고를 갱신한다(해태 위치에서 앞으로 length 만큼). 심판의 돌진과 박치기가 함께 쓴다.
     /// </summary>
     private void UpdateChargeTelegraph(GameObject telegraph, Vector2 origin, Vector2 direction, float length, float width, float progress, float windup)
         => BossTelegraph.UpdateRectWithFill(telegraph, origin, direction, length, width, progress, BossTelegraph.DangerFill(0.75f), windup);
@@ -272,23 +268,23 @@ public partial class EliteChargerAIPatternSO
     // 돌진 한 벌과 벽·기둥·플레이어 충돌 (박치기와 함께 쓴다)
     // ==============================================================
 
-    /// <summary>돌진이 끝난 이유. 패턴 1은 Player 가 아니면(빗나감) 기절한다. Dead 는 루틴째 끝낸다.</summary>
+    /// <summary>돌진이 끝난 이유. Player = 명중, Parried = 스왑으로 끊김, Dead = 달리다 죽음, 나머지는 모두 빗나간 것이다.</summary>
     private enum ChargeEnd { Wall, OutOfBounds, Player, Stall, Timeout, Dead, Parried }
 
     /// <summary>
-    /// ②일반 돌진과 패턴 1 강한 돌진이 서로 다른 값. 두 돌진의 정지 지점·반동은 손맛이라 한 값으로 합치지 않는다.
+    /// 박치기와 심판의 돌진이 서로 다른 값. 두 돌진의 정지 지점·반동은 손맛이라 한 값으로 합치지 않는다.
     /// </summary>
     private struct ChargeSpec
     {
-        public float SpeedMultiplier;   // 보스 이동속도 대비
-        public float MaxDuration;       // 일반 = 사거리, 강한 = 벽 콜라이더 누락 대비 안전장치
+        public float SpeedMultiplier;   // 해태 이동속도 대비
+        public float MaxDuration;       // 박치기 = 나갈 거리, 심판 = 벽 충돌체가 없는 곳의 안전장치
         public float HitRadius;         // 플레이어 판정 반경
         public float DamageMultiplier;  // ATK 대비 직격 피해
-        public float Lookahead;         // 앞 판정 여유: 일반 0.15, 강한 0.2
-        public float BoundsPushback;    // 방 경계를 벗어났을 때 뒤로 무르는 거리: 일반 0.3, 강한 0.15
-        public float WallPushback;      // 벽 충돌 반동: 일반 0, 강한 0.15
-        public float PlayerPushback;    // 플레이어 직격 반동: 일반 0, 강한 0.15
-        public bool BoundsBeforeStall;  // 일반: 경계를 정지 감지보다 먼저, 벽 신호 없이 본다. 강한: 벽 충돌과 한 갈래(벽 신호 + 반동)
+        public float Lookahead;         // 앞 판정 여유: 박치기 0.15, 심판 0.2
+        public float BoundsPushback;    // 방 경계를 벗어났을 때 뒤로 무르는 거리: 박치기 0.3, 심판 0.15
+        public float WallPushback;      // 벽 충돌 반동: 박치기 0, 심판 0.15
+        public float PlayerPushback;    // 플레이어 명중 반동: 박치기 0, 심판 0.15
+        public bool BoundsBeforeStall;  // 박치기: 경계를 정지 감지보다 먼저, 벽 신호 없이 본다. 심판: 벽 충돌과 한 갈래(벽 신호 + 반동)
     }
 
     // 경계 밖에 있더라도 안쪽으로 달리는 중이면 막지 않는다. 벽보다 경계가 안쪽인 방에서는 앞 돌진이 경계를 살짝 넘어 끝나는데,
@@ -359,7 +355,7 @@ public partial class EliteChargerAIPatternSO
     }
 
     /// <summary>
-    /// 두 엘리트 돌진이 함께 쓰는 질주 루프: 에이전트 끄기·잔상·개시 신호 → 매 프레임 (사망·경계·정지 감지·벽(항아리 + 벽 신호)·플레이어)
+    /// 박치기와 심판의 돌진이 함께 쓰는 달리기: 에이전트 끄기·잔상·개시 신호 → 매 프레임 (사망·경계·정지 감지·벽(항아리·기둥 부수기 + 벽 신호)·플레이어)
     /// → 정지와 에이전트 복구. 끝난 이유는 _chargeEnd 에 남는다. 사망하면 에이전트를 되살리지 않고 곧바로 끝낸다(사망 처리가 맡는다).
     /// </summary>
     private IEnumerator RunCharge(BaseEntity entity, Vector2 dir, ChargeSpec spec, Bounds? roomBounds)
@@ -402,7 +398,7 @@ public partial class EliteChargerAIPatternSO
                 yield break;
             }
 
-            // 고리가 닿은 직후의 여유 시간에 스왑으로 끊었다. 창은 강한 돌진만 열므로 박치기는 여기 걸리지 않는다.
+            // 고리가 닿은 직후의 여유 시간에 스왑으로 끊었다. 창은 심판의 돌진만 열므로 박치기는 여기 걸리지 않는다.
             if (_parry.Pressed) { _chargeEnd = ChargeEnd.Parried; break; }
 
             elapsed += Time.deltaTime;
@@ -445,7 +441,7 @@ public partial class EliteChargerAIPatternSO
                 if (hitCheck.WallBlocksFirst && TryGetChargeObstacle(body, dir, checkDist, wallMask, out var gap)) _chargeRun += gap.distance;
                 // 장애물이 폭탄 항아리면 터뜨린다(Object 레이어라 벽처럼 막는다).
                 if (hitCheck.WallBlocksFirst) TrapBombBarrel.TryHit(hitCheck.Obstacle, new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject));
-                if (hitCheck.WallBlocksFirst) _chargeHitPillar = HaetaePillar.TryBreak(hitCheck.Obstacle); // 박치기와 강한 돌진 모두 기둥을 부순다
+                if (hitCheck.WallBlocksFirst) _chargeHitPillar = HaetaePillar.TryBreak(hitCheck.Obstacle); // 박치기와 심판의 돌진 모두 기둥을 부순다
                 PolishFeedback.Play(FeedbackCue.ChargeWall, entity.transform.position, -dir);
                 _chargeEnd = hitCheck.WallBlocksFirst ? ChargeEnd.Wall : ChargeEnd.OutOfBounds;
                 float pushback = hitCheck.WallBlocksFirst ? spec.WallPushback : spec.BoundsPushback;
@@ -454,7 +450,7 @@ public partial class EliteChargerAIPatternSO
                 break;
             }
 
-            // 대쉬(Player_Dash) 중인 플레이어는 관통(phase-through): 정지·반동·기절·피해 없이 돌진 지속.
+            // 대시(Player_Dash) 중인 플레이어는 관통(phase-through): 정지·반동·기절·피해 없이 돌진 지속.
             if (hitCheck.PlayerHittable)
             {
                 ChargeInto(entity, hitCheck.PlayerHit.collider, dir, spec, spec.PlayerPushback);
@@ -469,17 +465,15 @@ public partial class EliteChargerAIPatternSO
             yield return null;
         }
 
-        // 정지. 예전 강한 돌진은 반동 속도(-dir × 3)를 넣었지만 바로 여기서 0으로 덮여 효과가 없었다.
+        // 물리 속도를 지워 멈춘다. 뒤로 무르는 것은 위에서 위치를 직접 옮겨 끝냈다.
         if (rb != null) rb.linearVelocity = Vector2.zero;
 
         RestoreAgentAfterDash(entity, agent, wasAgentEnabled);
     }
 
     /// <summary>
-    /// [정리] 벽과 플레이어를 모두 CircleCast로 검사해 더 가까운 쪽을 우선한다. 벽부터 무조건
-    /// 검사하면 플레이어가 벽에 바짝 붙어 있을 때 항상 벽에 막힌 것으로 처리되는 사각지대가
-    /// 생긴다(플레이어가 벽과 같거나 더 가까우면 맞아야 정상). 패턴 1 강한 돌진과 ②일반 돌진이
-    /// 완전히 같은 로직을 썼던 걸 여기로 뽑아 중복을 없앴다.
+    /// 한 프레임 앞에서 벽과 플레이어 중 무엇에 먼저 닿는가. 벽은 몸 충돌체로, 플레이어는 공격 반경으로 재고 더 가까운 쪽을 따른다.
+    /// 거리가 같으면 벽이다. 벽에 붙은 플레이어를 놓치는 경우는 TryGetPinnedPlayer 가 마저 본다.
     /// </summary>
     private readonly struct ChargeHitCheck
     {
@@ -526,7 +520,7 @@ public partial class EliteChargerAIPatternSO
         // 벽은 실제 몸통(중심 오프셋 포함), 플레이어는 넓은 공격 범위로 따로 검사한다.
         TryGetChargeObstacle(body, dir, checkDist, wallMask, out var obstacleHit);
         RaycastHit2D playerHit = Physics2D.CircleCast(entity.transform.position, radius, dir, checkDist, playerMask);
-        // [최적화] LayerMask.NameToLayer는 문자열 조회다. 이미 캐싱된 Layers.PlayerDash(정수 비교)를 쓴다.
+        // 대시 중인 플레이어는 맞지 않고 지나친다.
         bool playerHittable = playerHit.collider != null && playerHit.collider.gameObject.layer != Layers.PlayerDash;
         bool wallBlocksFirst = obstacleHit.collider != null && (!playerHittable || obstacleHit.distance <= playerHit.distance);
         return new ChargeHitCheck(wallBlocksFirst, playerHittable, playerHit, obstacleHit.collider);

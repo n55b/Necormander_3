@@ -34,7 +34,7 @@ public partial class EliteChargerAIPatternSO
         if (entity.Stats == null || entity.Stats.IsDead) yield break;
 
         PlayPoundImpact(entity, poundCameraShake);
-        // 기둥 자리에 있던 플레이어는 튕겨 나가 내려찍기를 피한 것으로 친다(기둥 피해 10만).
+        // 기둥 자리에 있던 플레이어는 밀려나 내려찍기를 피한 것으로 친다(기둥 피해만 받는다).
         bool playerOnPillar = RaisePillars(entity, slots, true);
         DealRoomDamage(entity, room, center, reach, playerOnPillar, shelters, poundDamageMultiplier);
         yield return new WaitForSeconds(poundRecovery);
@@ -108,7 +108,7 @@ public partial class EliteChargerAIPatternSO
 
     /// <summary>
     /// 방 안의 모든 대상에게 한 번씩. 대시 중(Player_Dash)인 플레이어는 opponentLayer 에 없어 맞지 않는다.
-    /// 기둥 뒤에 있으면 맞지 않고, 플레이어를 막아 준 기둥은 부서진다(대시로 피했거나 소환수만 숨었으면 그대로다).
+    /// 기둥 뒤에 있으면 맞지 않고, 플레이어를 막아 준 기둥은 부서진다(대시로 피했거나 소환수만 숨었으면 그대로다). 분노는 그 뒤 남은 기둥도 모두 부순다.
     /// </summary>
     private void DealRoomDamage(BaseEntity entity, RoomMetrics room, Vector2 center, float reach, bool sparePlayer, List<Shelter> shelters, float multiplier)
     {
@@ -137,7 +137,7 @@ public partial class EliteChargerAIPatternSO
     }
 
     /// <summary>
-    /// 방 어디에도 안전지대를 남기지 않는 반경: 해태 위치에서 방 경계 네 모서리 중 가장 먼 곳 + 여유(thickness).
+    /// 방 어디에도 안전지대를 남기지 않는 반경: center 에서 방 경계 네 모서리 중 가장 먼 곳까지 + 여유(thickness). 걸을 수 있는 바닥보다 넓다.
     /// </summary>
     internal static float SlamReach(Bounds room, Vector2 center, float thickness)
     {
