@@ -138,7 +138,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     [Tooltip("플레이어의 기본 공격으로는 경직/넉백되지 않도록 부여할 슈퍼아머 게이지 (사실상 무제한)")]
     public float superArmorGauge = 999999f;
 
-    [Header("패턴 이름 표시 (보스 머리 위 한글 라벨)")]
+    [Header("패턴 이름 표시 (보스 머리 위 한글 라벨. 개발 확인용)")]
+    [Tooltip("에디터에서만 보인다. 켜 두어도 빌드한 게임에는 나오지 않는다")]
     public bool showPatternLabel = true;
     public Vector3 patternLabelOffset = new Vector3(0f, 1.3f, 0f);
     public string label_Stab = "찍기";
@@ -295,17 +296,25 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     [Min(0f), Tooltip("이 거리(월드 단위)보다 짧게 달리고 막힌 돌진은 세지 않는다. 구석에서 제자리 돌진으로 분노가 터지지 않게 한다. 기절은 그대로 준다")]
     public float furyMinRun = 3f;
     [Min(0.05f), Tooltip("하늘로 뛰어오르는 시간(초). 이때부터 내려찍을 때까지 피해를 받지 않는다")]
-    public float furyLeapTime = 0.25f;
+    public float furyLeapTime = 0.35f;
     [Min(0f), Tooltip("사라져 있다가 붉은 원이 퍼지기까지의 시간(초)")]
-    public float furyHangTime = 0.2f;
+    public float furyHangTime = 0.45f;
     [Min(0.1f), Tooltip("붉은 원이 맵 전체를 채우는 시간(초). 다 차는 순간 맵 중앙에 내려찍는다")]
-    public float furyWindup = 0.6f;
+    public float furyWindup = 1.2f;
     [Tooltip("맵 전체 피해 배율 (공격력 대비). 대시하거나 기둥 뒤에 있으면 맞지 않고, 그 뒤 모든 기둥이 부서진다")]
     public float furyDamageMultiplier = 1.25f;
     [Min(0f), Tooltip("내려찍은 뒤 멈춰 있는 시간(초)")]
     public float furyRecovery = 1.5f;
     [Min(0f), Tooltip("내려찍는 순간 카메라 흔들림의 세기. 1 = 보스 착지와 같은 세기")]
     public float furyCameraShake = 3f;
+    [Tooltip("분노 동안 카메라가 물러나 전투 공간 전체를 보여 준다. 끄면 평소 화면 그대로다")]
+    public bool furyCameraZoom = true;
+    [Min(1f), Tooltip("물러나는 카메라 크기의 상한. 방 바닥이 다 보이는 크기로 자동으로 맞추되 이보다 커지지 않는다(평소 화면은 5.625)")]
+    public float furyCameraMaxSize = 10f;
+    [Min(0.05f), Tooltip("뛰어오르는 순간부터 화면이 다 물러날 때까지의 시간(초). 뛰어오르는 시간 + 사라져 있는 시간과 같으면 붉은 원이 퍼질 때 화면이 멈춘다")]
+    public float furyCameraOut = 0.8f;
+    [Min(0.05f), Tooltip("내려찍은 뒤 원래 화면으로 돌아오는 시간(초). 내려찍은 뒤 멈춰 있는 시간보다 짧아야 다음 공격 전에 끝난다")]
+    public float furyCameraReturn = 0.9f;
 
     // --- 광폭화 ---
     [Header("광폭화 (체력이 줄면 한 번만. 피해량은 그대로이고 패턴이 한 번 더 꼬인다)")]
@@ -321,6 +330,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     public int enragedChargeCount = 2;
     [Min(0.6f), Tooltip("이어지는 돌진의 전조 시간(초)")]
     public float enragedChargeWindup = 1f;
+    [Range(0f, 1f), Tooltip("광폭화 연속 돌진이 붉은 섬광(회피만)으로 시작해 청록 섬광(스왑 가능)으로 끝날 확률. 나머지는 청록으로 시작해 붉은색으로 끝난다")]
+    public float enragedRedFirstChance = 0.7f;
 
     // ==============================================================
     // 런타임 상태 (ScriptableObject 공유 인스턴스 기준 - 다른 보스 패턴들과 동일한 구조)
@@ -473,7 +484,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             _superArmorApplied = true;
         }
 
-        if (showPatternLabel && _label == null)
+        if (showPatternLabel && Application.isEditor && _label == null) // 개발 확인용이라 빌드에서는 만들지 않는다
         {
             _label = EliteBossPatternLabel.Create(entity.transform, patternLabelOffset);
         }
@@ -1663,14 +1674,17 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
 
     // --- 패턴 1: 심판의 돌진 (조준 → 강한 돌진. 스왑으로 끊거나 빗나가면 해태가 기절) ---
     // 광폭화하면 이어서 한 번 더 달린다. 이어지는 것은 빗나갔을 때뿐이다: 파훼·기둥 충돌은 잘 대응한 보상, 명중은 연달아 맞지 않게.
+    // 연속 돌진에서 스왑으로 끊을 수 있는 것은 한 번뿐이다: 붉은색으로 시작하면 마지막, 청록으로 시작하면 처음.
+    // 분노는 섬광 색과 상관없이 벽에 박힐 때마다 쌓인다. 붉은 돌진은 기둥으로 막아야 한다.
     private IEnumerator Pattern1_JudgementCharge(BaseEntity entity)
     {
         int count = _enraged ? Mathf.Max(1, enragedChargeCount) : 1;
+        int swapAt = Random.value < enragedRedFirstChance ? count - 1 : 0;
         for (int i = 0; i < count; i++)
         {
             yield return BackOffFromWall(entity);
             if (entity.Stats != null && entity.Stats.IsDead) yield break;
-            yield return AimedCharge(entity, i == 0 ? chargeWindup : enragedChargeWindup, i == count - 1);
+            yield return AimedCharge(entity, i == 0 ? chargeWindup : enragedChargeWindup, i == count - 1, i == swapAt);
             if (_furyNow)
             {
                 yield return FuryRoutine(entity);
@@ -1726,7 +1740,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         return 0f;
     }
 
-    private IEnumerator AimedCharge(BaseEntity entity, float windup, bool last)
+    /// <param name="swappable">청록 섬광이 뜨고 스왑으로 끊을 수 있는 돌진인가. 아니면 붉은 섬광이 뜨고 피하거나 기둥으로 막아야 한다</param>
+    private IEnumerator AimedCharge(BaseEntity entity, float windup, bool last, bool swappable)
     {
         _chargeAgain = false;
         _furyNow = false;
@@ -1795,14 +1810,14 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
             dirIndicator?.SetAimOverride(chargeDir); // 충전 중 실시간 재조준을 인디케이터에도 반영 (돌진 개시 후 자동 만료 → 이동 방향 복귀)
             BossAttackIndicator.Aim(entity, chargeDir); // 예고 게이지도 같이 돌려준다 — 안 그러면 3초 내내 처음 방향만 가리킨다.
 
-            // 파훼 신호: 돌진 직전 뿔이 청록으로 번쩍인다. 예전의 빨간 점멸은 섬광과 겹쳐 여기서는 쓰지 않는다.
+            // 대응 신호: 돌진 직전 뿔이 번쩍인다. 청록이면 스왑으로 끊을 수 있고, 빨강이면 피해야 한다.
             // 남은 시간을 그대로 넘겨 고리가 가운데에 닿는 순간과 돌진 개시가 같다.
             if (!counterFlashed && scaledChargeWindup - t <= counterWindow)
             {
                 counterFlashed = true;
                 float untilCharge = Mathf.Max(0f, scaledChargeWindup - t);
-                CounterFlash.Show(entity, CounterCue.SummonSwap, hornFlashOffset, untilCharge);
-                OpenParryWindow(entity, untilCharge);
+                CounterFlash.Show(entity, swappable ? CounterCue.SummonSwap : CounterCue.DodgeOnly, hornFlashOffset, untilCharge);
+                if (swappable) OpenParryWindow(entity, untilCharge);
             }
 
             yield return null;
@@ -2274,6 +2289,7 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         PolishFeedback.Play(FeedbackCue.ChargeStart, entity.transform.position, Vector2.up);
         WorldSparkField.Emit(WorldSparkField.Kind.Dust, entity.transform.position, Vector2.up, 16);
         ShakeOnce(Vector2.up, 1f);
+        BeginFuryCamera();
         entity.TryGetComponent(out PixelActorMotion picture);
         Vector2 from = entity.transform.position;
         var body = entity.GetComponent<Rigidbody2D>();
@@ -2341,6 +2357,15 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
     private Collider2D _airborneBody;
     private Canvas _airborneCanvas;
     private bool _airborneAgent;
+    private HaetaeFuryCamera _furyCamera;
+
+    // 하늘에 있는 동안만 넓게 본다. 돌려놓는 것은 EndAirborne 이 맡으므로 내려찍는 순간이든 끊긴 순간이든 똑같이 돌아온다.
+    private void BeginFuryCamera()
+    {
+        if (!furyCameraZoom) return;
+        float airTime = furyLeapTime + furyHangTime + furyWindup;
+        _furyCamera = HaetaeFuryCamera.Play(furyCameraMaxSize, furyCameraOut, furyCameraReturn, Mathf.Max(3f, airTime + 1f));
+    }
 
     private void BeginAirborne(BaseEntity entity)
     {
@@ -2379,6 +2404,8 @@ public class EliteChargerAIPatternSO : BossAIPatternSO
         if (ReferenceEquals(_airborne, null)) return;
         var entity = _airborne;
         _airborne = null;
+        if (_furyCamera != null) _furyCamera.Return();
+        _furyCamera = null;
         ShowFromSky();
         if (entity == null) return;
         if (entity.TryGetComponent(out PixelActorMotion picture)) picture.SetLift(entity.SpriteRenderer, 0f);

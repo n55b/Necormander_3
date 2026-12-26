@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -241,6 +242,7 @@ public static class EliteTelegraphCleanupCheck
             VerifyChargeEnds(origin);
             VerifyDonutDamage(origin);
             VerifyFury(origin);
+            VerifyFuryCamera(origin);
             VerifyWallPin(origin);
             VerifyWallGraze(origin);
             VerifyHitWatch(origin);
@@ -399,7 +401,7 @@ public static class EliteTelegraphCleanupCheck
                     Physics2D.SyncTransforms();
 
                     var routine = strong
-                        ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true)
+                        ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true, true)
                         : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, dir, 0f);
                     var frames = new Stack<IEnumerator>();
                     frames.Push(routine);
@@ -494,7 +496,7 @@ public static class EliteTelegraphCleanupCheck
                 elite.Stats.Status.RemoveStatus(StatusType.Stun);
                 Physics2D.SyncTransforms();
                 var frames = new Stack<IEnumerator>();
-                frames.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, last));
+                frames.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, last, true));
                 for (int i = 0; i < 30 && Step(frames); i++) { }
                 return elite.Stats.Status.HasStatus(StatusType.Stun);
             }
@@ -510,7 +512,7 @@ public static class EliteTelegraphCleanupCheck
             elite.Stats.Status.RemoveStatus(StatusType.Stun);
             Physics2D.SyncTransforms();
             var run = new Stack<IEnumerator>();
-            run.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, true));
+            run.Push((IEnumerator)Call(brain, "AimedCharge", elite, 0f, true, true));
             for (int i = 0; i < 60 && Step(run); i++)
             {
                 elite.transform.position += Vector3.left * .5f;
@@ -564,6 +566,90 @@ public static class EliteTelegraphCleanupCheck
         }
     }
 
+    /// <summary>
+    /// 해태의 분노 카메라: 물러났다가 원래 화면으로 정확히 돌아오고, 공용 카메라의 값은 바꾸지 않는다.
+    /// 분노가 끊기거나 아무도 돌려놓지 않아도 스스로 돌아온다.
+    /// </summary>
+    private static void VerifyFuryCamera(Vector3 origin)
+    {
+        var view = new GameObject("Fury view") { transform = { position = origin + Vector3.back * 10f } };
+        var rigObject = new GameObject("Fury rig") { transform = { position = origin + new Vector3(3f, 2f, -10f) } };
+        HaetaeFuryCamera shot = null;
+        EliteChargerAIPatternSO brain = null;
+        var spawned = new List<Object>();
+        try
+        {
+            var camera = view.AddComponent<Camera>();
+            camera.orthographic = true;
+            var director = view.AddComponent<CinemachineBrain>();
+            var rig = rigObject.AddComponent<CinemachineCamera>();
+            var lens = rig.Lens;
+            lens.OrthographicSize = 5.625f;
+            rig.Lens = lens;
+            rig.UpdateCameraState(Vector3.up, -1f);
+            director.ManualUpdate();
+            Vector3 home = view.transform.position;
+            float homeSize = camera.orthographicSize;
+            Check(Mathf.Abs(homeSize - 5.625f) < .001f, "the camera check starts from the shared camera");
+
+            var play = typeof(HaetaeFuryCamera).GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Single(m => m.Name == "Play");
+            HaetaeFuryCamera Play(Vector2 floor, float maxSize) => (HaetaeFuryCamera)play.Invoke(null, new object[]
+                { director, rig, new Bounds(origin, floor), maxSize, .25f, .4f, 3f });
+            void Tick(float seconds) { Call(shot, "Tick", seconds); director.ManualUpdate(); }
+            bool Home() => Vector3.Distance(view.transform.position, home) < .001f && Mathf.Abs(camera.orthographicSize - homeSize) < .001f;
+
+            Check(Play(new Vector2(16f, 9f), 10f) == null, "a room that already fits the screen is not zoomed");
+
+            shot = Play(new Vector2(28f, 18f), 10f);
+            director.ManualUpdate();
+            Check(Home(), "the fury camera starts exactly from the current view");
+            Tick(.25f);
+            Check(Mathf.Abs(camera.orthographicSize - 9f) < .01f && Vector2.Distance(view.transform.position, origin) < .01f,
+                "the fury camera shows the whole floor (" + camera.orthographicSize + ")");
+            shot.Return();
+            Tick(.2f);
+            Check(camera.orthographicSize > homeSize + .5f && camera.orthographicSize < 8.5f, "the fury camera eases back");
+            Tick(.21f);
+            Check(Home(), "the fury camera returns exactly to the shared view");
+            Object.DestroyImmediate(shot.gameObject);
+
+            shot = Play(new Vector2(60f, 40f), 10f);
+            Tick(.25f);
+            Check(Mathf.Abs(camera.orthographicSize - 10f) < .01f, "the fury camera never zooms past its limit");
+            Tick(3f);
+            Tick(.5f);
+            Check(Home(), "a fury camera nobody returns comes back by itself");
+            Object.DestroyImmediate(shot.gameObject);
+
+            shot = Play(new Vector2(28f, 18f), 10f);
+            Tick(.25f);
+            Object.DestroyImmediate(shot.gameObject);
+            director.ManualUpdate();
+            Check(Home(), "destroying the fury camera restores the shared view at once");
+
+            brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+            var elite = SpawnEnemy("Fury camera elite", origin, brain, spawned);
+            Call(brain, "BeginAirborne", elite);
+            shot = Play(new Vector2(28f, 18f), 10f);
+            SetField(brain, "_furyCamera", shot);
+            Tick(.25f);
+            elite.CancelAttack();
+            Tick(.41f);
+            Check(Home(), "a cancelled fury returns the camera");
+            Check(rig.Lens.OrthographicSize == 5.625f && rig.transform.position == origin + new Vector3(3f, 2f, -10f),
+                "the shared camera itself is never changed");
+        }
+        finally
+        {
+            if (shot != null) Object.DestroyImmediate(shot.gameObject);
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+            if (brain != null) Object.DestroyImmediate(brain);
+            Object.DestroyImmediate(view);
+            Object.DestroyImmediate(rigObject);
+        }
+    }
+
     private enum PinCase { Pinned, PinnedAtAnAngle, Dashing, Aside, BehindPot }
 
     /// <summary>
@@ -606,7 +692,7 @@ public static class EliteTelegraphCleanupCheck
                     Physics2D.SyncTransforms();
 
                     var frames = new Stack<IEnumerator>();
-                    frames.Push(strong ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true)
+                    frames.Push(strong ? (IEnumerator)Call(brain, "AimedCharge", elite, 0f, true, true)
                         : (IEnumerator)Call(brain, "NormalChargeRoutine", elite, (Vector2)toward.normalized, 0f));
                     for (int i = 0; i < 30 && Step(frames); i++) { }
                     bool expected = pin == PinCase.Pinned || pin == PinCase.PinnedAtAnAngle;

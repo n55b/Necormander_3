@@ -152,15 +152,20 @@ MonoBehaviour:
   donutReturnInterval: 0.275
   furyWallHits: 2
   furyMinRun: 3
-  furyLeapTime: 0.25
-  furyHangTime: 0.2
-  furyWindup: 0.75
+  furyLeapTime: 0.35
+  furyHangTime: 0.45
+  furyWindup: 1.2
   furyDamageMultiplier: 1.25
   furyRecovery: 1.5
   furyCameraShake: 3
+  furyCameraZoom: 1
+  furyCameraMaxSize: 10
+  furyCameraOut: 0.8
+  furyCameraReturn: 0.9
   enrageHealthRatio: 0.4
   enrageWindup: 1.3
   enragedPatternInterval: 6
   enragedComboChance: 0.7
   enragedChargeCount: 2
   enragedChargeWindup: 1
+  enragedRedFirstChance: 0.7
