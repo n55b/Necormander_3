@@ -181,7 +181,7 @@ public partial class EliteChargerAIPatternSO
             SpeedMultiplier = chargeSpeedMultiplier,
             MaxDuration = Mathf.Max(0.01f, wallChargeMaxDuration),
             HitRadius = chargeHitRadius,
-            DamageMultiplier = 1f,
+            DamageMultiplier = chargeDamageMultiplier,
             Lookahead = 0.2f,
             BoundsPushback = 0.15f,
             WallPushback = 0.15f,

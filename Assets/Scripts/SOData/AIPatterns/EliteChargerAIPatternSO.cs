@@ -10,12 +10,14 @@ using System.Collections.Generic;
 /// 1) 개전: 내려찍어 기둥 2개를 세운다(피해 없음)
 /// 2) 기본 공격 ①찍기 / ②박치기 / ③휩쓸기를 8초간(광폭화 뒤 6초) 반복. ①②가 빗나가면 플레이어 위치에 맞춰 하나를 더 잇기도 하고(등 뒤면 ④뒷발차기),
 ///    멀리 떨어져 쫓고 있으면 ①찍기로 도약해 거리를 좁힌다
-/// 3) 그 시간이 지나면 하던 기본 공격이 끝난 뒤 핵심 패턴 하나. 심판의 돌진과 나머지(바닥 내려찍기 / 도넛 폭발)가 번갈아 나온다
-///    돌진이 기둥이 아닌 것에 두 번 박히면(전투 내내 누적) 바로 해태의 분노가 이어진다
-/// 4) 체력이 40% 이하가 되면 한 번 광폭화한다: 돌진이 두 번 이어지고(하나는 붉은 섬광이라 스왑으로 못 끊는다),
+/// 3) 그 시간이 지나면 하던 기본 공격이 끝난 뒤 핵심 패턴 하나. 심판의 돌진(절반쯤), 바닥 내려찍기, 도넛 폭발 중에서 뽑고
+///    같은 패턴이 세 번 이어지지는 않는다. 첫 패턴은 늘 돌진이다
+///    돌진이 기둥이 아닌 것에 두 번 박히면(전투 내내 누적) 바로 해태의 분노가 이어진다. 분노는 기둥을 모두 부수고 하나를 새로 세운다
+/// 4) 체력이 절반 이하가 되면 한 번 광폭화하고 곧바로 돌진한다: 돌진이 두 번 이어지고(하나는 붉은 섬광이라 스왑으로 못 끊는다),
 ///    도넛이 되돌아오며, 연속기와 핵심 패턴이 잦아진다
 ///
 /// 파훼: 심판의 돌진은 청록 섬광 때 스왑, 도넛 폭발은 주황 섬광 때 소환수 스킬. 둘 다 거리 안에서 제때 누르면 된다.
+///       돌진은 거기서 끝나지만, 도넛은 해태만 기절하고 바깥으로 나가는 폭발은 끝까지 터진다(광폭화의 되돌아오는 폭발만 사라진다).
 /// 기둥은 ①찍기 도약과 ②박치기를 막아 해태를 조금 튕겨 내고, 심판의 돌진을 막으면 크게 튕겨 내며 기절시킨다.
 /// 바닥 내려찍기와 분노 때는 기둥 뒤에 숨을 수 있다.
 ///
@@ -74,6 +76,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     public GameObject stabHitboxPrefab;
     [Tooltip("도약해서 착지할 때까지의 체공 시간. 이 시간 내내 착지 예고 원이 차오른다")]
     public float stabWindup = 0.8f;
+    [Min(0f), Tooltip("피해량 배율 (공격력 대비)")]
+    public float stabDamageMultiplier = 0.9f;
     [Tooltip("착지 지점 원형 판정의 지름(월드 유닛) — 실제 판정 반경은 절반. 착지 예고 원도 같은 값으로 그려진다")]
     public float stabRadius = 4.4f;
     [Tooltip("가까울 때 도약해서 날아가는 거리. 벽에 막히면 그 앞에 착지하고, 길에 기둥이 있으면 부딪혀 찍기가 취소된다")]
@@ -110,7 +114,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Tooltip("박치기 판정 반경(폭은 두 배)")]
     public float normalChargeHitRadius = 1.1f;
     [Tooltip("피해량 배율 (공격력 대비)")]
-    public float normalChargeDamageMultiplier = 0.75f;
+    public float normalChargeDamageMultiplier = 0.65f;
 
     [Header("④ 뒷발차기 (찍기·박치기가 끝나고 쉬는 동안 플레이어가 등 뒤로 들어오면 돌아보지 않고 찬다)")]
     public bool useBackKick = true;
@@ -123,7 +127,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Range(0f, 170f), Tooltip("양옆 선이 벌어지는 전체 각도(도). 0이면 원의 폭 그대로 곧게 뻗는다")]
     public float backKickAngle = 70f;
     [Tooltip("피해량 배율 (공격력 대비)")]
-    public float backKickDamageMultiplier = 1f;
+    public float backKickDamageMultiplier = 0.9f;
     [Min(0f), Tooltip("앞 공격에 맞은 플레이어가 등 뒤에 있을 때, 앞 공격이 끝나고 이만큼(초) 지나야 찬다")]
     public float backKickGraceAfterHit = 0.5f;
 
@@ -132,6 +136,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     public GameObject sweepHitboxPrefab;
     [Tooltip("휘두르기까지의 예비동작 시간(초)")]
     public float sweepWindup = 0.82f;
+    [Min(0f), Tooltip("피해량 배율 (공격력 대비)")]
+    public float sweepDamageMultiplier = 0.9f;
     [Min(0f), InspectorName("휘두르기 소리 선행 시간 (초)"), Tooltip("타격보다 이만큼 먼저 휘두르기 소리를 시작합니다. 0이면 판정 시작과 동시에 재생합니다.")]
     public float sweepSoundLead = .08f;
     [Tooltip("휩쓸기 원형 판정의 지름(월드 유닛) — 실제 판정 반경은 절반")]
@@ -190,6 +196,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Header("핵심 패턴 공통 설정 (기본 공격 8초 -> 패턴 1회 -> 기본 공격 8초 -> ...)")]
     [Tooltip("앞 패턴이 끝나고 이 시간(초)이 지나면 핵심 패턴을 쓴다. 하던 기본 공격은 끊지 않고 끝난 뒤에 나간다. 광폭화 뒤에는 '광폭화 뒤의 핵심 패턴 간격'을 쓴다.")]
     public float specialPatternInterval = 8f;
+    [Range(0f, 1f), Tooltip("핵심 패턴을 뽑을 때 심판의 돌진이 나올 비중. 나머지는 바닥 내려찍기와 도넛 폭발이 반씩 나눈다. 같은 패턴은 두 번까지만 이어지고, 4번 동안 안 나온 패턴은 다음에 반드시 나온다. 그 규칙 때문에 실제 비율은 이 값보다 낮다(0.75면 약 50%, 0.5면 약 40%)")]
+    public float coreChargeWeight = 0.75f;
 
     [Header("파훼 섬광 (색 = 파훼 방법, 섬광 = 지금부터, 고리가 가운데에 닿는 순간 = 패턴이 나간다)")]
     [Min(0.05f), Tooltip("패턴이 나가기 몇 초 전에 섬광이 터질지 = 파훼할 수 있는 시간(초). 고리가 이 시간 동안 줄어 가운데에 닿으면 패턴이 나간다. 돌진(청록·빨강)과 도넛(주황)이 함께 쓴다.")]
@@ -209,6 +217,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     public float chargeSpeedMultiplier = 9f;
     [Tooltip("돌진 판정 반경(폭은 두 배). 바닥 경고도 같은 폭으로 그린다")]
     public float chargeHitRadius = 1.5f;
+    [Min(0f), Tooltip("피해량 배율 (공격력 대비)")]
+    public float chargeDamageMultiplier = 0.9f;
     [Tooltip("돌진 전조(바닥 경고 직사각형)의 최대 길이. 방 경계나 벽·장애물에 먼저 막히면 그 지점까지만 그립니다.")]
     public float chargeTelegraphLength = 35f;
     [Min(0f), Tooltip("돌진하기 전, 플레이어 쪽 벽까지 이 거리보다 가까우면 먼저 뒤로 물러난다(월드 단위). 0이면 물러나지 않는다")]
@@ -220,11 +230,11 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Min(0f), Tooltip("돌진·박치기가 벽에 박는 순간, 바닥이 끝나는 곳까지 앞으로 더 닿는 최대 거리(월드 단위). 몸이 위쪽 벽에 먼저 걸려 벽에 붙은 플레이어 앞에서 멈출 때를 위한 값이다. 비스듬히 박을수록 멀리 멈추므로 넉넉해야 한다. 바닥 경고도 같이 늘어난다. 기둥에 막혔을 때는 쓰지 않는다")]
     public float wallHitReach = 3f;
 
-    // 대응에 따른 기절 시간: 스왑 > 기둥으로 유인 > 그냥 피하기.
+    // 대응에 따른 기절 시간: 기둥으로 유인(자리를 잡아야 하고 기둥을 쓴다) > 도넛 파훼(skillParryStunDuration. 남은 폭발이 다 터진 뒤에 깨어나야 한다) > 스왑 > 그냥 피하기.
     [Min(0f), Tooltip("청록 섬광 때 스왑으로 끊었을 때의 기절 시간(초). 스왑 공격이 닿는 거리(플레이어의 스왑 공격 탐지 범위) 안에서만 인정한다.")]
-    public float swapParryStunDuration = 3f;
+    public float swapParryStunDuration = 2.25f;
     [Min(0f), Tooltip("돌진이 기둥에 막혔을 때의 기절 시간(초)")]
-    public float pillarStunDuration = 2f;
+    public float pillarStunDuration = 3.25f;
     [Min(0f), Tooltip("플레이어를 못 맞히고 벽에 박았을 때(그 밖의 빗나감 포함)의 기절 시간(초). 분노가 다 찼거나 광폭화 돌진이 남았으면 기절 없이 이어진다")]
     public float wallChargeStunDuration = 1f;
     [Min(0f), Tooltip("스왑으로 끊겼을 때 플레이어 반대쪽으로 밀려나는 거리(월드 단위)")]
@@ -242,7 +252,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Min(0.1f), Tooltip("기둥이 솟는 자리의 반지름. 분홍 표시와 '그 자리에 있었는가' 판정이 같은 값을 쓴다.")]
     public float pillarSpotRadius = 1.35f;
     [Min(0f), Tooltip("솟는 기둥에 맞았을 때의 피해(플레이어·해태 모두, 방어 무시). 개전 때는 피해가 없다.")]
-    public float pillarRiseDamage = 10f;
+    public float pillarRiseDamage = 8f;
     [Min(0.1f), Tooltip("개전 연출: 3시와 9시에 기둥이 솟기까지의 시간(초)")]
     public float openingWindup = 1.3f;
 
@@ -253,7 +263,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Min(0.05f), Tooltip("바닥 내려찍기와 분노에서, 내려찍기 몇 초 전에 붉은 섬광(회피만 가능)을 터뜨릴지. 붉은 돌진의 섬광은 '파훼 섬광' 시간을 쓴다. 대시 무적이 0.2초라 보고 바로 대시하면 무적이 내려찍는 순간과 겹친다.")]
     public float dodgeFlashLead = 0.35f;
     [Tooltip("맵 전체 피해 배율 (공격력 대비)")]
-    public float poundDamageMultiplier = 1f;
+    public float poundDamageMultiplier = 0.9f;
     [Tooltip("기둥 뒤에 숨으면 바닥 내려찍기와 분노를 막는다. 내려찍기는 플레이어를 막아 준 기둥만, 분노는 모든 기둥을 부순다.")]
     public bool pillarsShelter = true;
     [Min(0.1f), Tooltip("기둥이 막아 주는 폭의 절반(월드 단위). 해태에게서 이 폭의 기둥 뒤로 퍼지는 그늘이 안전 지대다.")]
@@ -269,7 +279,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     public float poundFallbackReach = 10f;
 
     // --- 패턴 3: 도넛 폭발 ---
-    [Header("패턴 3 - 도넛 폭발 (해태에게서 바깥으로 한 칸씩 터진다. 방금 터진 안쪽 칸으로 들어가 피하거나, 주황 섬광 때 미니언 스킬을 눌러 끊는다)")]
+    [Header("패턴 3 - 도넛 폭발 (해태에게서 바깥으로 한 칸씩 터진다. 방금 터진 안쪽 칸으로 들어가 피한다. 주황 섬광 때 미니언 스킬을 누르면 해태가 기절하고, 나가던 폭발은 계속 터진다)")]
     [Min(0.1f), Tooltip("첫 폭발까지의 예고 시간(초)")]
     public float donutWindup = 1.6f;
     [Range(1, 8), Tooltip("폭발 횟수. 첫 번째는 해태를 둘러싼 원, 그다음부터 도넛이 한 칸씩 바깥으로 나간다.")]
@@ -281,9 +291,9 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     [Min(0.1f), Tooltip("둘째 칸부터 터지기 몇 초 전에 바닥 경고를 보여 줄지. 간격보다 길면 다음 칸이 미리 옅게 보인다.")]
     public float donutWarnLead = 0.8f;
     [Min(0f), Tooltip("폭발 한 번의 피해 배율 (공격력 대비)")]
-    public float donutDamageMultiplier = 0.75f;
-    [Min(0f), Tooltip("주황 섬광 때 미니언 스킬(우클릭)을 눌러 끊었을 때의 기절 시간(초). 시간과 거리는 스왑 파훼와 같고, 스킬이 맞았는지는 보지 않는다.")]
-    public float skillParryStunDuration = 3f;
+    public float donutDamageMultiplier = 0.65f;
+    [Min(0f), Tooltip("주황 섬광 때 미니언 스킬(우클릭)을 눌러 파훼했을 때의 기절 시간(초). 바깥으로 나가는 폭발은 계속 터지고, 광폭화의 되돌아오는 폭발만 사라진다. 시간과 거리는 스왑 파훼와 같고, 스킬이 맞았는지는 보지 않는다.")]
+    public float skillParryStunDuration = 2.5f;
     [Min(0f), Tooltip("폭발마다 카메라 흔들림의 세기. 1 = 보스 착지와 같은 세기, 0 = 흔들지 않음.")]
     public float donutCameraShake = 0.8f;
 
@@ -308,6 +318,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     public float furyDamageMultiplier = 1.25f;
     [Min(0f), Tooltip("내려찍은 뒤 멈춰 있는 시간(초)")]
     public float furyRecovery = 1.5f;
+    [Range(0, MaxPillars), Tooltip("내려찍으며 모든 기둥을 부순 뒤 새로 세우는 기둥의 수. 솟을 자리는 붉은 원이 퍼지는 동안 미리 보인다. 그 자리의 플레이어는 밀려나기만 한다")]
+    public int furyRaisePillars = 1;
     [Min(0f), Tooltip("내려찍는 순간 카메라 흔들림의 세기. 1 = 보스 착지와 같은 세기")]
     public float furyCameraShake = 3f;
     [Tooltip("분노 동안 카메라가 물러나 전투 공간 전체를 보여 준다. 끄면 평소 화면 그대로다")]
@@ -322,8 +334,8 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     // --- 광폭화 ---
     [Header("광폭화 (체력이 줄면 한 번만. 피해량은 그대로이고 패턴이 한 번 더 꼬인다)")]
     [Range(0f, 1f), Tooltip("이 체력 비율 이하가 되면, 하던 공격이나 기절이 끝난 뒤 광폭화한다. 0이면 광폭화하지 않는다")]
-    public float enrageHealthRatio = 0.4f;
-    [Min(0.1f), Tooltip("전환 연출 시간(초). 부족한 기둥을 다시 세운다. 피해는 없다")]
+    public float enrageHealthRatio = 0.5f;
+    [Min(0.1f), Tooltip("전환 연출 시간(초). 부족한 기둥을 다시 세운다. 피해는 없다. 끝나면 기다리지 않고 바로 연속 돌진을 조준한다")]
     public float enrageWindup = 1.3f;
     [Tooltip("광폭화 뒤의 핵심 패턴 간격(초)")]
     public float enragedPatternInterval = 6f;
@@ -344,9 +356,9 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     private bool _justComboed;   // 바로 앞이 연속기였다. 이번 공격은 확률로 잇지 않는다
     private bool _openingDone;
     private bool _enraged;
-    private bool _chargeTurn = true; // 핵심 패턴 순서: 돌진과 나머지(내려찍기·도넛)가 번갈아 나온다
-    private int _lastOther = -1;     // 돌진이 아닌 핵심 패턴 중 마지막에 쓴 것
-    private bool _pillarsOwed;       // 분노로 기둥이 다 부서졌다. 내려찍기로 채우기 전에는 돌진하지 않는다
+    private int _lastCore = -1;      // 마지막에 쓴 핵심 패턴. 아직 없으면 -1
+    private int _coreStreak;         // 그 패턴이 몇 번째 이어졌는가
+    private readonly int[] _coreAbsence = new int[3]; // 핵심 패턴마다 마지막으로 나온 뒤 다른 패턴이 몇 번 나왔는가
     private int _furyCount;          // 벽에 박혀 쌓인 분노
     private bool _furyNow;           // 방금 돌진으로 분노가 다 찼다
     private HaetaeFuryGauge _furyGauge;
@@ -354,6 +366,7 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
 
     private float PatternInterval => _enraged ? enragedPatternInterval : specialPatternInterval;
     private const int PillarSlots = 8, MaxPillars = 2, ChargePattern = 0, PoundPattern = 1, DonutPattern = 2, OpeningPattern = 3, EnragePattern = 4;
+    private const int MaxCoreStreak = 2, MaxCoreAbsence = 4; // 같은 핵심 패턴이 이어지는 최대 횟수 / 이만큼 안 나왔으면 다음에 반드시 나온다
     private readonly HaetaePillar[] _pillars = new HaetaePillar[PillarSlots]; // 0 = 12시, 시계 방향으로 1.5시간씩
     private Vector2 _arenaCenter; // 방을 찾지 못했을 때 쓰는 기준점(처음 선 자리)
     private bool _superArmorApplied = false;
@@ -382,15 +395,16 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
         base.Init(entity);
         _parry.Close();
         EndHitWatch();
+        StopDonutWaves(entity);
         ClearPatternObjects();
         _isBusy = false;
         _swingBlocked = false;
         _justComboed = false;
         _openingDone = false;
         _enraged = false;
-        _chargeTurn = true;
-        _lastOther = -1;
-        _pillarsOwed = false;
+        _lastCore = -1;
+        _coreStreak = 0;
+        System.Array.Clear(_coreAbsence, 0, _coreAbsence.Length);
         _furyCount = 0;
         _furyNow = false;
         _chargeAgain = false;
@@ -451,8 +465,6 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
         if (!_isBusy && !_enraged && ShouldEnrage(entity))
         {
             _enraged = true;
-            _chargeTurn = true;   // 광폭화 뒤 첫 핵심 패턴은 늘 연속 돌진이다
-            _pillarsOwed = false; // 전환 연출이 기둥을 채운다
             StopNavAgent(entity);
             entity.LookAtTarget(entity.Target);
             _specialPatternCoroutine = entity.StartCoroutine(RunSpecialPattern(entity, EnragePattern));
@@ -507,23 +519,40 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
     }
 
     /// <summary>
-    /// 돌진 → 내려찍기/도넛 → 돌진 → … 돌진이 해태의 대표 기술이고 분노도 돌진으로만 쌓여서 한 번 걸러 한 번 나온다.
-    /// 분노로 기둥이 사라졌으면 내려찍기가 다시 세울 때까지 돌진을 미룬다(기둥 없이 또 벽에 박혀 분노가 되풀이되지 않게).
+    /// 다음 핵심 패턴. 첫 패턴은 대표 기술인 돌진이고, 그다음부터 비중(coreChargeWeight)대로 뽑는다. 연속 제한이 돌진을 주로 막아 실제 비율은 비중보다 낮다.
+    /// 같은 패턴은 두 번까지만 이어진다. 확률로만 뽑으면 전투 내내 못 보는 패턴이 생기므로, 오래 안 나온 것은 반드시 내보낸다.
     /// </summary>
     private int NextCorePattern()
     {
-        if (_chargeTurn && !_pillarsOwed)
-        {
-            _chargeTurn = false;
-            return ChargePattern;
-        }
-        int next = _lastOther < 0 || (_pillarsOwed && !_chargeTurn) ? (Random.value < 0.5f ? PoundPattern : DonutPattern)
-            : _lastOther == PoundPattern ? DonutPattern : PoundPattern;
-        if (_pillarsOwed && _chargeTurn) next = PoundPattern; // 분노 다음이 도넛이었다. 이번에는 기둥부터 세운다
-        if (next == PoundPattern) _pillarsOwed = false;
-        _lastOther = next;
-        _chargeTurn = true;
+        int next = PickCorePattern();
+        NoteCorePattern(next);
         return next;
+    }
+
+    private int PickCorePattern()
+    {
+        if (_lastCore < 0) return ChargePattern;
+        for (int i = 0; i < _coreAbsence.Length; i++) if (_coreAbsence[i] >= MaxCoreAbsence) return i;
+
+        float other = (1f - coreChargeWeight) * 0.5f;
+        float charge = Blocked(ChargePattern) ? 0f : coreChargeWeight;
+        float pound = Blocked(PoundPattern) ? 0f : other;
+        float donut = Blocked(DonutPattern) ? 0f : other;
+        float total = charge + pound + donut;
+        // 비중을 0이나 1로 두어 뽑을 것이 없으면, 막힌 패턴이 아닌 것 중에서 고른다.
+        if (total <= 0f) return _lastCore == ChargePattern ? (Random.value < 0.5f ? PoundPattern : DonutPattern) : ChargePattern;
+        float roll = Random.value * total;
+        if (roll < charge) return ChargePattern;
+        return pound > 0f && (donut <= 0f || roll < charge + pound) ? PoundPattern : DonutPattern;
+    }
+
+    private bool Blocked(int pattern) => pattern == _lastCore && _coreStreak >= MaxCoreStreak;
+
+    private void NoteCorePattern(int pattern)
+    {
+        _coreStreak = pattern == _lastCore ? _coreStreak + 1 : 1;
+        _lastCore = pattern;
+        for (int i = 0; i < _coreAbsence.Length; i++) _coreAbsence[i] = i == pattern ? 0 : _coreAbsence[i] + 1;
     }
 
     private bool ShouldEnrage(BaseEntity entity)
@@ -670,6 +699,11 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
                     break;
                 case EnragePattern:
                     yield return EnrageRoutine(entity);
+                    if (entity.Stats != null && entity.Stats.IsDead) break;
+                    // 광폭화가 바로 느껴지도록 간격을 기다리지 않고 연속 돌진으로 잇는다. 방금 기둥을 채워 붉은 돌진도 막을 수 있다.
+                    NoteCorePattern(ChargePattern);
+                    entity.LookAtTarget(entity.Target);
+                    yield return Pattern1_JudgementCharge(entity);
                     break;
                 default:
                     yield return Pattern2_GroundPound(entity);
@@ -706,6 +740,9 @@ public partial class EliteChargerAIPatternSO : BossAIPatternSO
         if (entity != null && entity.Animator != null) entity.Animator.speed = 1f; // 파훼 대기 중 멈춘 배속이 남지 않게
         CounterFlash.Stop(entity);
         BossAttackIndicator.Stop(entity); // 코루틴이 끊기면 Stop 줄까지 못 가서 게이지가 반쯤 찬 채로 얼어붙는다.
+        // 도넛을 파훼해 기절한 것이면 나가던 폭발은 그대로 둔다. 죽었거나 다른 이유로 끊겼으면 함께 멈춘다.
+        bool stunned = entity != null && entity.Stats != null && !entity.Stats.IsDead && entity.Stats.Status != null && entity.Stats.Status.HasStatus(StatusType.Stun);
+        if (!stunned) StopDonutWaves(entity);
         ClearPatternObjects();
         ClearLabel();
 

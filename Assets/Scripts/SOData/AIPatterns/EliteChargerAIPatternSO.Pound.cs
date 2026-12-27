@@ -166,13 +166,12 @@ public partial class EliteChargerAIPatternSO
 
     // ==============================================================
     // 해태의 분노: 돌진을 기둥으로 막지 못한 벌. 도약 → 사라짐 → 맵 중앙에 내려찍기가 한 호흡에 이어진다.
+    // 내려찍으면 있던 기둥이 모두 부서지고 새 기둥(furyRaisePillars)이 솟는다.
     // ==============================================================
     private IEnumerator FuryRoutine(BaseEntity entity)
     {
         const float SkyHeight = 14f, FallTime = 0.12f;
         _furyNow = false;
-        _pillarsOwed = true;
-        _chargeTurn = false;
         ShowLabel(label_Fury);
         StopNavAgent(entity);
 
@@ -209,9 +208,15 @@ public partial class EliteChargerAIPatternSO
         // 내려찍기: 붉은 원이 다 차기 직전에 하늘에서 떨어진다.
         float reach = room.found ? SlamReach(room.bounds, center, 0f) : poundFallbackReach;
         var shelters = FindShelters(center);
+        // 새로 솟을 기둥 자리를 미리 보여 준다. 지금 서 있는 기둥은 곧 부서지지만 그 뒤에 숨은 플레이어가 있을 수 있어 떨어진 자리를 고른다.
+        var slots = PickPillarSlots(entity, furyRaisePillars);
+        var marks = new List<GameObject>();
+        MarkPillarSpots(entity, slots, marks);
+        float nextDust = 0f;
         bool falling = false;
         yield return PoundWarning(entity, center, reach, shelters, furyWindup, t =>
         {
+            if (t >= nextDust) { nextDust += .3f; DustAtSpots(entity, slots); }
             float left = furyWindup - t;
             if (left > FallTime) return;
             if (!falling)
@@ -223,6 +228,7 @@ public partial class EliteChargerAIPatternSO
             float p = Mathf.Clamp01(1f - left / FallTime);
             if (picture != null) picture.SetLift(entity.SpriteRenderer, SkyHeight * (1f - p));
         });
+        foreach (var mark in marks) DestroyPatternObject(mark);
         EndAirborne();
         if (entity.Animator != null) entity.Animator.speed = 1f;
         if (entity.Stats == null || entity.Stats.IsDead) yield break;
@@ -238,6 +244,7 @@ public partial class EliteChargerAIPatternSO
             }
         DealRoomDamage(entity, room, center, reach, false, shelters, furyDamageMultiplier);
         foreach (var pillar in _pillars) if (pillar != null) pillar.Break(); // 막아 준 뒤에 모두 부서진다
+        RaisePillars(entity, slots, false); // 다음 돌진을 막을 기둥을 남긴다. 분노 피해와 겹치지 않게 기둥 피해는 주지 않는다
         _furyGauge?.Set(0);
         ClearLabel();
         yield return new WaitForSeconds(furyRecovery);

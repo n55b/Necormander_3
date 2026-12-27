@@ -198,7 +198,7 @@ public partial class EliteChargerAIPatternSO
 
             BaseHitBox hb = EnsureHitBox(hitboxObj);
 
-            DamageInfo info = new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, 1f);
+            DamageInfo info = new DamageInfo(entity.Stats.ATK * sweepDamageMultiplier, DamageType.Physical, entity.gameObject, 1f);
             hb.Init(info, entity.opponentLayer, impactHitActiveDuration, windup, entity.team == Team.Ally);
 
             float t = 0f;
@@ -372,7 +372,7 @@ public partial class EliteChargerAIPatternSO
 
         BaseHitBox hb = EnsureHitBox(hitboxObj);
 
-        DamageInfo info = new DamageInfo(entity.Stats.ATK, DamageType.Physical, entity.gameObject, 1f, bypassGuard: true);
+        DamageInfo info = new DamageInfo(entity.Stats.ATK * stabDamageMultiplier, DamageType.Physical, entity.gameObject, 1f, bypassGuard: true);
         hb.Init(info, entity.opponentLayer, impactHitActiveDuration, leapImpactDelay, entity.team == Team.Ally);
 
         yield return new WaitForSeconds(leapImpactDelay);

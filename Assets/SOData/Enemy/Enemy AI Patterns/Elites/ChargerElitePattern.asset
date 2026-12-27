@@ -36,6 +36,7 @@ MonoBehaviour:
   pillarChargeShake: 1.6
   stabHitboxPrefab: {fileID: 4280725952711924581, guid: b4b5441ba7997a743a7b9ac9a0acc1f8, type: 3}
   stabWindup: 0.8
+  stabDamageMultiplier: 0.9
   stabRadius: 4.4
   miniChargeDistance: 3.6
   leapMaxDistance: 7
@@ -75,16 +76,17 @@ MonoBehaviour:
   normalChargeMaxDistance: 4.2
   normalChargeOvershoot: 0.6
   normalChargeHitRadius: 1.1
-  normalChargeDamageMultiplier: 0.75
+  normalChargeDamageMultiplier: 0.65
   useBackKick: 1
   backKickWindup: 0.6
   backKickLength: 3
   backKickInnerRadius: 1
   backKickAngle: 70
-  backKickDamageMultiplier: 1
+  backKickDamageMultiplier: 0.9
   backKickGraceAfterHit: 0.5
   sweepHitboxPrefab: {fileID: 4280725952711924581, guid: b4b5441ba7997a743a7b9ac9a0acc1f8, type: 3}
   sweepWindup: 0.82
+  sweepDamageMultiplier: 0.9
   sweepSoundLead: 0.08
   sweepRadius: 7.2
   superArmorGauge: 999999
@@ -109,6 +111,7 @@ MonoBehaviour:
   animState_Slam: ShockWave
   matchAnimSpeedToWindup: 1
   specialPatternInterval: 8
+  coreChargeWeight: 0.75
   counterWindow: 0.75
   counterGrace: 0.1
   hornFlashOffset: {x: -0.875, y: 1.47}
@@ -116,24 +119,25 @@ MonoBehaviour:
   chargeWindup: 1.8
   chargeSpeedMultiplier: 9
   chargeHitRadius: 1.5
+  chargeDamageMultiplier: 0.9
   chargeTelegraphLength: 35
   chargeRunway: 4
   chargeBackoffMax: 4
   chargeBackoffTime: 0.3
   wallHitReach: 3
-  swapParryStunDuration: 3
-  pillarStunDuration: 2
+  swapParryStunDuration: 2.25
+  pillarStunDuration: 3.25
   wallChargeStunDuration: 1
   swapParryRecoil: 0.4
   pillarChargeRecoil: 2.5
   pillarPrefab: {fileID: 2124583138743362172, guid: 69edbd4420983cb4ab1e17cb507f63fe, type: 3}
   pillarRing: {x: 6.5, y: 4}
   pillarSpotRadius: 1.35
-  pillarRiseDamage: 10
+  pillarRiseDamage: 8
   openingWindup: 1.3
   poundWindup: 1.75
   dodgeFlashLead: 0.35
-  poundDamageMultiplier: 1
+  poundDamageMultiplier: 0.9
   pillarsShelter: 1
   shelterHalfWidth: 0.95
   shelterMaxAngle: 25
@@ -145,8 +149,8 @@ MonoBehaviour:
   donutRingWidth: 3.25
   donutInterval: 0.4
   donutWarnLead: 0.8
-  donutDamageMultiplier: 0.75
-  skillParryStunDuration: 3
+  donutDamageMultiplier: 0.65
+  skillParryStunDuration: 2.5
   donutCameraShake: 0.8
   donutTurnPause: 0.6
   donutReturnInterval: 0.275
@@ -157,12 +161,13 @@ MonoBehaviour:
   furyWindup: 1.2
   furyDamageMultiplier: 1.25
   furyRecovery: 1.5
+  furyRaisePillars: 1
   furyCameraShake: 3
   furyCameraZoom: 1
   furyCameraMaxSize: 10
   furyCameraOut: 0.8
   furyCameraReturn: 0.9
-  enrageHealthRatio: 0.4
+  enrageHealthRatio: 0.5
   enrageWindup: 1.3
   enragedPatternInterval: 6
   enragedComboChance: 0.7

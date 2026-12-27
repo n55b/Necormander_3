@@ -8,7 +8,8 @@ public partial class EliteChargerAIPatternSO
 {
     // ==============================================================
     // 패턴 3: 도넛 폭발. 해태에게서 바깥으로 한 칸씩 차례로 터진다. 칸끼리 겹치지 않아 방금 터진 안쪽 칸이 안전하다.
-    // 주황 섬광 때 소환수 스킬을 누르면 그 자리에서 남은 폭발이 취소되고 기절한다.
+    // 주황 섬광 때 소환수 스킬을 누르면 해태는 바로 기절하지만, 바깥으로 나가는 폭발은 끝까지 터진다(DonutWavesRoutine).
+    // 되돌아오는 폭발(광폭화)만 사라진다. 파훼해도 첫 폭발을 피하고 안쪽으로 들어가야 기절한 해태를 때릴 수 있다.
     // 기둥은 막아 주지도, 부서지지도 않는다(숨기와 돌진 유도에 쓸 기둥을 남겨 둔다).
     // ==============================================================
     // 광폭화하면 바깥까지 다 터진 뒤 방향을 바꿔 안쪽으로 더 빠르게 되돌아온다(가장 바깥 칸은 다시 터지지 않는다).
@@ -60,22 +61,22 @@ public partial class EliteChargerAIPatternSO
             {
                 if (entity.Stats == null || entity.Stats.IsDead) yield break;
                 if (next == 0) BossAttackIndicator.Stop(entity);
-                DestroyPatternObject(zones[next]);
-                DestroyPatternObject(fills[next]);
-                BlastDonut(entity, center, DonutRingOf(next));
-                next++;
+                BlastStep(entity, center, zones, fills, next++);
                 if (next < count) PlayState(entity, animState_Slam, DonutGapBefore(next), matchAnimSpeedToWindup); // 폭발마다 다시 내려찍는다
             }
 
             yield return null;
             if (!_parry.Pressed) continue;
 
-            // 섬광 때 스킬을 눌렀다: 그 자리에서 남은 폭발을 모두 취소하고 기절한다. 스킬이 맞았는지는 보지 않는다.
+            // 섬광 때 스킬을 눌렀다: 바로 기절하고, 나가던 폭발은 따로 돌려 끝까지 터뜨린다. 스킬이 맞았는지는 보지 않는다.
             if (entity.Stats == null || entity.Stats.IsDead) yield break;
             _parry.Close();
             BossAttackIndicator.Stop(entity);
-            foreach (var zone in zones) DestroyPatternObject(zone);
-            foreach (var fill in fills) DestroyPatternObject(fill);
+            int outward = Mathf.Min(count, Mathf.Max(1, donutCount));
+            for (int step = outward; step < count; step++) { DestroyPatternObject(zones[step]); DestroyPatternObject(fills[step]); }
+            System.Array.Resize(ref zones, outward);
+            System.Array.Resize(ref fills, outward);
+            _donutWaves = entity.StartCoroutine(DonutWavesRoutine(entity, center, zones, fills, next, t));
             ClearLabel();
             if (entity.Animator != null) entity.Animator.speed = 1f;
             CounterFlash.PlaySuccess(entity, CounterCue.SummonSkill, bellFlashOffset);
@@ -85,6 +86,39 @@ public partial class EliteChargerAIPatternSO
 
         yield return new WaitForSeconds(poundRecovery);
         if (entity.Animator != null) entity.Animator.speed = 1f;
+    }
+
+    private Coroutine _donutWaves; // 파훼한 뒤에도 바깥으로 나가는 폭발
+
+    /// <summary>
+    /// 파훼로 해태가 기절한 뒤에도 남은 폭발을 원래 시간대로 터뜨린다. 해태의 공격이 아니라 따로 돌아 기절에 끊기지 않는다.
+    /// 공격이 끊길 때 바닥 경고가 함께 치워져도 다음 프레임에 다시 그려진다. 해태가 죽으면 그 자리에서 멈춘다.
+    /// </summary>
+    private IEnumerator DonutWavesRoutine(BaseEntity entity, Vector2 center, GameObject[] zones, GameObject[] fills, int next, float t)
+    {
+        while (next < zones.Length && entity.Stats != null && !entity.Stats.IsDead)
+        {
+            t += Time.deltaTime;
+            DrawDonutWarnings(zones, fills, center, next, t);
+            if (t >= DonutBlastAt(next)) BlastStep(entity, center, zones, fills, next++);
+            yield return null;
+        }
+        foreach (var zone in zones) DestroyPatternObject(zone);
+        foreach (var fill in fills) DestroyPatternObject(fill);
+        _donutWaves = null;
+    }
+
+    private void StopDonutWaves(BaseEntity entity)
+    {
+        if (_donutWaves != null && entity != null) entity.StopCoroutine(_donutWaves);
+        _donutWaves = null;
+    }
+
+    private void BlastStep(BaseEntity entity, Vector2 center, GameObject[] zones, GameObject[] fills, int step)
+    {
+        DestroyPatternObject(zones[step]);
+        DestroyPatternObject(fills[step]);
+        BlastDonut(entity, center, DonutRingOf(step));
     }
 
     // 아직 안 터진 칸의 경고를 시각 t 에 맞춘다.

@@ -245,6 +245,8 @@ public static class EliteTelegraphCleanupCheck
             VerifyFuryCamera(origin);
             VerifyEnragedCharge(origin);
             VerifyDonutParry(origin);
+            VerifyEnrageCharge(origin);
+            VerifyCoreOrder();
             VerifyWallPin(origin);
             VerifyWallGraze(origin);
             VerifyHitWatch(origin);
@@ -869,7 +871,8 @@ public static class EliteTelegraphCleanupCheck
         }
     }
 
-    /// <summary>도넛 파훼: 주황 섬광 때 6칸 안에서 스킬을 누르기만 하면 바로 기절하고 남은 폭발이 취소된다. 스킬이 맞았는지는 보지 않는다.</summary>
+    /// <summary>도넛 파훼: 주황 섬광 때 6칸 안에서 스킬을 누르기만 하면 바로 기절한다. 스킬이 맞았는지는 보지 않는다.
+    /// 나가던 폭발은 기절에 끊기지 않고 끝까지 터지며, 다른 이유로 끊기면 함께 멈춘다.</summary>
     private static void VerifyDonutParry(Vector3 origin)
     {
         foreach (var (distance, flashed, expected) in new[] { (3.5f, true, true), (5.9f, true, true), (6.5f, true, false), (3.5f, false, false) })
@@ -898,7 +901,14 @@ public static class EliteTelegraphCleanupCheck
                 bool stunned = elite.Stats.Status.HasStatus(StatusType.Stun);
                 Check(stunned == expected && running != expected,
                     $"a skill pressed at {distance} (flash {flashed}) {(expected ? "breaks the donut at once" : "does not break the donut")}");
+                bool Waves() => typeof(EliteChargerAIPatternSO).GetField("_donutWaves", Private).GetValue(brain) != null;
+                Check(Waves() == expected, $"the outward blasts {(expected ? "go on by themselves" : "stay part of the attack")} at {distance} (flash {flashed})");
                 elite.CancelAttack();
+                Check(Waves() == expected, "the stun of the parry does not stop the outward blasts");
+                if (!expected) continue;
+                elite.Stats.Status.RemoveStatus(StatusType.Stun);
+                elite.CancelAttack();
+                Check(!Waves(), "a cancel without a stun stops the outward blasts");
             }
             finally
             {
@@ -906,6 +916,70 @@ public static class EliteTelegraphCleanupCheck
                     if (obj != null) Object.DestroyImmediate(obj);
             }
         }
+    }
+
+    /// <summary>광폭화 전환이 끝나면 핵심 패턴 간격을 기다리지 않고 같은 흐름에서 연속 돌진을 조준한다.</summary>
+    private static void VerifyEnrageCharge(Vector3 origin)
+    {
+        var spawned = new List<Object>();
+        try
+        {
+            var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+            spawned.Add(brain);
+            brain.enrageWindup = .0001f;
+            Vector3 start = origin + new Vector3(3f, 3f, 0f);
+            var elite = SpawnEnemy("Enrage elite", start, brain, spawned);
+            typeof(BaseEntity).GetField("_sr", Private).SetValue(elite, elite.gameObject.AddComponent<SpriteRenderer>());
+            var aim = new GameObject("Enrage aim");
+            spawned.Add(aim);
+            aim.transform.position = start + Vector3.left * 4f;
+            brain.Init(elite);
+            elite.Target = aim.transform;
+            SetField(brain, "_enraged", true);
+            object Field(string name) => typeof(EliteChargerAIPatternSO).GetField(name, Private).GetValue(brain);
+
+            var frames = new Stack<IEnumerator>();
+            frames.Push((IEnumerator)Call(brain, "RunSpecialPattern", elite, 4));
+            bool aiming = false;
+            for (int i = 0; i < 10 && !aiming && Step(frames); i++) aiming = (Object)Field("_chargeTelegraph") != null;
+            Check(aiming && (bool)Field("_isBusy") && (int)Field("_lastCore") == 0, "the enrage goes straight into the chained charge");
+            elite.CancelAttack();
+        }
+        finally
+        {
+            foreach (var obj in spawned)
+                if (obj != null) Object.DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>핵심 패턴 순서: 첫 패턴은 돌진, 같은 패턴은 두 번까지, 4번 동안 안 나온 패턴은 다음에 반드시, 비중은 대략 돌진 절반.</summary>
+    private static void VerifyCoreOrder()
+    {
+        const int Draws = 20000;
+        var counts = new int[3];
+        var absence = new int[3];
+        int last = -1, streak = 0, longestStreak = 0, longestAbsence = 0;
+        var brain = ScriptableObject.CreateInstance<EliteChargerAIPatternSO>();
+        try
+        {
+            for (int i = 0; i < Draws; i++)
+            {
+                int next = (int)Call(brain, "NextCorePattern");
+                if (i == 0) Check(next == 0, "the first core pattern is the charge");
+                counts[next]++;
+                streak = next == last ? streak + 1 : 1;
+                last = next;
+                longestStreak = Mathf.Max(longestStreak, streak);
+                for (int p = 0; p < 3; p++) absence[p] = p == next ? 0 : absence[p] + 1;
+                longestAbsence = Mathf.Max(longestAbsence, absence.Max());
+            }
+        }
+        finally { Object.DestroyImmediate(brain); }
+        Check(longestStreak == 2, $"a core pattern repeats at most twice in a row (longest {longestStreak})");
+        Check(longestAbsence == 4, $"no core pattern stays away for more than 4 picks (longest {longestAbsence})");
+        float Share(int pattern) => counts[pattern] / (float)Draws;
+        Check(Share(0) > .38f && Share(0) < .52f && Mathf.Abs(Share(1) - Share(2)) < .02f,
+            $"core pattern shares: charge {Share(0):P1}, pound {Share(1):P1}, donut {Share(2):P1}");
     }
 
     /// <summary>도넛 폭발은 그 칸을 딛은 플레이어만 한 번 때린다. 방금 터진 안쪽 칸·바깥 칸과 대시 중인 플레이어는 맞지 않는다.</summary>

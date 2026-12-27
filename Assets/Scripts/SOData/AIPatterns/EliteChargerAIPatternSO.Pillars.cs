@@ -30,15 +30,21 @@ public partial class EliteChargerAIPatternSO
         return Physics2D.OverlapCircle(PillarSpot(entity, slot), pillarSpotRadius, Layers.WallObjectMask | Layers.UnsteppableMask) == null;
     }
 
-    /// <summary>부족한 만큼만(최대 2개까지) 새 자리를 고른다. 알맞은 자리가 없으면 덜 고른다.</summary>
+    /// <summary>부족한 만큼만(최대 2개까지) 새 자리를 고른다.</summary>
     private List<int> PickPillarSlots(BaseEntity entity)
+    {
+        int missing = MaxPillars;
+        for (int i = 0; i < PillarSlots; i++) if (IsStanding(i)) missing--;
+        return PickPillarSlots(entity, missing);
+    }
+
+    /// <summary>지금 서 있는 기둥과 떨어진 새 자리를 count 개 고른다. 알맞은 자리가 없으면 덜 고른다.</summary>
+    private List<int> PickPillarSlots(BaseEntity entity, int count)
     {
         var chosen = new List<int>();
         if (pillarPrefab == null) return chosen;
-        int missing = MaxPillars;
-        for (int i = 0; i < PillarSlots; i++) if (IsStanding(i)) missing--;
         var open = new List<int>();
-        while (missing-- > 0)
+        while (count-- > 0)
         {
             open.Clear();
             for (int i = 0; i < PillarSlots; i++) if (CanStand(entity, i, chosen)) open.Add(i);
