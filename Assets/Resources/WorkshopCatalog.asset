@@ -46,139 +46,147 @@ MonoBehaviour:
     title: SFX/Gameplay/SplitDeath_B
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_0
-    asset: {fileID: -2510812979571763622, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 544642731280632104, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_1
-    asset: {fileID: 2079561971023683871, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 492259989269232247, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_10
-    asset: {fileID: 1274161403211553345, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 8353139490386385730, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_11
-    asset: {fileID: 8143777303264439187, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -8117412567385670693, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_12
-    asset: {fileID: -2769796704867079038, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7676139721403444188, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_13
-    asset: {fileID: -3234900114577590357, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7526610967246186839, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_14
-    asset: {fileID: 5291434173434309099, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 9149343727375627113, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_15
-    asset: {fileID: -3516054425182821343, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 2286024058116449379, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_16
-    asset: {fileID: 2992256560172506003, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 8704974949704813483, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_17
-    asset: {fileID: -2347109453968704319, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -4194375420770000697, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_18
-    asset: {fileID: 7096843611648299467, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 4488846617491519724, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_19
-    asset: {fileID: 1584781716183063092, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7205990884240723830, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_2
-    asset: {fileID: -6343132400107304134, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 3378525427253116502, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_20
-    asset: {fileID: -8504955736424188293, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7664994802171653266, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_21
-    asset: {fileID: -1313053055933639327, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 9049095505254619706, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_22
-    asset: {fileID: 2985176038322340426, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 1197015555693772091, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_23
-    asset: {fileID: 8989880828250549216, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -4794657725330448586, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_24
-    asset: {fileID: -7132629254509652878, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 2412163512481208262, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_25
-    asset: {fileID: -6822761025299933977, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
-    title: 
-    preview: {fileID: 0}
-  - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_26
-    asset: {fileID: -5826995479270446021, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -1266749243318909197, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_27
-    asset: {fileID: -2457537147208279755, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 2412759925286010749, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_28
-    asset: {fileID: 3940924702763208217, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 3911788402650641333, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_29
-    asset: {fileID: 5161072600106691526, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7226607493529969049, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_3
-    asset: {fileID: 6743278875660972322, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 7592672890072436987, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_30
-    asset: {fileID: 8391365762856661106, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -2664263253167259821, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_31
-    asset: {fileID: 8961378190899550657, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 1644799046395758163, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_32
-    asset: {fileID: -3775607272397920442, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 2250035963212060719, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_33
-    asset: {fileID: 20339129879848624, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -2072219188845660003, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    title: 
+    preview: {fileID: 0}
+  - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_34
+    asset: {fileID: 1263453185090824191, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    title: 
+    preview: {fileID: 0}
+  - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_35
+    asset: {fileID: 213116179938026438, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    title: 
+    preview: {fileID: 0}
+  - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_36
+    asset: {fileID: -6008688211388066157, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_4
-    asset: {fileID: -365623929940840534, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 6287997540744655535, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_5
-    asset: {fileID: 7348793470189441039, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -8251830219405461983, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_6
-    asset: {fileID: -7828124129678519310, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -3563801738360623742, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_7
-    asset: {fileID: 4457484468134943851, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -161299832687560143, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_8
-    asset: {fileID: 3118345070633209865, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: -1657352568980599446, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 10ccd7de76d4ff34e92268e3bb8067eb:Frame_9
-    asset: {fileID: 3328717024653976405, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
+    asset: {fileID: 4011763290031231760, guid: 10ccd7de76d4ff34e92268e3bb8067eb, type: 3}
     title: 
     preview: {fileID: 0}
   - key: 1339cd58ce579f944804a24b7e7fd997
