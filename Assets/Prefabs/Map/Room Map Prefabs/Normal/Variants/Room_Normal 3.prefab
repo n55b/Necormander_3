@@ -16937,6 +16937,13 @@ MonoBehaviour:
   roomType: 1
   roomSize: {x: 0, y: 0}
   centerOffset: {x: 0, y: 0}
+  useCameraBox: 1
+  cameraBox:
+    serializedVersion: 2
+    x: -9.5
+    y: -7
+    width: 32
+    height: 27
   anchors: []
   wallTilemap: {fileID: 2297822278971006684}
   groundTilemap: {fileID: 8085811977727881938}
@@ -16944,7 +16951,6 @@ MonoBehaviour:
   unsteppableTilemap: {fileID: 0}
   debugDepth: -1
   gridPosition: {x: 0, y: 0}
-  isRevealedOnMinimap: 0
   isCleared: 0
   hasBeenVisited: 0
   doorObjects:
@@ -16976,12 +16982,6 @@ MonoBehaviour:
   tutorialEnemiesRoot: {fileID: 0}
   rewardBoxPrefab: {fileID: 0}
   rewardSpawnPoint: {fileID: 7142608212439886835}
-  OnCombatStart:
-    m_PersistentCalls:
-      m_Calls: []
-  OnCombatClear:
-    m_PersistentCalls:
-      m_Calls: []
   authoredWaves: []
   workshopEncounter: 0
 --- !u!1 &3800003596133946755
