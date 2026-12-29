@@ -38,7 +38,7 @@ MonoBehaviour:
     - {fileID: 219994396242961048, guid: f721f7c85c6d1db4e891fe3cb0d3fb15, type: 3}
   - roomType: 5
     prefabs:
-    - {fileID: 3242139126785221393, guid: d2f5fcd7d3eeead4097df4df72032799, type: 3}
+    - {fileID: 6990397895717526579, guid: f96d02fa852b8c3489d1d75de05fa679, type: 3}
   - roomType: 6
     prefabs:
-    - {fileID: 3242139126785221393, guid: eb2165ef25bbfd84889437e448b7c9f5, type: 3}
+    - {fileID: 9011051628550885746, guid: c5b4cb7772f2dfe408a11ddedcec6944, type: 3}

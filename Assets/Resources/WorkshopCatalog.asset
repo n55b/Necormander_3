@@ -2132,25 +2132,11 @@ MonoBehaviour:
   - village-guide
   - village-summoner
   rooms:
-  - id: eb2165ef25bbfd84889437e448b7c9f5
-    revision: 8A0413A31A44BDEBCF31C96F673E6815AB2887EEA1271B0F608037FD92BC3DA3
-    title: Room_Augment
-    room: {fileID: 2467784662988300142, guid: eb2165ef25bbfd84889437e448b7c9f5, type: 3}
-    type: 6
-    tutorialOrder: 0
-    inPool: 1
   - id: c5b4cb7772f2dfe408a11ddedcec6944
     revision: 0DBFC83C86B413516F0EE968A26FBF84FEA9B2812CAB4B2715822427B52F168B
     title: Room_Augment
     room: {fileID: 713297293618595028, guid: c5b4cb7772f2dfe408a11ddedcec6944, type: 3}
     type: 6
-    tutorialOrder: 0
-    inPool: 0
-  - id: d2f5fcd7d3eeead4097df4df72032799
-    revision: A1300364C87382435234F982B0B3385AC18ADD2A086CA3BFB102AC46149A2076
-    title: Room_Boss
-    room: {fileID: 2467784662988300142, guid: d2f5fcd7d3eeead4097df4df72032799, type: 3}
-    type: 5
     tutorialOrder: 0
     inPool: 1
   - id: f96d02fa852b8c3489d1d75de05fa679
@@ -2159,7 +2145,7 @@ MonoBehaviour:
     room: {fileID: 8207608006609686004, guid: f96d02fa852b8c3489d1d75de05fa679, type: 3}
     type: 5
     tutorialOrder: 0
-    inPool: 0
+    inPool: 1
   - id: fa8a909d6ed01e246b2b2b0b8c69b4c1
     revision: 2E4737008A095C0A1E7CD3817BF5D9F9CBAAA4E8D92188E5C5AD2BE33CE81324
     title: Room_Elite
