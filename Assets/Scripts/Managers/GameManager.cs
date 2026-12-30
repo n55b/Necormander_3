@@ -132,6 +132,8 @@ public partial class GameManager : MonoBehaviour
              "엘리트에 전용 방 프리팹이 지정돼 있으면 그 방이 배치된다.")]
     [SerializeField] public EnemyMinionDataSO debugForcedElite;
     private static int _pendingNextFloor;
+    /// <summary>체크포인트에 저장된 이 층의 지도 시드. MapGenerator가 명시 요청·고정 시드 다음으로 쓴다.</summary>
+    public int? SavedLayoutSeed { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetFloorTransition() => _pendingNextFloor = 0;
@@ -169,6 +171,9 @@ public partial class GameManager : MonoBehaviour
             else
             {
                 currentFloor = ResolveStartingFloor(currentFloor);
+                // 디버그 시작 층처럼 저장과 다른 층을 열면 저장된 지도를 쓰지 않는다.
+                if (_loadedSaveData != null && _loadedSaveData.layoutSeed != 0 && _loadedSaveData.currentFloor == currentFloor && !TutorialFlow.IsRunning)
+                    SavedLayoutSeed = _loadedSaveData.layoutSeed;
                 if(currentStageMapData!=null && gameObject.scene.name=="BattleScene")
                 {
                     projectFloor=ProjectFloorData.ForGame(currentFloor,debugEliteArena);

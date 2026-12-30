@@ -37,6 +37,7 @@ public static class SaveCompatibilityCheck
 
     private static IEnumerator _checks;
     private static double _deadline;
+    private static bool _keepSavedLayout;
 
     static SaveCompatibilityCheck()
     {
@@ -520,6 +521,9 @@ public static class SaveCompatibilityCheck
         var button = (Button)typeof(MainMenuManager).GetField("loadButton", privateInstance).GetValue(menu);
         Require(button != null && button.interactable, "real Continue button is enabled");
 
+        // 재시작 뒤 이어하기는 시드를 강제하지 않고 체크포인트의 지도를 다시 만든다.
+        int savedSeed = SaveSystem.Load()?.layoutSeed ?? 0;
+        _keepSavedLayout = afterRestart;
         SceneManager.sceneLoaded += ConfigureBattle;
         button.onClick.Invoke();
         Require(UnityNote.SceneLoader.IsLoading, "Continue starts changing scenes");
@@ -535,6 +539,8 @@ public static class SaveCompatibilityCheck
 
         if (afterRestart)
         {
+            Require(savedSeed != 0 && manager.mapGenerator.LastLayoutSeed == savedSeed,
+                $"Continue rebuilds the checkpoint floor's map (saved {savedSeed}, built {manager.mapGenerator.LastLayoutSeed})");
             // 두 번째 체크포인트: .bak 교체를 거쳐도 해석되지 않는 키가 남는다.
             Require(manager.SaveCurrentState() && KeepsUnknownKeys(SaveSystem.Load()), "unresolved keys survive a second checkpoint after restart");
             Require(SaveSystem.DeleteSave(), "clean up isolated checkpoint after restart");
@@ -555,6 +561,7 @@ public static class SaveCompatibilityCheck
 
         Require(manager.SaveCurrentState() && SaveSystem.Load()?.currentFloor == manager.currentFloor,
             "same-floor checkpoint captures the live loadout");
+        Require(SaveSystem.Load()?.layoutSeed == manager.mapGenerator.LastLayoutSeed, "same-floor checkpoint keeps the current map seed");
         var portal = new GameObject("Save verification portal").AddComponent<FloorProceedPortal>();
         using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             Require(!portal.Interact(manager.PLAYERCONTROLLER.gameObject) && portal.isActiveAndEnabled
@@ -569,6 +576,7 @@ public static class SaveCompatibilityCheck
         Require(next != manager && next.IsPlayerReady && next.currentFloor == 2, "next floor checkpoint reloads BattleScene at floor two");
         VerifyGrowth(next, updated: true);
         Require(SaveSystem.Load()?.currentFloor == 2, "floor two checkpoint is available for the next Unity process");
+        Require(SaveSystem.Load()?.layoutSeed is int floorTwoSeed && floorTwoSeed != 0 && floorTwoSeed != 907, "floor two checkpoint picks its own map seed");
         Require(KeepsUnknownKeys(SaveSystem.Load()), "unresolved item and treasure keys survive the floor two checkpoint");
 
         // 해석되지 않는 장비: 시작 장비로 대신 들고, 바꾸기 전까지는 원본 기록을 되쓴다. 디스크에는 쓰지 않아 재시작 단계와 무관하다.
@@ -591,7 +599,8 @@ public static class SaveCompatibilityCheck
         SceneManager.sceneLoaded -= ConfigureBattle;
         var manager = Object.FindFirstObjectByType<GameManager>();
         manager.playerStateUI = null; // HP is restored even when the scene has no bound HUD.
-        Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(907);
+        if (!_keepSavedLayout) Object.FindFirstObjectByType<MapGenerator>().SetNextLayoutSeed(907);
+        _keepSavedLayout = false;
     }
 
     private static void VerifyGrowth(GameManager manager, bool updated)
