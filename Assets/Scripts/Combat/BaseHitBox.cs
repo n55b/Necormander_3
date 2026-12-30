@@ -42,6 +42,10 @@ public class BaseHitBox : MonoBehaviour
     public bool isContinuousDamage = false;
     public float damageTickRate = 0.5f;
 
+    /// <summary>적 위험 구역의 표준 테두리·채움 색. 바닥 예고를 직접 그리는 쪽도 이 색을 쓴다(BossTelegraph.DangerOutline/DangerFill).</summary>
+    internal static Color EnemyOutlineColor => ColorConfig != null ? ColorConfig.enemyOutline : new Color(1f, 0.476f, 0.476f, 1f);
+    internal static Color EnemyFillColor => ColorConfig != null ? ColorConfig.enemyFill : new Color(1f, 0.2f, 0.2f, 0.35f);
+
     private enum PreviewShape { Sprite, Rectangle, Ellipse }
     [Header("외형: 선택 사항")]
     [SerializeField] private PreviewShape previewShape;

@@ -13,6 +13,7 @@ public class DoorController : MonoBehaviour
     private Vector2Int _roomEntranceDirection; // 순간이동 후 플레이어가 안착할 방 내부 방향
     private static bool _isTeleporting = false;
     private bool _isEnabled = false;
+    private bool _waitForExit; // 켜지는 순간 이미 문 자리에 서 있던 플레이어는 한 번 벗어나야 이동한다
 
     private void EnsureTriggerCollider()
     {
@@ -34,8 +35,12 @@ public class DoorController : MonoBehaviour
 
     public void SetTriggerEnabled(bool enabled)
     {
+        bool turnedOn = enabled && !_isEnabled;
         _isEnabled = enabled;
         EnsureTriggerCollider();
+        // 전투 중에는 문 자리에 장벽이 없어 그 위에 서 있을 수 있다. 클리어 순간 갑자기 옆 방으로 넘어가지 않게 한다.
+        if (!enabled) _waitForExit = false;
+        else if (turnedOn) _waitForExit = IsPlayerStandingHere();
         if (_teleportTrigger != null)
         {
             _teleportTrigger.enabled = enabled;
@@ -55,9 +60,21 @@ public class DoorController : MonoBehaviour
         EnsureTriggerCollider();
     }
 
+    private bool IsPlayerStandingHere()
+    {
+        Vector2 size = Vector2.Scale(_teleportTrigger.size, transform.lossyScale);
+        return Physics2D.OverlapBox(transform.TransformPoint(_teleportTrigger.offset), new Vector2(Mathf.Abs(size.x), Mathf.Abs(size.y)),
+            transform.eulerAngles.z, Layers.PlayerAndDashMask) != null;
+    }
+
+    private void OnTriggerExit2D(Collider2D other)
+    {
+        if (_waitForExit && other.CompareTag("Player") && !IsPlayerStandingHere()) _waitForExit = false;
+    }
+
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (!_isEnabled || _isTeleporting) return;
+        if (!_isEnabled || _isTeleporting || _waitForExit) return;
         if (!other.CompareTag("Player")) return;
         // 씬 준비 중(GameManager.Start가 IsPlayerReady를 켜기 전)에는 문을 열지 않는다. 제작실 시험장(원점 = Spawn 원본의 서쪽 문 트리거)에서
         // 첫 물리 단계에 플레이어가 이 문에 닿아 로딩 아래에서 옆 방으로 순간이동했다.

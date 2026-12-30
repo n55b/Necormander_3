@@ -8,6 +8,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 219072812567762920, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
+      propertyPath: showSuperArmorOutline
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1578376785222923104, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
       propertyPath: m_Radius
       value: 0.1
@@ -271,6 +275,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1841339908024047631, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8103014025916533932}
+    - targetCorrespondingSourceObject: {fileID: 1841339908024047631, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7446381732364344294}
   m_SourcePrefab: {fileID: 100100000, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
 --- !u!1 &2726140859014803944 stripped
 GameObject:
@@ -319,3 +326,37 @@ MonoBehaviour:
   tint: {r: 1, g: 0.35, b: 0.3, a: 0.5}
   fadeMaterial: {fileID: 2100000, guid: 03e606b6af5478742b76772a96f09912, type: 2}
   _source: {fileID: 0}
+--- !u!114 &7446381732364344294
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2726140859014803944}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 711d0c5dd056af646b11b69c2edfcda0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  flashMaterial: {fileID: 2100000, guid: 515948b932607064fbb58a351d367501, type: 2}
+  starSprite: {fileID: 21300000, guid: aa298259a36299f419ffd7d878e29bd7, type: 3}
+  body: {fileID: 5567917896222197580}
+  flashScale: 1
+  showTimingRing: 1
+  ringStartRadius: 1.7
+  successSound:
+    clips:
+    - {fileID: 8300000, guid: 5276bd0ca02a4519aa060f67e7b78c92, type: 3}
+    volume: 0.8
+    pitchMin: 1
+    pitchMax: 1
+    enabled: 1
+    volumeVariation: 0
+    minPlaybackInterval: 0
+    priority: 16
+    audibleRange: 0
+--- !u!212 &5567917896222197580 stripped
+SpriteRenderer:
+  m_CorrespondingSourceObject: {fileID: 8150888168159850155, guid: d99ae60375e3c554baf7eed13445c838, type: 3}
+  m_PrefabInstance: {fileID: 4348491836072356327}
+  m_PrefabAsset: {fileID: 0}

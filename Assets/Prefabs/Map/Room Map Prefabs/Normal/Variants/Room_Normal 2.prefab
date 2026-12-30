@@ -22217,13 +22217,13 @@ MonoBehaviour:
   roomType: 1
   roomSize: {x: 0, y: 0}
   centerOffset: {x: 0, y: 0}
-  useCameraBox: 0
+  useCameraBox: 1
   cameraBox:
     serializedVersion: 2
-    x: 0
-    y: 0
-    width: 0
-    height: 0
+    x: -15
+    y: -12
+    width: 39
+    height: 30.5
   anchors: []
   wallTilemap: {fileID: 2297822278971006684}
   groundTilemap: {fileID: 8085811977727881938}

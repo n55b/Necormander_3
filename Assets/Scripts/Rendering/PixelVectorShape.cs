@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>Draws a procedural shape in the same sorting system as world sprites.</summary>
 public static class PixelVectorShape
 {
-    public enum Kind { Ellipse, Rectangle, Ring, Cone, Locator, Arrow, Gauge, ProjectileArrow }
+    public enum Kind { Ellipse, Rectangle, Ring, Cone, Locator, Arrow, Gauge, ProjectileArrow, Fan }
     public enum Stroke { None, Indicator, Boundary, Highlight }
 
     private static readonly int ShapeId = Shader.PropertyToID("_Shape");
@@ -85,6 +85,17 @@ public static class PixelVectorShape
     {
         ReadProperties(renderer);
         properties.SetVector(ShapeId, new Vector4((int)kind, parameter, (int)stroke, 0f));
+        renderer.SetPropertyBlock(properties);
+    }
+
+    /// <summary>
+    /// A fan that starts from the edge of an inner circle instead of a point. The sides leave the circle's top and bottom
+    /// and open by halfAngle degrees toward +X. innerRatio = inner radius / outer radius; localScale is the outer diameter.
+    /// </summary>
+    public static void SetFan(SpriteRenderer renderer, Stroke stroke, float halfAngle, float innerRatio)
+    {
+        ReadProperties(renderer);
+        properties.SetVector(ShapeId, new Vector4((int)Kind.Fan, Mathf.Cos(halfAngle * Mathf.Deg2Rad), (int)stroke, Mathf.Clamp01(innerRatio)));
         renderer.SetPropertyBlock(properties);
     }
 

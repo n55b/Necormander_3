@@ -14064,19 +14064,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   roomType: 1
-  normalRewardType: 0
-  hasAuthoredReward: 0
   roomSize: {x: 0, y: 0}
   centerOffset: {x: 0, y: 0}
+  useCameraBox: 1
+  cameraBox:
+    serializedVersion: 2
+    x: -14
+    y: -3.5
+    width: 30
+    height: 25.5
   anchors: []
   wallTilemap: {fileID: 2297822278971006684}
   groundTilemap: {fileID: 8085811977727881938}
   shadowTilemap: {fileID: 173147117876920774}
   unsteppableTilemap: {fileID: 0}
   debugDepth: -1
-  phaseIndex: -1
   gridPosition: {x: 0, y: 0}
-  isRevealedOnMinimap: 0
   isCleared: 0
   hasBeenVisited: 0
   doorObjects:
@@ -14108,12 +14111,6 @@ MonoBehaviour:
   tutorialEnemiesRoot: {fileID: 0}
   rewardBoxPrefab: {fileID: 0}
   rewardSpawnPoint: {fileID: 3685883767687562185}
-  OnCombatStart:
-    m_PersistentCalls:
-      m_Calls: []
-  OnCombatClear:
-    m_PersistentCalls:
-      m_Calls: []
   authoredWaves: []
   workshopEncounter: 0
 --- !u!1 &3264980349974658924

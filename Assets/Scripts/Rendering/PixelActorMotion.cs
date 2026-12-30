@@ -15,6 +15,10 @@ public sealed class PixelActorMotion : MonoBehaviour
     private SpriteRenderer struckSprite;
     private Vector2 recoilPeak, appliedRecoil;
     private float recoilAge;
+    private float hopHeight, hopDuration, hopAge;
+
+    /// <summary>몸 그림이 바닥에서 떠 있는 높이(월드 단위). SetLift 가 정한다. 몸을 따라다니지만 떠오르면 안 되는 표시(섬광)가 뺀다.</summary>
+    public float Lift { get; private set; }
     private float descentAge, descentDuration, descentHeight;
     private EnemyTier arrivalTier;
     private SpriteRenderer arrivalBody;
@@ -140,6 +144,36 @@ public sealed class PixelActorMotion : MonoBehaviour
         recoilAge = 0;
     }
 
+    /// <summary>몸 그림만 바닥에서 두 번 튄다(크게 한 번, 작게 한 번). 그림자·이동·충돌은 바닥에 그대로다. height 는 월드 단위.</summary>
+    public void Hop(SpriteRenderer body, float height, float duration)
+    {
+        if (body == null || height <= 0f || duration <= 0f || !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.Squash)) return;
+        CancelDescent();
+        struckSprite = body;
+        hopHeight = height;
+        hopDuration = duration;
+        hopAge = 0f;
+    }
+
+    /// <summary>몸 그림만 height 만큼 띄워 둔다. 0이면 바닥. 그림자·이동·충돌은 그대로다.</summary>
+    public void SetLift(SpriteRenderer body, float height)
+    {
+        if (body != null) struckSprite = body;
+        Lift = Mathf.Max(0f, height);
+    }
+
+    private float AdvanceHop()
+    {
+        if (hopDuration <= 0f) return 0f;
+        hopAge += Time.deltaTime;
+        float t = hopAge / hopDuration;
+        if (t >= 1f) { hopDuration = 0f; return 0f; }
+        const float First = 0.64f, SecondHeight = 0.32f;
+        bool first = t < First;
+        float u = first ? t / First : (t - First) / (1f - First);
+        return hopHeight * (first ? 1f : SecondHeight) * 4f * u * (1f - u);
+    }
+
     public static PixelActorMotion Attach(GameObject root, Actor kind, Transform visual = null)
     {
         var motion = root.AddComponent<PixelActorMotion>();
@@ -180,6 +214,7 @@ public sealed class PixelActorMotion : MonoBehaviour
             if (!HitStopManager.IsPaused) recoilAge += Time.unscaledDeltaTime;
             if (recoilAge > .23f || !PolishFeedback.ExistingEnabled(ExistingFeedbackCue.Squash)) recoilPeak = Vector2.zero;
         }
+        if (worldPerPixel > 0f) recoil.y += (AdvanceHop() + Lift) / worldPerPixel;
         ApplyOffset(offset, recoil, worldPerPixel);
     }
 
@@ -214,5 +249,5 @@ public sealed class PixelActorMotion : MonoBehaviour
         appliedRecoil = recoil;
     }
 
-    private void OnDisable() { CancelDescent(); recoilPeak = Vector2.zero; ApplyOffset(Vector3.zero); }
+    private void OnDisable() { CancelDescent(); recoilPeak = Vector2.zero; hopDuration = 0f; Lift = 0f; ApplyOffset(Vector3.zero); }
 }

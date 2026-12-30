@@ -67,19 +67,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   roomType: 2
-  normalRewardType: 0
-  hasAuthoredReward: 0
   roomSize: {x: 0, y: 0}
   centerOffset: {x: 0, y: 0}
+  useCameraBox: 1
+  cameraBox:
+    serializedVersion: 2
+    x: -14
+    y: -8.5
+    width: 29
+    height: 20.5
   anchors: []
   wallTilemap: {fileID: 4174498041373795814}
   groundTilemap: {fileID: 0}
   shadowTilemap: {fileID: 16374153610447067}
   unsteppableTilemap: {fileID: 0}
   debugDepth: -1
-  phaseIndex: -1
   gridPosition: {x: 0, y: 0}
-  isRevealedOnMinimap: 0
   isCleared: 0
   hasBeenVisited: 0
   doorObjects:
@@ -104,12 +107,6 @@ MonoBehaviour:
   portalObject: {fileID: 488039822873264620}
   rewardBoxPrefab: {fileID: 5837210638417428083, guid: 912d8a7544ed68f4bade387c04358ac1, type: 3}
   rewardSpawnPoint: {fileID: 0}
-  OnEliteCombatStart:
-    m_PersistentCalls:
-      m_Calls: []
-  OnEliteCombatClear:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!1 &1747803501802487293
 GameObject:
   m_ObjectHideFlags: 0

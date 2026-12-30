@@ -20,10 +20,6 @@ public class RangedAIPatternSO : BaseAIPatternSO
     [Header("발사 예고 레인")]
     [Tooltip("발사 경로를 바닥에 깔고, 두께가 차오르며 발사 타이밍을 알린다. 꺼도 발사 방향(윈드업 록온)은 그대로다.")]
     [SerializeField] private bool showShotTelegraph = true;
-    [Tooltip("배경 레인 색. '어디로 올지'를 알린다.")]
-    [SerializeField] private Color shotTelegraphColor = new Color(1f, 0.85f, 0.2f, 0.18f);
-    [Tooltip("두께로 차오르는 게이지 색. '언제 올지'를 알린다. 배경보다 진해야 읽힌다.")]
-    [SerializeField] private Color shotTelegraphFillColor = new Color(1f, 0.6f, 0.1f, 0.65f);
     [Tooltip("레인 두께(월드 단위). 투사체 히트 판정 폭에 맞추면 예고가 정직해진다.")]
     [SerializeField] private float shotTelegraphWidth = 0.35f;
 
@@ -62,7 +58,7 @@ protected override void OnWindupUpdate(BaseEntity entity)
         if (showShotTelegraph)
         {
             if (_shotTelegraph == null)
-                _shotTelegraph = BossTelegraph.SpawnRect(shotTelegraphColor);
+                _shotTelegraph = BossTelegraph.SpawnRect(BossTelegraph.DangerOutline(0.18f));
 
             // 플레이어는 투사체를 막지 않으므로 레인도 플레이어에서 끊지 않는다.
             // 투사체는 Layers.WallMask 나 아직 맞지 않은 폭탄 항아리에 닿으면 소멸하므로(Projectile.OnTriggerEnter2D) 거기까지만 그린다.
@@ -79,7 +75,7 @@ protected override void OnWindupUpdate(BaseEntity entity)
                 ? Mathf.Clamp01((Time.time - _windupStartTime) / _windupDuration)
                 : 1f;
 
-            BossTelegraph.UpdateRectWithFill(_shotTelegraph, spawnPos, _aimDir, laneLength, shotTelegraphWidth, progress, shotTelegraphFillColor, _windupDuration);
+            BossTelegraph.UpdateRectWithFill(_shotTelegraph, spawnPos, _aimDir, laneLength, shotTelegraphWidth, progress, BossTelegraph.DangerFill(0.65f), _windupDuration);
         }
         else
         {

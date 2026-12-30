@@ -91,6 +91,13 @@ Shader "Necromancer/Pixel Art/Vector Shape"
                 if (_Shape.x == 1) return max(abs(p.x), abs(p.y)) - 0.5;
                 if (_Shape.x == 2) return max(radial - 0.5, 0.5 * _Shape.y - radial);
                 if (_Shape.x == 3) return max(radial - 0.5, _Shape.y * radial - p.x);
+                if (_Shape.x == 8)
+                {
+                    // Fan that starts from the edge of an inner circle: sides leave its top and bottom, opening toward +X.
+                    float inner = 0.5 * _Shape.w;
+                    float side = (abs(p.y) - inner) * _Shape.y - p.x * sqrt(saturate(1.0 - _Shape.y * _Shape.y));
+                    return max(max(radial - 0.5, inner - radial), max(side, -p.x));
+                }
                 if (_Shape.x == 4)
                 {
                     float band = max(radial - 0.44, 0.33 - radial);
